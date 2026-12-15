@@ -83,6 +83,24 @@
     return starts.length === 1 ? starts[0] : -1;
   }
 
+  /** The text to type into a location search box: the city, before the first comma. */
+  const locationQuery = (value) => String(value ?? "").split(",")[0].trim();
+
+  /**
+   * Index of the suggestion for a location like "Austin, TX": the options whose first part is the
+   * same city, preferring one that also holds the rest of the value; -1 when no option has the city.
+   */
+  function chooseLocation(options, value) {
+    const city = norm(locationQuery(value));
+    if (!city) return -1;
+    const parts = options.map((o) => String(o ?? "").split(",").map(norm));
+    const same = parts.map((p, i) => (p[0] === city ? i : -1)).filter((i) => i >= 0);
+    if (!same.length) return -1;
+    const rest = norm(String(value).split(",").slice(1).join(" ")).split(" ").filter(Boolean);
+    const full = same.find((i) => rest.length && rest.every((t) => parts[i].slice(1).some((p) => p.split(" ").includes(t))));
+    return full ?? same[0];
+  }
+
   const STOP = new Set("a an and are as at be by can do does for from have how i if in is it me of on or our please the this to us we what when where which who why will with would you your".split(" "));
   const tokens = (s) => norm(s).split(" ").filter((t) => t.length > 1 && !STOP.has(t));
 
@@ -107,5 +125,5 @@
     return best;
   }
 
-  globalThis.JapFill = { norm, classifyField, valueFor, chooseOption, matchAnswer };
+  globalThis.JapFill = { norm, classifyField, valueFor, chooseOption, chooseLocation, locationQuery, matchAnswer };
 })();

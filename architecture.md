@@ -203,7 +203,9 @@ sent with bounded concurrency (6 by default).
   it, and its options accept only a loopback http address. The Host check still applies.
 - The extension's content scripts run only on the Greenhouse, Lever and Ashby application hosts,
   fill only on a click, set values through the native setters with input and change events,
-  and never submit. Draft answers reach forms only when every evidence check passed and their
+  and never submit. Dropdowns are driven with synthetic pointer events on the widget and its
+  option; hidden validation inputs (`aria-hidden`, negative `tabIndex`) are skipped, and a toggle
+  button is pressed only when it cannot submit a form (no form owner, or `type="button"`). Draft answers reach forms only when every evidence check passed and their
   basis is the resume or answer bank.
 
 - Binds to 127.0.0.1. Requests whose Host is not `127.0.0.1:<port>` or `localhost:<port>` get

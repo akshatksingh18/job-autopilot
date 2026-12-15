@@ -14,13 +14,15 @@
 
   function labelOf(el) {
     const parts = [];
+    // The same words often come from both a <label> and aria attributes; keep them once.
+    const add = (t) => t && !parts.some((p) => F.norm(p).includes(F.norm(t))) && parts.push(t);
     if (el.id) {
       const l = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
-      if (l) parts.push(text(l));
+      if (l) add(text(l));
     }
     const ids = (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean);
-    for (const id of ids) parts.push(text(document.getElementById(id)));
-    if (el.getAttribute("aria-label")) parts.push(el.getAttribute("aria-label"));
+    for (const id of ids) add(text(document.getElementById(id)));
+    add(el.getAttribute("aria-label"));
     if (!parts.length) {
       const wrap = el.closest("label");
       if (wrap) parts.push(text(wrap));
@@ -77,16 +79,109 @@
     return a ? { value: a.answer } : {};
   }
 
-  function fill(pack) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Searchable dropdowns (React Select on Greenhouse and others): an <input role="combobox"> whose
+  // options appear in a listbox only after the control is opened.
+  const isCombo = (el) => el instanceof HTMLInputElement && el.getAttribute("role") === "combobox" && !el.closest(".iti");
+  const comboControl = (el) => el.closest("[class*='control']") || el.parentElement;
+  const comboHasValue = (el) => !!comboControl(el).querySelector("[class*='single-value'], [class*='singleValue'], [class*='multi-value'], [class*='multiValue']");
+
+  function listboxOf(el) {
+    const id = el.getAttribute("aria-controls") || el.getAttribute("aria-owns");
+    return (id && document.getElementById(id)) || (el.id && document.getElementById(`react-select-${el.id}-listbox`)) || null;
+  }
+
+  const optionsOf = (el) => [...(listboxOf(el)?.querySelectorAll("[role=option]") ?? [])].filter((o) => o.getAttribute("aria-disabled") !== "true");
+
+  function pointer(el, types) {
+    for (const t of types) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 }));
+  }
+
+  function typeInto(el, value) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function closeCombo(el) {
+    for (const t of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(t, { key: "Escape", bubbles: true, cancelable: true }));
+    el.blur();
+  }
+
+  /** Waits up to `ms` for an option that `choose` accepts; returns the option or undefined. */
+  async function awaitOption(el, choose, ms) {
+    for (let t = 0; ; t += 150) {
+      const opts = optionsOf(el);
+      const i = opts.length ? choose(opts.map(text)) : -1;
+      if (i >= 0) return opts[i];
+      if (t >= ms) return undefined;
+      await wait(150);
+    }
+  }
+
+  /** Opens the dropdown, picks the matching option (typing to search when needed) and closes it. */
+  async function fillCombo(el, value, kind) {
+    const location = kind === "location";
+    const choose = (texts) => (location ? F.chooseLocation(texts, value) : F.chooseOption(texts, value));
+    pointer(comboControl(el), ["mousedown", "mouseup", "click"]);
+    let opt = await awaitOption(el, choose, 600);
+    let typed = false;
+    if (!opt && (location || !optionsOf(el).length)) {
+      typeInto(el, location ? F.locationQuery(value) : value);
+      typed = true;
+      opt = await awaitOption(el, choose, 3000);
+    }
+    if (!opt) {
+      if (typed) typeInto(el, "");
+      closeCombo(el);
+      return false;
+    }
+    pointer(opt, ["mousemove", "mouseover", "click"]);
+    await wait(80);
+    if (el.getAttribute("aria-expanded") === "true") closeCombo(el);
+    if (!comboHasValue(el)) return false;
+    mark(comboControl(el));
+    el.dataset.japFilled = "1";
+    return true;
+  }
+
+  // Yes/no answered with toggle buttons (Ashby): buttons with aria-pressed in one question block.
+  function buttonGroups() {
+    const groups = new Map();
+    for (const b of document.querySelectorAll("button[aria-pressed]")) {
+      if (!visible(b) || b.disabled || !b.parentElement) continue;
+      if (!groups.has(b.parentElement)) groups.set(b.parentElement, []);
+      groups.get(b.parentElement).push(b);
+    }
+    return [...groups.values()].filter((g) => g.length >= 2 && g.length <= 6);
+  }
+
+  function questionFor(el) {
+    let p = el.parentElement;
+    for (let i = 0; p && i < 4; i++, p = p.parentElement) {
+      const l = p.querySelector("label, legend");
+      if (l && !l.contains(el)) return text(l);
+    }
+    return "";
+  }
+
+  async function fill(pack) {
     const filled = [];
     const left = [];
     const note = (label, required) => required && left.push(label || "Unlabelled field");
+    const combos = [];
 
     for (const el of document.querySelectorAll("input, textarea, select")) {
       if (el.disabled || el.readOnly || !visible(el) || el.dataset.japFilled) continue;
+      // Helper inputs that dropdown widgets keep for validation are hidden from people and skipped.
+      if (el.getAttribute("aria-hidden") === "true" || el.tabIndex < 0) continue;
       const type = (el.type || "").toLowerCase();
       if (["hidden", "submit", "button", "reset", "image", "file", "password", "checkbox", "radio", "search"].includes(type)) continue;
       if (el.closest("[class*='captcha'], [id*='captcha'], .g-recaptcha, .h-captcha")) continue;
+      if (el.getAttribute("role") === "combobox" && el instanceof HTMLInputElement) {
+        if (isCombo(el)) combos.push(el);
+        continue;
+      }
       const label = labelOf(el);
       const required = el.required || el.getAttribute("aria-required") === "true" || /\*\s*$/.test(label);
       if (el instanceof HTMLSelectElement ? el.selectedIndex > 0 && el.value : el.value.trim()) continue;
@@ -134,6 +229,42 @@
       check(radios[i]);
       filled.push(question);
     }
+
+    // Toggle-button questions. A button that could submit a form is never pressed.
+    for (const buttons of buttonGroups()) {
+      if (buttons.some((b) => b.getAttribute("aria-pressed") === "true")) continue;
+      const question = questionFor(buttons[0]);
+      if (!question) continue;
+      const required = /\*\s*$/.test(question);
+      const got = answerFor(question, "", pack);
+      if (got.skip || got.value === undefined) {
+        note(question, required);
+        continue;
+      }
+      const i = F.chooseOption(buttons.map(text), got.value);
+      const b = buttons[i];
+      if (!b || (b.form && b.type !== "button")) {
+        note(question, required);
+        continue;
+      }
+      b.click();
+      mark(b);
+      filled.push(question);
+    }
+
+    // Dropdowns last, one at a time, since each opens a menu.
+    for (const el of combos) {
+      if (!visible(el) || el.disabled || comboHasValue(el)) continue;
+      const label = labelOf(el);
+      const required = el.getAttribute("aria-required") === "true" || /\*\s*$/.test(label);
+      const kind = F.classifyField(label, "");
+      const got = answerFor(label, "", pack);
+      if (got.skip || got.value === undefined || !(await fillCombo(el, got.value, kind))) {
+        note(label, required);
+        continue;
+      }
+      filled.push(label);
+    }
     return { filled, left };
   }
 
@@ -160,7 +291,7 @@
   });
   root.querySelector(".go").addEventListener("click", () => {
     msg.textContent = "Asking Job Autopilot\u2026";
-    chrome.runtime.sendMessage({ type: "jap-fill", url: location.href }, (res) => {
+    chrome.runtime.sendMessage({ type: "jap-fill", url: location.href }, async (res) => {
       if (chrome.runtime.lastError || !res) {
         msg.textContent = "The extension could not answer; reload the page and try again.";
         return;
@@ -169,11 +300,12 @@
         msg.textContent = res.error;
         return;
       }
-      const { filled, left } = fill(res.pack);
+      msg.textContent = "Filling\u2026";
+      const { filled, left } = await fill(res.pack);
       msg.replaceChildren();
       const head = document.createElement("div");
       const job = res.pack.job;
-      head.textContent = `${filled.length} field${filled.length === 1 ? "" : "s"} filled${job ? ` for ${job.title} at ${job.company}` : ""}. Check them before you submit.`;
+      head.textContent = `${filled.length} field${filled.length === 1 ? "" : "s"} filled${job ? ` for ${job.title} at ${job.company}` : ""}. Check them before you submit. On a form with several steps, press Fill again on each step.`;
       msg.append(head);
       if (left.length) {
         const sub = document.createElement("div");
@@ -205,7 +337,7 @@
   const show = () => {
     pending = false;
     if (hidden || host.isConnected) return;
-    if (document.querySelector("input[type=email], input[name*=name i], textarea")) document.documentElement.append(host);
+    if (document.querySelector("input[type=email], input[type=tel], input[name*=name i], textarea, [aria-required=true], input[required]")) document.documentElement.append(host);
   };
   show();
   new MutationObserver(() => {

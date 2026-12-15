@@ -126,8 +126,13 @@ signing in to job sites for the user, and solving captchas.
   in `extension/` adds a **Fill from Job Autopilot** button to Greenhouse, Lever and Ashby
   application pages. Pressing it fills empty fields only, highlights each one, and lists the
   required fields left for the user. It fills contact details, the sponsorship and
-  work-authorisation questions (text, selects and yes/no radios), and questions that match the
-  answer bank or this job's checked Claude answers. It never presses submit and never touches
+  work-authorisation questions, and questions that match the answer bank or this job's checked
+  Claude answers. It handles text fields, native selects, yes/no radios, toggle-button yes/no
+  questions (Ashby) and searchable dropdowns (React Select on Greenhouse's job boards), where it
+  opens the menu, picks the one matching option and types the city to search location
+  suggestions. A dropdown whose options do not clearly match (for example several "Yes, <visa>"
+  choices) is left for the user. On multi-step forms the button stays, and each press fills the
+  step on screen. It never presses submit and never touches
   file uploads, captchas, passwords, signatures, consent boxes or voluntary self-identification
   questions (gender, race, veteran, disability and similar). The Materials page shows the pairing
   token it needs. After a fill on a job the app knows, a new or saved job moves to "Applying",

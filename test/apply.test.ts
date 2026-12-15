@@ -12,6 +12,8 @@ const F = (globalThis as unknown as { JapFill: {
   classifyField(label: string, hints?: string): string | null;
   valueFor(key: string, pack: unknown): string | undefined;
   chooseOption(options: string[], value: string): number;
+  chooseLocation(options: string[], value: string): number;
+  locationQuery(value: string): string;
   matchAnswer(label: string, answers: Answer[]): Answer | undefined;
 } }).JapFill;
 
@@ -85,4 +87,17 @@ test("contact details and work authorisation normalise safely", () => {
   assert.deepEqual(p.contact, { firstName: "Sam" });
   assert.equal(normalizeProfile({ contact: { email: "" } }).contact, undefined);
   assert.equal(normalizeProfile({ authorizedToWork: false }).authorizedToWork, false);
+});
+
+test("location dropdowns: search by city, then pick the suggestion that matches the rest", () => {
+  const opts = ["Austin, Texas, United States", "Austintown, Ohio, United States", "Austin, Minnesota, United States"];
+  assert.equal(F.locationQuery("Austin, TX"), "Austin");
+  assert.equal(F.chooseLocation(opts, "Austin, TX"), 0, "the first suggestion for the city");
+  assert.equal(F.chooseLocation(opts, "Austin, Minnesota"), 2, "the one naming the state");
+  assert.equal(F.chooseLocation(opts, "Austintown"), 1);
+  assert.equal(F.chooseLocation(opts, "Boston, MA"), -1, "no suggestion for the city");
+  assert.equal(F.chooseLocation(opts, ""), -1);
+  // Sponsorship dropdowns with several "Yes, <visa>" options are left for the person.
+  assert.equal(F.chooseOption(["No", "Yes, EU Blue Card", "Yes, but not one of the visas listed here"], "Yes"), -1);
+  assert.equal(F.chooseOption(["No", "Yes, EU Blue Card"], "No"), 0);
 });

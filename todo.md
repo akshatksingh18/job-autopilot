@@ -3,10 +3,10 @@
 Open work only, highest priority first. Each iteration is analysed, built, pushed and checked in CI
 before the next starts.
 
-## Next: form filler, step two
+## Next: form filler, step three
 
-- Custom dropdowns (React selects on Greenhouse and Ashby) and Workday-style multi-page forms.
-  Needs checks on live forms, since the tests use a mock page.
+- Workday forms (a new content-script host; account sign-in comes first, so it needs a live check
+  by the owner) and the Ashby location autocomplete.
 - Email digest to self: needs a mail endpoint and stored credentials, so it waits for the owner's
   approval of that endpoint.
 
