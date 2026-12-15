@@ -7,6 +7,7 @@ import type { JobRecord } from "./types.ts";
 import type { FollowUp } from "./export.ts";
 import type { Notice } from "../notify.ts";
 import { INTERVIEW_KINDS, interviewWhen, weekProgress, type UpcomingInterview } from "./interviews.ts";
+import { nudges, type Nudge } from "./cadence.ts";
 import { daysUntil, type OfferRow } from "./offers.ts";
 
 export interface Digest {
@@ -15,6 +16,8 @@ export interface Digest {
   newMatches: JobRecord[];
   /** Follow-ups dated today or earlier. */
   followUpsDue: FollowUp[];
+  /** Quiet applications that merit a nudge (applied 7+ days, screening 7+, interviewing 5+), longest first. */
+  quiet: Nudge[];
   /** Applied jobs with no news for `staleDays` and no follow-up ahead. */
   stale: AppHistory[];
   /** Saved or in-progress jobs whose posting closed since `since`. */
@@ -64,6 +67,7 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
       .filter((j) => !j.stage && j.firstSeen >= since && !j.score?.blocked && (j.score?.total ?? -1) >= input.alertScore)
       .sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0)),
     followUpsDue: input.followUps.filter((f) => f.date <= today),
+    quiet: nudges(input.histories, { now, staleDays: input.staleDays }),
     stale: computeInsights(input.histories, { now, staleDays: input.staleDays }).stale,
     closedTracked: input.tracked.filter((j) => j.closedAt !== null && j.closedAt >= since && j.duplicateOf === null),
     interviewsSoon: input.interviews,
@@ -76,7 +80,7 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
 }
 
 export const digestEmpty = (d: Digest) =>
-  !d.newMatches.length && !d.followUpsDue.length && !d.stale.length && !d.closedTracked.length && !d.interviewsSoon.length &&
+  !d.newMatches.length && !d.followUpsDue.length && !d.quiet.length && !d.stale.length && !d.closedTracked.length && !d.interviewsSoon.length &&
   !d.offerDeadlines.length && !d.awaitingOutcome.length;
 
 /** A desktop notification for the digest; undefined when there is nothing to say. */
@@ -88,6 +92,7 @@ export function digestNotice(d: Digest, url?: string): Notice | undefined {
     d.newMatches.length ? `${d.newMatches.length} new match${d.newMatches.length === 1 ? "" : "es"}` : "",
     d.followUpsDue.length ? `${d.followUpsDue.length} follow-up${d.followUpsDue.length === 1 ? "" : "s"} due` : "",
     d.closedTracked.length ? `${d.closedTracked.length} saved job${d.closedTracked.length === 1 ? "" : "s"} closed` : "",
+    d.quiet.length ? `${d.quiet.length} quiet application${d.quiet.length === 1 ? "" : "s"}` : "",
     d.stale.length ? `${d.stale.length} likely ghosted` : "",
     d.awaitingOutcome.length ? `${d.awaitingOutcome.length} interview outcome${d.awaitingOutcome.length === 1 ? "" : "s"} to record` : "",
   ].filter(Boolean);
@@ -110,6 +115,7 @@ export function digestText(d: Digest): string {
   section("Interviews this week", d.interviewsSoon.map((i) => `${interviewWhen(i.at)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}`));
   section("Follow-ups due", d.followUpsDue.map((f) => `${f.date}  ${f.title} — ${f.company}  #${f.jobId}`));
   section("New matches", d.newMatches.map((j) => `${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company}  #${j.id}`));
+  section("Quiet applications", d.quiet.map((n) => `${n.quietDays}d quiet  ${n.history.title} — ${n.history.company}  #${n.history.jobId}`));
   section("Saved jobs that closed", d.closedTracked.map((j) => `${j.title} — ${j.company}  #${j.id}`));
   section("Likely ghosted", d.stale.map((h) => `since ${h.updatedAt.slice(0, 10)}  ${h.title} — ${h.company}  #${h.jobId}`));
   section("Interview outcomes to record", d.awaitingOutcome.map((i) => `${interviewWhen(i.at)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}`));

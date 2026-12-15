@@ -34,7 +34,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `notify.ts` | Desktop notifications per platform, with text passed as data. |
 | `core/history.ts` | Other applications at the same employer (read by `Store.companyApplications`, matched like contacts) and the focus and reapply cautions with their thresholds. |
 | `core/contacts.ts` | Contacts from a CSV (RFC 4180 reader; LinkedIn's export has notes above the header) or the `job-autopilot-contacts/1` JSON, validated and clamped, and the referral-note text. |
-| `core/digest.ts` | The daily digest (offer deadlines, interviews this week and outcomes to record, new matches, follow-ups due, closed saved jobs, likely ghosted, weekly goal), its notice and text, its window and once-a-day rule. |
+| `core/cadence.ts` | Quiet-application nudges by stage and days unchanged (applied jobs past `staleDays` are left to the ghosted list). |
+| `core/digest.ts` | The daily digest (quiet applications, offer deadlines, interviews this week and outcomes to record, new matches, follow-ups due, closed saved jobs, likely ghosted, weekly goal), its notice and text, its window and once-a-day rule. |
 | `core/offers.ts` | Offer amounts and form validation, first-year and usual-year pay, the forward-only stage move, the check of a base salary against the employer's LCA filings, and the counter plan (anchors, ask, other asks) with the figures a counter-offer draft may use. |
 | `core/interviews.ts` | Interview kinds and outcomes, form validation, the forward-only stage move, local time stamps and the Monday-start week. |
 | `sources/feeds.ts` | Remotive, Arbeitnow and HN parsers, with per-feed minimum intervals. |

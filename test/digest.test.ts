@@ -72,3 +72,26 @@ test("the digest window and the once-a-day rule", () => {
   assert.equal(digestDue({ hour: null, notify: true, lastDay: undefined, now: at(10) }), false, "off");
   assert.equal(digestDue({ hour: 9, notify: false, lastDay: undefined, now: at(10) }), false, "notifications off");
 });
+
+import { nudges } from "../src/core/cadence.ts";
+
+const hist = (jobId: number, stage: "applied" | "screening" | "interviewing" | "rejected", quiet: number, nextActionAt: string | null = null) => ({
+  jobId, title: `Role ${jobId}`, company: "Globex", source: "lever" as const, score: 70, visa: "unknown" as const, sponsorInitial: null,
+  stage, appliedAt: daysAgo(40), updatedAt: daysAgo(quiet), nextActionAt, events: [], resumeVersion: null,
+});
+
+test("nudges pick quiet applications by stage and age, longest first", () => {
+  const list = nudges(
+    [hist(1, "applied", 3), hist(2, "applied", 8), hist(3, "applied", 16), hist(4, "applied", 30), hist(5, "screening", 8), hist(6, "interviewing", 6),
+      hist(7, "interviewing", 25), hist(8, "rejected", 40), hist(9, "applied", 10, "2099-01-01")],
+    { now: NOW },
+  );
+  assert.deepEqual(list.map((n) => [n.history.jobId, n.kind]), [[7, "stalled"], [3, "second"], [2, "first"], [5, "status"], [6, "timeline"]]);
+});
+
+test("quiet applications reach the digest, its text and notice", () => {
+  const d = buildDigest({ ...input, open: [], tracked: [], followUps: [], histories: [hist(2, "applied", 8)] }, daysAgo(1), NOW);
+  assert.equal(d.quiet.length, 1);
+  assert.equal(digestNotice(d)?.title, "Today: 1 quiet application");
+  assert.match(digestText(d), /Quiet applications \(1\)\n {2}8d quiet {2}Role 2 — Globex {2}#2/);
+});

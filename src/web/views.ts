@@ -213,6 +213,7 @@ export function todayPage(ctx: PageContext, d: Digest, days: number): string {
   <div><b>${d.followUpsDue.length}</b><span>follow-ups due</span></div>
   <div><b>${d.newMatches.length}</b><span>new matches</span></div>
   <div><b>${d.closedTracked.length}</b><span>saved jobs closed</span></div>
+  <div><b>${d.quiet.length}</b><span>quiet applications</span></div>
   <div><b>${d.stale.length}</b><span>likely ghosted</span></div>
 </section>
 <div class="tabs">${choices.map(([n, label]) => html`<a class="tab ${n === days ? "on" : ""}" href="/today?days=${n}">${label}</a>`)}</div>
@@ -235,6 +236,9 @@ ${d.newMatches.length ? html`<section class="panel"><h2>New matches <span class=
 ${d.closedTracked.length ? html`<section class="panel"><h2>Saved jobs that closed <span class="count">${d.closedTracked.length}</span></h2>
   <p class="muted small">The posting disappeared from its board. Apply elsewhere or move them out of the pipeline.</p>
   <table class="list compact">${d.closedTracked.map((j) => html`<tr><td>${jobLink(j.id, j.title, j.company)}</td><td class="muted nowrap">${j.stage ? STAGE_LABELS[j.stage] : ""}</td><td class="muted nowrap">closed ${(j.closedAt ?? "").slice(0, 10)}</td></tr>`)}</table></section>` : ""}
+${d.quiet.length ? html`<section class="panel"><h2>Quiet applications <span class="count">${d.quiet.length}</span></h2>
+  <table class="list compact">${d.quiet.map((n) => html`<tr><td>${jobLink(n.history.jobId, n.history.title, n.history.company)}</td><td class="muted nowrap">${STAGE_LABELS[n.history.stage]} · ${n.quietDays} days quiet</td><td class="muted small">${n.advice}</td></tr>`)}</table>
+  <p class="muted small">Set a follow-up date on the job to quiet a row until then. The app never sends anything for you.</p></section>` : ""}
 ${d.stale.length ? html`<section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
   <table class="list compact">${d.stale.map((h) => html`<tr><td>${jobLink(h.jobId, h.title, h.company)}</td><td class="muted nowrap">since ${h.updatedAt.slice(0, 10)}</td>
     <td><form method="post" action="/job/${h.jobId}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="stage" value="ghosted"><input type="hidden" name="back" value="/today"><button class="small ghost">Mark no response</button></form></td></tr>`)}</table></section>` : ""}`;

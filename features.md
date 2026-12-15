@@ -74,7 +74,10 @@ signing in to job sites for the user, and solving captchas.
   offer deadlines in the coming week, interviews from today to a week ahead, past interviews from
   the last two weeks with no outcome yet (with a reminder that a thank-you note is the user's to
   send), follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), saved or
-  in-progress jobs whose posting closed, and applications that look ghosted. The same digest
+  in-progress jobs whose posting closed, quiet applications that merit a nudge (applied 7+ days,
+  screening 7+, interviewing 5+ days unchanged, with a one-line suggestion each: first or second
+  check-in, ask for status or timeline, or a last ask when quiet for `staleDays`; hidden while a
+  follow-up date is ahead), and applications that look ghosted. The same digest
   comes as one desktop notification a day after `digestHour` while `serve` runs (Sources page
   setting; needs `notify`), or from `digest --notify`, which an OS scheduler can run; it covers
   the time since the last digest, at most a week. A weekly goal (`weeklyGoal`, default 10, edited
