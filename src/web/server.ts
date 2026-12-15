@@ -26,7 +26,7 @@ import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
 import { computeInsights } from "../core/insights.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
 import { aliasFor } from "../db/store.ts";
-import { parseOffer, stageAfterOffer, type OfferRow } from "../core/offers.ts";
+import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, localStamp, parseInterview, stageAfterScheduling, type InterviewOutcome } from "../core/interviews.ts";
 import {
   companiesPage,
@@ -193,6 +193,16 @@ export function createApp(state: AppState): App {
     })();
   };
 
+  const payFor = (job: JobRecord) => (state.store.lcaLoaded() ? (payBenchmark(job, state.store.lcaGroups(job.company, state.config.employerAliases)) ?? null) : undefined);
+
+  /** The counter plan for a job's offer: its pay benchmark and the user's other offers. */
+  const counterFor = (job: JobRecord) => {
+    const offer = state.store.offer(job.id);
+    if (!offer) return undefined;
+    const others = state.store.offers().filter((r) => r.jobId !== job.id).map((r) => ({ company: r.company, offer: r }));
+    return { offer, plan: counterPlan(offer, payFor(job), others) };
+  };
+
   const kitData = (job: JobRecord) => {
     const outputs = state.store.kitOutputs(job.id);
     const k = { model: state.config.ai.model, resume: state.resume, bank: state.store.answerBank() };
@@ -272,11 +282,12 @@ export function createApp(state: AppState): App {
             events: state.store.stageEvents(job.id),
             related: state.store.relatedJobs(job),
             sponsor: state.store.h1bLoaded() ? state.store.sponsorHistory(job.company, state.config.employerAliases) : undefined,
-            pay: state.store.lcaLoaded() ? (payBenchmark(job, state.store.lcaGroups(job.company, state.config.employerAliases)) ?? null) : undefined,
+            pay: payFor(job),
             alias: aliasFor(job.company, state.config.employerAliases),
             kit: kitData(job),
             interviews: state.store.interviews(job.id),
             offer: state.store.offer(job.id),
+            counter: counterFor(job)?.plan,
             contacts: state.store.contactsAt(job.company, state.config.employerAliases),
             contactTotal: state.store.contactTotal(),
             senderName: [state.profile.contact?.preferredName || state.profile.contact?.firstName, state.profile.contact?.lastName].filter(Boolean).join(" "),
@@ -286,13 +297,13 @@ export function createApp(state: AppState): App {
     },
     {
       method: "POST",
-      re: /^\/job\/(\d+)\/kit\/(requirements|bullets|cover|answers|prep|thanks)$/,
+      re: /^\/job\/(\d+)\/kit\/(requirements|bullets|cover|answers|prep|thanks|negotiate)$/,
       fn: async ({ res, form }, m) => {
         const id = Number(m[1]);
         const kind = m[2] as KitKind;
         const job = state.store.getJob(id);
         if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
-        const back = `/job/${id}#kit`;
+        const back = `/job/${id}#${kind === "negotiate" ? "negotiate" : "kit"}`;
         if (!state.config.ai.enabled) {
           flash = "Claude drafts are off; turn them on under Materials.";
           return redirect(res, back);
@@ -311,6 +322,10 @@ export function createApp(state: AppState): App {
             questions: splitQuestions(form.get("questions") ?? ""),
             next: nextInterview(interviews, localStamp(new Date())),
             interview: interviews.find((i) => i.id === Number(form.get("interview"))),
+            negotiate: kind === "negotiate" ? (() => {
+              const c = counterFor(job);
+              return c && { offer: offerInput(c.offer), plan: c.plan, priorities: (form.get("priorities") ?? "").trim().slice(0, 1000) };
+            })() : undefined,
           });
           state.store.saveKitOutput(id, { kind, inputHash: r.inputHash, model: state.config.ai.model, output: r.output });
           if (kind === "requirements") rescore([id]);

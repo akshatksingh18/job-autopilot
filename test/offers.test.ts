@@ -1,7 +1,9 @@
 // Synthetic data only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { daysUntil, firstYear, money, offerChecks, parseOffer, stageAfterOffer, yearly, type OfferRow } from "../src/core/offers.ts";
+import { counterPlan, daysUntil, firstYear, money, offerChecks, offerFacts, parseOffer, stageAfterOffer, yearly, type OfferRow } from "../src/core/offers.ts";
+import { negotiatePrompt, readNegotiate } from "../src/ai/kit.ts";
+import { record } from "./helpers.ts";
 import { buildDigest, digestText } from "../src/core/digest.ts";
 import type { PayBenchmark } from "../src/core/types.ts";
 import { Store } from "../src/db/store.ts";
@@ -82,4 +84,40 @@ test("offers are stored per job and their deadlines and missing interview outcom
   assert.equal(st.removeOffer(a!.id), true);
   assert.equal(st.offer(a!.id), undefined);
   st.close();
+});
+
+test("a counter is anchored only on the employer's filings and the user's own higher offers", () => {
+  const pay: PayBenchmark = { employer: "ACME", years: [2025], scope: "NY", n: 12, total: 40, p25: 120000, p50: 140000, p75: 160500, pw: 130000, level: "II", titles: [], verdict: "unstated" };
+  const base = { bonus: 0, equityPerYear: 0, signOn: 0, relocation: 0, ptoDays: 15, startDate: null, deadline: "2026-02-01", notes: "" };
+  const plan = counterPlan({ ...base, base: 135000 }, pay, [
+    { company: "Globex", offer: { ...base, base: 150000 } },
+    { company: "Initech", offer: { ...base, base: 120000 } },
+  ]);
+  assert.deepEqual(plan.anchors.map((a) => a.base), [140000, 150000, 160500]);
+  assert.equal(plan.ask, 161000, "the highest anchor, rounded up to $1,000");
+  assert.ok(plan.anchors.some((a) => a.label === "your Globex offer's base"));
+  assert.ok(!plan.anchors.some((a) => a.label.includes("Initech")), "a lower offer is no anchor");
+  assert.equal(plan.levers.length, 5);
+  assert.match(plan.levers.join(" "), /the offer has 15/);
+  const none = counterPlan({ ...base, base: 200000, signOn: 10000, equityPerYear: 20000, relocation: 5000, ptoDays: 25, deadline: null }, pay, []);
+  assert.deepEqual(none, { ask: null, anchors: [], levers: [] });
+  assert.equal(counterPlan({ ...base, base: 100000 }, undefined, []).ask, null, "no pay data and no other offers: nothing to anchor on");
+  const facts = offerFacts({ ...base, base: 135000 }, plan);
+  assert.match(facts, /base 135000 135k/);
+  assert.match(facts, /ask 161000 161k, 26000 26k more, 19%/);
+});
+
+test("a counter-offer draft may only use the offer, the anchors and the user's priorities", () => {
+  const offer = { base: 135000, bonus: 0, equityPerYear: 0, signOn: 0, relocation: 0, ptoDays: null, startDate: null, deadline: null, notes: "" };
+  const plan = counterPlan(offer, null, [{ company: "Globex", offer: { ...offer, base: 150000 } }]);
+  const input = { offer, plan, priorities: "I would accept a 3 week later start" };
+  const prompt = negotiatePrompt(record(), input);
+  assert.match(prompt, /your Globex offer's base: \$150,000/);
+  assert.match(prompt, /<suggested_ask>\$150,000 base<\/suggested_ask>/);
+  const good = readNegotiate({ subject: "Offer", paragraphs: ["Thank you.", "Could we get to $150k base? A start 3 weeks later works."] }, input);
+  assert.deepEqual(good.problems, []);
+  const bad = readNegotiate({ subject: "Offer", paragraphs: ["Market data says $175,000.", "I have 2 other offers."] }, input);
+  assert.match(bad.problems[0]!, /uses 175000, 2, which are not in your offer/);
+  assert.match(bad.problems[1]!, /does not state the \$150,000 ask/);
+  assert.deepEqual(readNegotiate({}, input).problems, ["Claude returned no email text."]);
 });

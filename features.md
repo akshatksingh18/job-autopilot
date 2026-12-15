@@ -102,6 +102,14 @@ signing in to job sites for the user, and solving captchas.
   LCA filings loaded, where the base falls among the employer's similar certified filings and a
   warning when it is under their median prevailing wage (an H-1B petition must pay at least the
   prevailing wage). Pipeline compares every offer side by side with days left to decide.
+- **Negotiation helper:** each offer gets a reasoned counter built only from facts the app holds:
+  the employer's similar certified filings (median prevailing wage, median, top of the middle half)
+  and the user's other offers with a higher base. The ask is the highest of those, rounded up to
+  $1,000; with none above the base there is no ask. It also lists other things worth asking for
+  (sign-on, equity, relocation, more days off, more time to decide). With Claude on, it drafts a
+  polite counter-offer email that may use only the offer, those figures and the user's stated
+  priorities; other numbers, or a draft that leaves out the ask, are flagged. It needs no resume,
+  never names another employer and is never sent by the app.
 - **Referral helper:** contacts come from a CSV the user exports (a LinkedIn `Connections.csv` or
   any sheet with name and company columns) or from a `job-autopilot-contacts/1` JSON file a local
   networking tool writes, pasted on Companies or loaded with `contacts-import`. They match job

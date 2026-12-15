@@ -25,6 +25,7 @@ async function fakeAi(req: AiRequest): Promise<unknown> {
       gaps: [{ requirement: "Rust", approach: "Say you have not used it in production." }],
       askThem: ["What does the first quarter look like?"],
     };
+  if ("subject" in props && !("claims" in props)) return { subject: "About the offer", paragraphs: ["I am excited to join.", "Could we get to $160,000 base, or $175,000?"] };
   if ("subject" in props) return { subject: "Thank you", paragraphs: ["Thanks for <b>the chat</b>.", "I shipped models used by 7 teams."], claims: [] };
   if ("bullets" in props)
     return {
@@ -424,4 +425,27 @@ test("an interview prep brief and a thank-you note are drafted on the job page a
   assert.equal((await post(`/job/${id}/kit/thanks`, { csrf, interview: "99999" }, { origin: base })).status, 303);
   assert.match(await (await fetch(`${base}/job/${id}`)).text(), /Pick the interview to thank them for/);
   store.removeInterview(id, iv);
+});
+
+test("a recorded offer gets a reasoned counter and a checked counter-offer draft", async () => {
+  const [a, b] = store.listJobs({ includeInactive: true });
+  await post(`/job/${a!.id}/offer`, { csrf, base: "140k", ptoDays: "15" }, { origin: base });
+  await post(`/job/${b!.id}/offer`, { csrf, base: "160k", signOn: "10k" }, { origin: base });
+  const page = await (await fetch(`${base}/job/${a!.id}`)).text();
+  assert.match(page, /a reasoned ask of <b>\$160,000<\/b> base \(\+\$20,000\)/);
+  assert.match(page, /the offer has 15/);
+  assert.match(page, /Draft a counter-offer email/);
+  assert.equal((await post(`/job/${a!.id}/kit/negotiate`, { csrf, priorities: "Base over equity" }, { origin: base })).status, 303);
+  assert.ok(aiCalls.at(-1)!.prompt.includes("Base over equity"));
+  assert.ok(!aiCalls.at(-1)!.prompt.includes("<resume>"), "a counter needs no resume");
+  const after = await (await fetch(`${base}/job/${a!.id}`)).text();
+  assert.match(after, /<details id="negotiate" open>/);
+  assert.match(after, /The email uses 175000/);
+  assert.match(after, /Subject: About the offer/);
+  const other = await (await fetch(`${base}/job/${b!.id}`)).text();
+  assert.match(other, /No loaded pay data or other offer is above this base/);
+  await post(`/job/${a!.id}/offer`, { csrf, action: "remove" }, { origin: base });
+  await post(`/job/${b!.id}/offer`, { csrf, action: "remove" }, { origin: base });
+  assert.equal((await post(`/job/${a!.id}/kit/negotiate`, { csrf }, { origin: base })).status, 303);
+  assert.match(await (await fetch(`${base}/job/${a!.id}`)).text(), /Record the offer first/);
 });

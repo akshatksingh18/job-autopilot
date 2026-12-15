@@ -80,6 +80,12 @@ export function parseOffer(f: { get(name: string): string | null }): OfferInput 
   };
 }
 
+/** The typed fields of a stored offer. */
+export function offerInput(o: OfferInput): OfferInput {
+  const { base, bonus, equityPerYear, signOn, relocation, ptoDays, startDate, deadline, notes } = o;
+  return { base, bonus, equityPerYear, signOn, relocation, ptoDays, startDate, deadline, notes };
+}
+
 /** Pay in the first year, one-time payments included. */
 export const firstYear = (o: OfferInput) => o.base + o.bonus + o.equityPerYear + o.signOn + o.relocation;
 
@@ -124,4 +130,68 @@ export function offerChecks(o: OfferInput, pay: PayBenchmark | null | undefined)
 /** Whole days from one YYYY-MM-DD date to another. */
 export function daysUntil(date: string, today: string): number {
   return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+}
+
+export interface CounterAnchor {
+  label: string;
+  base: number;
+}
+
+/** A reasoned counter: the base to ask for, the figures behind it, and other things to ask for. */
+export interface CounterPlan {
+  /** The highest anchor rounded up to $1,000; null when nothing is above the offered base. */
+  ask: number | null;
+  /** Figures above the offered base, lowest first. */
+  anchors: CounterAnchor[];
+  levers: string[];
+}
+
+export interface OtherOffer {
+  company: string;
+  offer: OfferInput;
+}
+
+const roundUp = (n: number) => Math.ceil(n / 1000) * 1000;
+
+/**
+ * Builds the counter from facts the app holds: the employer's own certified filings for similar
+ * roles and the user's other offers with a higher base. Nothing is estimated: with no figure above
+ * the base there is no ask, only the other things worth asking for.
+ */
+export function counterPlan(o: OfferInput, pay: PayBenchmark | null | undefined, others: OtherOffer[]): CounterPlan {
+  const anchors: CounterAnchor[] = [];
+  if (pay && pay.n > 0) {
+    if (pay.pw !== null && pay.pw > o.base) anchors.push({ label: "median prevailing wage on this employer's similar filings", base: pay.pw });
+    if (pay.p50 > o.base) anchors.push({ label: `median of this employer's ${pay.n} similar certified filings (${pay.scope})`, base: pay.p50 });
+    if (pay.p75 > o.base) anchors.push({ label: "top of the middle half of those filings", base: pay.p75 });
+  }
+  for (const x of others) if (x.offer.base > o.base) anchors.push({ label: `your ${x.company} offer's base`, base: x.offer.base });
+  anchors.sort((a, b) => a.base - b.base);
+  const top = anchors.at(-1);
+  const levers: string[] = [];
+  if (!o.signOn) levers.push("A sign-on bonus: one-time money is often easier to approve than base.");
+  if (!o.equityPerYear) levers.push("Whether the role has equity or a retention grant.");
+  if (!o.relocation) levers.push("Relocation support, if you would move.");
+  if (o.ptoDays !== null && o.ptoDays < 20) levers.push(`More paid days off (the offer has ${o.ptoDays}).`);
+  if (o.deadline) levers.push(`More time to decide than ${o.deadline}, if other processes are still running.`);
+  return { ask: top ? roundUp(top.base) : null, anchors, levers };
+}
+
+/** The figures a counter-offer draft may use, in the forms a letter writes them ($152,500, 152.5k). */
+export function offerFacts(o: OfferInput, plan: CounterPlan): string {
+  const fig = (n: number) => `${n} ${+(n / 1000).toFixed(1)}k`;
+  const lines = [
+    `base ${fig(o.base)}`,
+    o.bonus ? `bonus ${fig(o.bonus)}` : "",
+    o.equityPerYear ? `equity a year ${fig(o.equityPerYear)}` : "",
+    o.signOn ? `sign-on ${fig(o.signOn)}` : "",
+    o.relocation ? `relocation ${fig(o.relocation)}` : "",
+    `first year ${fig(firstYear(o))}`,
+    o.ptoDays !== null ? `paid days off ${o.ptoDays}` : "",
+    o.startDate ? `start ${o.startDate}` : "",
+    o.deadline ? `decide by ${o.deadline}` : "",
+    ...plan.anchors.map((a) => `${a.label}: ${fig(a.base)}`),
+    plan.ask ? `ask ${fig(plan.ask)}, ${fig(plan.ask - o.base)} more, ${Math.round((plan.ask / o.base - 1) * 100)}%` : "",
+  ];
+  return lines.filter(Boolean).join("\n");
 }

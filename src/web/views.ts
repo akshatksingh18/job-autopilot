@@ -10,13 +10,13 @@ import type { Board, DiscoveredBoard } from "../sources/ats.ts";
 import type { FetchRun, SponsorLeader } from "../db/store.ts";
 import type { Insights, Segment } from "../core/insights.ts";
 import type { Config } from "../config.ts";
-import type { AnswerBankEntry, AnswersDraft, BulletsDraft, CoverDraft, KitKind, PrepBrief, Requirements, ThanksDraft } from "../ai/kit.ts";
+import type { AnswerBankEntry, AnswersDraft, BulletsDraft, CoverDraft, KitKind, NegotiateDraft, PrepBrief, Requirements, ThanksDraft } from "../ai/kit.ts";
 import type { ResumeVersion, SentRecord, StoredKit } from "../db/store.ts";
 import { LCA_PAGE } from "../sources/lca.ts";
 import type { AiConfig } from "../ai/claude.ts";
 import { digestEmpty, type Digest } from "../core/digest.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, type Interview } from "../core/interviews.ts";
-import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow } from "../core/offers.ts";
+import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, type CounterPlan } from "../core/offers.ts";
 
 export interface PageContext {
   csrf: string;
@@ -247,6 +247,8 @@ export interface JobData {
   pay: PayBenchmark | null | undefined;
   interviews: Interview[];
   offer: Offer | undefined;
+  /** The reasoned counter for the offer, when there is one. */
+  counter: CounterPlan | undefined;
   contacts: Connection[];
   contactTotal: number;
   /** The user's name, to sign referral notes. */
@@ -274,10 +276,32 @@ function offerSection(ctx: PageContext, d: JobData): Raw | string {
         </dl>
         ${offerChecks(o, d.pay).map((c) => html`<p class="small ${c.tone === "warn" ? "warn" : "muted"}">${c.text}</p>`)}
         ${o.notes ? html`<p class="muted small">${o.notes}</p>` : ""}
+        ${negotiateBlock(ctx, d)}
         <details><summary class="small">Edit the offer</summary>${offerForm(ctx, d.job.id, o)}
           <form method="post" action="/job/${d.job.id}/offer" class="inline">${csrfField(ctx)}<input type="hidden" name="action" value="remove"><button class="small ghost">Remove the offer</button></form>
         </details>`
       : html`<details><summary class="small">Record an offer</summary>${offerForm(ctx, d.job.id, undefined)}</details>`}`;
+}
+
+function negotiateBlock(ctx: PageContext, d: JobData): Raw | string {
+  const plan = d.counter;
+  if (!plan || !d.offer) return "";
+  const stored = d.kit.outputs.negotiate;
+  const draft = stored?.output as NegotiateDraft | undefined;
+  return html`<details id="negotiate" ${raw(draft ? "open" : "")}><summary class="small">Negotiate${plan.ask ? html`: a reasoned ask of <b>${usd(plan.ask)}</b> base (+${usd(plan.ask - d.offer.base)})` : ""}</summary>
+    ${plan.anchors.length
+      ? html`<ul class="small">${plan.anchors.map((a) => html`<li>${usd(a.base)}: ${a.label}</li>`)}</ul>`
+      : html`<p class="muted small">No loaded pay data or other offer is above this base, so there is no figure to anchor a higher ask; ask about the other parts instead.</p>`}
+    ${plan.levers.length ? html`<p class="small"><b>Also worth asking about</b></p><ul class="small">${plan.levers.map((l) => html`<li>${l}</li>`)}</ul>` : ""}
+    <form method="post" action="/job/${d.job.id}/kit/negotiate" class="stack">${csrfField(ctx)}
+      <label>What matters most to you (optional) <textarea name="priorities" rows="2" placeholder="Base over equity, a later start date">${draft?.priorities ?? ""}</textarea></label>
+      <div><button ${raw(d.kit.aiEnabled ? "" : "disabled")}>${draft ? "Draft again" : "Draft a counter-offer email"}</button>${d.kit.aiEnabled ? "" : html` <span class="muted small">Turn on Claude drafts under Materials.</span>`}</div></form>
+    ${draft
+      ? html`${madeWith(stored, false)}
+        ${draft.problems.map((p) => html`<p class="small warn">${p}</p>`)}
+        <label>Copy, edit and send it yourself <textarea rows="${Math.min(14, draft.text.split("\n").length + 3)}">${draft.subject ? `Subject: ${draft.subject}\n\n` : ""}${draft.text}</textarea></label>`
+      : html`<p class="muted small">Claude writes a polite counter that may use only your offer, the figures above and your priorities; other numbers are flagged. The app never sends it.</p>`}
+  </details>`;
 }
 
 function offerForm(ctx: PageContext, jobId: number, o: Offer | undefined): Raw {

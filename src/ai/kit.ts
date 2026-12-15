@@ -6,6 +6,7 @@ import type { JobRecord, Profile, RequirementRead } from "../core/types.ts";
 import { containsTerm } from "../core/text.ts";
 import type { AiRunner } from "./claude.ts";
 import { INTERVIEW_KINDS, type Interview } from "../core/interviews.ts";
+import { offerFacts, type CounterPlan, type OfferInput } from "../core/offers.ts";
 import { checkClaim, quoteFound, unsupportedNumbers, type CheckedClaim } from "./evidence.ts";
 
 /** Bump when prompts or schemas change, so stored drafts show as out of date. */
@@ -13,10 +14,10 @@ export const KIT_VERSION = 2;
 const POSTING_LIMIT = 15_000;
 const RESUME_LIMIT = 20_000;
 
-export type KitKind = "requirements" | "bullets" | "cover" | "answers" | "prep" | "thanks";
-export const KIT_KINDS: readonly KitKind[] = ["requirements", "bullets", "cover", "answers", "prep", "thanks"];
+export type KitKind = "requirements" | "bullets" | "cover" | "answers" | "prep" | "thanks" | "negotiate";
+export const KIT_KINDS: readonly KitKind[] = ["requirements", "bullets", "cover", "answers", "prep", "thanks", "negotiate"];
 /** Kinds whose input includes something besides the posting, resume and bank, so they never show as stale. */
-export const ONE_OFF_KINDS: readonly KitKind[] = ["answers", "thanks"];
+export const ONE_OFF_KINDS: readonly KitKind[] = ["answers", "thanks", "negotiate"];
 
 export interface AnswerBankEntry {
   id: number;
@@ -88,6 +89,22 @@ export interface PrepBrief {
   askThem: string[];
 }
 
+/** What a counter-offer draft is built from. */
+export interface NegotiateInput {
+  offer: OfferInput;
+  plan: CounterPlan;
+  /** What matters most to the user, in their words. */
+  priorities: string;
+}
+
+export interface NegotiateDraft {
+  subject: string;
+  text: string;
+  ask: number | null;
+  priorities: string;
+  problems: string[];
+}
+
 export interface ThanksDraft {
   interviewId: number;
   subject: string;
@@ -142,6 +159,7 @@ export const SCHEMAS: Record<KitKind, Record<string, unknown>> = {
     gaps: { type: "array", items: obj({ requirement: str, approach: str }) },
     askThem: strList,
   }),
+  negotiate: obj({ subject: str, paragraphs: strList }),
   thanks: obj({
     subject: str,
     paragraphs: strList,
@@ -263,6 +281,33 @@ Write a short thank-you note (two or three paragraphs, under 150 words) the cand
 - claims: each statement about the candidate, with the exact quote from <resume> that supports it.`;
 }
 
+export function negotiatePrompt(job: JobRecord, input: NegotiateInput): string {
+  const { offer, plan } = input;
+  return `<offer company="${job.company.replace(/"/g, "'")}" title="${job.title.replace(/"/g, "'")}">
+${offerFacts(offer, plan)}
+</offer>
+
+<anchors>
+${plan.anchors.map((a) => `- ${a.label}: $${a.base.toLocaleString("en-US")}`).join("\n") || "none"}
+</anchors>
+<suggested_ask>${plan.ask ? `$${plan.ask.toLocaleString("en-US")} base` : "none"}</suggested_ask>
+<other_asks>
+${plan.levers.map((l) => `- ${l}`).join("\n") || "none"}
+</other_asks>
+<priorities>
+${cdata(input.priorities, 1000)}
+</priorities>
+
+Write a short, warm counter-offer email (under 200 words) the candidate can send to the recruiter.
+- subject: a plain email subject line.
+- paragraphs: the email, one string per paragraph, with no greeting or sign-off lines.
+- Open with real enthusiasm for the role; ask, never demand or threaten.
+- If there is a suggested ask, ask for that base salary and justify it only with the figures in <anchors>. Call the employer-filing figures "public salary filings for similar roles". Mention another offer only if <anchors> lists one, and never name that company.
+- With no suggested ask, ask about one or two items from <other_asks> instead, led by <priorities>.
+- Use only numbers that appear in <offer>, <anchors> or <priorities>. Never claim market data, other offers or facts that are not given.
+- Never mention immigration or visa status unless <priorities> asks for it.`;
+}
+
 const asStrings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()) : []);
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -375,6 +420,23 @@ export function readThanks(v: unknown, job: JobRecord, resume: string, interview
   return { interviewId: interview.id, subject: typeof o.subject === "string" ? o.subject.trim().slice(0, 200) : "", text, claims, problems };
 }
 
+export function readNegotiate(v: unknown, input: NegotiateInput): NegotiateDraft {
+  const o = isObj(v) ? v : {};
+  const text = asStrings(o.paragraphs).join("\n\n");
+  const subject = typeof o.subject === "string" ? o.subject.trim().slice(0, 200) : "";
+  const facts = offerFacts(input.offer, input.plan);
+  const problems: string[] = [];
+  const extra = unsupportedNumbers(`${subject}\n${text}`, [facts, input.priorities]);
+  if (extra.length) problems.push(`The email uses ${extra.join(", ")}, which ${extra.length > 1 ? "are" : "is"} not in your offer, the figures above or your priorities.`);
+  const ask = input.plan.ask;
+  const states = (n: number) => !unsupportedNumbers(`${n}`, [text]).length || !unsupportedNumbers(`${+(n / 1000).toFixed(1)}k`, [text]).length;
+  if (ask && text && !states(ask)) {
+    problems.push(`The email does not state the $${ask.toLocaleString("en-US")} ask.`);
+  }
+  if (!text) problems.push("Claude returned no email text.");
+  return { subject, text, ask, priorities: input.priorities, problems };
+}
+
 /** The interview a prep brief is for: the soonest one from `nowLocal` on that is not cancelled. */
 export function nextInterview(interviews: Interview[], nowLocal: string): Interview | undefined {
   return interviews.filter((i) => i.at >= nowLocal && i.outcome !== "cancelled").sort((a, b) => (a.at < b.at ? -1 : 1))[0];
@@ -426,7 +488,7 @@ export interface KitContext {
 export interface KitResult {
   kind: KitKind;
   inputHash: string;
-  output: Requirements | BulletsDraft | CoverDraft | AnswersDraft | PrepBrief | ThanksDraft;
+  output: Requirements | BulletsDraft | CoverDraft | AnswersDraft | PrepBrief | ThanksDraft | NegotiateDraft;
 }
 
 export function kitInputHash(kind: KitKind, job: JobRecord, k: Pick<KitContext, "model" | "resume" | "bank">, extra = ""): string {
@@ -445,9 +507,9 @@ export async function runKit(
   kind: KitKind,
   job: JobRecord,
   k: KitContext,
-  opts: { req?: Requirements | undefined; questions?: string[]; next?: Interview | undefined; interview?: Interview | undefined } = {},
+  opts: { req?: Requirements | undefined; questions?: string[]; next?: Interview | undefined; interview?: Interview | undefined; negotiate?: NegotiateInput | undefined } = {},
 ): Promise<KitResult> {
-  if (kind !== "requirements" && !k.resume.trim()) throw new Error("Add your master resume on the Materials page first.");
+  if (kind !== "requirements" && kind !== "negotiate" && !k.resume.trim()) throw new Error("Add your master resume on the Materials page first.");
   const questions = opts.questions ?? [];
   switch (kind) {
     case "requirements": {
@@ -476,6 +538,12 @@ export async function runKit(
       if (!iv) throw new Error("Pick the interview to thank them for.");
       const v = await k.run({ system: SYSTEM, prompt: thanksPrompt(job, k.resume, iv), schema: SCHEMAS.thanks });
       return { kind, inputHash: kitInputHash(kind, job, k, `${iv.id}\n${iv.notes}`), output: readThanks(v, job, k.resume, iv) };
+    }
+    case "negotiate": {
+      const n = opts.negotiate;
+      if (!n) throw new Error("Record the offer first.");
+      const v = await k.run({ system: SYSTEM, prompt: negotiatePrompt(job, n), schema: SCHEMAS.negotiate });
+      return { kind, inputHash: kitInputHash(kind, job, k, JSON.stringify(n)), output: readNegotiate(v, n) };
     }
   }
 }

@@ -8,7 +8,7 @@ notes and answers through the local Claude Code CLI on the user's subscription. 
 to a job on its own. Repository: public `akshatksingh18/job-autopilot`.
 
 **Status:** Active; the radar, sponsorship layer (H-1B history and LCA wages), notifications,
-insights, daily digest with a weekly goal, interview rounds, offer comparison, referral helper, application kit and form-filler extension pass local checks
+insights, daily digest with a weekly goal, interview rounds, offer comparison and negotiation helper, referral helper, application kit and form-filler extension pass local checks
 and GitHub CI; next is the first open goal in `todo.md`.
 
 ## Files

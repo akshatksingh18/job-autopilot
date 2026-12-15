@@ -34,7 +34,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `notify.ts` | Desktop notifications per platform, with text passed as data. |
 | `core/contacts.ts` | Contacts from a CSV (RFC 4180 reader; LinkedIn's export has notes above the header) or the `job-autopilot-contacts/1` JSON, validated and clamped, and the referral-note text. |
 | `core/digest.ts` | The daily digest (offer deadlines, interviews this week and outcomes to record, new matches, follow-ups due, closed saved jobs, likely ghosted, weekly goal), its notice and text, its window and once-a-day rule. |
-| `core/offers.ts` | Offer amounts and form validation, first-year and usual-year pay, the forward-only stage move, and the check of a base salary against the employer's LCA filings. |
+| `core/offers.ts` | Offer amounts and form validation, first-year and usual-year pay, the forward-only stage move, the check of a base salary against the employer's LCA filings, and the counter plan (anchors, ask, other asks) with the figures a counter-offer draft may use. |
 | `core/interviews.ts` | Interview kinds and outcomes, form validation, the forward-only stage move, local time stamps and the Monday-start week. |
 | `sources/feeds.ts` | Remotive, Arbeitnow and HN parsers, with per-feed minimum intervals. |
 | `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log. |
@@ -42,7 +42,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `config.ts` | `data/` paths, config and profile loading with validation, `init`. |
 | `ai/claude.ts` | Runs `claude -p` (Claude Code print mode) with structured output, no tools, no MCP, no settings, no saved session, and an environment without `ANTHROPIC_*` variables. |
 | `ai/evidence.ts` | Verbatim quote matching (typography-tolerant) and the numbers-must-be-in-the-quote rule. |
-| `ai/kit.ts` | Kit prompts, JSON schemas, reply validation (resume bullets, cover note, answers, interview prep brief, thank-you note), requirement coverage and input hashes (`KIT_VERSION`). |
+| `ai/kit.ts` | Kit prompts, JSON schemas, reply validation (resume bullets, cover note, answers, interview prep brief, thank-you note, counter-offer email), requirement coverage and input hashes (`KIT_VERSION`). |
 | `core/apply.ts` | The fill pack for the extension: application-page URL to stored job, the answers allowed into forms. |
 | `web/` | HTTP server, escaped HTML templates (`html.ts`), page views and static CSS/JS. |
 | `extension/` (outside `src/`) | Manifest V3 browser extension: `classify.js` (pure field classifier, also loaded by the tests), `content.js` (button, filling, panel in a closed shadow root), `background.js` (the only part that calls the app), `options.*`. |
