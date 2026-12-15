@@ -15,6 +15,7 @@ import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, LEVELS, STAGES } from "../core/t
 import { DEFAULT_SPEC, matches } from "../core/search.ts";
 import { splitList } from "../core/text.ts";
 import { suggestExclusions } from "../core/tuning.ts";
+import { boardProblem, type BoardProblem } from "../core/boardhealth.ts";
 import type { Store } from "../db/store.ts";
 import { refresh, type RefreshSummary } from "../refresh.ts";
 import { discoverBoards, listingKey, validToken, type DiscoveredBoard } from "../sources/ats.ts";
@@ -92,6 +93,14 @@ export interface App {
   digestTick: (now?: Date) => Promise<boolean>;
 }
 
+/** Watched boards that keep failing or have listed nothing for weeks. */
+function boardProblems(store: Store, config: Config, now: number): BoardProblem[] {
+  return config.boards.flatMap((b) => {
+    const key = listingKey(b);
+    return boardProblem(key, b.company ?? b.token, store.runStreak(key), now) ?? [];
+  });
+}
+
 /** The digest from the store since a moment. */
 export function digestFrom(store: Store, config: Config, since: string, now = Date.now()): Digest {
   const midnight = new Date(now);
@@ -108,6 +117,7 @@ export function digestFrom(store: Store, config: Config, since: string, now = Da
       weeklyGoal: config.weeklyGoal,
       offers: store.offers(),
       awaiting: store.interviewsAwaiting(localStamp(new Date(midnight.getTime() - 14 * 86_400_000)), localStamp(new Date(now))),
+      boards: boardProblems(store, config, now),
       today: localStamp(midnight).slice(0, 10),
     },
     since,
@@ -741,7 +751,8 @@ export function createApp(state: AppState): App {
         const open = state.store.openCountByListing();
         const boardRuns = state.config.boards.map((board) => {
           const key = listingKey(board);
-          return { board, key, open: open.get(key) ?? 0, last: state.store.lastRun(key) };
+          const problem = boardProblem(key, board.company ?? board.token, state.store.runStreak(key));
+          return { board, key, open: open.get(key) ?? 0, last: state.store.lastRun(key), problem };
         });
         const feedRuns = FEED_KINDS.map((kind) => ({ kind, enabled: !!state.config.feeds[kind]?.enabled, last: state.store.lastRun(kind) }));
         const q = (url.searchParams.get("discover") ?? "").trim().slice(0, 80);

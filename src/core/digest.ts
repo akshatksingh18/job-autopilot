@@ -9,6 +9,7 @@ import type { Notice } from "../notify.ts";
 import { INTERVIEW_KINDS, interviewWhen, weekProgress, type UpcomingInterview } from "./interviews.ts";
 import { nudges, type Nudge } from "./cadence.ts";
 import { daysUntil, type OfferRow } from "./offers.ts";
+import { problemText, type BoardProblem } from "./boardhealth.ts";
 
 export interface Digest {
   since: string;
@@ -30,6 +31,8 @@ export interface Digest {
   offerDeadlines: OfferRow[];
   /** Interviews in the past two weeks with no outcome recorded, oldest first. */
   awaitingOutcome: UpcomingInterview[];
+  /** Watched boards that keep failing or have listed nothing for weeks. */
+  boards: BoardProblem[];
 }
 
 export interface DigestInput {
@@ -47,6 +50,7 @@ export interface DigestInput {
   offers: OfferRow[];
   /** Past interviews with no outcome (the store filters by local time). */
   awaiting: UpcomingInterview[];
+  boards?: BoardProblem[] | undefined;
   /** Today's local date, YYYY-MM-DD. */
   today: string;
 }
@@ -76,12 +80,13 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
       .filter((o) => o.stage === "offer" && o.deadline !== null && daysUntil(o.deadline, input.today) >= 0 && daysUntil(o.deadline, input.today) <= 7)
       .sort((a, b) => (a.deadline! < b.deadline! ? -1 : a.deadline! > b.deadline! ? 1 : 0)),
     awaitingOutcome: input.awaiting,
+    boards: input.boards ?? [],
   };
 }
 
 export const digestEmpty = (d: Digest) =>
   !d.newMatches.length && !d.followUpsDue.length && !d.quiet.length && !d.stale.length && !d.closedTracked.length && !d.interviewsSoon.length &&
-  !d.offerDeadlines.length && !d.awaitingOutcome.length;
+  !d.offerDeadlines.length && !d.awaitingOutcome.length && !d.boards.length;
 
 /** A desktop notification for the digest; undefined when there is nothing to say. */
 export function digestNotice(d: Digest, url?: string): Notice | undefined {
@@ -95,6 +100,7 @@ export function digestNotice(d: Digest, url?: string): Notice | undefined {
     d.quiet.length ? `${d.quiet.length} quiet application${d.quiet.length === 1 ? "" : "s"}` : "",
     d.stale.length ? `${d.stale.length} likely ghosted` : "",
     d.awaitingOutcome.length ? `${d.awaitingOutcome.length} interview outcome${d.awaitingOutcome.length === 1 ? "" : "s"} to record` : "",
+    d.boards.length ? `${d.boards.length} board${d.boards.length === 1 ? "" : "s"} to check` : "",
   ].filter(Boolean);
   const lines = [
     ...d.offerDeadlines.slice(0, 1).map((o) => `Offer deadline ${o.deadline}: ${o.company}`),
@@ -119,6 +125,7 @@ export function digestText(d: Digest): string {
   section("Saved jobs that closed", d.closedTracked.map((j) => `${j.title} — ${j.company}  #${j.id}`));
   section("Likely ghosted", d.stale.map((h) => `since ${h.updatedAt.slice(0, 10)}  ${h.title} — ${h.company}  #${h.jobId}`));
   section("Interview outcomes to record", d.awaitingOutcome.map((i) => `${interviewWhen(i.at)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}`));
+  section("Boards to check", d.boards.map((b) => `${b.name} (${b.key}): ${problemText(b)}`));
   if (d.week.goal) out.push(`This week: ${d.week.applied} of ${d.week.goal} applications.`);
   return out.join("\n").trimEnd();
 }

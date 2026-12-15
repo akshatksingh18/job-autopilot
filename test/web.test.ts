@@ -315,6 +315,22 @@ test("Today page, daily digest notification and its settings", async () => {
   assert.equal((await post("/notify", { csrf }, { origin: base })).status, 303);
 });
 
+test("a board that keeps failing is flagged on Sources and Today with a way to find it again", async () => {
+  assert.equal((await post("/boards/add", { csrf, ats: "lever", token: "globex", company: "Globex" })).status, 303);
+  for (const daysBack of [3, 2, 1]) {
+    const id = store.startRun("lever:globex", new Date(Date.now() - daysBack * 86_400_000).toISOString());
+    store.finishRun(id, { ok: false, error: "HTTP 404 <gone>" });
+  }
+  for (const path of ["/sources", "/today"]) {
+    const body = await (await fetch(base + path)).text();
+    assert.match(body, /failed 3 fetches in a row since/, path);
+    assert.match(body, /href="\/sources\?discover=Globex">Find board/, path);
+    assert.ok(!body.includes("<gone>"), "errors are escaped");
+  }
+  assert.equal((await post("/boards/remove", { csrf, key: "lever:globex" })).status, 303);
+  assert.doesNotMatch(await (await fetch(`${base}/today`)).text(), /Boards to check/);
+});
+
 test("quiet applications can be followed up or snoozed from Today", async () => {
   const job = store.listJobs({ text: "Data Scientist", includeInactive: true })[0]!;
   store.setStage(job.id, "screening", undefined, new Date(Date.now() - 9 * 86_400_000).toISOString());

@@ -18,6 +18,7 @@ import type { ResumeVersion, SentRecord, StoredKit } from "../db/store.ts";
 import { LCA_PAGE } from "../sources/lca.ts";
 import type { AiConfig } from "../ai/claude.ts";
 import { digestEmpty, type Digest } from "../core/digest.ts";
+import { problemText, type BoardProblem } from "../core/boardhealth.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, type Interview } from "../core/interviews.ts";
 import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, type CounterPlan } from "../core/offers.ts";
 
@@ -204,6 +205,8 @@ function quietActions(ctx: PageContext, jobId: number, stage: string): Raw {
   return html`${canFollowUp(stage) ? html`<form method="post" action="/job/${jobId}/followed-up" class="inline">${csrfField(ctx)}<button class="small">I followed up</button></form> ` : ""}<form method="post" action="/job/${jobId}/snooze" class="inline">${csrfField(ctx)}<span class="muted small">Snooze</span> ${[3, 7, 14].map((n) => html`<button name="days" value="${n}" class="small ghost">${n}d</button> `)}</form>`;
 }
 
+const findBoard = (name: string) => html`<a class="small" href="/sources?${new URLSearchParams({ discover: name }).toString()}">Find board</a>`;
+
 export function todayPage(ctx: PageContext, d: Digest, days: number, senderName?: string): string {
   const choices: [number, string][] = [
     [1, "Past day"],
@@ -249,7 +252,10 @@ ${d.quiet.length ? html`<section class="panel"><h2>Quiet applications <span clas
   <p class="muted small">Copy the note, send it yourself, then press "I followed up". The app never sends anything for you.</p></section>` : ""}
 ${d.stale.length ? html`<section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
   <table class="list compact">${d.stale.map((h) => html`<tr><td>${jobLink(h.jobId, h.title, h.company)}</td><td class="muted nowrap">since ${h.updatedAt.slice(0, 10)}</td>
-    <td><form method="post" action="/job/${h.jobId}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="stage" value="ghosted"><input type="hidden" name="back" value="/today"><button class="small ghost">Mark no response</button></form></td></tr>`)}</table></section>` : ""}`;
+    <td><form method="post" action="/job/${h.jobId}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="stage" value="ghosted"><input type="hidden" name="back" value="/today"><button class="small ghost">Mark no response</button></form></td></tr>`)}</table></section>` : ""}
+${d.boards.length ? html`<section class="panel"><h2>Boards to check <span class="count">${d.boards.length}</span></h2>
+  <table class="list compact">${d.boards.map((b) => html`<tr><td>${b.name} <span class="muted">· ${b.key}</span></td><td class="muted small" title="${b.error ?? ""}">${problemText(b)}</td><td class="nowrap">${findBoard(b.name)}</td></tr>`)}</table>
+  <p class="muted small">The company may have moved to another job board. Find the new one, then remove the old one on <a href="/sources">Sources</a>.</p></section>` : ""}`;
   return layout(ctx, "Today", body);
 }
 
@@ -832,7 +838,7 @@ ${suggestionPanel(ctx, tuning.suggestions, tuning.ignored)}`;
 
 export interface SourcesData {
   config: Config;
-  boardRuns: { board: Board; key: string; open: number; last: FetchRun | undefined }[];
+  boardRuns: { board: Board; key: string; open: number; last: FetchRun | undefined; problem?: BoardProblem | undefined }[];
   feedRuns: { kind: string; enabled: boolean; last: FetchRun | undefined }[];
   discovered?: { query: string; results: DiscoveredBoard[] } | undefined;
   h1b: { years: { year: number; employers: number; initial: number }[]; files: string[]; busy: boolean };
@@ -855,7 +861,7 @@ export function sourcesPage(ctx: PageContext, d: SourcesData): string {
     <table class="list">
       <thead><tr><th>Company</th><th>ATS</th><th>Open</th><th>Last fetch</th><th></th></tr></thead>
       ${d.boardRuns.map(
-        (b) => html`<tr><td>${b.board.company ?? b.board.token}</td><td>${b.board.ats}:${b.board.token}</td><td>${b.open}</td><td>${runCell(b.last)}</td>
+        (b) => html`<tr><td>${b.board.company ?? b.board.token}</td><td>${b.board.ats}:${b.board.token}</td><td>${b.open}</td><td>${runCell(b.last)}${b.problem ? html`<div class="warn small">${problemText(b.problem)} · ${findBoard(b.problem.name)}</div>` : ""}</td>
           <td><form method="post" action="/boards/remove" class="inline" data-confirm="Stop watching this board? Its stored jobs stay.">${csrfField(ctx)}
             <input type="hidden" name="key" value="${b.key}"><button class="small ghost">Remove</button></form></td></tr>`,
       )}

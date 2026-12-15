@@ -37,6 +37,7 @@ import type { CompanyApplication } from "../core/history.ts";
 import type { Connection, ContactRow } from "../core/contacts.ts";
 import type { Offer, OfferInput, OfferRow } from "../core/offers.ts";
 import type { Interview, InterviewInput, InterviewKind, InterviewOutcome, UpcomingInterview } from "../core/interviews.ts";
+import type { RunStreak } from "../core/boardhealth.ts";
 
 export interface StoredKit {
   kind: KitKind;
@@ -1431,6 +1432,28 @@ export class Store {
       added: n(r.added),
       closed: n(r.closed),
       error: s(r.error),
+    };
+  }
+
+  /** The unbroken failures, and fetches that listed nothing, at the end of this listing's log. */
+  runStreak(listingKey: string): RunStreak {
+    const since = (cond: string, reset: string) =>
+      this.db
+        .prepare(`select count(*) as c, min(started_at) as since from fetch_runs where listing_key = ? and ${cond}
+          and id > coalesce((select max(id) from fetch_runs where listing_key = ? and ${reset}), 0)`)
+        .get(listingKey, listingKey) as Row;
+    const failed = since("ok = 0", "ok = 1");
+    const empty = since("ok = 1 and seen = 0", "ok = 1 and seen > 0");
+    const failures = Number(failed.c);
+    const lastFailed = failures
+      ? (this.db.prepare("select error from fetch_runs where listing_key = ? and ok = 0 order by id desc limit 1").get(listingKey) as Row)
+      : undefined;
+    return {
+      failures,
+      failingSince: s(failed.since),
+      error: lastFailed ? s(lastFailed.error) : null,
+      emptyRuns: Number(empty.c),
+      emptySince: s(empty.since),
     };
   }
 

@@ -77,7 +77,7 @@ signing in to job sites for the user, and solving captchas.
   in-progress jobs whose posting closed, quiet applications that merit a nudge (applied 7+ days,
   screening 7+, interviewing 5+ days unchanged, with a one-line suggestion each: first or second
   check-in, ask for status or timeline, or a last ask when quiet for `staleDays`; hidden while a
-  follow-up date is ahead), and applications that look ghosted. Follow-up and quiet rows can be
+  follow-up date is ahead), applications that look ghosted, and boards that need a look (below). Follow-up and quiet rows can be
   snoozed 3, 7 or 14 days, and at the applied, screening and interviewing stages marked "I
   followed up", which notes it on the timeline and hides the row for `followUpDays` (7 when 0)
   without restarting the quiet count; two unanswered follow-ups change the advice to letting it
@@ -199,6 +199,10 @@ signing in to job sites for the user, and solving captchas.
   questions (gender, race, veteran, disability and similar). The Materials page shows the pairing
   token it needs. After a fill on a job the app knows, a new or saved job moves to "Applying",
   with a timeline note saying the form was filled and not submitted by the app.
+- **Board health:** a watched board is flagged when its last three or more fetches all failed over
+  at least a day, or when it has listed no open job on three or more fetches for two weeks. The
+  flag shows on Sources and Today (and in the digest and its notification) with a "Find board" link
+  that searches for the company's new board; removing the old one stays the user's click.
 - **Sources page:** each board's open count and last fetch result (failures shown with their
   error), feed status, board discovery, adding or removing boards, the notification switch and a
   test button, the loaded H-1B years with download and import buttons, and the loaded LCA years
