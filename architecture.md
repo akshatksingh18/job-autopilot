@@ -32,6 +32,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/pay.ts` | Pay benchmark for a job from an employer's LCA groups. |
 | `employers.ts` | Downloading and importing H-1B files, and importing LCA workbooks, shared by the CLI and web UI. |
 | `notify.ts` | Desktop notifications per platform, with text passed as data. |
+| `core/contacts.ts` | Contacts from a CSV (RFC 4180 reader; LinkedIn's export has notes above the header) or the `job-autopilot-contacts/1` JSON, validated and clamped, and the referral-note text. |
 | `core/digest.ts` | The daily digest (new matches, follow-ups due, closed saved jobs, likely ghosted), its notice and text, its window and once-a-day rule. |
 | `sources/feeds.ts` | Remotive, Arbeitnow and HN parsers, with per-feed minimum intervals. |
 | `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log. |
@@ -140,6 +141,15 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   the data. Labels are classified by plain rules (tested without a browser) rather than by Claude,
   so filling is instant, free and predictable; unmatched fields are listed for the user.
 
+- **Contacts come from files the user supplies, and tools meet through files.** LinkedIn is never
+  scraped or called: the user exports their own connections, or a local networking tool writes
+  `job-autopilot-contacts/1` (name and company required; url, title, activity 0–100, tier,
+  lastContact, connected, referral and alumni optional; other fields ignored, notes never read).
+  That file is the whole list, so mutes in the other tool carry over by omission; people are
+  matched by profile URL, then by name at the same company. `jobs-export` writes
+  `job-autopilot-jobs/1` the other way (company raw and normalised, title, url, score, visa
+  status, location, remote, first seen, stage, app link). Files rather than HTTP because a
+  `file://` page cannot call the local server without loosening its Origin checks.
 - **The digest is a page plus one notification, not email.** Mail to self would need SMTP
   credentials or a mail service (a new network endpoint and a stored secret). A local page and a
   once-a-day desktop notification cover the need with nothing leaving the computer; the
@@ -166,6 +176,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 - `h1b`: one row per (employer key, fiscal year) with the busiest establishment's name, state and
   city, NAICS code, and summed new-employment and continuing approvals and denials; "X DBA Y"
   rows are stored under both names.
+- `contacts`: people the user knows: name, company and its employer key, title, profile URL,
+  email, connected date, strength (0–100), last contact, tier, referral status, alumni flag,
+  source (`csv` or `exchange`) and added time.
 - `lca`: one row per (employer key, fiscal year, title core, state) with an employer name, a
   sample title and SOC code, the filing count, sorted offered and prevailing wages (JSON) and
   wage-level counts; legal and trade names both index a filing.

@@ -71,8 +71,10 @@ Then open http://127.0.0.1:4517. **Refresh now** fetches every board and feed; w
 `server.refreshHours` above 0 the server also refreshes on that interval while it runs. Other
 commands: `fetch [--only greenhouse:acme] [--force]` (prints new matches at or above
 `alertScore`), `list [--search name] [--all]`, `stats`, `add-board <ats> <token> [company]`,
-`h1b-download [year...]`, `h1b-import [file...]`, `lca-import [file...]`, `digest [--days n]
-[--notify]` and `insights`. Set `notify` to `true` in `data/config.json` (or tick it on Sources)
+`h1b-download [year...]`, `h1b-import [file...]`, `lca-import [file...]`, `contacts-import
+<file> [--replace]`, `jobs-export <file> [--min-score n] [--all]`, `digest [--days n]
+[--notify]` and `insights`. Keep exported contacts files and `jobs-export` output outside the
+repository; delete a contacts file once it is imported. Set `notify` to `true` in `data/config.json` (or tick it on Sources)
 for a desktop notification when a refresh finds new matches; **Send a test** there checks that
 the system shows it. **Daily digest** on Sources (`digestHour`, 0–23, `null` = off) adds one
 notification a day after that hour while `serve` runs. Without the server, schedule

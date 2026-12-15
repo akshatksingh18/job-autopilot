@@ -86,7 +86,16 @@ signing in to job sites for the user, and solving captchas.
   employer had new-employment H-1B approvals.
 - **Job page:** the score breakdown with bars, visa evidence quotes, the employer's H-1B history
   by fiscal year, its pay on file, facts, other postings of the same role, links to the posting and apply page,
-  and the description as plain text.
+  people you know there, and the description as plain text.
+- **Referral helper:** contacts come from a CSV the user exports (a LinkedIn `Connections.csv` or
+  any sheet with name and company columns) or from a `job-autopilot-contacts/1` JSON file a local
+  networking tool writes, pasted on Companies or loaded with `contacts-import`. They match job
+  companies by normalised employer name and aliases. The job page lists them, strongest recorded
+  relationship first, with the tool's tier, alumni and referral-status badges, a referral note to
+  copy and send yourself, and "I asked …", which notes the ask on the timeline and sets a follow-up
+  in five days if none is set. The inbox shows a contact count per job and Companies a People
+  column. A JSON import is the whole list (people it leaves out are removed); after one, a CSV
+  replaces the list only when asked. "Remove all" needs a ticked box. The app never contacts anyone.
 - **Companies page:** every company with open jobs, its best score, pipeline count and latest
   H-1B year; and the busiest tech and professional-services sponsors (NAICS 51 and 54) not yet
   seen in the jobs, each with a "Find board" link into discovery.
@@ -103,6 +112,9 @@ signing in to job sites for the user, and solving captchas.
   one-click "Mark no response". `insights` prints the same in the CLI.
 - **Exports:** follow-up dates as an `.ics` calendar file (stable event ids, so re-importing
   updates events) and applications as CSV, with cells that start like a formula neutralised.
+  `jobs-export <file>` writes open matches as `job-autopilot-jobs/1` JSON (job facts, score, visa
+  signal, stage and a link back to the app; no profile data) for a local networking tool to show
+  next to the people it knows; the user picks the path, outside the repository.
 - **Application kit (opt-in, Claude):** on each job page, Claude reads the posting into
   must-haves and nice-to-haves (plus years, degree, sponsorship, clearance, travel, on-call and a
   two-line summary) and marks each one "have" or "gap" against the profile skills and resume. It
@@ -146,7 +158,7 @@ signing in to job sites for the user, and solving captchas.
   notification (Windows toast, macOS Notification Center, Linux `notify-send`) listing the top
   three; clicking the Windows toast opens the inbox.
 - **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `add-board`,
-  `h1b-download`, `h1b-import`, `lca-import`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
+  `h1b-download`, `h1b-import`, `lca-import`, `contacts-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
   matches, one at a time), `list` and `stats`.
 
 ## Privacy and safety

@@ -15,10 +15,6 @@ before the next starts.
 - Check the LCA import against a real FY workbook (only synthetic workbooks are tested) and
   record its time and memory use in `setup.md`.
 
-## Insight
-
-- Referral helper: find people at the company through user-supplied contacts.
-
 ## Open questions
 
 - Confirm the current STEM OPT employer rules (E-Verify enrolment, I-983) against official USCIS

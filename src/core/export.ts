@@ -1,4 +1,5 @@
-// Local exports: follow-up dates as an iCalendar file, applications as CSV.
+// Local exports: follow-up dates as an iCalendar file, applications as CSV, open jobs as exchange JSON.
+import type { JobRecord } from "./types.ts";
 
 export interface FollowUp {
   jobId: number;
@@ -74,4 +75,36 @@ export function csvCell(v: unknown): string {
 
 export function toCsv(header: string[], rows: unknown[][]): string {
   return [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
+export const JOBS_FORMAT = "job-autopilot-jobs/1";
+
+/**
+ * Open jobs in the exchange format another local tool (for example a networking dashboard) reads
+ * to show "open roles that fit" next to the people it knows. Only job facts; no profile data.
+ */
+export function jobsExchange(jobs: JobRecord[], baseUrl: string, keyOf: (company: string) => string, now = new Date()): string {
+  return (
+    JSON.stringify(
+      {
+        format: JOBS_FORMAT,
+        generated: now.toISOString(),
+        jobs: jobs.map((j) => ({
+          company: j.company,
+          companyKey: keyOf(j.company),
+          title: j.title,
+          url: j.url,
+          score: j.score?.total ?? null,
+          visa: j.visa.status,
+          location: j.locationText,
+          remote: j.remote,
+          firstSeen: j.firstSeen.slice(0, 10),
+          stage: j.stage,
+          appUrl: new URL(`job/${j.id}`, baseUrl).toString(),
+        })),
+      },
+      null,
+      1,
+    ) + "\n"
+  );
 }

@@ -1,5 +1,6 @@
 // Server-rendered pages. Plain layout: neutral surfaces, one accent, data shown as bars and badges.
 
+import { referralNote, type Connection } from "../core/contacts.ts";
 import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
 import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
@@ -126,6 +127,12 @@ export interface InboxData {
   /** Jobs first seen after this time are marked new until the user marks them seen. */
   seenAt: string;
   newSinceSeen: number;
+  /** How many imported contacts work at a company. */
+  knows: (company: string) => number;
+}
+
+function knowsBadge(n: number): Raw | string {
+  return n ? html` · <span class="badge" title="People you know there">${n} contact${n === 1 ? "" : "s"}</span>` : "";
 }
 
 export function inboxPage(ctx: PageContext, d: InboxData): string {
@@ -167,7 +174,7 @@ ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a
   ${d.jobs.map(
     (j) => html`<tr class="${j.score?.blocked ? "dim" : ""}">
       <td>${scoreBar(j.score)}</td>
-      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}</div>
+      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${knowsBadge(d.knows(j.company))}</div>
         ${j.score?.flags.length ? html`<div class="flags">${j.score.flags.map((f) => html`<span class="flag">${f}</span>`)}</div>` : ""}</td>
       <td>${j.remote ? html`<span class="badge">Remote</span> ` : j.workplace === "hybrid" ? html`<span class="badge">Hybrid</span> ` : ""}<span class="muted">${j.locationText}</span></td>
       <td class="nowrap">${age(j)}</td>
@@ -222,6 +229,25 @@ export interface JobData {
   kit: KitData;
   /** undefined: no LCA data loaded; null: loaded, no employer match. */
   pay: PayBenchmark | null | undefined;
+  contacts: Connection[];
+  contactTotal: number;
+  /** The user's name, to sign referral notes. */
+  senderName: string;
+}
+
+function peopleSection(ctx: PageContext, d: JobData): Raw | string {
+  const j = d.job;
+  if (!d.contactTotal) return html`<h3>People you know here</h3><p class="muted small">Import your contacts on <a href="/companies">Companies</a> to see who you know at each employer.</p>`;
+  if (!d.contacts.length) return "";
+  return html`<h3>People you know here <span class="count">${d.contacts.length}</span></h3>
+    <p class="muted small">A referral usually gets an application read sooner. Ask one person, before or right after you apply.</p>
+    <ul class="people">${d.contacts.slice(0, 20).map(
+      (c) => html`<li>${c.url ? html`<a href="${safeUrl(c.url)}" target="_blank" rel="noopener noreferrer">${c.name}</a>` : c.name}${c.title ? html` <span class="muted">· ${c.title}</span>` : ""}${c.tier || (c.strength !== null && c.strength >= 40) ? html` <span class="badge ${c.strength !== null && c.strength >= 40 ? "good" : ""}" title="${c.strength !== null ? `Recorded activity ${c.strength} of 100` : "From your networking tool"}">${c.tier ?? "Warm"}</span>` : ""}${c.alumni ? html` <span class="badge">Alumni</span>` : ""}${c.referral ? html` <span class="badge accent">Referral: ${c.referral}</span>` : ""}${c.lastContact ? html` <span class="muted small">· last talked ${c.lastContact}</span>` : ""}
+        <details><summary class="small">Referral note</summary>
+          <textarea readonly rows="8">${referralNote(c, j, d.senderName)}</textarea>
+          <form method="post" action="/job/${j.id}/referral" class="inline">${csrfField(ctx)}<input type="hidden" name="contact" value="${c.id}"><button class="small">I asked ${c.name.split(/\s+/)[0] ?? c.name}</button></form>
+        </details></li>`,
+    )}</ul>`;
 }
 
 export interface KitData {
@@ -497,6 +523,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
         <label>Notes <textarea name="notes" rows="5">${d.application?.notes ?? ""}</textarea></label>
         <button>Save notes</button>
       </form>
+      ${peopleSection(ctx, d)}
       ${d.events.length ? html`<h3>Timeline</h3><ol class="timeline">${d.events.map((e) => html`<li><b>${STAGE_LABELS[e.stage as Stage] ?? e.stage}</b> <span class="muted">${new Date(e.at).toLocaleString()}</span>${e.note ? html`<div>${e.note}</div>` : ""}</li>`)}</ol>` : ""}
       ${d.related.length ? html`<h3>Same role elsewhere</h3><ul class="related">${d.related.map((r) => html`<li><a href="/job/${r.id}">${r.source}</a> <span class="muted">${r.closedAt ? `closed ${new Date(r.closedAt).toLocaleDateString()}` : r.duplicateOf ? "duplicate" : "open"} · first seen ${new Date(r.firstSeen).toLocaleDateString()}</span></li>`)}</ul>` : ""}
     </section>
@@ -699,6 +726,8 @@ export interface CompaniesData {
   companies: { company: string; open: number; best: number; tracked: number; sponsor: { year: number; initial: number; continuing: number } | null; sponsorName: string | null }[];
   leaders: SponsorLeader[];
   h1bLoaded: boolean;
+  knows: (company: string) => number;
+  contactTotal: number;
 }
 
 export function companiesPage(ctx: PageContext, d: CompaniesData): string {
@@ -707,9 +736,9 @@ export function companiesPage(ctx: PageContext, d: CompaniesData): string {
   <section class="panel">
     <h2>Companies with open jobs <span class="count">${d.companies.length}</span></h2>
     <table class="list">
-      <thead><tr><th>Company</th><th>Open</th><th>Best fit</th><th>In pipeline</th><th>H-1B (latest year)</th></tr></thead>
+      <thead><tr><th>Company</th><th>Open</th><th>Best fit</th><th>In pipeline</th><th>People</th><th>H-1B (latest year)</th></tr></thead>
       ${d.companies.slice(0, 400).map(
-        (c) => html`<tr><td><a href="/?${new URLSearchParams({ view: "all", q: c.company }).toString()}">${c.company}</a></td><td>${c.open}</td><td>${c.best}</td><td>${c.tracked || ""}</td>
+        (c) => html`<tr><td><a href="/?${new URLSearchParams({ view: "all", q: c.company }).toString()}">${c.company}</a></td><td>${c.open}</td><td>${c.best}</td><td>${c.tracked || ""}</td><td>${d.knows(c.company) || ""}</td>
           <td>${c.sponsor ? html`<span title="${c.sponsorName ?? ""}">FY${c.sponsor.year}: ${c.sponsor.initial} new · ${c.sponsor.continuing} cont.</span>` : html`<span class="muted">${d.h1bLoaded ? "no match" : "–"}</span>`}</td></tr>`,
       )}
     </table>
@@ -725,7 +754,20 @@ export function companiesPage(ctx: PageContext, d: CompaniesData): string {
         : html`<p class="muted">Every frequent sponsor already shows up in your jobs.</p>`
       : html`<p class="muted">Load H-1B employer data on <a href="/sources">Sources</a> to see which employers sponsor most.</p>`}
   </section>
-</div>`;
+</div>
+<section class="panel" id="contacts">
+  <h2>Your contacts <span class="count">${d.contactTotal}</span></h2>
+  <p class="muted small">Paste a CSV of people you know to see them on matching jobs, with a referral note to copy. From LinkedIn: Settings, Data privacy, Get a copy of your data, Connections; then paste the contents of <code>Connections.csv</code>. Any CSV with name and company columns works, as does a <code>job-autopilot-contacts/1</code> JSON export from a local networking tool: it puts people with recorded activity first, and replaces the whole list so anyone the tool leaves out is removed here too. Contacts stay in this computer's database and are never sent anywhere.</p>
+  <form method="post" action="/contacts/import" class="stack">
+    ${csrfField(ctx)}
+    <label>CSV or JSON <textarea name="csv" rows="6" required placeholder="First Name,Last Name,URL,Email Address,Company,Position,Connected On"></textarea></label>
+    <label class="small"><input type="checkbox" name="replace" value="yes"> Replace all contacts (otherwise a CSV adds to them)</label>
+    <button>Import contacts</button>
+  </form>
+  ${d.contactTotal
+    ? html`<form method="post" action="/contacts/remove" class="inline">${csrfField(ctx)}<label class="small"><input type="checkbox" name="confirm" value="yes" required> Remove all ${d.contactTotal} imported contacts</label> <button class="small ghost">Remove</button></form>`
+    : ""}
+</section>`;
   return layout(ctx, "Companies", body);
 }
 

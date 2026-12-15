@@ -17,6 +17,10 @@ import { LCA_PAGE } from "./sources/lca.ts";
 import { desktopNotifier, matchNotice } from "./notify.ts";
 import { createApp, digestFrom } from "./web/server.ts";
 import { digestNotice, digestSince, digestText, localDay } from "./core/digest.ts";
+import { parseContactsAny } from "./core/contacts.ts";
+import { jobsExchange } from "./core/export.ts";
+import { employerKey } from "./sources/h1b.ts";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const HELP = `Job Autopilot: a local job-search radar.
 
@@ -47,6 +51,14 @@ Commands
   lca-import [file...]         Load DOL LCA disclosure workbooks (default: every
                                .xlsx in data/lca; save them there from the DOL
                                Performance Data page), then re-score
+  contacts-import <file> [--replace]
+                               Load people you know for referral asks: a LinkedIn
+                               Connections.csv, any CSV with name and company columns,
+                               or a job-autopilot-contacts/1 JSON file (which replaces
+                               the whole list; --replace does the same for a CSV)
+  jobs-export <file> [--min-score n] [--all]
+                               Write open matches as job-autopilot-jobs/1 JSON for
+                               another local tool (--all keeps blocked jobs)
   list [--search name] [--limit n] [--all]
                                Print the best open matches (--all keeps jobs
                                blocked by work authorisation)
@@ -277,6 +289,41 @@ async function main(argv: string[]): Promise<number> {
       }
       store.close();
       return result.years.length ? 0 : 1;
+    }
+    case "contacts-import": {
+      const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { replace: { type: "boolean" } } });
+      if (positionals.length !== 1) return usage("give one CSV or JSON file, for example a LinkedIn Connections.csv export");
+      let parsed: ReturnType<typeof parseContactsAny>;
+      try {
+        parsed = parseContactsAny(readFileSync(positionals[0] as string, "utf8"));
+      } catch (e) {
+        return usage(`could not read contacts: ${(e as Error).message}`);
+      }
+      const { rows, skipped } = parsed;
+      if (!rows.length) return usage("no contacts found: the CSV needs a name (or first and last name) column and a company column");
+      const store = openStore();
+      const replace = parsed.exchange || Boolean(values.replace);
+      if (!replace && store.contactSource() === "exchange") {
+        store.close();
+        return usage("your contacts came from another tool's export, which is the whole list; add --replace to switch to this CSV");
+      }
+      const r = store.importContacts(rows, parsed.exchange ? "exchange" : "csv", { replace });
+      console.log(`Contacts: ${r.added} added, ${r.updated} updated, ${r.removed} removed${skipped ? `, ${skipped} rows skipped` : ""}; ${store.contactTotal()} in total.`);
+      store.close();
+      return 0;
+    }
+    case "jobs-export": {
+      const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { "min-score": { type: "string" }, all: { type: "boolean" } } });
+      if (positionals.length !== 1) return usage("give one output file, for example jobs.json");
+      const min = Number(values["min-score"] ?? 0);
+      const store = openStore();
+      const config = loadConfig();
+      let jobs = store.listJobs({}).filter((j) => j.stage !== "dismissed" && (j.score?.total ?? 0) >= min);
+      if (!values.all) jobs = jobs.filter((j) => matches(j, DEFAULT_SPEC));
+      writeFileSync(positionals[0] as string, jobsExchange(jobs, `http://127.0.0.1:${config.server.port}/`, employerKey));
+      console.log(`Wrote ${jobs.length} open jobs to ${positionals[0]}.`);
+      store.close();
+      return 0;
     }
     case "stats": {
       const store = openStore();

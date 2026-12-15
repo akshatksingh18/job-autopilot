@@ -122,3 +122,7 @@ form.inline button { font-size: 12px; padding: 2px 8px; }
 form.bank { border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 10px; }
 button.link { background: none; border: none; color: var(--bad); padding: 0; }
 label.check { display: flex; gap: 6px; align-items: center; }
+ul.people { list-style: none; padding: 0; margin: 0 0 12px; }
+ul.people li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+ul.people details { margin-top: 4px; }
+ul.people textarea { margin: 4px 0; }

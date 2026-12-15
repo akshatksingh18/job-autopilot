@@ -32,6 +32,7 @@ import { readRequirements, requirementRead, type AnswerBankEntry, type KitKind }
 import type { PayBenchmark, RequirementRead } from "../core/types.ts";
 import { payBenchmark, type LcaGroup } from "../core/pay.ts";
 import type { LcaAggregate } from "../sources/lca.ts";
+import type { Connection, ContactRow } from "../core/contacts.ts";
 
 export interface StoredKit {
   kind: KitKind;
@@ -210,6 +211,26 @@ const MIGRATIONS: string[] = [
     levels text not null,
     primary key (employer_key, year, title_core, state)
   ) without rowid;
+  `,
+  `
+  create table contacts (
+    id integer primary key,
+    name text not null,
+    company text not null,
+    company_key text not null,
+    title text,
+    url text,
+    email text,
+    connected_on text,
+    strength integer,
+    last_contact text,
+    tier text,
+    referral text,
+    alumni integer not null default 0,
+    source text not null,
+    added_at text not null
+  );
+  create index contacts_company on contacts (company_key);
   `,
 ];
 
@@ -867,6 +888,98 @@ export class Store {
         sponsorName: sp?.name ?? null,
       };
     });
+  }
+
+  /**
+   * Adds imported contacts, updating a person already known by profile URL (or by name at the same
+   * company). With replace, the import is the whole list: everyone else is removed first.
+   */
+  importContacts(rows: ContactRow[], source: string, opts: { replace?: boolean } = {}, now = new Date().toISOString()): { added: number; updated: number; removed: number } {
+    let added = 0;
+    let updated = 0;
+    let removed = 0;
+    this.tx(() => {
+      const seen = new Set<number>();
+      const byUrl = this.db.prepare("select id from contacts where url = ?");
+      const byName = this.db.prepare("select id from contacts where name = ? and company_key = ?");
+      const insert = this.db.prepare(
+        `insert into contacts (name, company, company_key, title, url, email, connected_on, strength, last_contact, tier, referral, alumni, source, added_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const update = this.db.prepare(
+        `update contacts set name = ?, company = ?, company_key = ?, title = ?, url = ?, email = ?, connected_on = ?, strength = ?, last_contact = ?,
+           tier = ?, referral = ?, alumni = ?, source = ? where id = ?`,
+      );
+      for (const r of rows) {
+        const key = employerKey(r.company);
+        if (key.length < 2) continue;
+        const hit = ((r.url ? byUrl.get(r.url) : undefined) ?? byName.get(r.name, key)) as Row | undefined;
+        const facts = [r.title, r.url, r.email, r.connectedOn, r.strength, r.lastContact, r.tier, r.referral, r.alumni ? 1 : 0, source] as const;
+        if (hit && !seen.has(Number(hit.id))) {
+          update.run(r.name, r.company, key, ...facts, Number(hit.id));
+          seen.add(Number(hit.id));
+          updated++;
+        } else if (!hit) {
+          seen.add(Number(insert.run(r.name, r.company, key, ...facts, now).lastInsertRowid));
+          added++;
+        }
+      }
+      if (opts.replace) {
+        const del = this.db.prepare("delete from contacts where id = ?");
+        for (const r of this.db.prepare("select id from contacts").all() as Row[]) {
+          if (!seen.has(Number(r.id))) removed += Number(del.run(Number(r.id)).changes);
+        }
+      }
+    });
+    return { added, updated, removed };
+  }
+
+  /** Where the current contacts came from ("csv" or "exchange"), or undefined when there are none. */
+  contactSource(): string | undefined {
+    const r = this.db.prepare("select source from contacts order by id desc limit 1").get() as Row | undefined;
+    return r ? String(r.source) : undefined;
+  }
+
+  /** People the user knows at a company (or its employer alias), strongest relationship first. */
+  contactsAt(company: string, aliases?: Record<string, string>): Connection[] {
+    const alias = aliasFor(company, aliases);
+    const keys = [...new Set([employerKey(company), ...(alias ? [employerKey(alias)] : [])])].filter((k) => k.length >= 2);
+    if (!keys.length) return [];
+    const rows = this.db
+      .prepare(`select * from contacts where company_key in (${keys.map(() => "?").join(", ")}) order by strength is null, strength desc, last_contact is null, last_contact desc, name`)
+      .all(...keys) as Row[];
+    return rows.map((r) => ({
+      id: Number(r.id),
+      name: String(r.name),
+      company: String(r.company),
+      companyKey: String(r.company_key),
+      title: (r.title as string | null) ?? null,
+      url: (r.url as string | null) ?? null,
+      email: (r.email as string | null) ?? null,
+      connectedOn: (r.connected_on as string | null) ?? null,
+      strength: r.strength === null || r.strength === undefined ? null : Number(r.strength),
+      lastContact: (r.last_contact as string | null) ?? null,
+      tier: (r.tier as string | null) ?? null,
+      referral: (r.referral as string | null) ?? null,
+      alumni: Number(r.alumni) === 1,
+      source: String(r.source),
+      addedAt: String(r.added_at),
+    }));
+  }
+
+  /** Contacts per normalised company name. */
+  contactCounts(): Map<string, number> {
+    const rows = this.db.prepare("select company_key, count(*) as n from contacts group by company_key").all() as Row[];
+    return new Map(rows.map((r) => [String(r.company_key), Number(r.n)]));
+  }
+
+  contactTotal(): number {
+    return Number((this.db.prepare("select count(*) as n from contacts").get() as Row).n);
+  }
+
+  /** Removes every imported contact; returns how many were removed. */
+  removeContacts(): number {
+    return Number(this.db.prepare("delete from contacts").run().changes);
   }
 
   /** Jobs first seen after a time, best first; used for "new since your last visit" and alerts. */

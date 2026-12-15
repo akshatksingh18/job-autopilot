@@ -1,6 +1,7 @@
 // Local web UI. Binds to 127.0.0.1 only, checks Host (DNS rebinding) and Origin plus a per-process
 // token on every POST, and renders posting text as escaped text, never as HTML.
 
+import { parseContactsAny } from "../core/contacts.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -156,6 +157,14 @@ export function createApp(state: AppState): App {
   };
 
   const persistConfig = () => state.persist && saveConfig(state.config);
+  /** How many imported contacts work at a company, through its employer alias too. */
+  const knowsFn = () => {
+    const counts = state.store.contactCounts();
+    return (company: string) => {
+      const alias = aliasFor(company, state.config.employerAliases);
+      return (alias ? counts.get(employerKey(alias)) : undefined) ?? counts.get(employerKey(company)) ?? 0;
+    };
+  };
   const rescore = (ids?: number[]) => state.store.rescoreAll(state.profile, { employerAliases: state.config.employerAliases, resume: state.resume, ids });
 
   const h1bTask = (label: string, run: () => Promise<H1bImportResult> | H1bImportResult) => {
@@ -233,6 +242,7 @@ export function createApp(state: AppState): App {
             lastRefresh,
             seenAt,
             newSinceSeen,
+            knows: knowsFn(),
           }),
         );
       },
@@ -255,6 +265,9 @@ export function createApp(state: AppState): App {
             pay: state.store.lcaLoaded() ? (payBenchmark(job, state.store.lcaGroups(job.company, state.config.employerAliases)) ?? null) : undefined,
             alias: aliasFor(job.company, state.config.employerAliases),
             kit: kitData(job),
+            contacts: state.store.contactsAt(job.company, state.config.employerAliases),
+            contactTotal: state.store.contactTotal(),
+            senderName: [state.profile.contact?.preferredName || state.profile.contact?.firstName, state.profile.contact?.lastName].filter(Boolean).join(" "),
           }),
         );
       },
@@ -631,7 +644,61 @@ export function createApp(state: AppState): App {
         const seen = companies.map((c) => employerKey(c.company)).filter((k) => k.length >= 3);
         const watched = (key: string) => seen.some((k) => key === k || key.startsWith(`${k} `));
         const leaders = h1bLoaded ? state.store.topSponsors({ naicsPrefixes: ["51", "54"], limit: 120 }).filter((l) => !watched(l.key)).slice(0, 40) : [];
-        send(res, 200, companiesPage(page("companies"), { companies, leaders, h1bLoaded }));
+        send(res, 200, companiesPage(page("companies"), { companies, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal() }));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/contacts\/import$/,
+      fn: ({ res, form }) => {
+        let parsed: ReturnType<typeof parseContactsAny>;
+        try {
+          parsed = parseContactsAny(form.get("csv") ?? "");
+        } catch (e) {
+          flash = `No contacts imported: ${(e as Error).message}.`;
+          return redirect(res, "/companies#contacts");
+        }
+        const { rows, skipped } = parsed;
+        if (!rows.length) {
+          flash = "No contacts found: the CSV needs a header row with a name (or first and last name) column and a company column.";
+          return redirect(res, "/companies#contacts");
+        }
+        const replace = parsed.exchange || form.get("replace") === "yes";
+        if (!replace && state.store.contactSource() === "exchange") {
+          flash = "Your contacts came from another tool's export, which is the whole list. Tick \"Replace all contacts\" to switch to this CSV instead.";
+          return redirect(res, "/companies#contacts");
+        }
+        const r = state.store.importContacts(rows, parsed.exchange ? "exchange" : "csv", { replace });
+        flash = `Contacts: ${r.added} added, ${r.updated} updated${r.removed ? `, ${r.removed} removed` : ""}${skipped ? `, ${skipped} rows without a name or company skipped` : ""}.`;
+        redirect(res, "/companies#contacts");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/contacts\/remove$/,
+      fn: ({ res, form }) => {
+        if (form.get("confirm") !== "yes") {
+          flash = "Tick the box to confirm removing your contacts.";
+          return redirect(res, "/companies#contacts");
+        }
+        flash = `Removed ${state.store.removeContacts()} contacts.`;
+        redirect(res, "/companies#contacts");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/referral$/,
+      fn: ({ res, form }, m) => {
+        const job = state.store.getJob(Number(m[1]));
+        if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        const contact = state.store.contactsAt(job.company, state.config.employerAliases).find((c) => c.id === Number(form.get("contact")));
+        if (!contact) return send(res, 400, errorPage(page("job"), 400, "That contact is not listed at this company."));
+        const app = state.store.application(job.id);
+        state.store.setStage(job.id, app?.stage ?? "saved", `Asked ${contact.name} for a referral.`);
+        const due = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+        if (!app?.nextActionAt) state.store.updateApplication(job.id, { nextActionAt: due });
+        flash = `Noted on the timeline; follow-up set for ${due} if none was set.`;
+        redirect(res, `/job/${job.id}`);
       },
     },
     {

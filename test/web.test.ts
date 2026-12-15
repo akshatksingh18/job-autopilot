@@ -320,3 +320,34 @@ test("the extension's fill report moves a new job to Applying, with a token and 
   assert.equal((await log({ url: page, filled: 3 })).status, 200);
   assert.equal(store.application(job!.id)?.stage, "applying", "later stages are left alone");
 });
+
+test("contacts import, show on jobs and companies, record a referral ask, and can be removed", async () => {
+  const csv = "First Name,Last Name,URL,Company,Position\nSam,Example,https://profiles.example.com/sam-example,Acme Robotics Inc,Engineer <b>\n";
+  assert.equal((await post("/contacts/import", { csrf, csv: "nothing useful" }, { origin: base })).status, 303);
+  assert.equal((await post("/contacts/import", { csrf, csv }, { origin: base })).status, 303);
+  const companies = await (await fetch(`${base}/companies`)).text();
+  assert.match(companies, /Contacts: 1 added, 0 updated/);
+  assert.match(companies, /Your contacts <span class="count">1<\/span>/);
+  assert.match(await (await fetch(`${base}/?view=all`)).text(), /1 contact<\/span>/);
+  const job = store.listJobs({ text: "Data Scientist", includeInactive: true })[0]!;
+  const page = await (await fetch(`${base}/job/${job.id}`)).text();
+  assert.match(page, /People you know here <span class="count">1<\/span>/);
+  assert.match(page, /Engineer &lt;b&gt;/, "contact text is escaped");
+  assert.match(page, /Hi Sam,/);
+  const id = store.contactsAt("Acme Robotics")[0]!.id;
+  assert.equal((await post(`/job/${job.id}/referral`, { csrf, contact: "999" }, { origin: base })).status, 400);
+  assert.equal((await post(`/job/${job.id}/referral`, { csrf, contact: String(id) }, { origin: base })).status, 303);
+  assert.ok(store.stageEvents(job.id).some((e) => e.note === "Asked Sam Example for a referral."));
+  assert.ok(store.application(job.id)?.nextActionAt);
+  const exchange = JSON.stringify({ format: "job-autopilot-contacts/1", contacts: [{ name: "Lee Sample", company: "Acme Robotics", activity: 70, tier: "Strong", referral: "Offered" }] });
+  await post("/contacts/import", { csrf, csv: exchange }, { origin: base });
+  assert.match(await (await fetch(`${base}/companies`)).text(), /1 added, 0 updated, 1 removed/);
+  assert.match(await (await fetch(`${base}/job/${job.id}`)).text(), /Strong<\/span>.*Referral: Offered/s);
+  await post("/contacts/import", { csrf, csv }, { origin: base });
+  assert.match(await (await fetch(`${base}/companies`)).text(), /Replace all contacts/);
+  assert.equal(store.contactsAt("Acme Robotics")[0]?.name, "Lee Sample", "a CSV does not add to an exchange list without the box");
+  assert.equal((await post("/contacts/remove", { csrf }, { origin: base })).status, 303);
+  assert.equal(store.contactTotal(), 1, "needs the confirm box");
+  assert.equal((await post("/contacts/remove", { csrf, confirm: "yes" }, { origin: base })).status, 303);
+  assert.equal(store.contactTotal(), 0);
+});

@@ -8,7 +8,7 @@ notes and answers through the local Claude Code CLI on the user's subscription. 
 to a job on its own. Repository: public `akshatksingh18/job-autopilot`.
 
 **Status:** Active; the radar, sponsorship layer (H-1B history and LCA wages), notifications,
-insights, daily digest, application kit and form-filler extension pass local checks
+insights, daily digest, referral helper, application kit and form-filler extension pass local checks
 and GitHub CI; next is the first open goal in `todo.md`.
 
 ## Files
@@ -21,7 +21,7 @@ and GitHub CI; next is the first open goal in `todo.md`.
 - `todo.md` — the iteration roadmap and open work, highest priority first.
 - `package.json`, `package-lock.json`, `tsconfig.json`, `.nvmrc` — Node 24 TypeScript toolchain
   (type stripping, no build step, no runtime dependencies).
-- `src/` — the app: `core/` (types, text, visa, enrichment, scoring, search, digest), `sources/`
+- `src/` — the app: `core/` (types, text, visa, enrichment, scoring, search, digest, contacts), `sources/`
   (HTTP, ATS boards, feeds, USCIS H-1B files, xlsx reader, DOL LCA rows), `db/store.ts`
   (SQLite), `core/apply.ts` (fill pack), `refresh.ts`, `employers.ts` (H-1B and LCA import), `notify.ts`, `ai/` (Claude Code
   runner, evidence checks, kit), `config.ts`, `web/` (server, views, static assets) and `cli.ts`.
