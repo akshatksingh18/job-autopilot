@@ -96,6 +96,12 @@ signing in to job sites for the user, and solving captchas.
   age, minimum score, hide blocked, sponsorship evidence, sources), seeded from `config.json` and
   edited in the UI. "Sponsorship evidence" keeps jobs whose posting says it sponsors or whose
   employer had new-employment H-1B approvals.
+- **Suggested exclusions (Searches page):** a title word or two-word phrase found in three or more
+  distinct dismissed roles (company and title) and in nothing saved or applied to, never one from the
+  target titles, skills or preferred cities. Each shows how many untriaged jobs it touches, with
+  examples, and is applied only by its own button: add it to the profile's avoid keywords (lowers
+  the score and re-scores), exclude it from one saved search, or mark it not useful (undone for all
+  at once). Terms already avoided, or excluded by every enabled search, are not offered.
 - **Job page:** the score breakdown with bars, visa evidence quotes, the employer's H-1B history
   by fiscal year, its pay on file, facts, other postings of the same role, links to the posting and apply page,
   interviews, your history with the company, people you know there, and the description as plain text.

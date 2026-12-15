@@ -22,6 +22,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/enrich.ts` | Seniority, minimum years, country, workplace, salary; `ENRICH_VERSION`. |
 | `core/score.ts` | Explainable 0–100 fit score with parts, flags, hard-mismatch caps and a blocked bit. |
 | `core/search.ts` | Saved-search matching with a reject reason, and dedupe keys. |
+| `core/tuning.ts` | Exclusion suggestions from dismissed titles against kept ones, computed on each view of the Searches page; only the ignored terms are stored (meta `tuning_ignored`). |
 | `core/insights.ts` | Pipeline analytics over application histories: funnel, segments, response time, stale list. |
 | `core/export.ts` | iCalendar (RFC 5545 escaping and folding) and CSV (formula-safe) exports. |
 | `sources/http.ts` | `fetch` with timeout, retry on 429/5xx (honouring Retry-After, capped at 30 s), a swappable fetcher for tests, and `mapLimit`. |

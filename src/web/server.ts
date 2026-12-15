@@ -14,6 +14,7 @@ import type { AtsKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from 
 import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { DEFAULT_SPEC, matches } from "../core/search.ts";
 import { splitList } from "../core/text.ts";
+import { suggestExclusions } from "../core/tuning.ts";
 import type { Store } from "../db/store.ts";
 import { refresh, type RefreshSummary } from "../refresh.ts";
 import { discoverBoards, listingKey, validToken, type DiscoveredBoard } from "../sources/ats.ts";
@@ -187,6 +188,16 @@ export function createApp(state: AppState): App {
     };
   };
   const rescore = (ids?: number[]) => state.store.rescoreAll(state.profile, { employerAliases: state.config.employerAliases, resume: state.resume, ids });
+  const ignoredTerms = (): string[] => splitList(state.store.meta("tuning_ignored") ?? "");
+  const exclusions = () =>
+    suggestExclusions({
+      dismissed: state.store.listJobs({ includeInactive: true, stages: ["dismissed"] }),
+      kept: state.store.listJobs({ includeInactive: true, stages: STAGES.filter((s) => s !== "dismissed") }),
+      open: state.store.listJobs({ stages: ["new"] }),
+      profile: state.profile,
+      searches: state.store.listSearches(),
+      ignored: ignoredTerms(),
+    });
 
   const h1bTask = (label: string, run: () => Promise<H1bImportResult> | H1bImportResult) => {
     if (h1bBusy) return;
@@ -653,7 +664,38 @@ export function createApp(state: AppState): App {
       fn: ({ res, url }) => {
         const all = state.store.listJobs({ stages: ["new"] });
         const edit = Number(url.searchParams.get("edit"));
-        send(res, 200, searchesPage(page("searches"), searchCounts(all), edit ? state.store.getSearch(edit) : undefined, DEFAULT_SPEC));
+        const tuning = { suggestions: exclusions(), ignored: ignoredTerms().length };
+        send(res, 200, searchesPage(page("searches"), searchCounts(all), edit ? state.store.getSearch(edit) : undefined, DEFAULT_SPEC, tuning));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/searches\/suggest$/,
+      fn: ({ res, form }) => {
+        const action = form.get("action");
+        if (action === "reset") {
+          state.store.setMeta("tuning_ignored", "");
+          return redirect(res, "/searches");
+        }
+        // Only a term that is currently suggested can be applied.
+        const found = exclusions().find((s) => s.term === form.get("term"));
+        if (!found) return redirect(res, "/searches");
+        if (action === "ignore") {
+          state.store.setMeta("tuning_ignored", [...ignoredTerms(), found.term].join(", "));
+        } else if (action === "avoid") {
+          state.profile = { ...state.profile, avoidKeywords: [...state.profile.avoidKeywords, found.term] };
+          if (state.persist) saveProfile(state.profile);
+          flash = `Added "${found.term}" to avoid keywords; re-scored ${rescore()} jobs.`;
+        } else if (action === "exclude") {
+          const id = Number(form.get("searchId"));
+          const search = found.searches.some((s) => s.id === id) ? state.store.getSearch(id) : undefined;
+          if (!search) return send(res, 400, errorPage(page("searches"), 400, "Pick a saved search."));
+          state.store.saveSearch({ ...search, spec: { ...search.spec, exclude: [...search.spec.exclude, found.term] } });
+          flash = `"${found.term}" is now excluded from ${search.name}.`;
+        } else {
+          return send(res, 400, errorPage(page("searches"), 400, "Unknown action."));
+        }
+        redirect(res, "/searches");
       },
     },
     {

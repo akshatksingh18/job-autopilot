@@ -7,6 +7,7 @@ import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult,
 import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
 import { ageDays } from "../core/score.ts";
+import type { ExclusionSuggestion } from "../core/tuning.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import type { Board, DiscoveredBoard } from "../sources/ats.ts";
 import type { FetchRun, SponsorLeader } from "../db/store.ts";
@@ -771,7 +772,35 @@ function specFields(spec: SearchSpec): Raw {
   </fieldset>`;
 }
 
-export function searchesPage(ctx: PageContext, searches: { search: SavedSearch; count: number }[], editing: SavedSearch | undefined, defaults: SearchSpec): string {
+/** Title words the user keeps dismissing, each applied only by its own button. */
+function suggestionPanel(ctx: PageContext, suggestions: ExclusionSuggestion[], ignored: number): Raw | string {
+  if (!suggestions.length && !ignored) return "";
+  const action = (term: string, name: string, label: string) =>
+    html`<form method="post" action="/searches/suggest" class="inline">${csrfField(ctx)}<input type="hidden" name="term" value="${term}"><input type="hidden" name="action" value="${name}"><button class="small ghost">${label}</button></form>`;
+  return html`<section class="panel" id="suggestions">
+  <h2>Suggested exclusions</h2>
+  <p class="muted small">Title words from roles you dismissed that appear in nothing you saved or applied to. "Lower score" adds an avoid keyword to your profile, which counts against a job with it in the title or, less, in the description. "Exclude" hides matching titles from one saved search.</p>
+  ${suggestions.length
+    ? html`<table class="list">${suggestions.map(
+        (s) => html`<tr><td><strong>${s.term}</strong><br><span class="muted small">${s.dismissed} dismissed roles; ${s.open} untriaged now${s.examples.length ? `, e.g. ${s.examples.join("; ")}` : ""}</span></td>
+    <td>${action(s.term, "avoid", "Lower score")} ${action(s.term, "ignore", "Not useful")}
+      ${s.searches.length
+        ? html`<form method="post" action="/searches/suggest" class="inline">${csrfField(ctx)}<input type="hidden" name="term" value="${s.term}"><input type="hidden" name="action" value="exclude">
+          <select name="searchId" aria-label="Saved search">${s.searches.map((x) => html`<option value="${x.id}">${x.name}</option>`)}</select> <button class="small ghost">Exclude</button></form>`
+        : ""}</td></tr>`,
+      )}</table>`
+    : html`<p class="muted">Nothing to suggest.</p>`}
+  ${ignored ? html`<form method="post" action="/searches/suggest">${csrfField(ctx)}<input type="hidden" name="action" value="reset"><button class="small ghost">Offer ignored words again (${ignored})</button></form>` : ""}
+</section>`;
+}
+
+export function searchesPage(
+  ctx: PageContext,
+  searches: { search: SavedSearch; count: number }[],
+  editing: SavedSearch | undefined,
+  defaults: SearchSpec,
+  tuning: { suggestions: ExclusionSuggestion[]; ignored: number } = { suggestions: [], ignored: 0 },
+): string {
   const spec = editing?.spec ?? defaults;
   const body = html`
 <div class="cols">
@@ -796,7 +825,8 @@ export function searchesPage(ctx: PageContext, searches: { search: SavedSearch; 
       <button class="primary">Save search</button>
     </form>
   </section>
-</div>`;
+</div>
+${suggestionPanel(ctx, tuning.suggestions, tuning.ignored)}`;
   return layout(ctx, "Searches", body);
 }
 

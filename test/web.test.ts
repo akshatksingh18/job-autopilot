@@ -5,6 +5,7 @@ import { Store } from "../src/db/store.ts";
 import { createApp, type App } from "../src/web/server.ts";
 import { normalizeConfig } from "../src/config.ts";
 import { PROFILE, raw } from "./helpers.ts";
+import { withDefaults } from "../src/core/search.ts";
 import type { AiRequest } from "../src/ai/claude.ts";
 import type { Notice } from "../src/notify.ts";
 import { LcaAggregate } from "../src/sources/lca.ts";
@@ -489,4 +490,32 @@ test("the inbox marks untracked jobs at an employer you already applied to", asy
   assert.match(inbox, /Applied here ×2<\/span>/);
   const own = await (await fetch(`${base}/?view=all&q=Data%20Scientist`)).text();
   assert.doesNotMatch(own, /Applied here/, "a tracked job shows its stage instead");
+});
+
+test("repeatedly dismissed title words are suggested and applied one at a time", async () => {
+  store.upsertListing({
+    listingKey: "lever:globex",
+    complete: true,
+    jobs: ["Alpha", "Beta", "Gamma", "Delta"].map((team, i) => raw({ source: "lever", externalId: `q${i}`, company: "Globex", title: `Quota ${team} Closer ${team} Rep` })),
+  });
+  store.rescoreAll(PROFILE);
+  const jobs = store.listJobs({ text: "Quota " });
+  for (const j of jobs.slice(0, 3)) store.setStage(j.id, "dismissed");
+  const id = store.saveSearch({ name: "Tuning", enabled: true, spec: withDefaults({}) });
+
+  const before = await (await fetch(`${base}/searches`)).text();
+  assert.match(before, /Suggested exclusions/);
+  assert.match(before, /<strong>quota<\/strong>/);
+  assert.match(before, /3 dismissed roles; 1 untriaged now/);
+
+  assert.equal((await post("/searches/suggest", { csrf, term: "quota", action: "exclude", searchId: String(id) })).status, 303);
+  assert.deepEqual(store.getSearch(id)?.spec.exclude, ["quota"]);
+  assert.equal((await post("/searches/suggest", { csrf, term: "closer", action: "ignore" })).status, 303);
+  assert.equal((await post("/searches/suggest", { csrf, term: "rep", action: "avoid" })).status, 303);
+  assert.equal((await post("/searches/suggest", { csrf, term: "anything", action: "avoid" })).status, 303);
+  const profile = await (await fetch(`${base}/profile`)).text();
+  assert.match(profile, /name="avoidKeywords" value="[^"]*\brep\b/);
+  assert.ok(!profile.includes("anything"));
+  assert.doesNotMatch(await (await fetch(`${base}/searches`)).text(), /<strong>(closer|rep)<\/strong>/);
+  store.deleteSearch(id);
 });
