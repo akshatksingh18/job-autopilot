@@ -1117,6 +1117,36 @@ export class Store {
     return new Map(rows.map((r) => [String(r.company_key), Number(r.n)]));
   }
 
+  /** Contacts per employer, with one of the names they were imported under. */
+  contactEmployers(): { company: string; count: number }[] {
+    const rows = this.db.prepare("select min(company) as company, count(*) as n from contacts group by company_key").all() as Row[];
+    return rows.map((r) => ({ company: String(r.company), count: Number(r.n) }));
+  }
+
+  /** Company names of every job, open or closed, that came from the given listings. */
+  companiesFrom(listingKeys: string[]): string[] {
+    if (!listingKeys.length) return [];
+    const rows = this.db.prepare(`select distinct company from jobs where listing_key in (${listingKeys.map(() => "?").join(", ")})`).all(...listingKeys) as Row[];
+    return rows.map((r) => String(r.company));
+  }
+
+  /** Stored requirement reads of jobs that were not dismissed, newest job first. */
+  requirementReads(): { jobId: number; title: string; company: string; dedupeKey: string; output: unknown }[] {
+    const rows = this.db
+      .prepare(
+        `select j.id, j.title, j.company, j.dedupe_key, o.output from ai_outputs o join jobs j on j.id = o.job_id
+         left join applications a on a.job_id = j.id where o.kind = 'requirements' and coalesce(a.stage, '') != 'dismissed' order by j.id desc`,
+      )
+      .all() as Row[];
+    return rows.map((r) => ({
+      jobId: Number(r.id),
+      title: String(r.title),
+      company: String(r.company),
+      dedupeKey: String(r.dedupe_key),
+      output: parseJson<unknown>(r.output, null),
+    }));
+  }
+
   contactTotal(): number {
     return Number((this.db.prepare("select count(*) as n from contacts").get() as Row).n);
   }

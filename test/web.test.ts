@@ -535,3 +535,35 @@ test("repeatedly dismissed title words are suggested and applied one at a time",
   assert.doesNotMatch(await (await fetch(`${base}/searches`)).text(), /<strong>(closer|rep)<\/strong>/);
   store.deleteSearch(id);
 });
+
+test("companies suggests unwatched boards and lets one be turned down", async () => {
+  store.upsertListing({ listingKey: "remotive:all", complete: false, jobs: [raw({ source: "remotive", externalId: "w1", company: "Vandelay", title: "Watch Probe Engineer" })] });
+  const job = store.listJobs({ text: "Watch Probe" })[0]!;
+  store.setStage(job.id, "saved");
+
+  const page = await (await fetch(`${base}/companies`)).text();
+  assert.match(page, /Boards worth watching/);
+  assert.match(page, /<strong>Vandelay<\/strong>/);
+  assert.match(page, /\/sources\?discover=Vandelay/);
+  assert.match(await (await fetch(`${base}/job/${job.id}`)).text(), /Found through a feed/);
+
+  assert.equal((await post("/companies/watch", { csrf, key: "vandelay" }, { origin: base })).status, 303);
+  const after = await (await fetch(`${base}/companies`)).text();
+  assert.doesNotMatch(after, /<strong>Vandelay<\/strong>/);
+  assert.match(after, /Offer turned-down employers again \(1\)/);
+  await post("/companies/watch", { csrf, action: "reset" }, { origin: base });
+  assert.match(await (await fetch(`${base}/companies`)).text(), /<strong>Vandelay<\/strong>/);
+});
+
+test("insights lists skills that read postings keep asking for", async () => {
+  store.upsertListing({
+    listingKey: "greenhouse:gaps",
+    complete: true,
+    jobs: ["g1", "g2"].map((id) => raw({ externalId: id, company: "Gap Co", title: `Gap Role ${id}` })),
+  });
+  for (const j of store.listJobs({ text: "Gap Role" }))
+    store.saveKitOutput(j.id, { kind: "requirements", inputHash: "hash", model: "test", output: { mustSkills: ["Fortran"], niceSkills: [] } });
+  const page = await (await fetch(`${base}/insights`)).text();
+  assert.match(page, /Skills postings ask that you lack/);
+  assert.match(page, /<strong>Fortran<\/strong>/);
+});

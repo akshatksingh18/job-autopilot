@@ -8,6 +8,8 @@ import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
 import { ageDays } from "../core/score.ts";
 import type { ExclusionSuggestion } from "../core/tuning.ts";
+import { watchReason, type WatchSuggestion } from "../core/watch.ts";
+import type { SkillGaps } from "../core/skillgaps.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import type { Board, DiscoveredBoard } from "../sources/ats.ts";
 import type { FetchRun, SponsorLeader } from "../db/store.ts";
@@ -279,6 +281,8 @@ export interface JobData {
   contactTotal: number;
   /** The user's name, to sign referral notes. */
   senderName: string;
+  /** The job came from a feed and the employer's own board is not watched. */
+  unwatchedFeed: boolean;
 }
 
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -657,6 +661,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
       ${j.applyUrl ? html`<a class="button primary" href="${safeUrl(j.applyUrl)}" target="_blank" rel="noopener noreferrer">Apply page</a>` : ""}
       <span class="muted small">Source: ${j.source}${j.source === "remotive" ? " (via Remotive)" : ""} · first seen ${new Date(j.firstSeen).toLocaleDateString()}${j.closedAt ? html` · <b>closed ${new Date(j.closedAt).toLocaleDateString()}</b>` : ""}</span>
     </p>
+    ${d.unwatchedFeed ? html`<p class="muted small">Found through a feed, and you don't watch ${j.company}'s own job board. ${findBoard(j.company)}</p>` : ""}
   </header>
   <div class="cols">
     <section class="panel">
@@ -930,7 +935,19 @@ function segmentTable(title: string, segs: Segment[]): Raw {
   </section>`;
 }
 
-export function insightsPage(ctx: PageContext, d: Insights, staleDays: number): string {
+function gapsPanel(g: SkillGaps): Raw {
+  return html`<section class="panel" id="gaps"><h2>Skills postings ask that you lack</h2>
+  ${g.gaps.length
+    ? html`<p class="muted small">From ${g.read} roles Claude has read, leaving out dismissed ones: skills named by two or more that neither your profile nor your master resume mentions. If you have one, add it to your <a href="/profile">profile</a>.</p>
+      <table class="list compact"><thead><tr><th>Skill</th><th>Roles</th><th>Must-have</th><th>For example</th></tr></thead>
+      ${g.gaps.map((x) => html`<tr><td><strong>${x.skill}</strong></td><td>${x.jobs}</td><td>${x.must || ""}</td><td class="small">${x.examples.map((e, i) => html`${i ? " · " : ""}<a href="/job/${e.jobId}">${e.company}</a>`)}</td></tr>`)}</table>`
+    : html`<p class="muted">${g.read
+        ? `No skill you lack appears in two or more of the ${g.read} roles read so far.`
+        : "Nothing to compare yet. Read requirements on job pages, or run ai-read, to see which skills keep coming up."}</p>`}
+  </section>`;
+}
+
+export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps): string {
   const applied = d.funnel[0]?.count ?? 0;
   const maxWeek = Math.max(1, ...d.weekly.map((w) => w.count));
   const body = html`
@@ -949,6 +966,7 @@ export function insightsPage(ctx: PageContext, d: Insights, staleDays: number): 
     <table class="list compact">${d.weekly.map((w) => html`<tr><td class="nowrap">${w.week}</td><td class="full"><span class="bar wide"><span style="width:${Math.round((w.count / maxWeek) * 100)}%"></span></span></td><td>${w.count}</td></tr>`)}</table>
   </section>
 </div>
+${gapsPanel(gaps)}
 <section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
   <p class="muted small">Applied, unchanged for ${staleDays}+ days and no follow-up date ahead. Send a follow-up or close them out.</p>
   ${d.stale.length
@@ -965,10 +983,26 @@ export interface CompaniesData {
   h1bLoaded: boolean;
   knows: (company: string) => number;
   contactTotal: number;
+  watch: WatchSuggestion[];
+  watchIgnored: number;
+}
+
+function watchPanel(ctx: PageContext, watch: WatchSuggestion[], ignored: number): Raw | string {
+  if (!watch.length && !ignored) return "";
+  return html`<section class="panel" id="watch">
+  <h2>Boards worth watching</h2>
+  <p class="muted small">Employers you applied to, saved, know people at or have a strong feed match from, whose own job board you don't watch. Watching it shows their new roles and when yours closes.</p>
+  ${watch.length
+    ? html`<table class="list compact">${watch.map((s) => html`<tr><td><strong>${s.company}</strong><div class="muted small">${watchReason(s)}</div></td><td class="nowrap">${findBoard(s.company)}
+      <form method="post" action="/companies/watch" class="inline">${csrfField(ctx)}<input type="hidden" name="key" value="${s.key}"><button class="small ghost">Not this one</button></form></td></tr>`)}</table>`
+    : html`<p class="muted">Nothing to suggest.</p>`}
+  ${ignored ? html`<form method="post" action="/companies/watch">${csrfField(ctx)}<input type="hidden" name="action" value="reset"><button class="small ghost">Offer turned-down employers again (${ignored})</button></form>` : ""}
+</section>`;
 }
 
 export function companiesPage(ctx: PageContext, d: CompaniesData): string {
   const body = html`
+${watchPanel(ctx, d.watch, d.watchIgnored)}
 <div class="cols">
   <section class="panel">
     <h2>Companies with open jobs <span class="count">${d.companies.length}</span></h2>

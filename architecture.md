@@ -24,6 +24,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/search.ts` | Saved-search matching with a reject reason, and dedupe keys. |
 | `core/tuning.ts` | Exclusion suggestions from dismissed titles against kept ones, computed on each view of the Searches page; only the ignored terms are stored (meta `tuning_ignored`). |
 | `core/insights.ts` | Pipeline analytics over application histories: funnel, segments, response time, stale list. |
+| `core/watch.ts` | Employers with no watched board that are worth watching (pipeline, contacts, strong feed matches), the watched-name matching and the ranking; only turned-down employers are stored (meta `watch_ignored`). |
+| `core/skillgaps.ts` | Skills that stored requirement reads keep asking for and the profile and resume do not show, computed on each view of Insights. |
 | `core/export.ts` | iCalendar (RFC 5545 escaping and folding) and CSV (formula-safe) exports. |
 | `sources/http.ts` | `fetch` with timeout, retry on 429/5xx (honouring Retry-After, capped at 30 s), a swappable fetcher for tests, and `mapLimit`. |
 | `sources/ats.ts` | Parsers for six ATSs, per-ATS token rules, board URLs, listing keys, SmartRecruiters paging and detail calls (`BoardContext`), slug discovery. |

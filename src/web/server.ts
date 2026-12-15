@@ -9,12 +9,14 @@ import { join } from "node:path";
 import type { Config } from "../config.ts";
 import { PROJECT_ROOT, normalizeProfile, saveConfig, saveProfile, saveResume } from "../config.ts";
 import { cliRunner, type AiRunner } from "../ai/claude.ts";
-import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements } from "../ai/kit.ts";
+import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, readRequirements, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements } from "../ai/kit.ts";
 import type { AtsKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
 import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { DEFAULT_SPEC, matches } from "../core/search.ts";
 import { splitList } from "../core/text.ts";
 import { suggestExclusions } from "../core/tuning.ts";
+import { FEED_SOURCES, watchChecker, watchSuggestions, WATCH_LIMIT } from "../core/watch.ts";
+import { skillGaps } from "../core/skillgaps.ts";
 import { boardProblem, type BoardProblem } from "../core/boardhealth.ts";
 import type { Store } from "../db/store.ts";
 import { refresh, type RefreshSummary } from "../refresh.ts";
@@ -197,6 +199,22 @@ export function createApp(state: AppState): App {
       return rows.filter((r) => keys.has(r.key) && r.dedupeKey !== job.dedupeKey).length;
     };
   };
+  /** Names that count as watched: each board's company (or token) and the companies its jobs name. */
+  const watchedNames = (): string[] => [
+    ...state.config.boards.map((b) => b.company ?? b.token),
+    ...state.store.companiesFrom(state.config.boards.map((b) => listingKey(b))),
+  ];
+  const watchIgnored = (): string[] => splitList(state.store.meta("watch_ignored") ?? "");
+  const toWatch = () =>
+    watchSuggestions({
+      watched: watchedNames(),
+      tracked: state.store.listJobs({ includeInactive: true, stages: STAGES.filter((s) => s !== "dismissed") }).map((j) => ({ company: j.company, stage: j.stage as Stage })),
+      contacts: state.store.contactEmployers(),
+      feedJobs: state.store.listJobs({ stages: ["new"] }).filter((j) => FEED_SOURCES.includes(j.source)).map((j) => ({ company: j.company, score: j.score?.total ?? 0 })),
+      aliases: state.config.employerAliases,
+      alertScore: state.config.alertScore,
+      ignored: new Set(watchIgnored()),
+    });
   const rescore = (ids?: number[]) => state.store.rescoreAll(state.profile, { employerAliases: state.config.employerAliases, resume: state.resume, ids });
   const ignoredTerms = (): string[] => splitList(state.store.meta("tuning_ignored") ?? "");
   const exclusions = () =>
@@ -326,6 +344,7 @@ export function createApp(state: AppState): App {
             contacts: state.store.contactsAt(job.company, state.config.employerAliases),
             contactTotal: state.store.contactTotal(),
             senderName: senderName(),
+            unwatchedFeed: FEED_SOURCES.includes(job.source) && !watchChecker(watchedNames(), state.config.employerAliases)(job.company),
           }),
         );
       },
@@ -813,7 +832,8 @@ export function createApp(state: AppState): App {
       re: /^\/insights$/,
       fn: ({ res }) => {
         const insights = computeInsights(state.store.applicationHistories(), { staleDays: state.config.staleDays });
-        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays));
+        const reads = state.store.requirementReads().map((r) => ({ ...r, requirements: readRequirements(r.output) }));
+        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, state.resume)));
       },
     },
     {
@@ -845,7 +865,20 @@ export function createApp(state: AppState): App {
         const seen = companies.map((c) => employerKey(c.company)).filter((k) => k.length >= 3);
         const watched = (key: string) => seen.some((k) => key === k || key.startsWith(`${k} `));
         const leaders = h1bLoaded ? state.store.topSponsors({ naicsPrefixes: ["51", "54"], limit: 120 }).filter((l) => !watched(l.key)).slice(0, 40) : [];
-        send(res, 200, companiesPage(page("companies"), { companies, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal() }));
+        send(res, 200, companiesPage(page("companies"), { companies, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: toWatch().slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length }));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/companies\/watch$/,
+      fn: ({ res, form }) => {
+        if (form.get("action") === "reset") state.store.setMeta("watch_ignored", "");
+        else {
+          // Only an employer that is currently suggested can be turned down.
+          const found = toWatch().find((s) => s.key === form.get("key"));
+          if (found) state.store.setMeta("watch_ignored", [...watchIgnored(), found.key].join(", "));
+        }
+        redirect(res, "/companies");
       },
     },
     {

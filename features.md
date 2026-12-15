@@ -141,6 +141,13 @@ signing in to job sites for the user, and solving captchas.
 - **Companies page:** every company with open jobs, its best score, pipeline count and latest
   H-1B year; and the busiest tech and professional-services sponsors (NAICS 51 and 54) not yet
   seen in the jobs, each with a "Find board" link into discovery.
+- **Boards worth watching (Companies page):** up to 25 employers whose own job board is not watched
+  but who are in the pipeline (dismissed jobs aside), have an untriaged feed match at or above
+  `alertScore`, or employ a contact, ranked by applications, feed match, saved jobs and people
+  known. A watched board covers its company name or token and the names its jobs carry, allowing
+  for aliases and shorter or unspaced forms. Each has "Find board" and "Not this one" (undone for
+  all at once), and a job that came from a feed says so on its page with the same link. Adding the
+  board stays the user's click.
 - **Pipeline:** stages saved → applying → applied → screening → interviewing → offer, plus outcomes
   (accepted, rejected, withdrawn, no response, dismissed). Each change is a timeline event with an
   optional note. The first "applied" date is kept, and the job keeps notes and a follow-up date.
@@ -151,7 +158,11 @@ signing in to job sites for the user, and solving captchas.
   by score band, sponsorship signal, source and, once sent records name one, resume version. It
   also lists likely-ghosted applications
   (applied, unchanged for `staleDays`, default 21, with no follow-up ahead), each with a
-  one-click "Mark no response". `insights` prints the same in the CLI.
+  one-click "Mark no response". `insights` prints the pipeline figures in the CLI.
+- **Skill gaps (Insights page):** skills that two or more roles Claude has read ask for and neither
+  the profile nor the master resume mentions, must-haves first, with how many roles ask and linked
+  examples. Dismissed jobs are left out and the same role from two sources counts once; nothing new
+  is sent to Claude.
 - **Exports:** follow-up dates and interviews as an `.ics` calendar file (stable event ids, so
   re-importing updates events; interviews are timed events in local time, and a cancelled one is
   exported as cancelled so calendars drop it) and applications as CSV, with cells that start like a formula neutralised.
@@ -218,6 +229,5 @@ signing in to job sites for the user, and solving captchas.
 ## Privacy and safety
 
 - Everything is stored in `data/` on the computer, which Git ignores.
-- The web UI listens on 127.0.0.1 only and rejects foreign Host headers. Every form needs a
-  per-run token and a same-origin Origin. Pages carry a strict Content-Security-Policy, and
-  posting text is escaped and shown as text.
+- The web UI listens on this computer only; its protections are in
+  [architecture.md](architecture.md#security).
