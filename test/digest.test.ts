@@ -33,6 +33,8 @@ const input = {
   ],
   alertScore: 70,
   staleDays: 21,
+  interviews: [],
+  weeklyGoal: 0,
 };
 
 test("the digest gathers new strong matches, due follow-ups, closed saved jobs and ghosted applications", () => {
@@ -49,7 +51,7 @@ test("the digest gathers new strong matches, due follow-ups, closed saved jobs a
 });
 
 test("an empty digest stays quiet", () => {
-  const d = buildDigest({ ...input, open: [], tracked: [], followUps: [], histories: [] }, daysAgo(1), NOW);
+  const d = buildDigest({ ...input, open: [], tracked: [], followUps: [], histories: [], interviews: [] }, daysAgo(1), NOW);
   assert.equal(digestNotice(d), undefined);
   assert.match(digestText(d), /^Nothing needs you since /);
 });

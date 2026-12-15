@@ -33,7 +33,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `employers.ts` | Downloading and importing H-1B files, and importing LCA workbooks, shared by the CLI and web UI. |
 | `notify.ts` | Desktop notifications per platform, with text passed as data. |
 | `core/contacts.ts` | Contacts from a CSV (RFC 4180 reader; LinkedIn's export has notes above the header) or the `job-autopilot-contacts/1` JSON, validated and clamped, and the referral-note text. |
-| `core/digest.ts` | The daily digest (new matches, follow-ups due, closed saved jobs, likely ghosted), its notice and text, its window and once-a-day rule. |
+| `core/digest.ts` | The daily digest (interviews this week, new matches, follow-ups due, closed saved jobs, likely ghosted, weekly goal), its notice and text, its window and once-a-day rule. |
+| `core/interviews.ts` | Interview kinds and outcomes, form validation, the forward-only stage move, local time stamps and the Monday-start week. |
 | `sources/feeds.ts` | Remotive, Arbeitnow and HN parsers, with per-feed minimum intervals. |
 | `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log. |
 | `refresh.ts` | One refresh cycle, the detail-call prefilter, new-match alerts and saved-search seeding. |
@@ -150,6 +151,10 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   `job-autopilot-jobs/1` the other way (company raw and normalised, title, url, score, visa
   status, location, remote, first seen, stage, app link). Files rather than HTTP because a
   `file://` page cannot call the local server without loosening its Origin checks.
+- **Interview times are local wall-clock text.** They are stored as `YYYY-MM-DDTHH:MM` with no
+  zone and exported as iCalendar floating times, so an interview stays at the time the user typed
+  even if the computer's zone changes; "upcoming" compares against local time. The app is
+  single-user and local, so there is no other zone to reconcile.
 - **The digest is a page plus one notification, not email.** Mail to self would need SMTP
   credentials or a mail service (a new network endpoint and a stored secret). A local page and a
   once-a-day desktop notification cover the need with nothing leaving the computer; the
@@ -179,6 +184,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 - `contacts`: people the user knows: name, company and its employer key, title, profile URL,
   email, connected date, strength (0–100), last contact, tier, referral status, alumni flag,
   source (`csv` or `exchange`) and added time.
+- `interviews`: rounds per job: local start time, minutes, kind, with whom, location, notes,
+  outcome (null, `passed`, `rejected` or `cancelled`) and created time; deleted with the job.
 - `lca`: one row per (employer key, fiscal year, title core, state) with an employer name, a
   sample title and SOC code, the filing count, sorted offered and prevailing wages (JSON) and
   wage-level counts; legal and trade names both index a filing.

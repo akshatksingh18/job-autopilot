@@ -1,5 +1,6 @@
 // Local exports: follow-up dates as an iCalendar file, applications as CSV, open jobs as exchange JSON.
 import type { JobRecord } from "./types.ts";
+import { INTERVIEW_KINDS, type UpcomingInterview } from "./interviews.ts";
 
 export interface FollowUp {
   jobId: number;
@@ -39,9 +40,37 @@ function fold(line: string): string {
 
 const stamp = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 
-/** All-day events, one per follow-up; stable UIDs so re-importing updates instead of duplicating. */
-export function followUpsIcs(items: FollowUp[], now = Date.now()): string {
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//job-autopilot//follow-ups//EN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Job follow-ups"];
+/** Local "YYYY-MM-DDTHH:MM" plus minutes, as an iCalendar floating time (no zone: the user's own clock). */
+function floating(at: string, plusMinutes = 0): string | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(at);
+  if (!m) return undefined;
+  const t = new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]! + plusMinutes));
+  return t.toISOString().slice(0, 16).replace(/[-:]/g, "") + "00";
+}
+
+/**
+ * All-day events, one per follow-up, and timed events for interviews; stable UIDs so re-importing
+ * updates instead of duplicating. A cancelled interview stays as a cancelled event so calendars drop it.
+ */
+export function followUpsIcs(items: FollowUp[], now = Date.now(), interviews: UpcomingInterview[] = []): string {
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//job-autopilot//follow-ups//EN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Job follow-ups and interviews"];
+  for (const i of interviews) {
+    const start = floating(i.at);
+    const end = floating(i.at, i.minutes);
+    if (!start || !end) continue;
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:job-${i.jobId}-interview-${i.id}@job-autopilot.local`,
+      `DTSTAMP:${stamp(now)}`,
+      `DTSTART:${start}`,
+      `DTEND:${end}`,
+      fold(`SUMMARY:${icsText(`${INTERVIEW_KINDS[i.kind]} interview: ${i.title} — ${i.company}`)}`),
+      fold(`DESCRIPTION:${icsText([i.withWhom && `With: ${i.withWhom}`, i.notes].filter(Boolean).join("\n"))}`),
+      ...(i.location ? [fold(`LOCATION:${icsText(i.location)}`)] : []),
+      ...(i.outcome === "cancelled" ? ["STATUS:CANCELLED"] : []),
+      "END:VEVENT",
+    );
+  }
   for (const f of items) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) continue;
     const start = f.date.replace(/-/g, "");

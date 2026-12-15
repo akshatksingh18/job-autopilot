@@ -29,6 +29,8 @@ export interface Config {
   digestHour: number | null;
   /** Days after applying when a follow-up date is set automatically (0 = off). */
   followUpDays: number;
+  /** Applications a week to aim for, shown on the Today page (0 = no goal). */
+  weeklyGoal: number;
   /** Days without a stage change after which an applied job is listed as likely ghosted. */
   staleDays: number;
   /** Application-kit drafts through the local Claude Code CLI (subscription login). */
@@ -61,6 +63,7 @@ const DEFAULT_CONFIG: Config = {
   notify: false,
   digestHour: null,
   followUpDays: 7,
+  weeklyGoal: 10,
   staleDays: 21,
   ai: DEFAULT_AI,
 };
@@ -127,6 +130,7 @@ export function normalizeConfig(input: unknown): Config {
     notify: c.notify === true,
     digestHour: typeof c.digestHour === "number" && Number.isInteger(c.digestHour) && c.digestHour >= 0 && c.digestHour <= 23 ? c.digestHour : null,
     followUpDays: typeof c.followUpDays === "number" ? Math.max(0, Math.min(90, Math.round(c.followUpDays))) : DEFAULT_CONFIG.followUpDays,
+    weeklyGoal: typeof c.weeklyGoal === "number" ? Math.max(0, Math.min(200, Math.round(c.weeklyGoal))) : DEFAULT_CONFIG.weeklyGoal,
     staleDays: typeof c.staleDays === "number" ? Math.max(1, Math.min(365, Math.round(c.staleDays))) : DEFAULT_CONFIG.staleDays,
     ai: {
       enabled: ai.enabled === true,

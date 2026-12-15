@@ -6,6 +6,7 @@ import { computeInsights } from "./insights.ts";
 import type { JobRecord } from "./types.ts";
 import type { FollowUp } from "./export.ts";
 import type { Notice } from "../notify.ts";
+import { INTERVIEW_KINDS, interviewWhen, weekProgress, type UpcomingInterview } from "./interviews.ts";
 
 export interface Digest {
   since: string;
@@ -17,6 +18,10 @@ export interface Digest {
   stale: AppHistory[];
   /** Saved or in-progress jobs whose posting closed since `since`. */
   closedTracked: JobRecord[];
+  /** Interviews from the start of today to a week ahead, soonest first. */
+  interviewsSoon: UpcomingInterview[];
+  /** Applications since Monday against the weekly goal (0 = none). */
+  week: { applied: number; goal: number; since: string };
 }
 
 export interface DigestInput {
@@ -28,6 +33,9 @@ export interface DigestInput {
   histories: AppHistory[];
   alertScore: number;
   staleDays: number;
+  /** Interviews from the start of today to a week ahead (the store filters by local time). */
+  interviews: UpcomingInterview[];
+  weeklyGoal: number;
 }
 
 /** Where a digest starts: the last one, capped to the past week, or the past day when there was none. */
@@ -48,21 +56,26 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
     followUpsDue: input.followUps.filter((f) => f.date <= today),
     stale: computeInsights(input.histories, { now, staleDays: input.staleDays }).stale,
     closedTracked: input.tracked.filter((j) => j.closedAt !== null && j.closedAt >= since && j.duplicateOf === null),
+    interviewsSoon: input.interviews,
+    week: weekProgress(input.histories, input.weeklyGoal, new Date(now)),
   };
 }
 
-export const digestEmpty = (d: Digest) => !d.newMatches.length && !d.followUpsDue.length && !d.stale.length && !d.closedTracked.length;
+export const digestEmpty = (d: Digest) =>
+  !d.newMatches.length && !d.followUpsDue.length && !d.stale.length && !d.closedTracked.length && !d.interviewsSoon.length;
 
 /** A desktop notification for the digest; undefined when there is nothing to say. */
 export function digestNotice(d: Digest, url?: string): Notice | undefined {
   if (digestEmpty(d)) return undefined;
   const parts = [
+    d.interviewsSoon.length ? `${d.interviewsSoon.length} interview${d.interviewsSoon.length === 1 ? "" : "s"} this week` : "",
     d.newMatches.length ? `${d.newMatches.length} new match${d.newMatches.length === 1 ? "" : "es"}` : "",
     d.followUpsDue.length ? `${d.followUpsDue.length} follow-up${d.followUpsDue.length === 1 ? "" : "s"} due` : "",
     d.closedTracked.length ? `${d.closedTracked.length} saved job${d.closedTracked.length === 1 ? "" : "s"} closed` : "",
     d.stale.length ? `${d.stale.length} likely ghosted` : "",
   ].filter(Boolean);
   const lines = [
+    ...d.interviewsSoon.slice(0, 2).map((i) => `${interviewWhen(i.at)}: ${INTERVIEW_KINDS[i.kind]}, ${i.company}`),
     ...d.followUpsDue.slice(0, 2).map((f) => `Follow up: ${f.title} — ${f.company}`),
     ...d.newMatches.slice(0, 2).map((j) => `${j.score?.total ?? "–"} · ${j.title} — ${j.company}`),
     ...d.closedTracked.slice(0, 1).map((j) => `Closed: ${j.title} — ${j.company}`),
@@ -72,13 +85,15 @@ export function digestNotice(d: Digest, url?: string): Notice | undefined {
 
 /** Plain-text digest for the terminal. */
 export function digestText(d: Digest): string {
-  if (digestEmpty(d)) return `Nothing needs you since ${d.since.slice(0, 16).replace("T", " ")}.`;
+  if (digestEmpty(d)) return `Nothing needs you since ${d.since.slice(0, 16).replace("T", " ")}.${d.week.goal ? ` This week: ${d.week.applied} of ${d.week.goal} applications.` : ""}`;
   const out: string[] = [];
   const section = (title: string, rows: string[]) => rows.length && out.push(`${title} (${rows.length})`, ...rows.slice(0, 15).map((r) => `  ${r}`), "");
+  section("Interviews this week", d.interviewsSoon.map((i) => `${interviewWhen(i.at)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}`));
   section("Follow-ups due", d.followUpsDue.map((f) => `${f.date}  ${f.title} — ${f.company}  #${f.jobId}`));
   section("New matches", d.newMatches.map((j) => `${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company}  #${j.id}`));
   section("Saved jobs that closed", d.closedTracked.map((j) => `${j.title} — ${j.company}  #${j.id}`));
   section("Likely ghosted", d.stale.map((h) => `since ${h.updatedAt.slice(0, 10)}  ${h.title} — ${h.company}  #${h.jobId}`));
+  if (d.week.goal) out.push(`This week: ${d.week.applied} of ${d.week.goal} applications.`);
   return out.join("\n").trimEnd();
 }
 

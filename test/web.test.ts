@@ -351,3 +351,30 @@ test("contacts import, show on jobs and companies, record a referral ask, and ca
   assert.equal((await post("/contacts/remove", { csrf, confirm: "yes" }, { origin: base })).status, 303);
   assert.equal(store.contactTotal(), 0);
 });
+
+test("interviews are added from the job page, move the stage forward, show on Today and in the calendar", async () => {
+  const job = store.listJobs({ text: "Data Scientist", includeInactive: true })[0]!;
+  store.setStage(job.id, "applied");
+  const d = new Date(Date.now() + 86_400_000);
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  assert.equal((await post(`/job/${job.id}/interviews`, { csrf, date, time: "25:99", kind: "screen" }, { origin: base })).status, 303);
+  assert.equal(store.interviews(job.id).length, 0, "bad time rejected");
+  assert.equal((await post(`/job/${job.id}/interviews`, { csrf, date, time: "10:00", kind: "screen", with: "Sam <b>Example</b>" }, { origin: base })).status, 303);
+  assert.equal(store.application(job.id)?.stage, "screening");
+  const page = await (await fetch(`${base}/job/${job.id}`)).text();
+  assert.match(page, /Recruiter screen <span class="muted">\(45 min\)<\/span> · Sam &lt;b&gt;Example/);
+  const today = await (await fetch(`${base}/today`)).text();
+  assert.match(today, /Interviews this week <span class="count">1<\/span>/);
+  assert.match(await (await fetch(`${base}/export/follow-ups.ics`)).text(), new RegExp(`DTSTART:${date.replace(/-/g, "")}T100000`));
+  const id = store.interviews(job.id)[0]!.id;
+  assert.equal((await post(`/job/${job.id}/interviews/${id}`, { csrf, outcome: "bogus" }, { origin: base })).status, 400);
+  await post(`/job/${job.id}/interviews/${id}`, { csrf, outcome: "passed" }, { origin: base });
+  assert.equal(store.interviews(job.id)[0]?.outcome, "passed");
+  assert.equal((await post(`/job/${job.id + 999}/interviews/${id}`, { csrf, action: "remove" }, { origin: base })).status, 404);
+  await post(`/job/${job.id}/interviews/${id}`, { csrf, action: "remove" }, { origin: base });
+  assert.equal(store.interviews(job.id).length, 0);
+  await post("/goal", { csrf, weeklyGoal: "3" }, { origin: base });
+  assert.match(await (await fetch(`${base}/today`)).text(), /\/3<\/b><span>applied this week/);
+  await post("/goal", { csrf, weeklyGoal: "-1" }, { origin: base });
+  assert.match(await (await fetch(`${base}/today`)).text(), /whole number from 0/);
+});

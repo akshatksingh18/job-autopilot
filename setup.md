@@ -28,7 +28,7 @@ node src/cli.ts init
   `smartrecruiters`, `recruitee` or `workable`, and `token` is the board name from the company's
   careers URL), turn feeds on or off, seed saved searches, and set `server.port` (default 4517),
   `server.refreshHours` (0 = manual), `alertScore` (default 70), `followUpDays` (default 7; 0
-  turns automatic follow-up dates off), `staleDays` (default 21) and `employerAliases` (job
+  turns automatic follow-up dates off), `staleDays` (default 21), `weeklyGoal` (default 10 applications from Monday; 0 hides it) and `employerAliases` (job
   company name → USCIS employer name; the job page edits it).
 
 Find a company's board token with `node src/cli.ts discover "Company Name"`. It probes the usual
@@ -79,7 +79,7 @@ for a desktop notification when a refresh finds new matches; **Send a test** the
 the system shows it. **Daily digest** on Sources (`digestHour`, 0–23, `null` = off) adds one
 notification a day after that hour while `serve` runs. Without the server, schedule
 `node src/cli.ts digest --notify` with Windows Task Scheduler, cron or launchd instead. The Pipeline page links the
-follow-up calendar (`.ics`, importable into any calendar app) and the applications CSV. `node src/cli.ts help` prints them.
+follow-up and interview calendar (`.ics`, importable into any calendar app) and the applications CSV. `node src/cli.ts help` prints them.
 
 Claude drafts need Claude Code installed and signed in with the subscription (`claude auth
 status` shows `"authMethod": "claude.ai"`). Then turn them on under **Materials** (or set

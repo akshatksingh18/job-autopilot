@@ -1,0 +1,94 @@
+// Interview rounds per job and the weekly application goal. Pure functions; times are the user's
+// local wall-clock time ("YYYY-MM-DDTHH:MM"), as typed into the form and shown in calendars.
+import type { AppHistory } from "./insights.ts";
+import type { Stage } from "./types.ts";
+
+export const INTERVIEW_KINDS = {
+  screen: "Recruiter screen",
+  hiring_manager: "Hiring manager",
+  technical: "Technical",
+  onsite: "Onsite or loop",
+  final: "Final",
+  other: "Other",
+} as const;
+export type InterviewKind = keyof typeof INTERVIEW_KINDS;
+
+export const INTERVIEW_OUTCOMES = { passed: "Passed", rejected: "Not moving on", cancelled: "Cancelled" } as const;
+export type InterviewOutcome = keyof typeof INTERVIEW_OUTCOMES;
+
+export interface InterviewInput {
+  /** Local time, YYYY-MM-DDTHH:MM. */
+  at: string;
+  minutes: number;
+  kind: InterviewKind;
+  withWhom: string;
+  location: string;
+  notes: string;
+}
+
+export interface Interview extends InterviewInput {
+  id: number;
+  jobId: number;
+  outcome: InterviewOutcome | null;
+}
+
+export interface UpcomingInterview extends Interview {
+  title: string;
+  company: string;
+}
+
+/** A validated interview from form fields, or an error message. */
+export function parseInterview(f: { get(name: string): string | null }): InterviewInput | string {
+  const date = f.get("date") ?? "";
+  const time = f.get("time") ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return "Pick a date for the interview.";
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return "Pick a time for the interview.";
+  const kind = f.get("kind") ?? "";
+  if (!(kind in INTERVIEW_KINDS)) return "Pick the kind of interview.";
+  const minutes = Number(f.get("minutes") || 45);
+  return {
+    at: `${date}T${time}`,
+    minutes: Number.isFinite(minutes) ? Math.max(5, Math.min(600, Math.round(minutes))) : 45,
+    kind: kind as InterviewKind,
+    withWhom: (f.get("with") ?? "").trim().slice(0, 200),
+    location: (f.get("location") ?? "").trim().slice(0, 500),
+    notes: (f.get("notes") ?? "").trim().slice(0, 5000),
+  };
+}
+
+const EARLY: (Stage | undefined)[] = [undefined, "saved", "applying", "applied"];
+
+/**
+ * The stage a newly scheduled interview moves the job to, or undefined to leave it: a recruiter
+ * screen means Screening, anything else Interviewing; never backwards, never past an outcome.
+ */
+export function stageAfterScheduling(kind: InterviewKind, current: Stage | undefined): Stage | undefined {
+  if (kind === "screen") return EARLY.includes(current) ? "screening" : undefined;
+  return EARLY.includes(current) || current === "screening" ? "interviewing" : undefined;
+}
+
+export function localStamp(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Monday 00:00 local time of the week containing `now`. */
+export function weekStart(now: Date): Date {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+}
+
+/** Applications first marked applied since Monday, against the weekly goal (0 = no goal). */
+export function weekProgress(histories: AppHistory[], goal: number, now: Date): { applied: number; goal: number; since: string } {
+  const since = weekStart(now).toISOString();
+  return { applied: histories.filter((h) => h.appliedAt !== null && h.appliedAt >= since).length, goal, since };
+}
+
+/** "Tue 6 Jan, 14:00" in the user's locale-neutral short form. */
+export function interviewWhen(at: string): string {
+  const [date = "", time = ""] = at.split("T");
+  const d = new Date(`${date}T00:00:00Z`);
+  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()] ?? "";
+  return `${day} ${date}, ${time}`;
+}

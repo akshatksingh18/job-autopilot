@@ -71,11 +71,13 @@ signing in to job sites for the user, and solving captchas.
 ## Working the search
 
 - **Today page (daily digest):** what needs attention, for the past day, three days or week:
-  follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), saved or
+  interviews from today to a week ahead, follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), saved or
   in-progress jobs whose posting closed, and applications that look ghosted. The same digest
   comes as one desktop notification a day after `digestHour` while `serve` runs (Sources page
   setting; needs `notify`), or from `digest --notify`, which an OS scheduler can run; it covers
-  the time since the last digest, at most a week.
+  the time since the last digest, at most a week. A weekly goal (`weeklyGoal`, default 10, edited
+  on Today; 0 hides it) shows applications since Monday as a tile and progress bar, and in the
+  digest text.
 - **Inbox:** stat tiles (open, new in 24 hours, companies, applied, interviewing, duplicates
   merged), tabs per saved search with counts, a New / All open / Dismissed view, a text filter,
   one-click Save or Dismiss, an "H-1B n new" badge, and "New" markers on jobs first seen since
@@ -86,7 +88,12 @@ signing in to job sites for the user, and solving captchas.
   employer had new-employment H-1B approvals.
 - **Job page:** the score breakdown with bars, visa evidence quotes, the employer's H-1B history
   by fiscal year, its pay on file, facts, other postings of the same role, links to the posting and apply page,
-  people you know there, and the description as plain text.
+  interviews, people you know there, and the description as plain text.
+- **Interviews:** each job keeps its rounds (local date and time, length, kind: recruiter screen,
+  hiring manager, technical, onsite, final or other; who, where, prep notes) with an outcome of
+  passed, not moving on or cancelled. Adding one notes it on the timeline and moves the job
+  forward (a screen to Screening, any other round to Interviewing), never backwards. A video link
+  shows as "join link".
 - **Referral helper:** contacts come from a CSV the user exports (a LinkedIn `Connections.csv` or
   any sheet with name and company columns) or from a `job-autopilot-contacts/1` JSON file a local
   networking tool writes, pasted on Companies or loaded with `contacts-import`. They match job
@@ -110,8 +117,9 @@ signing in to job sites for the user, and solving captchas.
   also lists likely-ghosted applications
   (applied, unchanged for `staleDays`, default 21, with no follow-up ahead), each with a
   one-click "Mark no response". `insights` prints the same in the CLI.
-- **Exports:** follow-up dates as an `.ics` calendar file (stable event ids, so re-importing
-  updates events) and applications as CSV, with cells that start like a formula neutralised.
+- **Exports:** follow-up dates and interviews as an `.ics` calendar file (stable event ids, so
+  re-importing updates events; interviews are timed events in local time, and a cancelled one is
+  exported as cancelled so calendars drop it) and applications as CSV, with cells that start like a formula neutralised.
   `jobs-export <file>` writes open matches as `job-autopilot-jobs/1` JSON (job facts, score, visa
   signal, stage and a link back to the app; no profile data) for a local networking tool to show
   next to the people it knows; the user picks the path, outside the repository.

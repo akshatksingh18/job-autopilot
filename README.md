@@ -11,11 +11,13 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Ar
 - compares pay with the wages the employer filed on certified H-1B Labor Condition Applications
   for similar titles (public DOL data you save locally), and estimates it when a posting has none;
 - optionally shows a desktop notification when a refresh finds new strong matches, and a Today
-  page (plus one notification a day) with follow-ups due, new matches, saved jobs that closed and
+  page (plus one notification a day) with interviews this week, a weekly application goal,
+  follow-ups due, new matches, saved jobs that closed and
   applications that look ghosted;
 - merges duplicates across sources, marks closed jobs and spots reposted roles;
 - tracks your applications through a pipeline with notes and follow-ups, shows which kinds of
-  applications get answers, and exports follow-ups to your calendar;
+  applications get answers, keeps each interview round with its outcome, and exports follow-ups
+  and interviews to your calendar;
 - shows people you know at each company from your own contacts export, strongest first, with a
   referral note to copy, and exchanges files with a local networking dashboard;
 - optionally, through your Claude Code login, reads each posting's requirements and drafts resume

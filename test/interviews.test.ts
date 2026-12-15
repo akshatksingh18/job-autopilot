@@ -1,0 +1,61 @@
+// Synthetic data only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { interviewWhen, localStamp, parseInterview, stageAfterScheduling, weekProgress, weekStart } from "../src/core/interviews.ts";
+import { followUpsIcs } from "../src/core/export.ts";
+import { Store } from "../src/db/store.ts";
+import { raw } from "./helpers.ts";
+
+const form = (o: Record<string, string>) => new URLSearchParams(o);
+
+test("interview form input is validated and clamped", () => {
+  assert.deepEqual(parseInterview(form({ date: "2026-01-06", time: "14:30", kind: "technical", minutes: "9999", with: " Sam Example ", location: "https://meet.example.com/x" })), {
+    at: "2026-01-06T14:30", minutes: 600, kind: "technical", withWhom: "Sam Example", location: "https://meet.example.com/x", notes: "",
+  });
+  assert.equal(parseInterview(form({ date: "", time: "14:30", kind: "screen" })), "Pick a date for the interview.");
+  assert.equal(parseInterview(form({ date: "2026-01-06", time: "25:00", kind: "screen" })), "Pick a time for the interview.");
+  assert.equal(parseInterview(form({ date: "2026-01-06", time: "09:00", kind: "lunch" })), "Pick the kind of interview.");
+  assert.equal((parseInterview(form({ date: "2026-01-06", time: "09:00", kind: "screen" })) as { minutes: number }).minutes, 45);
+});
+
+test("scheduling moves a job forward only", () => {
+  assert.equal(stageAfterScheduling("screen", undefined), "screening");
+  assert.equal(stageAfterScheduling("screen", "applied"), "screening");
+  assert.equal(stageAfterScheduling("screen", "interviewing"), undefined);
+  assert.equal(stageAfterScheduling("technical", "screening"), "interviewing");
+  assert.equal(stageAfterScheduling("final", "interviewing"), undefined);
+  assert.equal(stageAfterScheduling("onsite", "offer"), undefined);
+  assert.equal(stageAfterScheduling("onsite", "rejected"), undefined);
+});
+
+test("the week starts on Monday and counts applications since then", () => {
+  const wed = new Date(2026, 0, 7, 15, 0);
+  assert.equal(localStamp(weekStart(wed)), "2026-01-05T00:00");
+  assert.equal(localStamp(weekStart(new Date(2026, 0, 11, 23, 0))), "2026-01-05T00:00", "Sunday belongs to the week before");
+  const h = (appliedAt: string | null) => ({ appliedAt }) as never;
+  const p = weekProgress([h(new Date(2026, 0, 6, 10).toISOString()), h(new Date(2026, 0, 2).toISOString()), h(null)], 10, wed);
+  assert.equal(p.applied, 1);
+  assert.equal(p.goal, 10);
+  assert.equal(interviewWhen("2026-01-06T14:30"), "Tue 2026-01-06, 14:30");
+});
+
+test("interviews are stored per job, listed by local time and exported as floating calendar events", () => {
+  const st = new Store(":memory:");
+  st.upsertListing({ listingKey: "greenhouse:acme", complete: true, jobs: [raw({ externalId: "1", title: "ML Engineer" })] });
+  const job = st.listJobs()[0]!;
+  const a = st.addInterview(job.id, { at: "2026-01-06T14:30", minutes: 60, kind: "technical", withWhom: "Sam Example", location: "Room 1, Building 2", notes: "Bring examples" });
+  const b = st.addInterview(job.id, { at: "2026-01-05T09:00", minutes: 30, kind: "screen", withWhom: "", location: "", notes: "" });
+  assert.deepEqual(st.interviews(job.id).map((i) => i.id), [b, a]);
+  assert.deepEqual(st.upcomingInterviews("2026-01-06T00:00", "2026-01-13T00:00").map((i) => [i.id, i.title]), [[a, "ML Engineer"]]);
+  assert.equal(st.setInterviewOutcome(job.id, a, "cancelled"), true);
+  assert.equal(st.setInterviewOutcome(job.id + 1, a, "passed"), false, "interview must belong to the job");
+  assert.deepEqual(st.upcomingInterviews("2026-01-06T00:00", "2026-01-13T00:00"), [], "cancelled ones are not upcoming");
+  const ics = followUpsIcs([], Date.UTC(2026, 0, 1), st.allInterviews());
+  assert.match(ics, /UID:job-\d+-interview-\d+@job-autopilot\.local\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260106T143000\r\nDTEND:20260106T153000/);
+  assert.match(ics, /LOCATION:Room 1\\, Building 2/);
+  assert.match(ics, /STATUS:CANCELLED/);
+  assert.match(ics, /DTSTART:20260105T090000\r\nDTEND:20260105T093000/);
+  assert.equal(st.removeInterview(job.id, b), true);
+  assert.equal(st.interviews(job.id).length, 1);
+  st.close();
+});

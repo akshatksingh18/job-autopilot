@@ -126,3 +126,6 @@ ul.people { list-style: none; padding: 0; margin: 0 0 12px; }
 ul.people li { padding: 6px 0; border-bottom: 1px solid var(--line); }
 ul.people details { margin-top: 4px; }
 ul.people textarea { margin: 4px 0; }
+label input.narrow, input.narrow { width: 6em; display: inline-block; margin-top: 0; }
+.goal { display: flex; gap: 10px; align-items: center; margin: 4px 0 8px; }
+.goal progress { width: 220px; height: 10px; accent-color: var(--accent); }

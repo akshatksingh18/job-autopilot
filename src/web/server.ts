@@ -26,6 +26,7 @@ import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
 import { computeInsights } from "../core/insights.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
 import { aliasFor } from "../db/store.ts";
+import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, localStamp, parseInterview, stageAfterScheduling, type InterviewOutcome } from "../core/interviews.ts";
 import {
   companiesPage,
   insightsPage,
@@ -98,6 +99,12 @@ export function digestFrom(store: Store, config: Config, since: string, now = Da
       histories: store.applicationHistories(),
       alertScore: config.alertScore,
       staleDays: config.staleDays,
+      interviews: (() => {
+        const today = new Date(now);
+        today.setHours(0, 0, 0, 0);
+        return store.upcomingInterviews(localStamp(today), localStamp(new Date(today.getTime() + 8 * 86_400_000)));
+      })(),
+      weeklyGoal: config.weeklyGoal,
     },
     since,
     now,
@@ -265,6 +272,7 @@ export function createApp(state: AppState): App {
             pay: state.store.lcaLoaded() ? (payBenchmark(job, state.store.lcaGroups(job.company, state.config.employerAliases)) ?? null) : undefined,
             alias: aliasFor(job.company, state.config.employerAliases),
             kit: kitData(job),
+            interviews: state.store.interviews(job.id),
             contacts: state.store.contactsAt(job.company, state.config.employerAliases),
             contactTotal: state.store.contactTotal(),
             senderName: [state.profile.contact?.preferredName || state.profile.contact?.firstName, state.profile.contact?.lastName].filter(Boolean).join(" "),
@@ -474,6 +482,57 @@ export function createApp(state: AppState): App {
       },
     },
     {
+      method: "POST",
+      re: /^\/job\/(\d+)\/interviews$/,
+      fn: ({ res, form }, m) => {
+        const job = state.store.getJob(Number(m[1]));
+        if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        const parsed = parseInterview(form);
+        if (typeof parsed === "string") {
+          flash = parsed;
+          return redirect(res, `/job/${job.id}#interviews`);
+        }
+        state.store.addInterview(job.id, parsed);
+        const next = stageAfterScheduling(parsed.kind, state.store.application(job.id)?.stage);
+        if (next) state.store.setStage(job.id, next, `${INTERVIEW_KINDS[parsed.kind]} interview scheduled for ${parsed.at.replace("T", " ")}.`);
+        flash = `Interview added${next ? ` and the job moved to ${next === "screening" ? "Screening" : "Interviewing"}` : ""}. It is in the calendar export on Pipeline.`;
+        redirect(res, `/job/${job.id}#interviews`);
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/interviews\/(\d+)$/,
+      fn: ({ res, form }, m) => {
+        const jobId = Number(m[1]);
+        const id = Number(m[2]);
+        if (form.get("action") === "remove") {
+          if (!state.store.removeInterview(jobId, id)) return send(res, 404, errorPage(page("job"), 404, "Interview not found."));
+          flash = "Interview removed.";
+        } else {
+          const outcome = form.get("outcome") ?? "";
+          if (outcome !== "" && !(outcome in INTERVIEW_OUTCOMES)) return send(res, 400, errorPage(page("job"), 400, "Unknown outcome."));
+          if (!state.store.setInterviewOutcome(jobId, id, (outcome || null) as InterviewOutcome | null)) return send(res, 404, errorPage(page("job"), 404, "Interview not found."));
+          flash = outcome ? `Marked ${INTERVIEW_OUTCOMES[outcome as InterviewOutcome].toLowerCase()}.` : "Outcome cleared.";
+        }
+        redirect(res, `/job/${jobId}#interviews`);
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/goal$/,
+      fn: ({ res, form }) => {
+        const n = Number(form.get("weeklyGoal"));
+        if (!Number.isInteger(n) || n < 0 || n > 200) {
+          flash = "The weekly goal is a whole number from 0 (no goal) to 200.";
+        } else {
+          state.config.weeklyGoal = n;
+          persistConfig();
+          flash = n ? `Weekly goal: ${n} applications.` : "Weekly goal turned off.";
+        }
+        redirect(res, "/today");
+      },
+    },
+    {
       method: "GET",
       re: /^\/today$/,
       fn: ({ res, url }) => {
@@ -620,7 +679,7 @@ export function createApp(state: AppState): App {
       re: /^\/export\/follow-ups\.ics$/,
       fn: ({ res }) => {
         res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "text/calendar; charset=utf-8", "content-disposition": 'attachment; filename="job-follow-ups.ics"' });
-        res.end(followUpsIcs(state.store.followUps()));
+        res.end(followUpsIcs(state.store.followUps(), Date.now(), state.store.allInterviews()));
       },
     },
     {

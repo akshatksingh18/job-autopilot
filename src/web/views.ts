@@ -15,6 +15,7 @@ import type { ResumeVersion, SentRecord, StoredKit } from "../db/store.ts";
 import { LCA_PAGE } from "../sources/lca.ts";
 import type { AiConfig } from "../ai/claude.ts";
 import { digestEmpty, type Digest } from "../core/digest.ts";
+import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, type Interview } from "../core/interviews.ts";
 
 export interface PageContext {
   csrf: string;
@@ -195,15 +196,22 @@ export function todayPage(ctx: PageContext, d: Digest, days: number): string {
     [7, "Past week"],
   ];
   const jobLink = (id: number, title: string, company: string) => html`<a href="/job/${id}">${title}</a> <span class="muted">· ${company}</span>`;
+  const w = d.week;
   const body = html`
 <section class="stats">
+  ${w.goal ? html`<div><b>${w.applied}/${w.goal}</b><span>applied this week</span></div>` : ""}
+  <div><b>${d.interviewsSoon.length}</b><span>interviews this week</span></div>
   <div><b>${d.followUpsDue.length}</b><span>follow-ups due</span></div>
   <div><b>${d.newMatches.length}</b><span>new matches</span></div>
   <div><b>${d.closedTracked.length}</b><span>saved jobs closed</span></div>
   <div><b>${d.stale.length}</b><span>likely ghosted</span></div>
 </section>
 <div class="tabs">${choices.map(([n, label]) => html`<a class="tab ${n === days ? "on" : ""}" href="/today?days=${n}">${label}</a>`)}</div>
+${w.goal ? html`<div class="goal"><progress max="${w.goal}" value="${Math.min(w.applied, w.goal)}"></progress> <span class="muted small">${w.applied >= w.goal ? "Weekly goal reached." : `${w.goal - w.applied} more application${w.goal - w.applied === 1 ? "" : "s"} to reach this week's goal.`}</span></div>` : ""}
+<form method="post" action="/goal" class="inline small">${csrfField(ctx)}<label class="small">Weekly goal <input type="number" name="weeklyGoal" min="0" max="200" value="${w.goal}" class="narrow"></label> <button class="small ghost">Save</button> <span class="muted small">applications from Monday; 0 hides it</span></form>
 ${digestEmpty(d) ? html`<p class="empty">Nothing needs you. New matches show up here after a refresh.</p>` : ""}
+${d.interviewsSoon.length ? html`<section class="panel"><h2>Interviews this week <span class="count">${d.interviewsSoon.length}</span></h2>
+  <table class="list compact">${d.interviewsSoon.map((i) => html`<tr><td class="nowrap">${interviewWhen(i.at)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}${i.withWhom ? ` · ${i.withWhom}` : ""}</td></tr>`)}</table></section>` : ""}
 ${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span class="count">${d.followUpsDue.length}</span></h2>
   <table class="list compact">${d.followUpsDue.map((f) => html`<tr><td>${jobLink(f.jobId, f.title, f.company)}</td><td class="muted nowrap">${STAGE_LABELS[f.stage as Stage] ?? f.stage}</td><td class="muted nowrap">due ${f.date}</td></tr>`)}</table></section>` : ""}
 ${d.newMatches.length ? html`<section class="panel"><h2>New matches <span class="count">${d.newMatches.length}</span></h2>
@@ -229,10 +237,38 @@ export interface JobData {
   kit: KitData;
   /** undefined: no LCA data loaded; null: loaded, no employer match. */
   pay: PayBenchmark | null | undefined;
+  interviews: Interview[];
   contacts: Connection[];
   contactTotal: number;
   /** The user's name, to sign referral notes. */
   senderName: string;
+}
+
+function interviewsSection(ctx: PageContext, d: JobData): Raw {
+  const j = d.job;
+  const place = (loc: string) => (/^https?:\/\//i.test(loc) ? html`<a href="${safeUrl(loc)}" target="_blank" rel="noopener noreferrer">join link</a>` : loc);
+  return html`<h3 id="interviews">Interviews${d.interviews.length ? html` <span class="count">${d.interviews.length}</span>` : ""}</h3>
+    ${d.interviews.length
+      ? html`<ul class="people">${d.interviews.map(
+          (i) => html`<li><b>${interviewWhen(i.at)}</b> · ${INTERVIEW_KINDS[i.kind]} <span class="muted">(${i.minutes} min)</span>${i.withWhom ? html` · ${i.withWhom}` : ""}${i.location ? html` · ${place(i.location)}` : ""}
+            ${i.notes ? html`<div class="muted small">${i.notes}</div>` : ""}
+            <form method="post" action="/job/${j.id}/interviews/${i.id}" class="inline">${csrfField(ctx)}
+              <select name="outcome" data-autosubmit><option value="">Outcome pending</option>${Object.entries(INTERVIEW_OUTCOMES).map(([v, l]) => html`<option value="${v}" ${raw(i.outcome === v ? "selected" : "")}>${l}</option>`)}</select>
+              <noscript><button class="small">Save</button></noscript></form>
+            <form method="post" action="/job/${j.id}/interviews/${i.id}" class="inline">${csrfField(ctx)}<input type="hidden" name="action" value="remove"><button class="small ghost">Remove</button></form></li>`,
+        )}</ul>`
+      : ""}
+    <details><summary class="small">Add an interview</summary>
+      <form method="post" action="/job/${j.id}/interviews" class="stack">${csrfField(ctx)}
+        <div class="row"><label>Date <input type="date" name="date" required></label><label>Time <input type="time" name="time" required></label><label>Minutes <input type="number" name="minutes" value="45" min="5" max="600" class="narrow"></label></div>
+        <label>Kind <select name="kind">${Object.entries(INTERVIEW_KINDS).map(([v, l]) => html`<option value="${v}">${l}</option>`)}</select></label>
+        <label>With <input name="with" maxlength="200" placeholder="Names and roles"></label>
+        <label>Where <input name="location" maxlength="500" placeholder="Video link, phone or address"></label>
+        <label>Prep notes <textarea name="notes" rows="3"></textarea></label>
+        <button>Add interview</button>
+        <p class="muted small">Times are your local time. A screen moves the job to Screening, any other round to Interviewing; it never moves a job backwards.</p>
+      </form>
+    </details>`;
 }
 
 function peopleSection(ctx: PageContext, d: JobData): Raw | string {
@@ -523,6 +559,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
         <label>Notes <textarea name="notes" rows="5">${d.application?.notes ?? ""}</textarea></label>
         <button>Save notes</button>
       </form>
+      ${interviewsSection(ctx, d)}
       ${peopleSection(ctx, d)}
       ${d.events.length ? html`<h3>Timeline</h3><ol class="timeline">${d.events.map((e) => html`<li><b>${STAGE_LABELS[e.stage as Stage] ?? e.stage}</b> <span class="muted">${new Date(e.at).toLocaleString()}</span>${e.note ? html`<div>${e.note}</div>` : ""}</li>`)}</ol>` : ""}
       ${d.related.length ? html`<h3>Same role elsewhere</h3><ul class="related">${d.related.map((r) => html`<li><a href="/job/${r.id}">${r.source}</a> <span class="muted">${r.closedAt ? `closed ${new Date(r.closedAt).toLocaleDateString()}` : r.duplicateOf ? "duplicate" : "open"} · first seen ${new Date(r.firstSeen).toLocaleDateString()}</span></li>`)}</ul>` : ""}

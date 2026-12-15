@@ -33,6 +33,7 @@ import type { PayBenchmark, RequirementRead } from "../core/types.ts";
 import { payBenchmark, type LcaGroup } from "../core/pay.ts";
 import type { LcaAggregate } from "../sources/lca.ts";
 import type { Connection, ContactRow } from "../core/contacts.ts";
+import type { Interview, InterviewInput, InterviewKind, InterviewOutcome, UpcomingInterview } from "../core/interviews.ts";
 
 export interface StoredKit {
   kind: KitKind;
@@ -232,6 +233,22 @@ const MIGRATIONS: string[] = [
   );
   create index contacts_company on contacts (company_key);
   `,
+  `
+  create table interviews (
+    id integer primary key,
+    job_id integer not null references jobs (id) on delete cascade,
+    at text not null,
+    minutes integer not null,
+    kind text not null,
+    with_whom text not null default '',
+    location text not null default '',
+    notes text not null default '',
+    outcome text,
+    created_at text not null
+  );
+  create index interviews_at on interviews (at);
+  create index interviews_job on interviews (job_id);
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -311,6 +328,20 @@ function parseJson<T>(v: SQLInputValue | undefined, fallback: T): T {
 }
 
 const s = (v: SQLInputValue | undefined): string | null => (v === null || v === undefined ? null : String(v));
+
+function interviewRow(r: Row): Interview {
+  return {
+    id: Number(r.id),
+    jobId: Number(r.job_id),
+    at: String(r.at),
+    minutes: Number(r.minutes),
+    kind: String(r.kind) as InterviewKind,
+    withWhom: String(r.with_whom ?? ""),
+    location: String(r.location ?? ""),
+    notes: String(r.notes ?? ""),
+    outcome: (s(r.outcome) as InterviewOutcome | null) ?? null,
+  };
+}
 const n = (v: SQLInputValue | undefined): number | null => (v === null || v === undefined ? null : Number(v));
 
 function rowToRaw(r: Row): RawJob {
@@ -965,6 +996,44 @@ export class Store {
       source: String(r.source),
       addedAt: String(r.added_at),
     }));
+  }
+
+  addInterview(jobId: number, i: InterviewInput, now = new Date().toISOString()): number {
+    return Number(
+      this.db
+        .prepare("insert into interviews (job_id, at, minutes, kind, with_whom, location, notes, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(jobId, i.at, i.minutes, i.kind, i.withWhom, i.location, i.notes, now).lastInsertRowid,
+    );
+  }
+
+  /** Sets or clears an interview's outcome; false when the interview is not on that job. */
+  setInterviewOutcome(jobId: number, id: number, outcome: InterviewOutcome | null): boolean {
+    return Number(this.db.prepare("update interviews set outcome = ? where id = ? and job_id = ?").run(outcome, id, jobId).changes) === 1;
+  }
+
+  removeInterview(jobId: number, id: number): boolean {
+    return Number(this.db.prepare("delete from interviews where id = ? and job_id = ?").run(id, jobId).changes) === 1;
+  }
+
+  interviews(jobId: number): Interview[] {
+    return (this.db.prepare("select * from interviews where job_id = ? order by at, id").all(jobId) as Row[]).map(interviewRow);
+  }
+
+  /** Interviews from one local time to another, not cancelled, soonest first, with their job. */
+  upcomingInterviews(from: string, to: string): UpcomingInterview[] {
+    const rows = this.db
+      .prepare(
+        `select i.*, j.title, j.company from interviews i join jobs j on j.id = i.job_id
+         where i.at >= ? and i.at < ? and (i.outcome is null or i.outcome != 'cancelled') order by i.at, i.id`,
+      )
+      .all(from, to) as Row[];
+    return rows.map((r) => ({ ...interviewRow(r), title: String(r.title), company: String(r.company) }));
+  }
+
+  /** Every interview with its job, for the calendar export. */
+  allInterviews(): UpcomingInterview[] {
+    const rows = this.db.prepare("select i.*, j.title, j.company from interviews i join jobs j on j.id = i.job_id order by i.at").all() as Row[];
+    return rows.map((r) => ({ ...interviewRow(r), title: String(r.title), company: String(r.company) }));
   }
 
   /** Contacts per normalised company name. */
