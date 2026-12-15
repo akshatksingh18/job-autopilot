@@ -378,3 +378,21 @@ test("interviews are added from the job page, move the stage forward, show on To
   await post("/goal", { csrf, weeklyGoal: "-1" }, { origin: base });
   assert.match(await (await fetch(`${base}/today`)).text(), /whole number from 0/);
 });
+
+test("an offer is recorded from the job page, moves the stage and shows on Pipeline", async () => {
+  const job = store.listJobs({ text: "Data Scientist", includeInactive: true })[0]!;
+  store.setStage(job.id, "interviewing");
+  assert.equal((await post(`/job/${job.id}/offer`, { csrf, base: "lots" }, { origin: base })).status, 303);
+  assert.equal(store.offer(job.id), undefined, "bad amount rejected");
+  await post(`/job/${job.id}/offer`, { csrf, base: "150k", bonus: "10k", signOn: "5k", deadline: "2030-01-01", notes: "<i>hybrid</i>" }, { origin: base });
+  assert.equal(store.offer(job.id)?.base, 150000);
+  assert.equal(store.application(job.id)?.stage, "offer");
+  const page = await (await fetch(`${base}/job/${job.id}`)).text();
+  assert.match(page, /<dt>First year<\/dt><dd><b>\$165,000<\/b>/);
+  assert.match(page, /&lt;i&gt;hybrid/);
+  const pipe = await (await fetch(`${base}/pipeline`)).text();
+  assert.match(pipe, /Offers <span class="count">1<\/span>/);
+  await post(`/job/${job.id}/offer`, { csrf, action: "remove" }, { origin: base });
+  assert.equal(store.offer(job.id), undefined);
+  assert.doesNotMatch(await (await fetch(`${base}/pipeline`)).text(), /Offers <span class="count">/);
+});

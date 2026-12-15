@@ -33,6 +33,7 @@ import type { PayBenchmark, RequirementRead } from "../core/types.ts";
 import { payBenchmark, type LcaGroup } from "../core/pay.ts";
 import type { LcaAggregate } from "../sources/lca.ts";
 import type { Connection, ContactRow } from "../core/contacts.ts";
+import type { Offer, OfferInput, OfferRow } from "../core/offers.ts";
 import type { Interview, InterviewInput, InterviewKind, InterviewOutcome, UpcomingInterview } from "../core/interviews.ts";
 
 export interface StoredKit {
@@ -249,6 +250,21 @@ const MIGRATIONS: string[] = [
   create index interviews_at on interviews (at);
   create index interviews_job on interviews (job_id);
   `,
+  `
+  create table offers (
+    job_id integer primary key references jobs (id) on delete cascade,
+    base integer not null,
+    bonus integer not null default 0,
+    equity_per_year integer not null default 0,
+    sign_on integer not null default 0,
+    relocation integer not null default 0,
+    pto_days integer,
+    start_date text,
+    deadline text,
+    notes text not null default '',
+    updated_at text not null
+  );
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -328,6 +344,22 @@ function parseJson<T>(v: SQLInputValue | undefined, fallback: T): T {
 }
 
 const s = (v: SQLInputValue | undefined): string | null => (v === null || v === undefined ? null : String(v));
+
+function offerRow(r: Row): Offer {
+  return {
+    jobId: Number(r.job_id),
+    base: Number(r.base),
+    bonus: Number(r.bonus),
+    equityPerYear: Number(r.equity_per_year),
+    signOn: Number(r.sign_on),
+    relocation: Number(r.relocation),
+    ptoDays: r.pto_days === null ? null : Number(r.pto_days),
+    startDate: s(r.start_date),
+    deadline: s(r.deadline),
+    notes: String(r.notes ?? ""),
+    updatedAt: String(r.updated_at),
+  };
+}
 
 function interviewRow(r: Row): Interview {
   return {
@@ -1028,6 +1060,46 @@ export class Store {
       )
       .all(from, to) as Row[];
     return rows.map((r) => ({ ...interviewRow(r), title: String(r.title), company: String(r.company) }));
+  }
+
+  /** Past interviews from `from` up to `to` (local times) with no outcome yet, oldest first. */
+  interviewsAwaiting(from: string, to: string): UpcomingInterview[] {
+    const rows = this.db
+      .prepare("select i.*, j.title, j.company from interviews i join jobs j on j.id = i.job_id where i.at >= ? and i.at < ? and i.outcome is null order by i.at, i.id")
+      .all(from, to) as Row[];
+    return rows.map((r) => ({ ...interviewRow(r), title: String(r.title), company: String(r.company) }));
+  }
+
+  saveOffer(jobId: number, o: OfferInput, now = new Date().toISOString()): void {
+    this.db
+      .prepare(
+        `insert into offers (job_id, base, bonus, equity_per_year, sign_on, relocation, pto_days, start_date, deadline, notes, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         on conflict (job_id) do update set base = excluded.base, bonus = excluded.bonus, equity_per_year = excluded.equity_per_year,
+           sign_on = excluded.sign_on, relocation = excluded.relocation, pto_days = excluded.pto_days, start_date = excluded.start_date,
+           deadline = excluded.deadline, notes = excluded.notes, updated_at = excluded.updated_at`,
+      )
+      .run(jobId, o.base, o.bonus, o.equityPerYear, o.signOn, o.relocation, o.ptoDays, o.startDate, o.deadline, o.notes, now);
+  }
+
+  offer(jobId: number): Offer | undefined {
+    const r = this.db.prepare("select * from offers where job_id = ?").get(jobId) as Row | undefined;
+    return r ? offerRow(r) : undefined;
+  }
+
+  removeOffer(jobId: number): boolean {
+    return Number(this.db.prepare("delete from offers where job_id = ?").run(jobId).changes) === 1;
+  }
+
+  /** Every offer with its job and stage, best usual-year pay first. */
+  offers(): OfferRow[] {
+    const rows = this.db
+      .prepare(
+        `select o.*, j.title, j.company, a.stage from offers o join jobs j on j.id = o.job_id left join applications a on a.job_id = o.job_id
+         order by o.base + o.bonus + o.equity_per_year desc, o.job_id`,
+      )
+      .all() as Row[];
+    return rows.map((r) => ({ ...offerRow(r), title: String(r.title), company: String(r.company), stage: (s(r.stage) as Stage | null) ?? null }));
   }
 
   /** Every interview with its job, for the calendar export. */

@@ -16,6 +16,7 @@ import { LCA_PAGE } from "../sources/lca.ts";
 import type { AiConfig } from "../ai/claude.ts";
 import { digestEmpty, type Digest } from "../core/digest.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, type Interview } from "../core/interviews.ts";
+import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow } from "../core/offers.ts";
 
 export interface PageContext {
   csrf: string;
@@ -199,6 +200,7 @@ export function todayPage(ctx: PageContext, d: Digest, days: number): string {
   const w = d.week;
   const body = html`
 <section class="stats">
+  ${d.offerDeadlines.length ? html`<div><b>${d.offerDeadlines.length}</b><span>offer deadlines</span></div>` : ""}
   ${w.goal ? html`<div><b>${w.applied}/${w.goal}</b><span>applied this week</span></div>` : ""}
   <div><b>${d.interviewsSoon.length}</b><span>interviews this week</span></div>
   <div><b>${d.followUpsDue.length}</b><span>follow-ups due</span></div>
@@ -210,6 +212,12 @@ export function todayPage(ctx: PageContext, d: Digest, days: number): string {
 ${w.goal ? html`<div class="goal"><progress max="${w.goal}" value="${Math.min(w.applied, w.goal)}"></progress> <span class="muted small">${w.applied >= w.goal ? "Weekly goal reached." : `${w.goal - w.applied} more application${w.goal - w.applied === 1 ? "" : "s"} to reach this week's goal.`}</span></div>` : ""}
 <form method="post" action="/goal" class="inline small">${csrfField(ctx)}<label class="small">Weekly goal <input type="number" name="weeklyGoal" min="0" max="200" value="${w.goal}" class="narrow"></label> <button class="small ghost">Save</button> <span class="muted small">applications from Monday; 0 hides it</span></form>
 ${digestEmpty(d) ? html`<p class="empty">Nothing needs you. New matches show up here after a refresh.</p>` : ""}
+${d.offerDeadlines.length ? html`<section class="panel"><h2>Offer deadlines <span class="count">${d.offerDeadlines.length}</span></h2>
+  <table class="list compact">${d.offerDeadlines.map((o) => html`<tr><td class="nowrap">${o.deadline}</td><td>${jobLink(o.jobId, o.title, o.company)}</td><td class="muted nowrap">${usd(o.base)} base</td></tr>`)}</table>
+  <p class="muted small"><a href="/pipeline">Compare offers on Pipeline</a>.</p></section>` : ""}
+${d.awaitingOutcome.length ? html`<section class="panel"><h2>Interview outcomes to record <span class="count">${d.awaitingOutcome.length}</span></h2>
+  <table class="list compact">${d.awaitingOutcome.map((i) => html`<tr><td class="nowrap">${interviewWhen(i.at)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}</td><td><a href="/job/${i.jobId}#interviews" class="small">Record</a></td></tr>`)}</table>
+  <p class="muted small">A short thank-you note the same day is still worth sending; the app never sends it for you.</p></section>` : ""}
 ${d.interviewsSoon.length ? html`<section class="panel"><h2>Interviews this week <span class="count">${d.interviewsSoon.length}</span></h2>
   <table class="list compact">${d.interviewsSoon.map((i) => html`<tr><td class="nowrap">${interviewWhen(i.at)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}${i.withWhom ? ` · ${i.withWhom}` : ""}</td></tr>`)}</table></section>` : ""}
 ${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span class="count">${d.followUpsDue.length}</span></h2>
@@ -238,10 +246,50 @@ export interface JobData {
   /** undefined: no LCA data loaded; null: loaded, no employer match. */
   pay: PayBenchmark | null | undefined;
   interviews: Interview[];
+  offer: Offer | undefined;
   contacts: Connection[];
   contactTotal: number;
   /** The user's name, to sign referral notes. */
   senderName: string;
+}
+
+const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+
+function offerSection(ctx: PageContext, d: JobData): Raw | string {
+  const o = d.offer;
+  if (!o && !["interviewing", "offer", "accepted"].includes(d.application?.stage ?? "")) {
+    return html`<details id="offer"><summary class="small">Record an offer</summary>${offerForm(ctx, d.job.id, undefined)}</details>`;
+  }
+  return html`<h3 id="offer">Offer</h3>
+    ${o
+      ? html`<dl class="facts">
+          <dt>Base</dt><dd>${usd(o.base)}</dd>
+          ${o.bonus ? html`<dt>Bonus</dt><dd>${usd(o.bonus)}</dd>` : ""}
+          ${o.equityPerYear ? html`<dt>Equity a year</dt><dd>${usd(o.equityPerYear)}</dd>` : ""}
+          ${o.signOn || o.relocation ? html`<dt>One-time</dt><dd>${usd(o.signOn + o.relocation)}</dd>` : ""}
+          <dt>First year</dt><dd><b>${usd(firstYear(o))}</b> <span class="muted small">then ${usd(yearly(o))} a year</span></dd>
+          ${o.ptoDays !== null ? html`<dt>Paid days off</dt><dd>${o.ptoDays}</dd>` : ""}
+          ${o.startDate ? html`<dt>Start</dt><dd>${o.startDate}</dd>` : ""}
+          ${o.deadline ? html`<dt>Decide by</dt><dd>${o.deadline}</dd>` : ""}
+        </dl>
+        ${offerChecks(o, d.pay).map((c) => html`<p class="small ${c.tone === "warn" ? "warn" : "muted"}">${c.text}</p>`)}
+        ${o.notes ? html`<p class="muted small">${o.notes}</p>` : ""}
+        <details><summary class="small">Edit the offer</summary>${offerForm(ctx, d.job.id, o)}
+          <form method="post" action="/job/${d.job.id}/offer" class="inline">${csrfField(ctx)}<input type="hidden" name="action" value="remove"><button class="small ghost">Remove the offer</button></form>
+        </details>`
+      : html`<details><summary class="small">Record an offer</summary>${offerForm(ctx, d.job.id, undefined)}</details>`}`;
+}
+
+function offerForm(ctx: PageContext, jobId: number, o: Offer | undefined): Raw {
+  const amt = (n: number | undefined) => (n ? String(n) : "");
+  return html`<form method="post" action="/job/${jobId}/offer" class="stack">${csrfField(ctx)}
+    <div class="row"><label>Base salary <input name="base" value="${amt(o?.base)}" placeholder="150000 or 150k" required></label><label>Target bonus <input name="bonus" value="${amt(o?.bonus)}"></label></div>
+    <div class="row"><label>Equity a year <input name="equity" value="${amt(o?.equityPerYear)}" placeholder="grant / vesting years"></label><label>Sign-on <input name="signOn" value="${amt(o?.signOn)}"></label><label>Relocation <input name="relocation" value="${amt(o?.relocation)}"></label></div>
+    <div class="row"><label>Start date <input type="date" name="startDate" value="${o?.startDate ?? ""}"></label><label>Decide by <input type="date" name="deadline" value="${o?.deadline ?? ""}"></label><label>Paid days off <input type="number" name="ptoDays" min="0" max="366" value="${o?.ptoDays ?? ""}"></label></div>
+    <label>Notes <textarea name="notes" rows="2" placeholder="Benefits, remote policy, visa support">${o?.notes ?? ""}</textarea></label>
+    <button>${o ? "Save the offer" : "Record the offer"}</button>
+    <p class="muted small">Amounts are yearly, in the offer's currency. Recording an offer moves the job to Offer.</p>
+  </form>`;
 }
 
 function interviewsSection(ctx: PageContext, d: JobData): Raw {
@@ -478,7 +526,6 @@ function sponsorSection(ctx: PageContext, jobId: number, sp: SponsorHistory | nu
     ${sp.match !== "exact" ? aliasForm(ctx, jobId, alias) : ""}`;
 }
 
-const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
 const VERDICT = {
   below: "below the middle half of these filings",
   within: "within or overlapping the middle half of these filings",
@@ -560,6 +607,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
         <button>Save notes</button>
       </form>
       ${interviewsSection(ctx, d)}
+      ${offerSection(ctx, d)}
       ${peopleSection(ctx, d)}
       ${d.events.length ? html`<h3>Timeline</h3><ol class="timeline">${d.events.map((e) => html`<li><b>${STAGE_LABELS[e.stage as Stage] ?? e.stage}</b> <span class="muted">${new Date(e.at).toLocaleString()}</span>${e.note ? html`<div>${e.note}</div>` : ""}</li>`)}</ol>` : ""}
       ${d.related.length ? html`<h3>Same role elsewhere</h3><ul class="related">${d.related.map((r) => html`<li><a href="/job/${r.id}">${r.source}</a> <span class="muted">${r.closedAt ? `closed ${new Date(r.closedAt).toLocaleDateString()}` : r.duplicateOf ? "duplicate" : "open"} · first seen ${new Date(r.firstSeen).toLocaleDateString()}</span></li>`)}</ul>` : ""}
@@ -574,9 +622,37 @@ export function jobPage(ctx: PageContext, d: JobData): string {
   return layout(ctx, j.title, body);
 }
 
-export function pipelinePage(ctx: PageContext, byStage: Map<Stage, JobRecord[]>, due: { job: JobRecord; nextActionAt: string }[]): string {
+function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undefined }[]): Raw | string {
+  if (!offers.length) return "";
+  const today = new Date().toISOString().slice(0, 10);
+  const best = Math.max(...offers.map((x) => yearly(x.offer)));
+  return html`<section class="panel"><h2>Offers <span class="count">${offers.length}</span></h2>
+  <table class="list compact">
+    <tr><th>Job</th><th>Base</th><th>Bonus</th><th>Equity/yr</th><th>One-time</th><th>First year</th><th>Usual year</th><th>Filed wages</th><th>Decide by</th></tr>
+    ${offers.map(({ offer: o, pay }) => {
+      const checks = offerChecks(o, pay);
+      const left = o.deadline ? daysUntil(o.deadline, today) : null;
+      return html`<tr>
+        <td><a href="/job/${o.jobId}#offer">${o.title}</a> <span class="muted">· ${o.company}</span>${o.stage && o.stage !== "offer" ? html` <span class="badge">${STAGE_LABELS[o.stage]}</span>` : ""}</td>
+        <td>${usd(o.base)}</td><td>${o.bonus ? usd(o.bonus) : "–"}</td><td>${o.equityPerYear ? usd(o.equityPerYear) : "–"}</td><td>${o.signOn + o.relocation ? usd(o.signOn + o.relocation) : "–"}</td>
+        <td>${usd(firstYear(o))}</td><td>${yearly(o) === best && offers.length > 1 ? html`<b>${usd(yearly(o))}</b>` : usd(yearly(o))}</td>
+        <td class="small">${checks.length ? checks.map((c) => html`<div class="${c.tone === "warn" ? "warn" : "muted"}">${c.text}</div>`) : html`<span class="muted">${pay === undefined ? "Load LCA filings on Sources" : "No similar filings"}</span>`}</td>
+        <td class="nowrap">${o.deadline ? html`${o.deadline}${left !== null && left >= 0 && left <= 7 ? html` <span class="badge accent">${left === 0 ? "today" : `${left} d`}</span>` : ""}` : "–"}</td>
+      </tr>`;
+    })}
+  </table>
+  <p class="muted small">Usual year is base, bonus and equity; first year adds one-time payments. Filed wages are the employer's certified LCA filings for similar titles.</p></section>`;
+}
+
+export function pipelinePage(
+  ctx: PageContext,
+  byStage: Map<Stage, JobRecord[]>,
+  due: { job: JobRecord; nextActionAt: string }[],
+  offers: { offer: OfferRow; pay: PayBenchmark | null | undefined }[] = [],
+): string {
   const closedStages: Stage[] = ["accepted", "rejected", "withdrawn", "ghosted"];
   const body = html`
+${offersPanel(offers)}
 <p class="muted small">Export: <a href="/export/follow-ups.ics">follow-up dates (.ics)</a> · <a href="/export/applications.csv">applications (.csv)</a></p>
 ${due.length ? html`<section class="panel"><h2>Follow-ups due</h2><ul>${due.map((x) => html`<li><a href="/job/${x.job.id}">${x.job.title}</a> · ${x.job.company} <span class="muted">due ${x.nextActionAt.slice(0, 10)}</span></li>`)}</ul></section>` : ""}
 <div class="board">

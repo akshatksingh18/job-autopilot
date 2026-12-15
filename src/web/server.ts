@@ -26,6 +26,7 @@ import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
 import { computeInsights } from "../core/insights.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
 import { aliasFor } from "../db/store.ts";
+import { parseOffer, stageAfterOffer, type OfferRow } from "../core/offers.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, localStamp, parseInterview, stageAfterScheduling, type InterviewOutcome } from "../core/interviews.ts";
 import {
   companiesPage,
@@ -91,6 +92,8 @@ export interface App {
 
 /** The digest from the store since a moment. */
 export function digestFrom(store: Store, config: Config, since: string, now = Date.now()): Digest {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
   return buildDigest(
     {
       open: store.listJobs(),
@@ -99,12 +102,11 @@ export function digestFrom(store: Store, config: Config, since: string, now = Da
       histories: store.applicationHistories(),
       alertScore: config.alertScore,
       staleDays: config.staleDays,
-      interviews: (() => {
-        const today = new Date(now);
-        today.setHours(0, 0, 0, 0);
-        return store.upcomingInterviews(localStamp(today), localStamp(new Date(today.getTime() + 8 * 86_400_000)));
-      })(),
+      interviews: store.upcomingInterviews(localStamp(midnight), localStamp(new Date(midnight.getTime() + 8 * 86_400_000))),
       weeklyGoal: config.weeklyGoal,
+      offers: store.offers(),
+      awaiting: store.interviewsAwaiting(localStamp(new Date(midnight.getTime() - 14 * 86_400_000)), localStamp(new Date(now))),
+      today: localStamp(midnight).slice(0, 10),
     },
     since,
     now,
@@ -273,6 +275,7 @@ export function createApp(state: AppState): App {
             alias: aliasFor(job.company, state.config.employerAliases),
             kit: kitData(job),
             interviews: state.store.interviews(job.id),
+            offer: state.store.offer(job.id),
             contacts: state.store.contactsAt(job.company, state.config.employerAliases),
             contactTotal: state.store.contactTotal(),
             senderName: [state.profile.contact?.preferredName || state.profile.contact?.firstName, state.profile.contact?.lastName].filter(Boolean).join(" "),
@@ -519,6 +522,29 @@ export function createApp(state: AppState): App {
     },
     {
       method: "POST",
+      re: /^\/job\/(\d+)\/offer$/,
+      fn: ({ res, form }, m) => {
+        const job = state.store.getJob(Number(m[1]));
+        if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        if (form.get("action") === "remove") {
+          flash = state.store.removeOffer(job.id) ? "Offer removed." : "There was no offer to remove.";
+          return redirect(res, `/job/${job.id}#offer`);
+        }
+        const parsed = parseOffer(form);
+        if (typeof parsed === "string") {
+          flash = parsed;
+          return redirect(res, `/job/${job.id}#offer`);
+        }
+        const isNew = !state.store.offer(job.id);
+        state.store.saveOffer(job.id, parsed);
+        const next = stageAfterOffer(state.store.application(job.id)?.stage);
+        if (next) state.store.setStage(job.id, next, "Offer recorded.");
+        flash = `${isNew ? "Offer saved" : "Offer updated"}${next ? " and the job moved to Offer" : ""}. Compare offers on Pipeline.`;
+        redirect(res, `/job/${job.id}#offer`);
+      },
+    },
+    {
+      method: "POST",
       re: /^\/goal$/,
       fn: ({ res, form }) => {
         const n = Number(form.get("weeklyGoal"));
@@ -555,7 +581,13 @@ export function createApp(state: AppState): App {
           const app = state.store.application(j.id);
           if (app?.nextActionAt && app.nextActionAt <= today) due.push({ job: j, nextActionAt: app.nextActionAt });
         }
-        send(res, 200, pipelinePage(page("pipeline"), byStage, due));
+        const pay = (o: OfferRow) => {
+          if (!state.store.lcaLoaded()) return undefined;
+          const job = state.store.getJob(o.jobId);
+          return job ? (payBenchmark(job, state.store.lcaGroups(job.company, state.config.employerAliases)) ?? null) : undefined;
+        };
+        const offers = state.store.offers().map((o) => ({ offer: o, pay: pay(o) }));
+        send(res, 200, pipelinePage(page("pipeline"), byStage, due, offers));
       },
     },
     {

@@ -71,7 +71,9 @@ signing in to job sites for the user, and solving captchas.
 ## Working the search
 
 - **Today page (daily digest):** what needs attention, for the past day, three days or week:
-  interviews from today to a week ahead, follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), saved or
+  offer deadlines in the coming week, interviews from today to a week ahead, past interviews from
+  the last two weeks with no outcome yet (with a reminder that a thank-you note is the user's to
+  send), follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), saved or
   in-progress jobs whose posting closed, and applications that look ghosted. The same digest
   comes as one desktop notification a day after `digestHour` while `serve` runs (Sources page
   setting; needs `notify`), or from `digest --notify`, which an OS scheduler can run; it covers
@@ -94,6 +96,12 @@ signing in to job sites for the user, and solving captchas.
   passed, not moving on or cancelled. Adding one notes it on the timeline and moves the job
   forward (a screen to Screening, any other round to Interviewing), never backwards. A video link
   shows as "join link".
+- **Offers:** a job's offer (base, target bonus, equity a year, sign-on, relocation, paid days off,
+  start date, decision deadline, notes; amounts like `150k` or `$150,000`). Recording one moves the
+  job to Offer from any earlier stage. The job page shows first-year and usual-year pay, and, with
+  LCA filings loaded, where the base falls among the employer's similar certified filings and a
+  warning when it is under their median prevailing wage (an H-1B petition must pay at least the
+  prevailing wage). Pipeline compares every offer side by side with days left to decide.
 - **Referral helper:** contacts come from a CSV the user exports (a LinkedIn `Connections.csv` or
   any sheet with name and company columns) or from a `job-autopilot-contacts/1` JSON file a local
   networking tool writes, pasted on Companies or loaded with `contacts-import`. They match job
