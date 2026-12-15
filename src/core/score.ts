@@ -1,0 +1,303 @@
+// Explainable 0-100 fit score. Every point comes from a named part with a human-readable reason.
+
+import type { JobRecord, Level, PayBenchmark, Profile, RequirementRead, ScorePart, ScoreResult, SponsorHistory, SponsorSnapshot } from "./types.ts";
+import { annualMid } from "./enrich.ts";
+import { containsTerm, normalizeText } from "./text.ts";
+
+const STOPWORDS = new Set(["and", "or", "the", "of", "for", "a", "an", "to", "in", "with", "&", "-"]);
+/** Rough career rank; managers and directors sit beside staff and principal ICs. */
+const LEVEL_RANK: Partial<Record<Level, number>> = { intern: 0, entry: 1, mid: 2, senior: 3, staff: 4, manager: 4, principal: 5, director: 5 };
+const rank = (l: Level): number => LEVEL_RANK[l] ?? -1;
+
+type Scorable = Pick<
+  JobRecord,
+  "title" | "description" | "locationText" | "remote" | "workplace" | "country" | "seniority" | "minYears" | "salary" | "visa" | "postedAt" | "firstSeen" | "repostCount"
+>;
+
+function tokens(s: string): string[] {
+  return normalizeText(s)
+    .split(" ")
+    .filter((t) => t && !STOPWORDS.has(t));
+}
+
+function titlePart(job: Scorable, profile: Profile): ScorePart {
+  const max = 25;
+  const title = normalizeText(job.title);
+  let best = 0;
+  let bestTarget = "";
+  for (const target of profile.targetTitles) {
+    if (!target.trim()) continue;
+    if (containsTerm(title, normalizeText(target))) {
+      best = max;
+      bestTarget = target;
+      break;
+    }
+    const tt = tokens(target);
+    if (!tt.length) continue;
+    const titleTokens = new Set(tokens(job.title));
+    const hit = tt.filter((t) => titleTokens.has(t)).length;
+    const pts = Math.round((hit / tt.length) * (max - 5));
+    if (pts > best) {
+      best = pts;
+      bestTarget = target;
+    }
+  }
+  const detail = best === max ? `Title contains "${bestTarget}"` : best > 0 ? `Partly matches "${bestTarget}"` : "No target title words";
+  return { key: "title", label: "Title", points: best, max, detail };
+}
+
+/** Skills scored from a requirement read: must-haves weigh 75%, nice-to-haves 25%. */
+function readSkillsPart(read: RequirementRead): ScorePart {
+  const max = 35;
+  const share = (xs: RequirementRead["must"]) => (xs.length ? xs.filter((x) => x.covered).length / xs.length : undefined);
+  const m = share(read.must);
+  const n = share(read.nice);
+  const frac = m === undefined ? (n ?? 0) : n === undefined ? m : 0.75 * m + 0.25 * n;
+  const gaps = read.must.filter((x) => !x.covered).map((x) => x.item);
+  const count = (xs: RequirementRead["must"]) => `${xs.filter((x) => x.covered).length}/${xs.length}`;
+  const detail = `Claude read: ${count(read.must)} must-have skills${read.nice.length ? `, ${count(read.nice)} nice-to-have` : ""}${gaps.length ? `; missing ${gaps.slice(0, 5).join(", ")}` : ""}`;
+  return { key: "skills", label: "Skills", points: Math.round(frac * max), max, detail };
+}
+
+function skillsPart(job: Scorable, profile: Profile): ScorePart {
+  const max = 35;
+  const hay = `${job.title}\n${job.description}`;
+  let total = 0;
+  let got = 0;
+  const found: string[] = [];
+  const missing: string[] = [];
+  for (const s of profile.skills) {
+    const w = s.weight ?? 1;
+    total += w;
+    const terms = [s.name, ...(s.aliases ?? [])];
+    if (terms.some((t) => containsTerm(hay, t))) {
+      got += w;
+      found.push(s.name);
+    } else {
+      missing.push(s.name);
+    }
+  }
+  const points = total ? Math.round((got / total) * max) : 0;
+  const detail = total
+    ? `${found.length}/${profile.skills.length} skills: ${found.slice(0, 8).join(", ") || "none"}${missing.length ? `; missing ${missing.slice(0, 5).join(", ")}` : ""}`
+    : "No skills in profile";
+  return { key: "skills", label: "Skills", points, max, detail };
+}
+
+function seniorityPart(job: Scorable, profile: Profile, flags: string[]): ScorePart {
+  const max = 10;
+  let points: number;
+  let detail: string;
+  if (!profile.seniority.length) {
+    points = max;
+    detail = "Any level accepted";
+  } else if (profile.seniority.includes(job.seniority)) {
+    points = max;
+    detail = `Level ${job.seniority} is a target`;
+  } else if (job.seniority === "unknown") {
+    points = 6;
+    detail = "Level not stated in title";
+  } else {
+    const i = rank(job.seniority);
+    const near = profile.seniority.some((l) => {
+      const j = rank(l);
+      return i >= 0 && j >= 0 && Math.abs(i - j) === 1;
+    });
+    points = near ? 4 : 0;
+    detail = `Level ${job.seniority} ${near ? "is next to" : "is outside"} your targets`;
+  }
+  if (job.minYears !== null && profile.yearsExperience !== undefined && job.minYears > profile.yearsExperience + 1) {
+    const gap = job.minYears - profile.yearsExperience;
+    points = Math.max(0, points - Math.min(5, gap * 2));
+    detail += `; asks ${job.minYears}+ years`;
+    flags.push(`Asks ${job.minYears}+ years`);
+  }
+  return { key: "seniority", label: "Seniority", points, max, detail };
+}
+
+function locationPart(job: Scorable, profile: Profile): ScorePart {
+  const max = 10;
+  const wantsCountry = (c: string) => profile.countries.length === 0 || profile.countries.includes(c);
+  if (job.remote) {
+    if (profile.remote === "no") return { key: "location", label: "Location", points: 2, max, detail: "Remote, but you prefer onsite" };
+    if (job.country === "other" && !wantsCountry("other")) {
+      return { key: "location", label: "Location", points: 2, max, detail: `Remote, region looks outside your countries (${job.locationText})` };
+    }
+    return { key: "location", label: "Location", points: max, max, detail: `Remote (${job.locationText || "no region"})` };
+  }
+  if (profile.remote === "only") return { key: "location", label: "Location", points: 0, max, detail: `${job.workplace ?? "Onsite"}: you want remote only` };
+  const city = profile.locations.find((l) => l.trim() && job.locationText.toLowerCase().includes(l.toLowerCase()));
+  if (city) return { key: "location", label: "Location", points: max, max, detail: `In ${city}` };
+  if (job.country !== "unknown" && wantsCountry(job.country)) {
+    return { key: "location", label: "Location", points: 5, max, detail: `${job.locationText}: right country, not a preferred city` };
+  }
+  if (job.country === "unknown") return { key: "location", label: "Location", points: 3, max, detail: `Location unclear (${job.locationText || "blank"})` };
+  return { key: "location", label: "Location", points: 0, max, detail: `${job.locationText}: outside your countries` };
+}
+
+export function ageDays(job: Pick<JobRecord, "postedAt" | "firstSeen">, now = Date.now()): number {
+  const t = Date.parse(job.postedAt ?? job.firstSeen);
+  return Number.isFinite(t) ? Math.max(0, (now - t) / 86_400_000) : 999;
+}
+
+function freshnessPart(job: Scorable, now: number): ScorePart {
+  const max = 10;
+  const d = ageDays(job, now);
+  const points = d <= 1 ? 10 : d <= 3 ? 8 : d <= 7 ? 6 : d <= 14 ? 3 : d <= 30 ? 1 : 0;
+  const label = d < 1 ? "today" : `${Math.floor(d)} day${Math.floor(d) === 1 ? "" : "s"} ago`;
+  return { key: "freshness", label: "Freshness", points, max, detail: `Posted ${label}${job.postedAt ? "" : " (first seen)"}` };
+}
+
+const k = (n: number) => `$${Math.round(n / 1000)}k`;
+
+function salaryPart(job: Scorable, profile: Profile, flags: string[], pay?: PayBenchmark): ScorePart {
+  const max = 5;
+  const mid = annualMid(job.salary);
+  const filed = pay && pay.n >= 3 ? pay : undefined;
+  if (filed && filed.verdict === "below") flags.push("Pay below this employer's LCA filings");
+  if (mid === undefined || !job.salary) {
+    if (!filed) return { key: "salary", label: "Salary", points: 2, max, detail: "Not stated" };
+    const detail = `Not stated; ${filed.n} similar certified LCAs pay a median of ${k(filed.p50)} (middle half ${k(filed.p25)}-${k(filed.p75)})`;
+    if (!profile.minSalary) return { key: "salary", label: "Salary", points: 3, max, detail };
+    if (filed.p50 >= profile.minSalary) return { key: "salary", label: "Salary", points: 4, max, detail: `${detail}, meets your minimum` };
+    if (filed.p75 >= profile.minSalary) return { key: "salary", label: "Salary", points: 3, max, detail: `${detail}, upper filings meet your minimum` };
+    flags.push("Filed wages below your minimum");
+    return { key: "salary", label: "Salary", points: 1, max, detail: `${detail}, below your minimum` };
+  }
+  const cur = job.salary.currency ?? "USD";
+  const range = `${cur} ${Math.round((job.salary.min ?? mid) / 1000)}k-${Math.round((job.salary.max ?? mid) / 1000)}k/${job.salary.interval ?? "year"}`;
+  if (!profile.minSalary || cur !== "USD") return { key: "salary", label: "Salary", points: 3, max, detail: range };
+  const top = annualMid({ ...job.salary, min: job.salary.max ?? job.salary.min }) ?? mid;
+  if (mid >= profile.minSalary) return { key: "salary", label: "Salary", points: 5, max, detail: `${range}, meets your minimum` };
+  if (top >= profile.minSalary) return { key: "salary", label: "Salary", points: 3, max, detail: `${range}, top of range meets your minimum` };
+  flags.push("Pay below your minimum");
+  return { key: "salary", label: "Salary", points: 0, max, detail: `${range}, below your minimum` };
+}
+
+/** Latest year with any approvals, within the three most recent loaded years. */
+export function recentSponsorYear(h: SponsorHistory): SponsorHistory["years"][number] | undefined {
+  return h.years.slice(0, 3).find((y) => y.initial + y.continuing > 0);
+}
+
+export function sponsorSnapshot(h: SponsorHistory | null | undefined): SponsorSnapshot | undefined {
+  if (!h) return undefined;
+  const y = recentSponsorYear(h) ?? h.years[0];
+  return y ? { name: h.name, year: y.year, initial: y.initial, continuing: y.continuing } : undefined;
+}
+
+function sponsorDetail(h: SponsorHistory): { points: number; detail: string } {
+  const y = recentSponsorYear(h);
+  if (!y) return { points: 1, detail: `Not stated; ${h.name} has no H-1B approvals in recent years on file` };
+  const what = `${y.initial} new and ${y.continuing} continuing H-1B approvals in FY${y.year} (${h.name})`;
+  if (y.initial >= 10) return { points: 4, detail: `Not stated; employer had ${what}` };
+  if (y.initial >= 1) return { points: 3, detail: `Not stated; employer had ${what}` };
+  return { points: 2, detail: `Not stated; employer had ${what}, none for new hires` };
+}
+
+function visaPart(job: Scorable, profile: Profile, flags: string[], sponsor: SponsorHistory | null | undefined): { part: ScorePart; blocked: boolean } {
+  const max = 5;
+  const v = job.visa;
+  if (v.everify) flags.push("Mentions E-Verify");
+  if (!profile.needsSponsorship) {
+    return { part: { key: "visa", label: "Work authorisation", points: max, max, detail: "Sponsorship not needed" }, blocked: false };
+  }
+  switch (v.status) {
+    case "sponsors":
+      return { part: { key: "visa", label: "Work authorisation", points: max, max, detail: "Posting says it sponsors" }, blocked: false };
+    case "unknown": {
+      const everify = profile.prefersEVerify && v.everify ? 4 : 2;
+      if (sponsor) {
+        const h = sponsorDetail(sponsor);
+        return { part: { key: "visa", label: "Work authorisation", points: Math.max(h.points, everify === 4 ? 4 : 0), max, detail: h.detail }, blocked: false };
+      }
+      if (sponsor === null) flags.push("No H-1B record found");
+      return {
+        part: {
+          key: "visa",
+          label: "Work authorisation",
+          points: sponsor === null ? Math.min(everify, 1) : everify,
+          max,
+          detail: `${v.everify ? "Not stated; mentions E-Verify" : "Not stated"}${sponsor === null ? "; no matching employer in the H-1B data" : ""}`,
+        },
+        blocked: false,
+      };
+    }
+    default: {
+      const label = v.status === "no_sponsorship" ? "No sponsorship" : v.status === "citizenship_required" ? "Citizenship required" : "Clearance required";
+      flags.push(label);
+      return { part: { key: "visa", label: "Work authorisation", points: 0, max, detail: label }, blocked: true };
+    }
+  }
+}
+
+function avoidPart(job: Scorable, profile: Profile, flags: string[]): ScorePart | undefined {
+  let penalty = 0;
+  const hits: string[] = [];
+  for (const k of profile.avoidKeywords) {
+    if (!k.trim()) continue;
+    if (containsTerm(job.title, k)) {
+      penalty += 10;
+      hits.push(`${k} (title)`);
+    } else if (containsTerm(job.description, k)) {
+      penalty += 4;
+      hits.push(k);
+    }
+  }
+  if (!hits.length) return undefined;
+  penalty = Math.min(25, penalty);
+  flags.push(`Avoid: ${hits.join(", ")}`);
+  return { key: "avoid", label: "Avoid keywords", points: -penalty, max: 0, detail: hits.join(", ") };
+}
+
+/** Mismatches that no amount of keyword overlap should outweigh. */
+function hardCap(job: Scorable, profile: Profile, read?: RequirementRead): { limit: number; reason: string } | undefined {
+  const caps: { limit: number; reason: string }[] = [];
+  if (read && profile.needsSponsorship && read.sponsorship === "not offered" && job.visa.status === "unknown") {
+    caps.push({ limit: 40, reason: "No sponsorship (Claude read)" });
+  }
+  if (profile.seniority.length && job.seniority !== "unknown" && !profile.seniority.includes(job.seniority)) {
+    const i = rank(job.seniority);
+    const ranks = profile.seniority.map(rank).filter((r) => r >= 0);
+    if (i >= 0 && ranks.length) {
+      if (i - Math.max(...ranks) >= 2) caps.push({ limit: 45, reason: "Well above your level" });
+      else if (Math.min(...ranks) - i >= 2) caps.push({ limit: 45, reason: "Well below your level" });
+    }
+  }
+  const wantsCountry = profile.countries.length === 0 || profile.countries.includes(job.country);
+  if (job.country === "other" && !wantsCountry && !(job.remote && profile.countries.includes("other"))) {
+    caps.push({ limit: 40, reason: "Outside your countries" });
+  }
+  if (profile.remote === "only" && !job.remote) caps.push({ limit: 50, reason: "Not remote" });
+  return caps.sort((a, b) => a.limit - b.limit)[0];
+}
+
+/**
+ * `sponsor` is the employer's H-1B history: undefined when no employer data is loaded, null when
+ * data is loaded but the company has no match.
+ */
+export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), sponsor?: SponsorHistory | null, read?: RequirementRead, pay?: PayBenchmark): ScoreResult {
+  const flags: string[] = [];
+  const parts: ScorePart[] = [
+    titlePart(job, profile),
+    read ? readSkillsPart(read) : skillsPart(job, profile),
+    seniorityPart(job, profile, flags),
+    locationPart(job, profile),
+    freshnessPart(job, now),
+    salaryPart(job, profile, flags, pay),
+  ];
+  const visa = visaPart(job, profile, flags, sponsor);
+  parts.push(visa.part);
+  const avoid = avoidPart(job, profile, flags);
+  if (avoid) parts.push(avoid);
+  if (job.repostCount > 0) flags.push(`Reposted ${job.repostCount}x`);
+  if (read?.clearance && job.visa.status !== "clearance_required") flags.push("Clearance required (Claude read)");
+  if (read?.sponsorship === "offered" && job.visa.status === "unknown") flags.push("Sponsors (Claude read)");
+  const sum = Math.round(parts.reduce((acc, p) => acc + p.points, 0));
+  const cap = hardCap(job, profile, read);
+  if (cap && sum > cap.limit) {
+    flags.push(cap.reason);
+    parts.push({ key: "cap", label: "Hard mismatch", points: cap.limit - sum, max: 0, detail: `${cap.reason}: total capped at ${cap.limit}` });
+  }
+  const total = cap ? Math.min(sum, cap.limit) : sum;
+  return { total: Math.max(0, Math.min(100, total)), parts, flags, blocked: visa.blocked, sponsor: sponsorSnapshot(sponsor), pay };
+}

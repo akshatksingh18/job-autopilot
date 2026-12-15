@@ -1,0 +1,266 @@
+// Domain types shared by sources, storage, matching and the web UI.
+
+export const ATS_KINDS = ["greenhouse", "lever", "ashby", "smartrecruiters", "recruitee", "workable"] as const;
+export type AtsKind = (typeof ATS_KINDS)[number];
+
+export const FEED_KINDS = ["remotive", "arbeitnow", "hn"] as const;
+export type FeedKind = (typeof FEED_KINDS)[number];
+
+export type SourceKind = AtsKind | FeedKind;
+
+export type Workplace = "remote" | "hybrid" | "onsite";
+
+export interface Salary {
+  min?: number | undefined;
+  max?: number | undefined;
+  currency?: string | undefined;
+  interval?: "year" | "month" | "hour" | undefined;
+  /** "structured" when the source gave fields, "text" when parsed from the description. */
+  origin: "structured" | "text";
+}
+
+/** One posting as a source adapter returns it, before enrichment and storage. */
+export interface RawJob {
+  source: SourceKind;
+  externalId: string;
+  company: string;
+  title: string;
+  url: string;
+  applyUrl?: string | undefined;
+  locationText: string;
+  workplace?: Workplace | undefined;
+  department?: string | undefined;
+  employmentType?: string | undefined;
+  /** Plain text; adapters convert HTML before returning. */
+  descriptionText: string;
+  /** ISO 8601 timestamp of first publication when the source gives one. */
+  postedAt?: string | undefined;
+  salary?: Salary | undefined;
+  tags?: string[] | undefined;
+}
+
+/** Result of fetching one complete listing (a company board or one feed). */
+export interface ListingResult {
+  /** Stable key such as "greenhouse:acme" or "remotive"; used to close jobs that disappear. */
+  listingKey: string;
+  /** True when the listing is the full set of open jobs, so absent jobs can be marked closed. */
+  complete: boolean;
+  jobs: RawJob[];
+}
+
+export const LEVELS = [
+  "intern",
+  "entry",
+  "mid",
+  "senior",
+  "staff",
+  "principal",
+  "manager",
+  "director",
+  "unknown",
+] as const;
+export type Level = (typeof LEVELS)[number];
+
+export type VisaStatus =
+  | "clearance_required"
+  | "citizenship_required"
+  | "no_sponsorship"
+  | "sponsors"
+  | "unknown";
+
+export interface VisaSignal {
+  status: VisaStatus;
+  /** Short quotes from the posting that produced the status. */
+  evidence: string[];
+  /** The posting mentions E-Verify (STEM OPT extensions need an E-Verify employer). */
+  everify: boolean;
+}
+
+export type Country = "US" | "other" | "unknown";
+
+/** Facts derived from a RawJob by deterministic rules. */
+export interface Enrichment {
+  remote: boolean;
+  workplace: Workplace | undefined;
+  seniority: Level;
+  minYears: number | undefined;
+  country: Country;
+  visa: VisaSignal;
+  salary: Salary | undefined;
+}
+
+export interface SkillSpec {
+  name: string;
+  aliases?: string[] | undefined;
+  /** Relative importance, default 1. */
+  weight?: number | undefined;
+}
+
+/** The user's own targeting profile; stored locally in data/profile.json, never committed. */
+export interface Profile {
+  targetTitles: string[];
+  skills: SkillSpec[];
+  avoidKeywords: string[];
+  /** Substrings that make an onsite or hybrid location acceptable, e.g. "New York", "NY". */
+  locations: string[];
+  remote: "only" | "ok" | "no";
+  /** Countries where onsite work is possible; "US" enables the US location detector. */
+  countries: string[];
+  seniority: Level[];
+  yearsExperience?: number | undefined;
+  needsSponsorship: boolean;
+  /** Prefer employers that mention E-Verify (STEM OPT). */
+  prefersEVerify?: boolean | undefined;
+  /** Annual minimum in USD. */
+  minSalary?: number | undefined;
+}
+
+/** What the fit score takes from a Claude requirement read, with coverage already decided. */
+export interface RequirementRead {
+  must: { item: string; covered: boolean }[];
+  nice: { item: string; covered: boolean }[];
+  sponsorship: "offered" | "not offered" | "unclear";
+  clearance: boolean;
+}
+
+export interface ScorePart {
+  key: string;
+  label: string;
+  points: number;
+  max: number;
+  detail: string;
+}
+
+/** An employer's H-1B petition record from the USCIS H-1B Employer Data Hub, for one fiscal year. */
+export interface SponsorYear {
+  year: number;
+  /** First decisions approving new employment (initial petitions, including cap-subject ones). */
+  initial: number;
+  /** Approvals for continuing employment (extensions, amendments, transfers). */
+  continuing: number;
+  denials: number;
+}
+
+/** Sponsorship history matched to a job's company; `name` is the USCIS employer name it matched. */
+export interface SponsorHistory {
+  name: string;
+  state: string | null;
+  years: SponsorYear[];
+  /** How the company was matched: a configured alias, the exact normalised name, or a name prefix. */
+  match?: "alias" | "exact" | "prefix" | undefined;
+}
+
+/** Compact copy of the sponsor history kept with a score, for lists and filters. */
+export interface SponsorSnapshot {
+  name: string;
+  year: number;
+  initial: number;
+  continuing: number;
+}
+
+export interface ScoreResult {
+  total: number;
+  parts: ScorePart[];
+  flags: string[];
+  /** True when a hard blocker applies (for example no sponsorship while the profile needs it). */
+  blocked: boolean;
+  /** Latest H-1B year matched to the company, when employer data is loaded and a match exists. */
+  sponsor?: SponsorSnapshot | undefined;
+  /** The employer's certified LCA wages for similar titles, when LCA data is loaded and matches. */
+  pay?: PayBenchmark | undefined;
+}
+
+export interface PayBenchmark {
+  /** Employer name as filed. */
+  employer: string;
+  /** Fiscal years the filings come from, newest first. */
+  years: number[];
+  /** A state code when enough filings are in the posting's state, else "all states". */
+  scope: string;
+  /** Similar-title filings behind the figures (0 when none match the title). */
+  n: number;
+  /** All the employer's certified filings in those years. */
+  total: number;
+  p25: number;
+  p50: number;
+  p75: number;
+  /** Median prevailing wage of the similar filings. */
+  pw: number | null;
+  /** Most common prevailing-wage level ("I" to "IV"). */
+  level: string | null;
+  /** Most filed titles among the similar filings (or all filings when none are similar). */
+  titles: string[];
+  posted?: { lo: number; hi: number } | undefined;
+  verdict: "below" | "within" | "above" | "unstated";
+}
+
+export interface SearchSpec {
+  /** Any of these must appear in the title or description; empty means no filter. */
+  keywords: string[];
+  /** Any of these must appear in the title; empty means no filter. */
+  titleKeywords: string[];
+  /** None of these may appear in the title. */
+  exclude: string[];
+  remoteOnly: boolean;
+  maxAgeDays: number | null;
+  minScore: number;
+  hideBlocked: boolean;
+  /** Only jobs whose posting says it sponsors or whose employer has recent H-1B approvals. */
+  sponsorEvidence: boolean;
+  sources: SourceKind[];
+}
+
+export interface SavedSearch {
+  id: number;
+  name: string;
+  enabled: boolean;
+  spec: SearchSpec;
+}
+
+export const STAGES = [
+  "saved",
+  "applying",
+  "applied",
+  "screening",
+  "interviewing",
+  "offer",
+  "accepted",
+  "rejected",
+  "withdrawn",
+  "ghosted",
+  "dismissed",
+] as const;
+export type Stage = (typeof STAGES)[number];
+
+/** Stored job with derived fields, as read back from the database. */
+export interface JobRecord {
+  id: number;
+  source: SourceKind;
+  externalId: string;
+  listingKey: string | null;
+  company: string;
+  title: string;
+  url: string;
+  applyUrl: string | null;
+  locationText: string;
+  remote: boolean;
+  workplace: Workplace | null;
+  department: string | null;
+  employmentType: string | null;
+  description: string;
+  postedAt: string | null;
+  firstSeen: string;
+  lastSeen: string;
+  closedAt: string | null;
+  salary: Salary | null;
+  seniority: Level;
+  minYears: number | null;
+  country: Country;
+  visa: VisaSignal;
+  dedupeKey: string;
+  duplicateOf: number | null;
+  repostOf: number | null;
+  repostCount: number;
+  score: ScoreResult | null;
+  stage: Stage | null;
+}

@@ -1,0 +1,120 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { containsTerm, htmlToText, splitList } from "../src/core/text.ts";
+import { detectVisa } from "../src/core/visa.ts";
+import { inferCountry, inferMinYears, inferSeniority, parseSalaryText, annualMid } from "../src/core/enrich.ts";
+import { scoreJob } from "../src/core/score.ts";
+import { dedupeKey, matches, rejectReason, withDefaults } from "../src/core/search.ts";
+import { NOW, PROFILE, daysAgo, record } from "./helpers.ts";
+
+test("htmlToText decodes entity-escaped HTML and keeps structure", () => {
+  const t = htmlToText("&lt;p&gt;Hello &amp;amp; welcome&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Python&lt;/li&gt;&lt;li&gt;SQL&lt;/li&gt;&lt;/ul&gt;");
+  assert.match(t, /Hello & welcome/);
+  assert.match(t, /Python\n.*SQL/s);
+  assert.doesNotMatch(t, /</);
+});
+
+test("containsTerm respects word boundaries and symbols", () => {
+  assert.ok(containsTerm("Experience with C++ and .NET", "c++"));
+  assert.ok(containsTerm("Experience with C++ and .NET", ".net"));
+  assert.ok(!containsTerm("JavaScript developer", "java"));
+  assert.ok(containsTerm("Go developer", "go"));
+  assert.ok(!containsTerm("Google", "go"));
+  assert.deepEqual(splitList("a, b\nc,, "), ["a", "b", "c"]);
+});
+
+test("detectVisa: explicit no sponsorship and OPT exclusions", () => {
+  for (const text of [
+    "We are unable to offer visa sponsorship for this role.",
+    "Candidates must be authorized to work without the need for current or future sponsorship.",
+    "This company will not sponsor applicants for work visa status.",
+    "Applicants on OPT or CPT are not eligible for this position.",
+  ]) {
+    assert.equal(detectVisa(text).status, "no_sponsorship", text);
+  }
+});
+
+test("detectVisa: sponsors, citizenship, clearance and neutral text", () => {
+  assert.equal(detectVisa("Visa sponsorship is available for exceptional candidates.").status, "sponsors");
+  assert.equal(detectVisa("We sponsor H-1B visas and transfers.").status, "sponsors");
+  assert.equal(detectVisa("Must be a U.S. citizen due to ITAR.").status, "citizenship_required");
+  assert.equal(detectVisa("An active Secret clearance is required.").status, "clearance_required");
+  assert.equal(detectVisa("Our sponsorship team handles event partners.").status, "unknown");
+  assert.equal(detectVisa("We do not offer visa sponsorship; US citizen required.").status, "citizenship_required");
+  const ev = detectVisa("We participate in E-Verify.");
+  assert.equal(ev.everify, true);
+  assert.equal(ev.status, "unknown");
+});
+
+test("enrichment: seniority, years, country, salary", () => {
+  assert.equal(inferSeniority("Senior Software Engineer"), "senior");
+  assert.equal(inferSeniority("Software Engineer II"), "mid");
+  assert.equal(inferSeniority("New Grad Software Engineer"), "entry");
+  assert.equal(inferSeniority("Staff ML Engineer"), "staff");
+  assert.equal(inferMinYears("Requires 3+ years of professional experience and 10 years of fun"), 3);
+  assert.equal(inferCountry("San Francisco, CA"), "US");
+  assert.equal(inferCountry("Toronto, Canada"), "other");
+  assert.equal(inferCountry("London, UK"), "other");
+  assert.equal(inferCountry("Remote - US"), "US");
+  const s = parseSalaryText("The base pay range is $120,000 - $150,000 per year.");
+  assert.equal(s?.min, 120000);
+  assert.equal(s?.max, 150000);
+  const h = parseSalaryText("Pay: $50/hour to $60/hour");
+  assert.equal(h?.interval, "hour");
+  assert.equal(annualMid(h), 55 * 2080);
+});
+
+test("scoreJob explains each part and blocks on no sponsorship", () => {
+  const good = record({ descriptionText: "Python, PyTorch and k8s. We sponsor H-1B visas. 2+ years of experience." });
+  const s = scoreJob(good, PROFILE, NOW);
+  assert.ok(s.total >= 70, `expected a strong match, got ${s.total}`);
+  assert.equal(s.blocked, false);
+  assert.ok(s.parts.find((p) => p.key === "skills")?.detail.includes("Kubernetes"));
+
+  const blocked = record({ descriptionText: "Python. We will not sponsor visas for this role." });
+  const b = scoreJob(blocked, PROFILE, NOW);
+  assert.equal(b.blocked, true);
+  assert.ok(b.flags.includes("No sponsorship"));
+
+  const avoid = record({ title: "Sales Engineer, Machine Learning" });
+  assert.ok(scoreJob(avoid, PROFILE, NOW).total < s.total);
+});
+
+test("scoreJob: senior roles and years gap score lower for an early-career profile", () => {
+  const mid = scoreJob(record(), PROFILE, NOW);
+  const senior = scoreJob(record({ title: "Senior Machine Learning Engineer", descriptionText: "Python. 8+ years of experience." }), PROFILE, NOW);
+  assert.ok(senior.total < mid.total);
+  assert.ok(senior.flags.some((f) => /8\+ years/.test(f)));
+});
+
+test("saved-search matching", () => {
+  const j = record({}, { score: { total: 60, parts: [], flags: [], blocked: false } });
+  assert.ok(matches(j, withDefaults({ titleKeywords: ["machine learning"] }), NOW));
+  assert.equal(rejectReason(j, withDefaults({ exclude: ["engineer"] }), NOW), 'excluded "engineer"');
+  assert.equal(rejectReason(j, withDefaults({ remoteOnly: true }), NOW), "not remote");
+  assert.equal(rejectReason(j, withDefaults({ minScore: 70 }), NOW), "score");
+  const old = record({ postedAt: daysAgo(40) }, { score: { total: 60, parts: [], flags: [], blocked: false } });
+  assert.equal(rejectReason(old, withDefaults({ maxAgeDays: 30 }), NOW), "too old");
+  const blocked = record({}, { score: { total: 60, parts: [], flags: [], blocked: true } });
+  assert.equal(rejectReason(blocked, withDefaults({}), NOW), "work authorisation");
+});
+
+test("dedupeKey normalises company suffixes and title abbreviations", () => {
+  assert.equal(
+    dedupeKey("Acme Robotics, Inc.", "Sr. ML Engineer", "New York, NY", false),
+    dedupeKey("acme robotics", "Senior Machine Learning Engineer", "New York, New York", false),
+  );
+  assert.notEqual(dedupeKey("Acme", "ML Engineer", "Remote", true), dedupeKey("Acme", "Data Engineer", "Remote", true));
+});
+
+test("hard mismatches cap the total and say why", () => {
+  const staff = scoreJob(record({ title: "Staff Machine Learning Engineer", descriptionText: "Python, PyTorch, k8s." }), PROFILE, NOW);
+  assert.ok(staff.total <= 45);
+  assert.ok(staff.flags.includes("Well above your level"));
+  assert.equal(staff.parts.at(-1)?.key, "cap");
+  const abroad = scoreJob(record({ locationText: "London, UK", descriptionText: "Python, PyTorch, k8s." }), PROFILE, NOW);
+  assert.ok(abroad.total <= 40);
+  assert.ok(abroad.flags.includes("Outside your countries"));
+  const fine = scoreJob(record({ descriptionText: "Python, PyTorch, k8s." }), PROFILE, NOW);
+  assert.ok(!fine.parts.some((p) => p.key === "cap"));
+});

@@ -1,0 +1,256 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
+import { Store } from "../src/db/store.ts";
+import { createApp } from "../src/web/server.ts";
+import { normalizeConfig } from "../src/config.ts";
+import { PROFILE, raw } from "./helpers.ts";
+import type { AiRequest } from "../src/ai/claude.ts";
+import type { Notice } from "../src/notify.ts";
+import { LcaAggregate } from "../src/sources/lca.ts";
+import { employerKeys } from "../src/sources/h1b.ts";
+
+const notices: Notice[] = [];
+
+const aiCalls: AiRequest[] = [];
+async function fakeAi(req: AiRequest): Promise<unknown> {
+  aiCalls.push(req);
+  const props = (req.schema as { properties: Record<string, unknown> }).properties;
+  if ("mustHave" in props) return { mustHave: ["Python", "Rust"], niceToHave: [], mustSkills: ["Python", "Rust"], niceSkills: [], minYears: 2, degree: null, sponsorship: "offered", clearance: false, travel: null, onCall: false, summary: "Builds models." };
+  if ("bullets" in props)
+    return {
+      bullets: [
+        { text: "Shipped PyTorch models used by 3 teams", evidence: "Shipped PyTorch models used by 3 teams", requirement: "Python" },
+        { text: "Cut latency 90%", evidence: "Shipped PyTorch models used by 3 teams", requirement: null },
+      ],
+      gaps: ["Rust"],
+    };
+  return { answers: [{ question: "Why us?", answer: "I like robots.", basis: "answer bank", evidence: "I like robots" }, { question: "Expected salary?", answer: "$500k", basis: "resume", evidence: "x" }] };
+}
+
+let base = "";
+let csrf = "";
+let store: Store;
+let close: () => void;
+
+before(async () => {
+  store = new Store(":memory:");
+  store.upsertListing({
+    listingKey: "greenhouse:acme",
+    complete: true,
+    jobs: [
+      raw({ externalId: "1", title: "ML Engineer <script>alert(1)</script>", descriptionText: "Python. We sponsor H-1B visas.", url: "javascript:alert(1)" }),
+      raw({ externalId: "2", title: "Data Scientist", descriptionText: "We will not sponsor visas." }),
+    ],
+  });
+  store.rescoreAll(PROFILE);
+  const app = createApp({ store, config: normalizeConfig({}), profile: PROFILE, resume: "", persist: false, ai: fakeAi, notifier: async (n) => void notices.push(n) });
+  await new Promise<void>((r) => app.server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+  csrf = app.csrf;
+  close = () => app.server.close();
+});
+
+after(() => {
+  close();
+  store.close();
+});
+
+const post = (path: string, body: Record<string, string>, headers: Record<string, string> = {}) =>
+  fetch(base + path, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body: new URLSearchParams(body) });
+
+test("inbox renders, escapes titles and sends security headers", async () => {
+  const res = await fetch(`${base}/?view=all`);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-security-policy") ?? "", /script-src 'self'/);
+  const body = await res.text();
+  assert.ok(body.includes("ML Engineer &lt;script&gt;"));
+  assert.ok(!body.includes("<script>alert(1)"));
+  assert.ok(body.includes("Data Scientist"));
+});
+
+test("job page neutralises non-http links and shows the score breakdown", async () => {
+  const [job] = store.listJobs({ text: "ML Engineer" });
+  const res = await fetch(`${base}/job/${job!.id}`);
+  const body = await res.text();
+  assert.ok(!body.includes("javascript:alert"));
+  assert.match(body, /Why it/);
+  assert.match(body, /Sponsors/i);
+  assert.equal((await fetch(`${base}/job/99999`)).status, 404);
+});
+
+test("POST requires the CSRF token and a same-origin Origin", async () => {
+  const [job] = store.listJobs({ text: "Data Scientist" });
+  assert.equal((await post(`/job/${job!.id}/stage`, { stage: "saved" })).status, 403);
+  assert.equal((await post(`/job/${job!.id}/stage`, { stage: "saved", csrf }, { origin: "https://evil.example" })).status, 403);
+  const ok = await post(`/job/${job!.id}/stage`, { stage: "applied", csrf, back: "//evil.example/" }, { origin: base });
+  assert.equal(ok.status, 303);
+  assert.equal(ok.headers.get("location"), "/");
+  assert.equal(store.application(job!.id)?.stage, "applied");
+});
+
+test("foreign Host headers are refused (DNS rebinding)", async () => {
+  const { request } = await import("node:http");
+  const status = await new Promise<number>((resolve, reject) => {
+    const u = new URL(base);
+    const req = request({ host: u.hostname, port: u.port, path: "/", headers: { host: "attacker.example" } }, (res) => {
+      res.resume();
+      resolve(res.statusCode ?? 0);
+    });
+    req.on("error", reject);
+    req.end();
+  });
+  assert.equal(status, 421);
+});
+
+test("saved searches, boards and profile round-trip through forms", async () => {
+  assert.equal((await post("/searches/save", { csrf, name: "Remote ML", titleKeywords: "ml, machine learning", minScore: "10", enabled: "on" })).status, 303);
+  const s = store.listSearches().find((x) => x.name === "Remote ML");
+  assert.deepEqual(s?.spec.titleKeywords, ["ml", "machine learning"]);
+  assert.equal((await fetch(`${base}/searches`)).status, 200);
+
+  assert.equal((await post("/boards/add", { csrf, ats: "lever", token: "bad token!" })).status, 400);
+  assert.equal((await post("/boards/add", { csrf, ats: "lever", token: "acme" })).status, 303);
+  assert.match(await (await fetch(`${base}/sources`)).text(), /lever:acme/);
+
+  const res = await post("/profile", { csrf, targetTitles: "Data Scientist", skills: "Python | py *2\nSQL", remote: "only", countries: "US", seniority: "mid", needsSponsorship: "on" });
+  assert.equal(res.status, 303);
+  const page = await (await fetch(`${base}/profile`)).text();
+  assert.match(page, /Python \| py \*2/);
+  assert.equal((await fetch(`${base}/pipeline`)).status, 200);
+  assert.equal((await fetch(`${base}/static/app.css`)).headers.get("content-type"), "text/css; charset=utf-8");
+});
+
+test("companies page, H-1B history and new-since-last-visit markers", async () => {
+  let page = await (await fetch(`${base}/companies`)).text();
+  assert.match(page, /Acme Robotics/);
+  assert.match(page, /Load H-1B employer data/);
+
+  store.importH1b([
+    { year: 2023, employer: "ACME ROBOTICS INC", initial: 7, continuing: 20, denials: 0, naics: "54", state: "NY", city: null },
+    { year: 2023, employer: "GLOBEX SOFTWARE LLC", initial: 90, continuing: 300, denials: 1, naics: "51", state: "CA", city: null },
+  ]);
+  store.rescoreAll(PROFILE);
+  page = await (await fetch(`${base}/companies`)).text();
+  assert.match(page, /FY2023: 7 new/);
+  assert.match(page, /GLOBEX SOFTWARE LLC/);
+  assert.ok(!/Find board<\/a><\/td><\/tr>\s*<tr><td>ACME/.test(page));
+  assert.match(page, /discover=globex\+software/);
+
+  const [job] = store.listJobs({ text: "Data Scientist" });
+  const jobPage = await (await fetch(`${base}/job/${job!.id}`)).text();
+  assert.match(jobPage, /H-1B history/);
+  assert.match(jobPage, /FY2023/);
+
+  const sources = await (await fetch(`${base}/sources`)).text();
+  assert.match(sources, /<option>workable<\/option>/);
+  assert.match(sources, /FY2023/);
+  assert.equal((await post("/boards/add", { csrf, ats: "recruitee", token: "Bad_Token" })).status, 400);
+
+  // A job first seen after the marker shows as new until "Mark all seen".
+  store.setMeta("inbox_seen_at", "2000-01-01T00:00:00.000Z");
+  assert.match(await (await fetch(`${base}/?view=all`)).text(), /Mark all seen/);
+  assert.equal((await post("/inbox/seen", { csrf, back: "/" }, { origin: base })).status, 303);
+  assert.ok(!(await (await fetch(`${base}/?view=all`)).text()).includes("Mark all seen"));
+});
+
+test("insights page, exports and employer alias form", async () => {
+  const [job] = store.listJobs({ text: "Data Scientist", includeInactive: true, stages: ["applied"] });
+  assert.ok(job);
+  const ins = await (await fetch(`${base}/insights`)).text();
+  assert.match(ins, /Heard back/);
+  assert.match(ins, /By sponsorship signal/);
+
+  const ics = await fetch(`${base}/export/follow-ups.ics`);
+  assert.equal(ics.headers.get("content-type"), "text/calendar; charset=utf-8");
+  assert.match(await ics.text(), /BEGIN:VCALENDAR/);
+  const csv = await fetch(`${base}/export/applications.csv`);
+  assert.match(csv.headers.get("content-disposition") ?? "", /attachment/);
+  assert.match(await csv.text(), /^company,title,stage/);
+
+  assert.equal((await post(`/job/${job.id}/alias`, { csrf, employer: "Globex Software LLC" }, { origin: base })).status, 303);
+  const page = await (await fetch(`${base}/job/${job.id}`)).text();
+  assert.match(page, /GLOBEX SOFTWARE LLC/);
+  assert.match(page, /by your alias/);
+  assert.equal((await post(`/job/${job.id}/alias`, { csrf, employer: "" }, { origin: base })).status, 303);
+  assert.match(await (await fetch(`${base}/job/${job.id}`)).text(), /ACME ROBOTICS INC/);
+});
+
+test("materials page, answer bank and Claude settings", async () => {
+  const page = await (await fetch(`${base}/materials`)).text();
+  assert.match(page, /Claude drafts/);
+  assert.match(page, /subscription/);
+  assert.equal((await post("/materials/resume", { csrf, resume: "Shipped PyTorch models used by 3 teams.\nPython daily." }, { origin: base })).status, 303);
+  assert.equal((await post("/materials/answer", { csrf, question: "Why this company?", answer: "I like robots and Python." }, { origin: base })).status, 303);
+  assert.equal(store.answerBank().length, 1);
+  assert.equal((await post("/materials/ai", { csrf, enabled: "on", model: "opus" }, { origin: base })).status, 303);
+  const after = await (await fetch(`${base}/materials`)).text();
+  assert.match(after, /Why this company\?/);
+  assert.match(after, /<option selected>opus<\/option>/);
+});
+
+test("application kit drafts are checked, and sent records are permanent", async () => {
+  const [job] = store.listJobs({ text: "Data Scientist" });
+  const id = job!.id;
+  assert.equal((await post(`/job/${id}/kit/requirements`, { csrf }, { origin: base })).status, 303);
+  assert.equal((await post(`/job/${id}/kit/bullets`, { csrf }, { origin: base })).status, 303);
+  assert.equal((await post(`/job/${id}/kit/answers`, { csrf, questions: "1. Why us?\n2. Expected salary?" }, { origin: base })).status, 303);
+  assert.ok(aiCalls[0]!.prompt.includes("<posting"));
+  assert.match(store.getJob(id)!.score!.parts.find((p) => p.key === "skills")!.detail, /Claude read: 1\/2 must-have skills; missing Rust/, "reading requirements re-scores the job");
+  assert.ok(aiCalls[1]!.prompt.includes("<resume>"));
+  const body = await (await fetch(`${base}/job/${id}`)).text();
+  assert.match(body, /Application kit/);
+  assert.match(body, /gap<\/span> Rust/);
+  assert.match(body, /number 90% not in the quote/);
+  assert.match(body, /Answer this one yourself/);
+  assert.ok(!body.includes("$500k"));
+  const out = store.kitOutputs(id);
+  assert.ok(out.requirements && out.bullets && out.answers);
+  assert.equal((await post(`/job/${id}/sent`, { csrf, kind: "resume", content: "• Shipped PyTorch models", markApplied: "on" }, { origin: base })).status, 303);
+  assert.equal(store.sentMaterials(id).length, 1);
+  assert.equal(store.application(id)?.stage, "applied");
+  assert.throws(() => store.db.prepare("update sent_materials set content = 'x'").run(), /permanent record/);
+  assert.equal((await post(`/job/${id}/sent`, { csrf, kind: "../../etc", content: "x" }, { origin: base })).status, 400);
+});
+
+test("resume versions tag sent records and split insights", async () => {
+  assert.equal((await post("/materials/version", { csrf, name: "ML infra", content: "" }, { origin: base })).status, 303);
+  const [v] = store.resumeVersions();
+  assert.equal(v!.name, "ML infra");
+  assert.match(v!.content, /Shipped PyTorch models/, "an empty version starts from the master resume");
+  assert.equal((await post("/materials/version", { csrf, name: "ML infra", content: "dup" }, { origin: base })).status, 400);
+  const [job] = store.listJobs({ text: "Data Scientist" });
+  assert.match(await (await fetch(`${base}/job/${job!.id}`)).text(), /<option>ML infra<\/option>/);
+  assert.equal((await post(`/job/${job!.id}/sent`, { csrf, kind: "resume", content: "full resume", version: "ML infra" }, { origin: base })).status, 303);
+  assert.equal((await post(`/job/${job!.id}/sent`, { csrf, kind: "other", content: "y", version: "made up" }, { origin: base })).status, 303);
+  assert.deepEqual(store.sentMaterials(job!.id).map((s) => s.version).sort(), [null, null, "ML infra"].sort());
+  assert.match(await (await fetch(`${base}/insights`)).text(), /By resume version[\s\S]*ML infra/);
+  assert.equal((await post("/materials/version", { csrf, id: String(v!.id), delete: "1" }, { origin: base })).status, 303);
+  assert.equal(store.resumeVersions().length, 0);
+  assert.ok(store.sentMaterials(job!.id).some((s) => s.version === "ML infra"), "sent records keep the name");
+});
+
+test("LCA pay panel and notification settings", async () => {
+  const [job] = store.listJobs({ text: "Data Scientist" });
+  let page = await (await fetch(`${base}/job/${job!.id}`)).text();
+  assert.match(page, /Load DOL LCA filings/);
+
+  const agg = new LcaAggregate();
+  for (const wage of [120000, 130000, 140000])
+    agg.add({ employer: "ACME ROBOTICS INC", keys: employerKeys("ACME ROBOTICS INC"), title: "Senior Data Scientist", soc: "15-2051", city: "New York", state: "NY", wage, pw: 110000, level: "II", visa: "H-1B", year: 2026 });
+  store.importLca(agg);
+  page = await (await fetch(`${base}/job/${job!.id}`)).text();
+  assert.match(page, /Pay on file/);
+  assert.match(page, /3 similar filings \(NY\)/);
+  assert.match(page, /\$130,000/);
+  assert.match(page, /mostly level II/);
+  assert.match(await (await fetch(`${base}/sources`)).text(), /Employer LCA wage filings[\s\S]*FY2026/);
+
+  assert.equal((await post("/notify", { csrf, enabled: "on" }, { origin: base })).status, 303);
+  assert.match(await (await fetch(`${base}/sources`)).text(), /Notifications are on/);
+  assert.equal((await post("/notify", { csrf, test: "1" }, { origin: base })).status, 303);
+  assert.equal(notices.length, 1);
+  assert.match(await (await fetch(`${base}/sources`)).text(), /Sent a test notification/);
+  assert.equal((await post("/notify", { csrf }, { origin: base })).status, 303);
+  assert.match(await (await fetch(`${base}/sources`)).text(), /Notifications are off/);
+});

@@ -1,0 +1,127 @@
+// Loading employer data into the store: USCIS H-1B counts (from data/h1b/ or USCIS directly) and
+// DOL LCA wage filings (from workbooks the user saves to data/lca/).
+
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { paths } from "./config.ts";
+import type { Store } from "./db/store.ts";
+import { H1B_DIRECT_YEARS, decodeText, h1bUrl, parseH1bExport, yearFromFileName, type H1bRow } from "./sources/h1b.ts";
+import { fetchText, type HttpOptions } from "./sources/http.ts";
+import { fiscalYearFromFileName, LcaAggregate, lcaRows } from "./sources/lca.ts";
+import { xlsxRows } from "./sources/xlsx.ts";
+
+export interface H1bImportResult {
+  files: { file: string; rows: number; error?: string | undefined }[];
+  years: number[];
+  employers: number;
+}
+
+export function listH1bFiles(dir = paths.h1bDir()): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => /\.(csv|tsv|txt)$/i.test(f))
+    .sort()
+    .map((f) => join(dir, f));
+}
+
+/** Parses every file and loads the rows; a file that fails is reported and skipped. */
+export function importH1bFiles(store: Store, files: string[]): H1bImportResult {
+  const rows: H1bRow[] = [];
+  const report: H1bImportResult["files"] = [];
+  for (const file of files) {
+    try {
+      const parsed = parseH1bExport(decodeText(readFileSync(file)), yearFromFileName(basename(file)));
+      rows.push(...parsed);
+      report.push({ file: basename(file), rows: parsed.length });
+    } catch (err) {
+      report.push({ file: basename(file), rows: 0, error: (err as Error).message });
+    }
+  }
+  const loaded = rows.length ? store.importH1b(rows) : { years: [], employers: 0 };
+  return { files: report, ...loaded };
+}
+
+/** Recent fiscal years USCIS still serves as direct downloads. */
+export function defaultDownloadYears(): number[] {
+  return [H1B_DIRECT_YEARS.last - 2, H1B_DIRECT_YEARS.last - 1, H1B_DIRECT_YEARS.last];
+}
+
+/** Downloads the given fiscal years into data/h1b/ (kept for offline re-imports), then imports them. */
+export async function downloadH1b(store: Store, years: number[], http: HttpOptions = {}): Promise<H1bImportResult> {
+  const dir = paths.h1bDir();
+  mkdirSync(dir, { recursive: true });
+  const saved: string[] = [];
+  const failed: H1bImportResult["files"] = [];
+  for (const year of years) {
+    const file = join(dir, `h1b_datahubexport-${year}.csv`);
+    try {
+      const text = await fetchText(h1bUrl(year), { ...http, timeoutMs: Math.max(http.timeoutMs ?? 0, 120_000) });
+      writeFileSync(file, text);
+      saved.push(file);
+    } catch (err) {
+      failed.push({ file: basename(file), rows: 0, error: (err as Error).message });
+    }
+  }
+  const res = importH1bFiles(store, saved);
+  return { ...res, files: [...res.files, ...failed] };
+}
+
+// ---------- DOL LCA disclosure files ----------
+
+export interface LcaImportResult {
+  files: { file: string; filings: number; error?: string | undefined; skipped?: string | undefined }[];
+  years: number[];
+  employers: number;
+}
+
+export function listLcaFiles(dir = paths.lcaDir()): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => /\.xlsx$/i.test(f) && !f.startsWith("~$"))
+    .sort()
+    .map((f) => join(dir, f));
+}
+
+/**
+ * Quarterly files are cumulative within a fiscal year, so only the latest quarter per year is read;
+ * the rest are reported as skipped. Files without "FY<year>" in the name are always read.
+ */
+export function pickLcaFiles(files: string[]): { read: string[]; skipped: string[] } {
+  const best = new Map<number, { file: string; q: number }>();
+  const read: string[] = [];
+  const skipped: string[] = [];
+  for (const file of files) {
+    const year = fiscalYearFromFileName(basename(file));
+    if (!year) {
+      read.push(file);
+      continue;
+    }
+    const q = Number(/_Q([1-4])\b/i.exec(basename(file))?.[1] ?? 4);
+    const cur = best.get(year);
+    if (!cur) best.set(year, { file, q });
+    else if (q > cur.q) {
+      skipped.push(cur.file);
+      best.set(year, { file, q });
+    } else skipped.push(file);
+  }
+  return { read: [...read, ...[...best.values()].map((b) => b.file)], skipped };
+}
+
+/** Streams each workbook into one aggregate, then replaces the stored years it covers. */
+export async function importLcaFiles(store: Store, files: string[], log: (line: string) => void = () => {}): Promise<LcaImportResult> {
+  const { read, skipped } = pickLcaFiles(files);
+  const agg = new LcaAggregate();
+  const report: LcaImportResult["files"] = skipped.map((f) => ({ file: basename(f), filings: 0, skipped: "a later quarter of the same year replaces it" }));
+  for (const file of read) {
+    const before = agg.filings;
+    try {
+      log(`Reading ${basename(file)}…`);
+      for await (const row of lcaRows(xlsxRows(file), fiscalYearFromFileName(basename(file)))) agg.add(row);
+      report.push({ file: basename(file), filings: agg.filings - before });
+    } catch (err) {
+      report.push({ file: basename(file), filings: agg.filings - before, error: (err as Error).message });
+    }
+  }
+  const loaded = agg.filings ? store.importLca(agg) : { years: [], employers: 0 };
+  return { files: report, years: loaded.years, employers: loaded.employers };
+}

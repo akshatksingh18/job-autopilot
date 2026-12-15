@@ -1,0 +1,17 @@
+# Personal data never leaves this machine: database, profile, config, resumes, exports.
+/data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.local.json
+*.local.md
+/exports/
+
+# Agent handoff notes and scratch output
+/handoff.md
+/.scratch/
+
+node_modules/
+*.log
+.DS_Store

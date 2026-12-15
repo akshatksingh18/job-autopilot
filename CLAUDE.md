@@ -1,0 +1,48 @@
+# Job Autopilot
+
+A local-first job-search autopilot for one person's own search. It watches companies' public applicant-tracking-system (ATS) job boards and a few free
+feeds. It scores each job against a local profile with an explanation, flags work-authorisation
+signals (sponsorship, OPT, citizenship, clearance, E-Verify), merges duplicates, spots reposts and
+tracks applications. An opt-in application kit drafts evidence-checked resume bullets, cover
+notes and answers through the local Claude Code CLI on the user's subscription. It never applies
+to a job on its own. Repository: public `akshatksingh18/job-autopilot`.
+
+**Status:** Active; the radar, sponsorship layer (H-1B history and LCA wages), notifications,
+insights and application kit pass local checks
+and GitHub CI; next is the first open goal in `todo.md`.
+
+## Files
+
+- `README.md` — what the app does and a quick start, for GitHub readers.
+- `setup.md` — install, run, configure and test; read before running or changing the toolchain.
+- `features.md` — what the app does now and its accepted scope; read before adding a feature.
+- `architecture.md` — modules, data model, source choices with their terms, security, and the
+  decisions with their reasons; read before changing structure, storage or a connector.
+- `todo.md` — the iteration roadmap and open work, highest priority first.
+- `package.json`, `package-lock.json`, `tsconfig.json`, `.nvmrc` — Node 24 TypeScript toolchain
+  (type stripping, no build step, no runtime dependencies).
+- `src/` — the app: `core/` (types, text, visa, enrichment, scoring, search), `sources/`
+  (HTTP, ATS boards, feeds, USCIS H-1B files, xlsx reader, DOL LCA rows), `db/store.ts`
+  (SQLite), `refresh.ts`, `employers.ts` (H-1B and LCA import), `notify.ts`, `ai/` (Claude Code
+  runner, evidence checks, kit), `config.ts`, `web/` (server, views, static assets) and `cli.ts`.
+- `test/` — `node --test` suites with synthetic fixtures only.
+- `examples/` — the example config and profile that `init` copies into `data/`.
+- `.github/workflows/ci.yml` — typecheck and tests on Ubuntu.
+- `data/` — Git-ignored, local-only: the real profile, config, master resume (`resume.md`), job
+  database (with drafts, answer bank and sent records), H-1B files (`data/h1b/`) and LCA
+  workbooks (`data/lca/`). It is backed up outside Git, never to GitHub.
+- `handoff.md` — Git-ignored running notes for long sessions.
+
+## Working agreement
+
+- The repository is public. Never commit anything from `data/`, and never put a real profile,
+  resume, contact detail, application record, work-authorisation status or other personal detail
+  in code, fixtures, examples, docs, commit messages, logs or screenshots. Tests use made-up data.
+- Read sources only through official public APIs, keep within each provider's stated limits and
+  attribution terms, and never scrape LinkedIn or Indeed or sign in on the user's behalf. Any new
+  source or network request is recorded in `architecture.md` with its terms.
+- Applying stays human-in-the-loop: the app may prepare and fill forms in later iterations, but
+  the user reviews and presses submit, and captchas are left to them.
+- Typecheck and tests run on GitHub Actions; run only targeted checks locally.
+- Visible UI changes need a mockup the owner approves first, except fixes that keep the current look.
+- Index each new working file or routed subfolder under `## Files` in the same edit.

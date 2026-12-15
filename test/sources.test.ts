@@ -1,0 +1,151 @@
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { parseAshby, parseGreenhouse, parseLever, fetchBoard, slugCandidates } from "../src/sources/ats.ts";
+import { parseArbeitnow, parseHnHeader, parseHnThread, parseRemotive } from "../src/sources/feeds.ts";
+import { fetchJson, HttpError, setFetcher, mapLimit } from "../src/sources/http.ts";
+
+after(() => setFetcher(null));
+
+test("parseGreenhouse reads escaped content, offices and dates", () => {
+  const jobs = parseGreenhouse(
+    {
+      jobs: [
+        {
+          id: 101,
+          title: " Data Scientist ",
+          absolute_url: "https://boards.greenhouse.io/acme/jobs/101",
+          location: { name: "Remote - US" },
+          departments: [{ name: "Data" }],
+          content: "&lt;p&gt;Use &lt;b&gt;SQL&lt;/b&gt;&lt;/p&gt;",
+          first_published: "2026-06-01T10:00:00-04:00",
+          company_name: "Acme",
+        },
+      ],
+    },
+    { ats: "greenhouse", token: "acme" },
+  );
+  assert.equal(jobs.length, 1);
+  const j = jobs[0]!;
+  assert.equal(j.title, "Data Scientist");
+  assert.equal(j.externalId, "101");
+  assert.equal(j.company, "Acme");
+  assert.equal(j.department, "Data");
+  assert.equal(j.descriptionText, "Use SQL");
+  assert.equal(j.postedAt, "2026-06-01T14:00:00.000Z");
+});
+
+test("parseLever reads lists, salary range and workplace", () => {
+  const [j] = parseLever(
+    [
+      {
+        id: "abc",
+        text: "Backend Engineer",
+        hostedUrl: "https://jobs.lever.co/acme/abc",
+        applyUrl: "https://jobs.lever.co/acme/abc/apply",
+        categories: { location: "Austin, TX", team: "Platform", commitment: "Full-time", allLocations: ["Austin, TX"] },
+        descriptionPlain: "Build APIs.",
+        lists: [{ text: "Requirements", content: "<li>Go</li><li>Postgres</li>" }],
+        workplaceType: "hybrid",
+        createdAt: 1767225600000,
+        salaryRange: { min: 140000, max: 170000, currency: "USD", interval: "per-year-salary" },
+      },
+    ],
+    { ats: "lever", token: "acme", company: "Acme Co" },
+  );
+  assert.ok(j);
+  assert.equal(j.company, "Acme Co");
+  assert.equal(j.workplace, "hybrid");
+  assert.match(j.descriptionText, /Requirements\n- Go\n- Postgres/);
+  assert.deepEqual(j.salary, { min: 140000, max: 170000, currency: "USD", interval: "year", origin: "structured" });
+});
+
+test("parseAshby skips unlisted jobs and reads compensation", () => {
+  const jobs = parseAshby(
+    {
+      jobs: [
+        {
+          id: "u1",
+          title: "ML Engineer",
+          jobUrl: "https://jobs.ashbyhq.com/acme/u1",
+          location: "Remote",
+          isRemote: true,
+          descriptionPlain: "Train models.",
+          publishedAt: "2026-06-10T00:00:00Z",
+          compensation: { summaryComponents: [{ compensationType: "Salary", interval: "1 YEAR", currencyCode: "USD", minValue: 150000, maxValue: 200000 }] },
+        },
+        { id: "u2", title: "Hidden", jobUrl: "https://x", isListed: false },
+      ],
+    },
+    { ats: "ashby", token: "acme" },
+  );
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0]?.workplace, "remote");
+  assert.equal(jobs[0]?.salary?.max, 200000);
+});
+
+test("feed parsers: Remotive, Arbeitnow and HN", () => {
+  const [r] = parseRemotive({ jobs: [{ id: 7, title: "Dev", company_name: "Co", url: "https://remotive.com/x", candidate_required_location: "USA", salary: "$100k", description: "<p>Hi</p>", publication_date: "2026-06-12T08:00:00" }] });
+  assert.equal(r?.workplace, "remote");
+  assert.equal(r?.postedAt, "2026-06-12T08:00:00.000Z");
+  assert.match(r?.descriptionText ?? "", /^Salary: \$100k/);
+
+  const [a] = parseArbeitnow({ data: [{ slug: "s1", title: "Engineer", company_name: "GmbH", url: "https://arbeitnow.com/s1", location: "Berlin", remote: false, created_at: 1767225600, description: "x" }] });
+  assert.equal(a?.externalId, "s1");
+  assert.equal(a?.postedAt, new Date(1767225600 * 1000).toISOString());
+
+  assert.deepEqual(parseHnHeader("Acme (YC W24) | Senior Backend Engineer | Remote (US) | $150k"), {
+    company: "Acme",
+    title: "Senior Backend Engineer",
+    location: "Remote (US)",
+  });
+  const hn = parseHnThread({
+    children: [
+      { id: 1, text: "Acme | ML Engineer | NYC, onsite<p>We use PyTorch.", created_at: "2026-06-02T00:00:00.000Z" },
+      { id: 2, text: "Is anyone hiring juniors?" },
+      { id: 3, text: "" },
+    ],
+  });
+  assert.equal(hn.length, 1);
+  assert.equal(hn[0]?.title, "ML Engineer");
+  assert.equal(hn[0]?.url, "https://news.ycombinator.com/item?id=1");
+});
+
+test("fetchBoard uses the injected fetcher and retries 429", async () => {
+  let calls = 0;
+  setFetcher(async (url) => {
+    calls++;
+    assert.match(url, /boards-api\.greenhouse\.io\/v1\/boards\/acme\/jobs\?content=true/);
+    if (calls === 1) return new Response("slow down", { status: 429, headers: { "retry-after": "0" } });
+    return Response.json({ jobs: [{ id: 1, title: "SWE", absolute_url: "https://x/1", location: { name: "Remote" }, content: "" }] });
+  });
+  const res = await fetchBoard({ ats: "greenhouse", token: "acme" });
+  assert.equal(calls, 2);
+  assert.equal(res.complete, true);
+  assert.equal(res.listingKey, "greenhouse:acme");
+  assert.equal(res.jobs.length, 1);
+});
+
+test("fetchJson raises HttpError on 404 without retrying", async () => {
+  let calls = 0;
+  setFetcher(async () => {
+    calls++;
+    return new Response("nope", { status: 404 });
+  });
+  await assert.rejects(fetchJson("https://example.com/x"), (e: unknown) => e instanceof HttpError && e.status === 404);
+  assert.equal(calls, 1);
+});
+
+test("slugCandidates and mapLimit", async () => {
+  assert.deepEqual(slugCandidates("Scale AI, Inc."), ["scaleai", "scale-ai", "scale"]);
+  let active = 0;
+  let peak = 0;
+  const out = await mapLimit([1, 2, 3, 4, 5], 2, async (x) => {
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise((r) => setTimeout(r, 5));
+    active--;
+    return x * 2;
+  });
+  assert.deepEqual(out, [2, 4, 6, 8, 10]);
+  assert.ok(peak <= 2);
+});

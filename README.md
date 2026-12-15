@@ -1,0 +1,40 @@
+# Job Autopilot
+
+A personal, local-first job-search radar. It watches companies' public job boards (Greenhouse,
+Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Arbeitnow, Hacker News "Who is hiring?"). For each job it:
+
+- scores the fit against your profile and explains every point;
+- flags work-authorisation signals such as "no sponsorship", OPT exclusions, citizenship or
+  clearance requirements, and E-Verify, quoting the posting;
+- shows each employer's H-1B approval history from public USCIS data and uses it when a posting
+  says nothing about sponsorship;
+- compares pay with the wages the employer filed on certified H-1B Labor Condition Applications
+  for similar titles (public DOL data you save locally), and estimates it when a posting has none;
+- optionally shows a desktop notification when a refresh finds new strong matches;
+- merges duplicates across sources, marks closed jobs and spots reposted roles;
+- tracks your applications through a pipeline with notes and follow-ups, shows which kinds of
+  applications get answers, and exports follow-ups to your calendar;
+- optionally, through your Claude Code login, reads each posting's requirements and drafts resume
+  bullets, a cover note and answers, where every claim must quote your own resume.
+
+Everything runs on your computer and stays there. It never applies to a job by itself.
+
+## Quick start
+
+Requires Node 24 or later.
+
+```sh
+npm ci
+node src/cli.ts init      # creates data/ with an example config and profile
+# edit data/profile.json and data/config.json
+node src/cli.ts serve     # open http://127.0.0.1:4517 and press "Refresh now"
+```
+
+See [setup.md](setup.md) for configuration and commands, [features.md](features.md) for what it
+does, and [architecture.md](architecture.md) for how it works.
+
+Data from Remotive is provided by [Remotive](https://remotive.com); Hacker News data comes from
+the [HN Algolia API](https://hn.algolia.com/api). Employer H-1B figures are public
+[USCIS H-1B Employer Data Hub](https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub)
+data; wage filings are public
+[DOL LCA disclosure data](https://www.dol.gov/agencies/eta/foreign-labor/performance).

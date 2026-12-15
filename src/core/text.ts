@@ -1,0 +1,116 @@
+// Text helpers: HTML to plain text, normalisation and keyword matching.
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  ndash: "–",
+  mdash: "—",
+  hellip: "…",
+  rsquo: "’",
+  lsquo: "‘",
+  rdquo: "”",
+  ldquo: "“",
+  bull: "•",
+  middot: "·",
+  copy: "©",
+  reg: "®",
+  trade: "™",
+  euro: "€",
+  pound: "£",
+};
+
+export function decodeEntities(input: string): string {
+  return input.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, body: string) => {
+    if (body[0] === "#") {
+      const code = body[1] === "x" || body[1] === "X" ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : whole;
+    }
+    return NAMED_ENTITIES[body.toLowerCase()] ?? whole;
+  });
+}
+
+/** Converts posting HTML to readable plain text. Handles entity-escaped HTML (Greenhouse). */
+export function htmlToText(html: string | null | undefined): string {
+  if (!html) return "";
+  let s = html;
+  // Greenhouse returns HTML whose tags are entity-escaped; decode once when that is the case.
+  if (/&lt;\/?[a-z]/i.test(s) && !/<\/?[a-z][^>]*>/i.test(s)) s = decodeEntities(s);
+  s = s
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "\n- ")
+    .replace(/<\/(p|div|ul|ol|h[1-6]|tr|section|article|blockquote)>/gi, "\n")
+    .replace(/<(p|div|h[1-6]|ul|ol|tr|section|article|blockquote)[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, "");
+  s = decodeEntities(s);
+  return s
+    .replace(/\r/g, "")
+    .replace(/[ \t ]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Lowercase, strips accents and collapses punctuation to single spaces. */
+export function normalizeText(input: string): string {
+  return input
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9+#.]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const termCache = new Map<string, RegExp>();
+
+/**
+ * Builds a case-insensitive whole-term matcher. Terms may contain symbols such as "c++" or ".net",
+ * so word boundaries are emulated with look-arounds on letters and digits.
+ */
+export function termRegExp(term: string): RegExp {
+  const key = term.toLowerCase().trim();
+  let re = termCache.get(key);
+  if (!re) {
+    const body = escapeRegExp(key).replace(/\s+/g, "[\\s\\-_/]+");
+    re = new RegExp(`(?<![a-z0-9])${body}(?![a-z0-9])`, "i");
+    termCache.set(key, re);
+  }
+  return re;
+}
+
+export function containsTerm(haystack: string, term: string): boolean {
+  if (!term.trim()) return false;
+  return termRegExp(term).test(haystack);
+}
+
+export function containsAny(haystack: string, terms: readonly string[]): string | undefined {
+  return terms.find((t) => containsTerm(haystack, t));
+}
+
+/** Returns a short excerpt around the first match of `re` in `text`. */
+export function excerpt(text: string, re: RegExp, radius = 70): string | undefined {
+  const m = re.exec(text);
+  if (!m) return undefined;
+  const start = Math.max(0, m.index - radius);
+  const end = Math.min(text.length, m.index + m[0].length + radius);
+  const body = text.slice(start, end).replace(/\s+/g, " ").trim();
+  return `${start > 0 ? "…" : ""}${body}${end < text.length ? "…" : ""}`;
+}
+
+/** Splits a comma or newline separated list typed by the user. */
+export function splitList(input: string | null | undefined): string[] {
+  if (!input) return [];
+  return input
+    .split(/[\n,]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}

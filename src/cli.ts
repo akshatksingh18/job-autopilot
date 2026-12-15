@@ -1,0 +1,287 @@
+#!/usr/bin/env node
+// Command-line entry point: jap <command> [options]
+
+import { parseArgs } from "node:util";
+import { initDataDir, loadConfig, loadProfile, loadResume, paths, saveConfig, dataDir } from "./config.ts";
+import { cliRunner } from "./ai/claude.ts";
+import { kitInputHash, runKit, type Requirements } from "./ai/kit.ts";
+import { ATS_KINDS, type AtsKind } from "./core/types.ts";
+import { VISA_LABELS } from "./core/visa.ts";
+import { DEFAULT_SPEC, matches } from "./core/search.ts";
+import { Store } from "./db/store.ts";
+import { refresh, seedSearches } from "./refresh.ts";
+import { discoverBoards, listingKey, validToken } from "./sources/ats.ts";
+import { computeInsights } from "./core/insights.ts";
+import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
+import { LCA_PAGE } from "./sources/lca.ts";
+import { desktopNotifier, matchNotice } from "./notify.ts";
+import { createApp } from "./web/server.ts";
+
+const HELP = `Job Autopilot: a local job-search radar.
+
+Usage: node src/cli.ts <command> [options]
+
+Commands
+  init                         Create data/ with an example config and profile
+  fetch [--only key] [--force] Fetch watched boards and feeds once, then re-score
+  serve [--port n]             Start the web UI on 127.0.0.1 (refreshes every
+        [--refresh hours]      server.refreshHours, or --refresh, when above 0)
+  discover <company>           Look for the company's board on every supported ATS
+  add-board <ats> <token> [company]
+                               Watch a board (ats: greenhouse | lever | ashby |
+                               smartrecruiters | recruitee | workable)
+  insights                     Application funnel, response rates and likely-ghosted jobs
+  ai-check                     Check that Claude Code answers on your subscription login
+  ai-read [--min-score n] [--limit n]
+                               Read requirements for the best open matches that lack a
+                               current read (default: score 70+, 10 jobs, one at a time)
+  h1b-download [year...]       Download USCIS H-1B employer data (default: the
+                               latest three direct years) into data/h1b and load it
+  h1b-import [file...]         Load H-1B Employer Data Hub exports (default: every
+                               CSV in data/h1b), then re-score
+  lca-import [file...]         Load DOL LCA disclosure workbooks (default: every
+                               .xlsx in data/lca; save them there from the DOL
+                               Performance Data page), then re-score
+  list [--search name] [--limit n] [--all]
+                               Print the best open matches (--all keeps jobs
+                               blocked by work authorisation)
+  stats                        Counts of stored jobs and the last fetches
+
+Data lives in data/ (or the folder in JAP_DATA_DIR); Git ignores it.`;
+
+function openStore(): Store {
+  return new Store(paths.db());
+}
+
+async function main(argv: string[]): Promise<number> {
+  const [cmd, ...rest] = argv;
+  switch (cmd) {
+    case "init": {
+      const created = initDataDir();
+      console.log(created.length ? `Created:\n  ${created.join("\n  ")}` : `Already set up in ${dataDir()}`);
+      console.log("Next: edit data/profile.json and data/config.json, then run `npm run cli -- fetch`.");
+      return 0;
+    }
+    case "fetch": {
+      const { values } = parseArgs({ args: rest, options: { only: { type: "string", multiple: true }, force: { type: "boolean" } } });
+      const store = openStore();
+      const config = loadConfig();
+      seedSearches(store, config);
+      const sum = await refresh(store, config, loadProfile(), { only: values.only, force: values.force, log: (l) => console.log(l), resume: loadResume() });
+      for (const o of sum.outcomes) if (o.skipped) console.log(`${o.key}: skipped (${o.skipped})`);
+      console.log(`Done: ${sum.added} new, ${sum.closed} closed, ${sum.failed} failed, ${sum.rescored} scored.`);
+      if (sum.newMatches.length) {
+        console.log(`\nNew matches scoring ${config.alertScore}+:`);
+        for (const j of sum.newMatches.slice(0, 15)) console.log(`  ${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company} [${j.locationText || "?"}]  #${j.id}`);
+      }
+      const notice = config.notify ? matchNotice(sum.newMatches) : undefined;
+      if (notice) await desktopNotifier(notice).catch((err: Error) => console.log(`Notification failed: ${err.message}`));
+      store.close();
+      return sum.failed && sum.failed === sum.outcomes.filter((o) => !o.skipped).length ? 1 : 0;
+    }
+    case "serve": {
+      const { values } = parseArgs({ args: rest, options: { port: { type: "string" }, refresh: { type: "string" } } });
+      const config = loadConfig();
+      const store = openStore();
+      seedSearches(store, config);
+      const port = values.port ? Number(values.port) : config.server.port;
+      const app = createApp({ store, config, profile: loadProfile(), resume: loadResume(), persist: true, baseUrl: `http://127.0.0.1:${port}/` });
+      const hours = values.refresh ? Number(values.refresh) : config.server.refreshHours;
+      await new Promise<void>((resolve) => app.server.listen(port, "127.0.0.1", resolve));
+      console.log(`Job Autopilot on http://127.0.0.1:${port}  (Ctrl+C to stop)`);
+      let timer: NodeJS.Timeout | undefined;
+      if (hours > 0) {
+        timer = setInterval(() => void app.refreshNow(), hours * 3_600_000);
+        console.log(`Refreshing every ${hours}h while running.`);
+      }
+      const stop = () => {
+        if (timer) clearInterval(timer);
+        app.server.close();
+        store.close();
+        process.exit(0);
+      };
+      process.on("SIGINT", stop);
+      process.on("SIGTERM", stop);
+      return await new Promise<number>(() => {});
+    }
+    case "ai-check": {
+      const config = loadConfig();
+      const run = cliRunner(config.ai);
+      const started = Date.now();
+      const out = await run({ system: "Reply only with the structured output.", prompt: "Reply with ok: true.", schema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false } });
+      console.log(`Claude Code answered in ${((Date.now() - started) / 1000).toFixed(1)} s with ${JSON.stringify(out)} (model ${config.ai.model}).`);
+      console.log(config.ai.enabled ? "Drafts are on." : "Drafts are off: turn them on under Materials in the web UI, or set ai.enabled in data/config.json.");
+      return 0;
+    }
+    case "ai-read": {
+      const { values } = parseArgs({ args: rest, options: { "min-score": { type: "string" }, limit: { type: "string" } } });
+      const config = loadConfig();
+      if (!config.ai.enabled) {
+        console.error("Claude drafts are off. Set ai.enabled to true in data/config.json or use the Materials page.");
+        return 1;
+      }
+      const store = openStore();
+      const minScore = Number(values["min-score"] ?? 70);
+      const limit = Math.max(1, Number(values.limit ?? 10));
+      const have = store.requirementHashes();
+      const k = { run: cliRunner(config.ai), model: config.ai.model, profile: loadProfile(), resume: loadResume(), bank: store.answerBank() };
+      const todo = store
+        .listJobs({})
+        .filter((j) => !j.score?.blocked && (j.score?.total ?? 0) >= minScore && have.get(j.id) !== kitInputHash("requirements", j, k))
+        .slice(0, limit);
+      console.log(`Reading requirements for ${todo.length} job(s) with ${config.ai.model}.`);
+      let failed = 0;
+      const done: number[] = [];
+      for (const j of todo) {
+        try {
+          const r = await runKit("requirements", j, k);
+          store.saveKitOutput(j.id, { kind: "requirements", inputHash: r.inputHash, model: config.ai.model, output: r.output });
+          done.push(j.id);
+          const req = r.output as Requirements;
+          console.log(`  ${j.company} · ${j.title}: ${req.mustHave.length} must-have, ${req.niceToHave.length} nice-to-have, sponsorship ${req.sponsorship}`);
+        } catch (err) {
+          failed++;
+          console.log(`  ${j.company} · ${j.title}: failed (${(err as Error).message})`);
+          if (failed >= 2) break;
+        }
+      }
+      if (done.length) store.rescoreAll(k.profile, { employerAliases: config.employerAliases, resume: k.resume, ids: done });
+      store.close();
+      return failed ? 1 : 0;
+    }
+    case "discover": {
+      const name = rest.join(" ").trim();
+      if (!name) return usage("discover needs a company name");
+      const found = await discoverBoards(name, { userAgent: loadConfig().fetch.userAgent });
+      if (!found.length) console.log("No board found under the usual slugs. Look for the token in the company's careers URL.");
+      for (const b of found) console.log(`${b.ats}\t${b.token}\t${b.jobCount} jobs\t-> add-board ${b.ats} ${b.token}`);
+      return 0;
+    }
+    case "add-board": {
+      const [ats, token, ...company] = rest;
+      if (!ats || !token || !ATS_KINDS.includes(ats as AtsKind)) return usage(`add-board <${ATS_KINDS.join("|")}> <token> [company]`);
+      if (!validToken(ats as AtsKind, token)) return usage(`"${token}" is not a valid ${ats} board token`);
+      const config = loadConfig();
+      const key = listingKey({ ats: ats as AtsKind, token });
+      if (config.boards.some((b) => listingKey(b) === key)) {
+        console.log(`Already watching ${key}`);
+        return 0;
+      }
+      config.boards.push({ ats: ats as AtsKind, token, company: company.join(" ") || undefined });
+      saveConfig(config);
+      console.log(`Watching ${key}. Run fetch to load it.`);
+      return 0;
+    }
+    case "list": {
+      const { values } = parseArgs({ args: rest, options: { search: { type: "string" }, limit: { type: "string" }, all: { type: "boolean" } } });
+      const store = openStore();
+      let jobs = store.listJobs({ stages: ["new"] });
+      if (!values.all) jobs = jobs.filter((j) => matches(j, DEFAULT_SPEC));
+      if (values.search) {
+        const s = store.listSearches().find((x) => x.name.toLowerCase() === values.search?.toLowerCase());
+        if (!s) {
+          store.close();
+          return usage(`no saved search named "${values.search}"`);
+        }
+        jobs = jobs.filter((j) => matches(j, s.spec));
+      }
+      for (const j of jobs.slice(0, Number(values.limit ?? 25))) {
+        console.log(`${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company} [${j.locationText || "?"}] ${VISA_LABELS[j.visa.status]}  #${j.id}`);
+      }
+      store.close();
+      return 0;
+    }
+    case "insights": {
+      const store = openStore();
+      const config = loadConfig();
+      const ins = computeInsights(store.applicationHistories(), { staleDays: config.staleDays });
+      store.close();
+      const applied = ins.funnel[0]?.count ?? 0;
+      console.log(ins.funnel.map((f) => `${f.label}: ${f.count}${f.key === "applied" || !applied ? "" : ` (${Math.round(f.rate * 100)}%)`}`).join("  ·  "));
+      console.log(`Median days to first response: ${ins.medianDaysToResponse ?? "–"}`);
+      for (const [title, segs] of [["Score band", ins.byScore], ["Sponsorship signal", ins.bySponsorship], ["Source", ins.bySource], ["Resume version", ins.byResumeVersion]] as const) {
+        if (!segs.length) continue;
+        console.log(`\n${title}:`);
+        for (const sg of segs) console.log(`  ${sg.label.padEnd(26)} applied ${String(sg.applied).padStart(3)}  heard back ${String(sg.responded).padStart(3)}  interviewed ${String(sg.interviewed).padStart(3)}`);
+      }
+      if (ins.stale.length) {
+        console.log(`\nLikely ghosted (${config.staleDays}+ days unchanged):`);
+        for (const h of ins.stale) console.log(`  #${h.jobId} ${h.title} — ${h.company} (since ${h.updatedAt.slice(0, 10)})`);
+      }
+      return 0;
+    }
+    case "h1b-download":
+    case "h1b-import": {
+      const store = openStore();
+      const config = loadConfig();
+      let result: H1bImportResult;
+      if (cmd === "h1b-download") {
+        const years = rest.length ? rest.map(Number) : defaultDownloadYears();
+        console.log(`Downloading FY${years.join(", FY")} from USCIS…`);
+        result = await downloadH1b(store, years, { userAgent: config.fetch.userAgent });
+      } else {
+        const files = rest.length ? rest : listH1bFiles();
+        if (!files.length) {
+          store.close();
+          return usage("no files given and none in data/h1b");
+        }
+        result = importH1bFiles(store, files);
+      }
+      for (const f of result.files) console.log(`  ${f.file}: ${f.error ? `failed (${f.error})` : `${f.rows} rows`}`);
+      if (result.years.length) {
+        const n = store.rescoreAll(loadProfile(), { employerAliases: config.employerAliases, resume: loadResume() });
+        console.log(`Loaded FY${result.years.join(", FY")}: ${result.employers} employers. Re-scored ${n} jobs.`);
+      }
+      store.close();
+      return result.years.length ? 0 : 1;
+    }
+    case "lca-import": {
+      const files = rest.length ? rest : listLcaFiles();
+      if (!files.length) return usage(`no files given and none in data/lca; save LCA_Disclosure_Data_FY<year>_Q4.xlsx there from ${LCA_PAGE}`);
+      const store = openStore();
+      const config = loadConfig();
+      const started = Date.now();
+      const result = await importLcaFiles(store, files, (l) => console.log(l));
+      for (const f of result.files) console.log(`  ${f.file}: ${f.skipped ? `skipped (${f.skipped})` : f.error ? `failed (${f.error})` : `${f.filings} certified full-time filings`}`);
+      if (result.years.length) {
+        const n = store.rescoreAll(loadProfile(), { employerAliases: config.employerAliases, resume: loadResume() });
+        console.log(`Loaded FY${result.years.join(", FY")}: ${result.employers} employers in ${Math.round((Date.now() - started) / 1000)}s. Re-scored ${n} jobs.`);
+      }
+      store.close();
+      return result.years.length ? 0 : 1;
+    }
+    case "stats": {
+      const store = openStore();
+      const c = store.counts();
+      console.log(`open ${c.open}, new in 24h ${c.newToday}, companies ${c.companies}, duplicates ${c.duplicates}, closed ${c.closed}`);
+      const config = loadConfig();
+      for (const b of config.boards) {
+        const r = store.lastRun(listingKey(b));
+        console.log(`  ${listingKey(b)}: ${r ? `${r.ok ? "ok" : `failed (${r.error})`} ${r.startedAt}` : "never fetched"}`);
+      }
+      store.close();
+      return 0;
+    }
+    case undefined:
+    case "help":
+    case "--help":
+    case "-h":
+      console.log(HELP);
+      return 0;
+    default:
+      return usage(`unknown command "${cmd}"`);
+  }
+}
+
+function usage(msg: string): number {
+  console.error(`error: ${msg}\n\n${HELP}`);
+  return 2;
+}
+
+main(process.argv.slice(2)).then(
+  (code) => process.exit(code),
+  (err) => {
+    console.error(err);
+    process.exit(1);
+  },
+);

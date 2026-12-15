@@ -1,0 +1,105 @@
+# Setup
+
+**Current:** version 0.1.0 on Node 24.22.1 (`.nvmrc`), TypeScript 7 for typechecking only; no
+runtime dependencies. Node runs the `.ts` sources directly through type stripping and uses its
+built-in `node:sqlite`.
+
+## Install
+
+```powershell
+npm ci
+```
+
+`npm ci` installs only the dev tools (`typescript`, `@types/node`). The app itself needs nothing
+beyond Node 24 or later.
+
+## First run
+
+```powershell
+node src/cli.ts init
+```
+
+`init` creates `data/config.json` and `data/profile.json` from `examples/`. Edit both:
+
+- `profile.json`: fill in target titles, skills (with aliases and weights), avoid keywords,
+  preferred cities, remote preference, countries, levels, years of experience, minimum salary and
+  `needsSponsorship` / `prefersEVerify`. The Profile page in the UI edits the same file.
+- `config.json`: list the company boards to watch (`ats` is `greenhouse`, `lever`, `ashby`,
+  `smartrecruiters`, `recruitee` or `workable`, and `token` is the board name from the company's
+  careers URL), turn feeds on or off, seed saved searches, and set `server.port` (default 4517),
+  `server.refreshHours` (0 = manual), `alertScore` (default 70), `followUpDays` (default 7; 0
+  turns automatic follow-up dates off), `staleDays` (default 21) and `employerAliases` (job
+  company name → USCIS employer name; the job page edits it).
+
+Find a company's board token with `node src/cli.ts discover "Company Name"`. It probes the usual
+slugs on all six ATSs.
+
+## Employer H-1B data
+
+```powershell
+node src/cli.ts h1b-download
+```
+
+This downloads FY2021–FY2023 from USCIS into `data/h1b/` (about 10 MB) and re-scores. USCIS
+serves later years only through the
+[H-1B Employer Data Hub](https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub)
+download: save the CSV in `data/h1b/` with the fiscal year in its name (for example
+`h1b-2025.csv`), then run `node src/cli.ts h1b-import`. The Sources page has the same two
+buttons.
+
+## Employer LCA wages
+
+On the DOL [Performance Data](https://www.dol.gov/agencies/eta/foreign-labor/performance) page,
+under LCA Programs, save `LCA_Disclosure_Data_FY<year>_Q4.xlsx` for recent fiscal years (or the
+latest quarter of the current year; about 80 MB each) in `data/lca/`, then run:
+
+```powershell
+node src/cli.ts lca-import
+```
+
+Each file takes a minute or two and the jobs are re-scored afterwards. Earlier quarters of a year
+in the folder are skipped; importing a year again replaces it. The Sources page has the same
+button.
+
+## Daily use
+
+```powershell
+node src/cli.ts serve
+```
+
+Then open http://127.0.0.1:4517. **Refresh now** fetches every board and feed; with
+`server.refreshHours` above 0 the server also refreshes on that interval while it runs. Other
+commands: `fetch [--only greenhouse:acme] [--force]` (prints new matches at or above
+`alertScore`), `list [--search name] [--all]`, `stats`, `add-board <ats> <token> [company]`,
+`h1b-download [year...]`, `h1b-import [file...]`, `lca-import [file...]` and `insights`. Set
+`notify` to `true` in `data/config.json` (or tick it on Sources) for a desktop notification when
+a refresh finds new matches; **Send a test** there checks that the system shows it. The Pipeline page links the
+follow-up calendar (`.ics`, importable into any calendar app) and the applications CSV. `node src/cli.ts help` prints them.
+
+Claude drafts need Claude Code installed and signed in with the subscription (`claude auth
+status` shows `"authMethod": "claude.ai"`). Then turn them on under **Materials** (or set
+`ai.enabled` in `data/config.json`; `ai.model` is `sonnet`, `opus` or `haiku`, and `ai.command`
+can be the full path to `claude.exe`). `ai-check` makes one tiny call to confirm it works, and
+`ai-read [--min-score 70] [--limit 10]` reads requirements for the best open matches.
+
+`JAP_DATA_DIR` points the app at another data folder, which is useful for a throwaway trial run.
+
+## Checks
+
+```powershell
+npm run typecheck
+```
+
+```powershell
+npm test
+```
+
+GitHub Actions runs both on every push to `main` and on pull requests
+(`.github/workflows/ci.yml`). Locally, run only the suite you touched, for example
+`node --test test/core.test.ts`.
+
+## Recovery
+
+Code comes back from GitHub. `data/` is never in Git, so back it up separately (copying the folder
+is enough while the app is stopped). Without it, run `init` and re-enter the profile. Jobs refill on
+the next fetch, and only pipeline notes and stages are lost.

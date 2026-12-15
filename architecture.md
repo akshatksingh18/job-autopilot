@@ -1,0 +1,192 @@
+# Architecture
+
+How Job Autopilot works now, and why it is built this way.
+
+## Shape
+
+One Node process and one SQLite file. Data flows in one direction:
+
+```
+sources/ (ATS boards, feeds) --RawJob--> db/store.ts upsertListing --enrich--> jobs table
+refresh.ts: fetch all listings (bounded concurrency) -> upsert -> close missing -> rescoreAll(profile, H-1B history)
+employers.ts: USCIS H-1B files (download or data/h1b/) -> sources/h1b.ts parse -> h1b table
+employers.ts: DOL LCA workbooks (data/lca/) -> sources/xlsx.ts stream -> sources/lca.ts rows -> LcaAggregate -> lca table
+web/server.ts and cli.ts: read the store, change pipeline / searches / profile / config
+```
+
+| Module | Role |
+|---|---|
+| `core/types.ts` | Shared types and constants (sources, levels, stages, records). |
+| `core/text.ts` | HTML to text (including Greenhouse's entity-escaped HTML), normalisation, word-boundary term matching that copes with `c++` and `.net`. |
+| `core/visa.ts` | Work-authorisation detection with evidence excerpts; precision first. |
+| `core/enrich.ts` | Seniority, minimum years, country, workplace, salary; `ENRICH_VERSION`. |
+| `core/score.ts` | Explainable 0–100 fit score with parts, flags, hard-mismatch caps and a blocked bit. |
+| `core/search.ts` | Saved-search matching with a reject reason, and dedupe keys. |
+| `core/insights.ts` | Pipeline analytics over application histories: funnel, segments, response time, stale list. |
+| `core/export.ts` | iCalendar (RFC 5545 escaping and folding) and CSV (formula-safe) exports. |
+| `sources/http.ts` | `fetch` with timeout, retry on 429/5xx (honouring Retry-After, capped at 30 s), a swappable fetcher for tests, and `mapLimit`. |
+| `sources/ats.ts` | Parsers for six ATSs, per-ATS token rules, board URLs, listing keys, SmartRecruiters paging and detail calls (`BoardContext`), slug discovery. |
+| `sources/h1b.ts` | Format-tolerant H-1B Employer Data Hub parser (delimiter, encoding and column-name detection), employer-name keys, direct-download URLs. |
+| `sources/xlsx.ts` | Dependency-free streaming `.xlsx` reader: zip central directory, raw inflate, shared strings, rows as string arrays; no zip64. |
+| `sources/lca.ts` | LCA disclosure rows (certified, full-time, annualised wages), title cores, US-state detection, `LcaAggregate`. |
+| `core/pay.ts` | Pay benchmark for a job from an employer's LCA groups. |
+| `employers.ts` | Downloading and importing H-1B files, and importing LCA workbooks, shared by the CLI and web UI. |
+| `notify.ts` | Desktop notifications per platform, with text passed as data. |
+| `sources/feeds.ts` | Remotive, Arbeitnow and HN parsers, with per-feed minimum intervals. |
+| `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log. |
+| `refresh.ts` | One refresh cycle, the detail-call prefilter, new-match alerts and saved-search seeding. |
+| `config.ts` | `data/` paths, config and profile loading with validation, `init`. |
+| `ai/claude.ts` | Runs `claude -p` (Claude Code print mode) with structured output, no tools, no MCP, no settings, no saved session, and an environment without `ANTHROPIC_*` variables. |
+| `ai/evidence.ts` | Verbatim quote matching (typography-tolerant) and the numbers-must-be-in-the-quote rule. |
+| `ai/kit.ts` | Kit prompts, JSON schemas, reply validation, requirement coverage and input hashes (`KIT_VERSION`). |
+| `web/` | HTTP server, escaped HTML templates (`html.ts`), page views and static CSS/JS. |
+
+## Decisions
+
+- **TypeScript on Node 24 with type stripping and no runtime dependencies.** It runs the same on
+  Windows on ARM, macOS and Linux CI with no native builds (`node:sqlite` is built in) and no
+  compile step. Only erasable syntax is allowed (no enums or parameter properties), and imports
+  carry `.ts` extensions. `tsc` only typechecks.
+- **SQLite file over a server database.** One user and one machine, so it is easy to back up
+  (copy `data/`) and needs zero administration. Migrations are an append-only list keyed by
+  `pragma user_version`.
+- **Official public board APIs before scraping.** ATS job-board APIs are unauthenticated, stable
+  and complete per company, which makes closing and repost detection exact. Aggregators are
+  secondary feeds with their terms honoured.
+- **Complete versus partial listings.** A `ListingResult` says whether it is a company's full
+  list. Only complete listings close missing jobs; feeds that are read partially (Arbeitnow pages,
+  HN) never close anything.
+- **Cross-source dedupe.** The key is normalised company (suffixes dropped) + normalised title
+  (sr→senior, ml→machine learning and similar) + location bucket (remote, or the first location
+  segment). Source priority is any ATS 3, Remotive 2, Arbeitnow 1, HN 0: a higher-priority newcomer
+  demotes the open copy. When a primary closes, its oldest open duplicate is promoted and the
+  others point at it.
+- **Reposts.** A new job whose key matches a closed job links to it with `repost_of` and an
+  incremented `repost_count`; scoring flags it as a ghost-job signal.
+- **Enrichment is versioned.** Raw source fields (`source_workplace`, `source_salary`) are stored
+  so that bumping `ENRICH_VERSION` re-derives every row on the next open. A rules fix therefore
+  reaches old jobs without refetching. Dedupe keys are not recomputed, so existing links stay.
+- **Scores are stored, not computed per view.** `rescoreAll` runs after each refresh and profile
+  save, and the JSON breakdown is kept for the job page.
+- **Visa detection favours precision.** A false "blocked" would hide real options, so patterns
+  need explicit phrasing. Ranking: clearance > citizenship > no sponsorship > sponsors > unknown.
+  "Sponsors" is ignored when a negation appears just before it.
+- **Hard caps instead of weights for deal-breakers.** Keyword overlap could otherwise lift a Staff
+  role or a London onsite role to the top for an early-career, US-based profile. Caps (45 for a
+  level two or more steps off, 40 for outside the countries, 50 for not remote when remote-only)
+  are shown as their own line so the score stays explainable.
+- **Paged sources keep stored descriptions.** SmartRecruiters needs one detail call per job, so
+  the store passes the ids it already has text for and upserts keep a stored description when
+  the incoming copy has none; the content hash is computed on the kept text, so nothing churns.
+  A list cut short by the page limit is partial and closes nothing.
+- **H-1B history is a scoring input, not a filter by default.** USCIS counts first decisions per
+  petitioner and fiscal year, which cannot show whether a given team sponsors, so it only fills
+  the work-authorisation part when the posting is silent (4 for 10+ new-employment approvals in
+  a recent year, 3 for 1–9, 2 for continuing only, 1 when nothing recent; no match drops it to
+  1 and flags it). An explicit "no sponsorship" in the posting still blocks. Sponsorship evidence
+  becomes a filter only when a saved search asks for it.
+- **Employer matching prefers false negatives.** Names normalise to keys without legal suffixes;
+  a job's company matches its alias, then the exact key, then the petitioner with the most
+  approvals whose key starts with the company key plus a space (keys of three or more
+  characters). Each fiscal year a file contains replaces that year, so re-imports are safe. The
+  match type is shown, and a wrong or missing match is fixed with an alias from the job page.
+- **Analytics read the stage timeline.** A stage reached at any point counts, so a rejection
+  after an interview still counts as an interview; "heard back" means screening, interviewing,
+  offer, accepted or rejected. Dismissed jobs are excluded. Everything is computed per request
+  from `applications` and `stage_events`; there is no separate analytics store.
+
+- **Claude through Claude Code, not the API.** The app is meant for someone with a Claude
+  subscription, not API credit. Print mode (`claude -p --output-format json --json-schema …`) runs on that login.
+  `--bare` is never used because it reads only API keys, and `ANTHROPIC_*` and
+  `CLAUDE_CODE_USE_*` variables are stripped from the child, so a stray key cannot switch billing.
+  Calls are on demand and one at a time (`ai-read` stops after two failures) to respect plan
+  limits. Sonnet is the default model; the reported `total_cost_usd` is an estimate, not a charge.
+- **Evidence-locked drafts.** The model must return the quote each claim rests on. The app
+  accepts a claim only if the quote is found in the user's own text and the claim adds no
+  numbers, so an invented metric or employer is caught locally, after the model. Unverified
+  claims stay visible but are marked and left out of the copy-ready text.
+- **Postings are untrusted model input.** They are wrapped in `<posting>` with an instruction to
+  ignore anything inside, and the child has no tools, so injected text can at most bend a draft,
+  which the user reviews before anything is sent.
+- **Requirement reads score through short skill names.** A read returns `mustSkills` and
+  `niceSkills` (one to three words each) beside the requirement phrases; only those lists feed
+  the score, since matching whole phrases against a profile misses most of them. Coverage is
+  decided at re-score time from the stored read, the profile and the master resume, so editing
+  either re-scores without calling Claude. Reads from before `KIT_VERSION` 2 lack the lists and
+  leave the keyword score in place until read again. A read can only cap or flag a posting whose
+  own text is silent; the regex visa signal still decides blocking.
+- **LCA files are saved by hand.** dol.gov answers scripted requests with 403 (bot protection), so
+  the app never downloads them; the user saves the yearly Q4 (or latest) workbook from the
+  Performance Data page. A year's file is about 80 MB holding a 535 MB worksheet, so the reader
+  streams the sheet and the import folds rows into per-group wage lists as they arrive.
+- **LCA wages inform, they do not decide.** Filings show attested base pay for H-1B workers, not
+  the posting's band, and titles vary, so groups are (employer key, fiscal year, title core,
+  state) with sorted wage lists for exact percentiles. Matching needs two shared title words and a
+  Jaccard of 0.6, and the score uses it only with three or more filings: up to 4 of 5 salary
+  points for unstated pay, never more than stated pay can earn. Employers match like H-1B history
+  (alias, exact key, then the busiest prefix key), including trade names.
+- **Notifications are opt-in and local.** `notify` defaults to off. Windows uses a toast under
+  Windows PowerShell's registered app id; the script is fixed and encoded, and the title, body and
+  click URL travel in environment variables and are XML-escaped inside it, so a job title cannot
+  run code. Only a 127.0.0.1 or localhost URL is used as the click target.
+
+## Data model
+
+- `jobs`: one row per (source, external id); posting fields, enrichment (`salary` and `visa` as
+  JSON), `dedupe_key`, `duplicate_of`, `repost_of`, `repost_count`, `content_hash` (SHA-1 of
+  title, location, description and workplace, so updates are only written on change), first and
+  last seen, closed, `score` and `score_detail`.
+- `applications`: pipeline stage, applied and updated times, notes, next action date; one per job.
+- `stage_events`: the timeline of stage changes with notes.
+- `searches`: saved searches (spec as JSON).
+- `fetch_runs`: one row per listing fetch with its outcome; drives feed rate limits and the
+  Sources page.
+- `meta`: key/value settings such as `enrich_version` and `inbox_seen_at`.
+- `ai_outputs`: the latest draft per (job, kind) with its model, time and input hash.
+- `answers`: the answer bank.
+- `sent_materials`: what was sent per job, with a SHA-256 and the resume version's name (a name,
+  not a key, so deleting a version keeps history); an update trigger makes rows permanent.
+- `resume_versions`: named resume copies for outcome tracking.
+- `h1b`: one row per (employer key, fiscal year) with the busiest establishment's name, state and
+  city, NAICS code, and summed new-employment and continuing approvals and denials; "X DBA Y"
+  rows are stored under both names.
+- `lca`: one row per (employer key, fiscal year, title core, state) with an employer name, a
+  sample title and SOC code, the filing count, sorted offered and prevailing wages (JSON) and
+  wage-level counts; legal and trade names both index a filing.
+
+## Sources and their terms
+
+| Source | Endpoint | Terms kept |
+|---|---|---|
+| Greenhouse | `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true` | Public job-board API; read only. |
+| Lever | `api.lever.co/v0/postings/{site}?mode=json` | Public postings API; read only. |
+| Ashby | `api.ashbyhq.com/posting-api/job-board/{name}?includeCompensation=true` | Public posting API; board names are case-sensitive. |
+| SmartRecruiters | `api.smartrecruiters.com/v1/companies/{id}/postings?limit=100&offset=n`, then `/postings/{id}` for descriptions | Public Posting API; read only; at most 20 list pages and 40 detail calls (4 at a time) per fetch. |
+| Recruitee | `{company}.recruitee.com/api/offers/` | Public careers-site API; read only; tokens must be DNS labels. |
+| Workable | `apply.workable.com/api/v1/widget/accounts/{account}?details=true` | Public widget API; read only. |
+| USCIS | `www.uscis.gov/sites/default/files/document/data/h1b_datahubexport-{year}.csv` (FY2009–FY2023) | Public government data; downloaded only on request, 120-second timeout; newer years come from a manual hub download. |
+| DOL OFLC | LCA disclosure workbooks from `www.dol.gov/agencies/eta/foreign-labor/performance` | Public government data; never fetched by the app (the site blocks scripted access); the user saves files to `data/lca/`. |
+| Claude (Anthropic) | Local `claude` CLI, print mode, subscription login | Opt-in (`ai.enabled`); sends the posting, master resume and answer bank per draft; on demand only. |
+| Remotive | `remotive.com/api/remote-jobs` | At most a few calls a day (6-hour minimum here); credit and link back to Remotive. |
+| Arbeitnow | `arbeitnow.com/api/job-board-api?page=n` | Free and keyless; first pages only. |
+| Hacker News | `hn.algolia.com/api/v1` (search the `whoishiring` story, then read the item) | Public API; hourly minimum here. |
+
+Every request carries the `job-autopilot/0.1` user agent, a timeout and bounded retries, and is
+sent with bounded concurrency (6 by default).
+
+## Security
+
+- Binds to 127.0.0.1. Requests whose Host is not `127.0.0.1:<port>` or `localhost:<port>` get
+  421, which blocks DNS rebinding.
+- POST needs the per-process CSRF token. A cross-origin Origin header gets 403. Redirect targets
+  must be same-site paths.
+- Content-Security-Policy: `default-src 'none'`, scripts and styles from self only (inline style
+  attributes are allowed for bar widths), `form-action 'self'`, `frame-ancestors 'none'`; also
+  `nosniff`, `no-referrer` and `no-store`.
+- Every interpolated value is HTML-escaped by the `html` template tag. Posting descriptions are
+  stored and shown as plain text. Links render only for http(s) URLs, with
+  `rel="noopener noreferrer"`.
+- Exports are attachments built from stored data: calendar URLs only for http(s) postings, and
+  CSV cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading quote.
+- Request bodies are capped at 1 MB. Board tokens are limited to `[A-Za-z0-9._-]` (Recruitee: a
+  lowercase DNS label), checked again before any URL is built.

@@ -1,0 +1,32 @@
+{
+  "boards": [
+    { "ats": "greenhouse", "token": "anthropic", "company": "Anthropic" },
+    { "ats": "greenhouse", "token": "stripe", "company": "Stripe" },
+    { "ats": "greenhouse", "token": "databricks", "company": "Databricks" },
+    { "ats": "lever", "token": "palantir", "company": "Palantir" },
+    { "ats": "ashby", "token": "ramp", "company": "Ramp" }
+  ],
+  "feeds": {
+    "remotive": { "enabled": true, "category": "software-dev" },
+    "arbeitnow": { "enabled": false, "pages": 3 },
+    "hn": { "enabled": true }
+  },
+  "searches": [
+    {
+      "name": "ML engineering",
+      "spec": { "titleKeywords": ["machine learning", "ml", "ai", "applied scientist"], "exclude": ["manager", "director", "intern"], "minScore": 40, "hideBlocked": true }
+    },
+    {
+      "name": "Remote backend",
+      "spec": { "titleKeywords": ["backend", "software engineer", "platform"], "remoteOnly": true, "maxAgeDays": 14 }
+    }
+  ],
+  "fetch": { "concurrency": 6, "timeoutMs": 20000 },
+  "server": { "port": 4517, "refreshHours": 0 },
+  "alertScore": 70,
+  "notify": false,
+  "followUpDays": 7,
+  "staleDays": 21,
+  "employerAliases": {},
+  "ai": { "enabled": false, "command": "claude", "model": "sonnet", "timeoutMs": 180000 }
+}

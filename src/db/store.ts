@@ -1,0 +1,1121 @@
+// SQLite storage (node:sqlite). One file, no server; schema migrations run on open.
+
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import type {
+  Country,
+  Enrichment,
+  JobRecord,
+  Level,
+  ListingResult,
+  Profile,
+  RawJob,
+  Salary,
+  SavedSearch,
+  ScoreResult,
+  SearchSpec,
+  SourceKind,
+  Stage,
+  VisaSignal,
+  Workplace,
+} from "../core/types.ts";
+import { enrich, ENRICH_VERSION } from "../core/enrich.ts";
+import { dedupeKey, withDefaults } from "../core/search.ts";
+import { scoreJob } from "../core/score.ts";
+import type { SponsorHistory } from "../core/types.ts";
+import type { AppHistory } from "../core/insights.ts";
+import type { FollowUp } from "../core/export.ts";
+import { employerKey, employerKeys, type H1bRow } from "../sources/h1b.ts";
+import { readRequirements, requirementRead, type AnswerBankEntry, type KitKind } from "../ai/kit.ts";
+import type { PayBenchmark, RequirementRead } from "../core/types.ts";
+import { payBenchmark, type LcaGroup } from "../core/pay.ts";
+import type { LcaAggregate } from "../sources/lca.ts";
+
+export interface StoredKit {
+  kind: KitKind;
+  inputHash: string;
+  model: string;
+  createdAt: string;
+  output: unknown;
+}
+
+export interface SentRecord {
+  id: number;
+  jobId: number;
+  kind: string;
+  content: string;
+  contentHash: string;
+  createdAt: string;
+  /** Name of the resume version this was sent with, kept even if the version is later deleted. */
+  version: string | null;
+}
+
+export interface ResumeVersion {
+  id: number;
+  name: string;
+  content: string;
+  updatedAt: string;
+}
+
+const MIGRATIONS: string[] = [
+  `
+  create table jobs (
+    id integer primary key,
+    source text not null,
+    external_id text not null,
+    listing_key text,
+    company text not null,
+    title text not null,
+    url text not null,
+    apply_url text,
+    location_text text not null default '',
+    remote integer not null default 0,
+    workplace text,
+    department text,
+    employment_type text,
+    description text not null default '',
+    tags text,
+    posted_at text,
+    first_seen text not null,
+    last_seen text not null,
+    closed_at text,
+    salary text,
+    seniority text not null default 'unknown',
+    min_years integer,
+    country text not null default 'unknown',
+    visa text not null,
+    dedupe_key text not null,
+    duplicate_of integer,
+    repost_of integer,
+    repost_count integer not null default 0,
+    content_hash text not null,
+    score integer,
+    score_detail text,
+    unique (source, external_id)
+  );
+  create index jobs_dedupe on jobs (dedupe_key);
+  create index jobs_listing on jobs (listing_key) where closed_at is null;
+  create index jobs_score on jobs (score desc);
+
+  create table applications (
+    job_id integer primary key references jobs (id) on delete cascade,
+    stage text not null,
+    updated_at text not null,
+    applied_at text,
+    next_action_at text,
+    notes text not null default ''
+  );
+
+  create table stage_events (
+    id integer primary key,
+    job_id integer not null references jobs (id) on delete cascade,
+    stage text not null,
+    at text not null,
+    note text
+  );
+  create index stage_events_job on stage_events (job_id);
+
+  create table searches (
+    id integer primary key,
+    name text not null unique,
+    spec text not null,
+    enabled integer not null default 1,
+    created_at text not null
+  );
+
+  create table fetch_runs (
+    id integer primary key,
+    listing_key text not null,
+    started_at text not null,
+    finished_at text,
+    ok integer,
+    seen integer,
+    added integer,
+    closed integer,
+    error text
+  );
+  create index fetch_runs_key on fetch_runs (listing_key, started_at desc);
+  `,
+  `
+  alter table jobs add column source_workplace text;
+  alter table jobs add column source_salary text;
+  create table meta (key text primary key, value text not null);
+  `,
+  `
+  create table h1b (
+    employer_key text not null,
+    year integer not null,
+    name text not null,
+    initial integer not null,
+    continuing integer not null,
+    denials integer not null,
+    naics text,
+    state text,
+    city text,
+    primary key (employer_key, year)
+  );
+  create index h1b_year on h1b (year, initial desc);
+  `,
+  `
+  create table ai_outputs (
+    job_id integer not null references jobs (id) on delete cascade,
+    kind text not null,
+    input_hash text not null,
+    model text not null,
+    created_at text not null,
+    output text not null,
+    primary key (job_id, kind)
+  );
+  create table answers (
+    id integer primary key,
+    question text not null,
+    answer text not null,
+    updated_at text not null
+  );
+  create table sent_materials (
+    id integer primary key,
+    job_id integer not null references jobs (id) on delete cascade,
+    kind text not null,
+    content text not null,
+    content_hash text not null,
+    created_at text not null
+  );
+  create index sent_materials_job on sent_materials (job_id, created_at);
+  create trigger sent_materials_no_update before update on sent_materials
+  begin select raise(abort, 'sent materials are a permanent record'); end;
+  `,
+  `
+  create table resume_versions (
+    id integer primary key,
+    name text not null unique,
+    content text not null,
+    updated_at text not null
+  );
+  alter table sent_materials add column version text;
+  `,
+  `
+  create table lca (
+    employer_key text not null,
+    year integer not null,
+    title_core text not null,
+    state text not null,
+    employer text not null,
+    title text not null,
+    soc text,
+    n integer not null,
+    wages text not null,
+    pw text not null,
+    levels text not null,
+    primary key (employer_key, year, title_core, state)
+  ) without rowid;
+  `,
+];
+
+const SOURCE_PRIORITY: Record<SourceKind, number> = {
+  greenhouse: 3,
+  lever: 3,
+  ashby: 3,
+  smartrecruiters: 3,
+  recruitee: 3,
+  workable: 3,
+  remotive: 2,
+  arbeitnow: 1,
+  hn: 0,
+};
+
+export interface UpsertStats {
+  seen: number;
+  added: number;
+  updated: number;
+  closed: number;
+  /** Ids of the jobs this listing inserted. */
+  addedIds: number[];
+}
+
+export interface RescoreOptions {
+  now?: number | undefined;
+  /** The master resume, used with requirement reads to decide skill coverage. */
+  resume?: string | undefined;
+  /** Re-score only these jobs. */
+  ids?: number[] | undefined;
+  /** Job company name -> USCIS employer name, for companies whose names differ. */
+  employerAliases?: Record<string, string> | undefined;
+}
+
+export interface SponsorLeader {
+  key: string;
+  name: string;
+  year: number;
+  initial: number;
+  continuing: number;
+  state: string | null;
+  naics: string | null;
+}
+
+export interface JobQuery {
+  /** Include closed and duplicate jobs. */
+  includeInactive?: boolean;
+  /** Only jobs in these pipeline stages; "new" means no stage yet. */
+  stages?: (Stage | "new")[];
+  text?: string;
+  limit?: number;
+}
+
+export interface FetchRun {
+  listingKey: string;
+  startedAt: string;
+  finishedAt: string | null;
+  ok: boolean | null;
+  seen: number | null;
+  added: number | null;
+  closed: number | null;
+  error: string | null;
+}
+
+type Row = Record<string, SQLInputValue>;
+
+function hashContent(j: RawJob): string {
+  return createHash("sha1").update(`${j.title}\u0000${j.locationText}\u0000${j.descriptionText}\u0000${j.workplace ?? ""}`).digest("hex");
+}
+
+function parseJson<T>(v: SQLInputValue | undefined, fallback: T): T {
+  if (typeof v !== "string") return fallback;
+  try {
+    return JSON.parse(v) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+const s = (v: SQLInputValue | undefined): string | null => (v === null || v === undefined ? null : String(v));
+const n = (v: SQLInputValue | undefined): number | null => (v === null || v === undefined ? null : Number(v));
+
+function rowToRaw(r: Row): RawJob {
+  return {
+    source: String(r.source) as SourceKind,
+    externalId: String(r.external_id),
+    company: String(r.company),
+    title: String(r.title),
+    url: String(r.url),
+    locationText: String(r.location_text ?? ""),
+    workplace: (s(r.source_workplace) as Workplace | null) ?? undefined,
+    descriptionText: String(r.description ?? ""),
+    salary: parseJson<Salary | undefined>(r.source_salary, undefined),
+  };
+}
+
+function toRecord(r: Row): JobRecord {
+  return {
+    id: Number(r.id),
+    source: String(r.source) as SourceKind,
+    externalId: String(r.external_id),
+    listingKey: s(r.listing_key),
+    company: String(r.company),
+    title: String(r.title),
+    url: String(r.url),
+    applyUrl: s(r.apply_url),
+    locationText: String(r.location_text ?? ""),
+    remote: Number(r.remote) === 1,
+    workplace: s(r.workplace) as Workplace | null,
+    department: s(r.department),
+    employmentType: s(r.employment_type),
+    description: String(r.description ?? ""),
+    postedAt: s(r.posted_at),
+    firstSeen: String(r.first_seen),
+    lastSeen: String(r.last_seen),
+    closedAt: s(r.closed_at),
+    salary: parseJson(r.salary, null),
+    seniority: String(r.seniority) as Level,
+    minYears: n(r.min_years),
+    country: String(r.country) as Country,
+    visa: parseJson<VisaSignal>(r.visa, { status: "unknown", evidence: [], everify: false }),
+    dedupeKey: String(r.dedupe_key),
+    duplicateOf: n(r.duplicate_of),
+    repostOf: n(r.repost_of),
+    repostCount: Number(r.repost_count ?? 0),
+    score: parseJson<ScoreResult | null>(r.score_detail, null),
+    stage: (s(r.stage) as Stage | null) ?? null,
+  };
+}
+
+/** The configured USCIS name for a job's company (exact key first, then case-insensitive). */
+export function aliasFor(company: string, aliases?: Record<string, string>): string | undefined {
+  if (!aliases) return undefined;
+  return aliases[company] ?? Object.entries(aliases).find(([k]) => k.toLowerCase() === company.toLowerCase())?.[1];
+}
+
+export class Store {
+  readonly db: DatabaseSync;
+
+  constructor(path: string) {
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+    this.db = new DatabaseSync(path);
+    this.db.exec("pragma journal_mode = wal; pragma foreign_keys = on; pragma busy_timeout = 5000;");
+    this.migrate();
+    if (this.meta("enrich_version") !== String(ENRICH_VERSION)) {
+      this.reenrichAll();
+      this.setMeta("enrich_version", String(ENRICH_VERSION));
+    }
+  }
+
+  meta(key: string): string | undefined {
+    const r = this.db.prepare("select value from meta where key = ?").get(key) as Row | undefined;
+    return r ? String(r.value) : undefined;
+  }
+
+  setMeta(key: string, value: string): void {
+    this.db.prepare("insert into meta (key, value) values (?, ?) on conflict (key) do update set value = excluded.value").run(key, value);
+  }
+
+  /** Re-derives enrichment for every stored job, e.g. after detection rules improve. */
+  reenrichAll(): number {
+    const rows = this.db.prepare("select * from jobs").all() as Row[];
+    const upd = this.db.prepare(
+      "update jobs set remote = ?, workplace = ?, seniority = ?, min_years = ?, country = ?, visa = ?, salary = ? where id = ?",
+    );
+    this.tx(() => {
+      for (const r of rows) {
+        const e = enrich(rowToRaw(r));
+        upd.run(e.remote ? 1 : 0, e.workplace ?? null, e.seniority, e.minYears ?? null, e.country, JSON.stringify(e.visa), e.salary ? JSON.stringify(e.salary) : null, Number(r.id));
+      }
+    });
+    return rows.length;
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  private migrate(): void {
+    const version = Number((this.db.prepare("pragma user_version").get() as Row).user_version);
+    for (let v = version; v < MIGRATIONS.length; v++) {
+      this.tx(() => {
+        this.db.exec(MIGRATIONS[v] as string);
+        this.db.exec(`pragma user_version = ${v + 1}`);
+      });
+    }
+  }
+
+  tx<T>(fn: () => T): T {
+    this.db.exec("begin");
+    try {
+      const out = fn();
+      this.db.exec("commit");
+      return out;
+    } catch (err) {
+      this.db.exec("rollback");
+      throw err;
+    }
+  }
+
+  // ---------- Application kit ----------
+
+  kitOutputs(jobId: number): Partial<Record<KitKind, StoredKit>> {
+    const out: Partial<Record<KitKind, StoredKit>> = {};
+    for (const r of this.db.prepare("select * from ai_outputs where job_id = ?").all(jobId) as Row[]) {
+      const kind = String(r.kind) as KitKind;
+      out[kind] = { kind, inputHash: String(r.input_hash), model: String(r.model), createdAt: String(r.created_at), output: JSON.parse(String(r.output)) };
+    }
+    return out;
+  }
+
+  saveKitOutput(jobId: number, o: { kind: KitKind; inputHash: string; model: string; output: unknown }, now = new Date().toISOString()): void {
+    this.db
+      .prepare(
+        `insert into ai_outputs (job_id, kind, input_hash, model, created_at, output) values (?, ?, ?, ?, ?, ?)
+         on conflict (job_id, kind) do update set input_hash = excluded.input_hash, model = excluded.model, created_at = excluded.created_at, output = excluded.output`,
+      )
+      .run(jobId, o.kind, o.inputHash, o.model, now, JSON.stringify(o.output));
+  }
+
+  /** Job ids with a stored requirements read, and the hash it was made from. */
+  requirementHashes(): Map<number, string> {
+    const rows = this.db.prepare("select job_id, input_hash from ai_outputs where kind = 'requirements'").all() as Row[];
+    return new Map(rows.map((r) => [Number(r.job_id), String(r.input_hash)]));
+  }
+
+  answerBank(): AnswerBankEntry[] {
+    return (this.db.prepare("select id, question, answer from answers order by id").all() as Row[]).map((r) => ({ id: Number(r.id), question: String(r.question), answer: String(r.answer) }));
+  }
+
+  saveAnswer(input: { id?: number | undefined; question: string; answer: string }, now = new Date().toISOString()): number {
+    if (input.id) {
+      this.db.prepare("update answers set question = ?, answer = ?, updated_at = ? where id = ?").run(input.question, input.answer, now, input.id);
+      return input.id;
+    }
+    return Number(this.db.prepare("insert into answers (question, answer, updated_at) values (?, ?, ?)").run(input.question, input.answer, now).lastInsertRowid);
+  }
+
+  deleteAnswer(id: number): void {
+    this.db.prepare("delete from answers where id = ?").run(id);
+  }
+
+  /** Adds to the permanent record of what was sent for a job. Records cannot be edited. */
+  recordSent(jobId: number, kind: string, content: string, now = new Date().toISOString(), version: string | null = null): number {
+    const hash = createHash("sha256").update(content).digest("hex");
+    return Number(
+      this.db
+        .prepare("insert into sent_materials (job_id, kind, content, content_hash, created_at, version) values (?, ?, ?, ?, ?, ?)")
+        .run(jobId, kind, content, hash, now, version).lastInsertRowid,
+    );
+  }
+
+  resumeVersions(): ResumeVersion[] {
+    return (this.db.prepare("select * from resume_versions order by name").all() as Row[]).map((r) => ({
+      id: Number(r.id),
+      name: String(r.name),
+      content: String(r.content),
+      updatedAt: String(r.updated_at),
+    }));
+  }
+
+  /** Saves a named resume version; throws when another version already has the name. */
+  saveResumeVersion(input: { id?: number | undefined; name: string; content: string }, now = new Date().toISOString()): number {
+    if (input.id) {
+      this.db.prepare("update resume_versions set name = ?, content = ?, updated_at = ? where id = ?").run(input.name, input.content, now, input.id);
+      return input.id;
+    }
+    return Number(this.db.prepare("insert into resume_versions (name, content, updated_at) values (?, ?, ?)").run(input.name, input.content, now).lastInsertRowid);
+  }
+
+  deleteResumeVersion(id: number): void {
+    this.db.prepare("delete from resume_versions where id = ?").run(id);
+  }
+
+  sentMaterials(jobId: number): SentRecord[] {
+    return (this.db.prepare("select * from sent_materials where job_id = ? order by created_at, id").all(jobId) as Row[]).map((r) => ({
+      id: Number(r.id),
+      jobId: Number(r.job_id),
+      kind: String(r.kind),
+      content: String(r.content),
+      contentHash: String(r.content_hash),
+      createdAt: String(r.created_at),
+      version: s(r.version),
+    }));
+  }
+
+  // ---------- Listings ----------
+
+  /** Stores one listing: inserts new jobs, refreshes known ones and closes jobs that disappeared. */
+  upsertListing(result: ListingResult, now = new Date().toISOString()): UpsertStats {
+    const stats: UpsertStats = { seen: result.jobs.length, added: 0, updated: 0, closed: 0, addedIds: [] };
+    const find = this.db.prepare("select id, content_hash, closed_at, description from jobs where source = ? and external_id = ?");
+    const touch = this.db.prepare("update jobs set last_seen = ?, closed_at = null, listing_key = ? where id = ?");
+    this.tx(() => {
+      const seenIds: number[] = [];
+      for (const incoming of result.jobs) {
+        const existing = find.get(incoming.source, incoming.externalId) as Row | undefined;
+        // Paged sources skip descriptions they already have; keep the stored text then.
+        const raw = existing && !incoming.descriptionText && existing.description ? { ...incoming, descriptionText: String(existing.description) } : incoming;
+        const hash = hashContent(raw);
+        if (!existing) {
+          const id = this.insertJob(raw, result.listingKey, hash, now);
+          seenIds.push(id);
+          stats.addedIds.push(id);
+          stats.added++;
+          continue;
+        }
+        const id = Number(existing.id);
+        seenIds.push(id);
+        if (existing.content_hash !== hash) {
+          this.updateJob(id, raw, hash);
+          stats.updated++;
+        }
+        touch.run(now, result.listingKey, id);
+      }
+      if (result.complete) stats.closed = this.closeMissing(result.listingKey, seenIds, now);
+    });
+    return stats;
+  }
+
+  private insertJob(raw: RawJob, listingKey: string, hash: string, now: string): number {
+    const e = enrich(raw);
+    const key = dedupeKey(raw.company, raw.title, raw.locationText, e.remote);
+    const open = this.db
+      .prepare("select id, source from jobs where dedupe_key = ? and closed_at is null and duplicate_of is null order by id limit 1")
+      .get(key) as Row | undefined;
+    const prior = this.db
+      .prepare("select id, repost_count from jobs where dedupe_key = ? and closed_at is not null order by closed_at desc limit 1")
+      .get(key) as Row | undefined;
+    let duplicateOf: number | null = null;
+    let demote: number | null = null;
+    if (open) {
+      if (SOURCE_PRIORITY[raw.source] > SOURCE_PRIORITY[String(open.source) as SourceKind]) demote = Number(open.id);
+      else duplicateOf = Number(open.id);
+    }
+    const res = this.db
+      .prepare(
+        `insert into jobs (source, external_id, listing_key, company, title, url, apply_url, location_text, remote, workplace,
+          department, employment_type, description, tags, posted_at, first_seen, last_seen, salary, seniority, min_years, country,
+          visa, dedupe_key, duplicate_of, repost_of, repost_count, content_hash)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        raw.source,
+        raw.externalId,
+        listingKey,
+        raw.company,
+        raw.title,
+        raw.url,
+        raw.applyUrl ?? null,
+        raw.locationText,
+        e.remote ? 1 : 0,
+        e.workplace ?? null,
+        raw.department ?? null,
+        raw.employmentType ?? null,
+        raw.descriptionText,
+        raw.tags?.length ? JSON.stringify(raw.tags) : null,
+        raw.postedAt ?? null,
+        now,
+        now,
+        e.salary ? JSON.stringify(e.salary) : null,
+        e.seniority,
+        e.minYears ?? null,
+        e.country,
+        JSON.stringify(e.visa),
+        key,
+        duplicateOf,
+        prior ? Number(prior.id) : null,
+        prior ? Number(prior.repost_count) + 1 : 0,
+        hash,
+      );
+    const id = Number(res.lastInsertRowid);
+    this.saveSourceFields(id, raw);
+    if (demote !== null) this.db.prepare("update jobs set duplicate_of = ? where id = ? or duplicate_of = ?").run(id, demote, demote);
+    return id;
+  }
+
+  private saveSourceFields(id: number, raw: RawJob): void {
+    this.db
+      .prepare("update jobs set source_workplace = ?, source_salary = ? where id = ?")
+      .run(raw.workplace ?? null, raw.salary ? JSON.stringify(raw.salary) : null, id);
+  }
+
+  private updateJob(id: number, raw: RawJob, hash: string): void {
+    this.saveSourceFields(id, raw);
+    const e: Enrichment = enrich(raw);
+    this.db
+      .prepare(
+        `update jobs set company = ?, title = ?, url = ?, apply_url = ?, location_text = ?, remote = ?, workplace = ?, department = ?,
+          employment_type = ?, description = ?, tags = ?, posted_at = coalesce(posted_at, ?), salary = ?, seniority = ?, min_years = ?,
+          country = ?, visa = ?, content_hash = ? where id = ?`,
+      )
+      .run(
+        raw.company,
+        raw.title,
+        raw.url,
+        raw.applyUrl ?? null,
+        raw.locationText,
+        e.remote ? 1 : 0,
+        e.workplace ?? null,
+        raw.department ?? null,
+        raw.employmentType ?? null,
+        raw.descriptionText,
+        raw.tags?.length ? JSON.stringify(raw.tags) : null,
+        raw.postedAt ?? null,
+        e.salary ? JSON.stringify(e.salary) : null,
+        e.seniority,
+        e.minYears ?? null,
+        e.country,
+        JSON.stringify(e.visa),
+        hash,
+        id,
+      );
+  }
+
+  private closeMissing(listingKey: string, seenIds: number[], now: string): number {
+    const open = this.db.prepare("select id from jobs where listing_key = ? and closed_at is null").all(listingKey) as Row[];
+    const seen = new Set(seenIds);
+    const gone = open.map((r) => Number(r.id)).filter((id) => !seen.has(id));
+    const close = this.db.prepare("update jobs set closed_at = ? where id = ?");
+    const heir = this.db.prepare("select id from jobs where duplicate_of = ? and closed_at is null order by id limit 1");
+    const promote = this.db.prepare("update jobs set duplicate_of = null where id = ?");
+    const repoint = this.db.prepare("update jobs set duplicate_of = ? where duplicate_of = ?");
+    for (const id of gone) {
+      close.run(now, id);
+      // The oldest open copy from another source becomes the primary; the rest point at it.
+      const h = heir.get(id) as Row | undefined;
+      if (h) {
+        promote.run(Number(h.id));
+        repoint.run(Number(h.id), id);
+      }
+    }
+    return gone.length;
+  }
+
+  // ---------- Scoring ----------
+
+  rescoreAll(profile: Profile, opts: RescoreOptions = {}): number {
+    const now = opts.now ?? Date.now();
+    const ids = opts.ids ? new Set(opts.ids) : undefined;
+    const rows = (this.db.prepare("select * from jobs where closed_at is null").all() as Row[]).filter((r) => !ids || ids.has(Number(r.id)));
+    const upd = this.db.prepare("update jobs set score = ?, score_detail = ? where id = ?");
+    const loaded = this.h1bLoaded();
+    const reads = new Map<number, RequirementRead | undefined>();
+    for (const r of this.db.prepare("select job_id, output from ai_outputs where kind = 'requirements'").all() as Row[]) {
+      if (ids && !ids.has(Number(r.job_id))) continue;
+      reads.set(Number(r.job_id), requirementRead(readRequirements(JSON.parse(String(r.output))), profile, opts.resume ?? ""));
+    }
+    const cache = new Map<string, SponsorHistory | null>();
+    const lcaLoaded = this.lcaLoaded();
+    const lcaCache = new Map<string, LcaGroup[]>();
+    this.tx(() => {
+      for (const r of rows) {
+        const job = toRecord(r);
+        let sponsor: SponsorHistory | null | undefined;
+        if (loaded) {
+          if (!cache.has(job.company)) cache.set(job.company, this.sponsorHistory(job.company, opts.employerAliases));
+          sponsor = cache.get(job.company);
+        }
+        let pay: PayBenchmark | undefined;
+        if (lcaLoaded) {
+          if (!lcaCache.has(job.company)) lcaCache.set(job.company, this.lcaGroups(job.company, opts.employerAliases));
+          pay = payBenchmark(job, lcaCache.get(job.company)!);
+        }
+        const result = scoreJob(job, profile, now, sponsor, reads.get(job.id), pay);
+        upd.run(result.total, JSON.stringify(result), job.id);
+      }
+    });
+    return rows.length;
+  }
+
+  // ---------- Employer H-1B history ----------
+
+  /** Replaces the stored rows for every fiscal year present in `rows`; returns what was loaded. */
+  importH1b(rows: H1bRow[]): { years: number[]; employers: number } {
+    type Agg = { name: string; best: number; initial: number; continuing: number; denials: number; naics: string | null; state: string | null; city: string | null };
+    const agg = new Map<string, Agg>();
+    for (const r of rows) {
+      const total = r.initial + r.continuing;
+      for (const key of employerKeys(r.employer)) {
+        const id = `${key}\u0000${r.year}`;
+        const a = agg.get(id);
+        if (!a) {
+          agg.set(id, { name: r.employer, best: total, initial: r.initial, continuing: r.continuing, denials: r.denials, naics: r.naics, state: r.state, city: r.city });
+          continue;
+        }
+        a.initial += r.initial;
+        a.continuing += r.continuing;
+        a.denials += r.denials;
+        // The establishment with most approvals names the employer and gives its main location.
+        if (total > a.best) Object.assign(a, { name: r.employer, best: total, naics: r.naics ?? a.naics, state: r.state ?? a.state, city: r.city ?? a.city });
+      }
+    }
+    const years = [...new Set(rows.map((r) => r.year))].sort();
+    const del = this.db.prepare("delete from h1b where year = ?");
+    const ins = this.db.prepare("insert into h1b (employer_key, year, name, initial, continuing, denials, naics, state, city) values (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    this.tx(() => {
+      for (const y of years) del.run(y);
+      for (const [id, a] of agg) {
+        const [key, year] = id.split("\u0000");
+        ins.run(key as string, Number(year), a.name, a.initial, a.continuing, a.denials, a.naics, a.state, a.city);
+      }
+    });
+    return { years, employers: new Set([...agg.keys()].map((k) => k.split("\u0000")[0])).size };
+  }
+
+  h1bLoaded(): boolean {
+    return !!this.db.prepare("select 1 from h1b limit 1").get();
+  }
+
+  // ---------- Employer LCA filings ----------
+
+  lcaLoaded(): boolean {
+    return !!this.db.prepare("select 1 from lca limit 1").get();
+  }
+
+  lcaSummary(): { year: number; employers: number }[] {
+    return (this.db.prepare("select year, count(distinct employer_key) as employers from lca group by year order by year desc").all() as Row[]).map((r) => ({
+      year: Number(r.year),
+      employers: Number(r.employers),
+    }));
+  }
+
+  /**
+   * Replaces the stored groups for every fiscal year the aggregate covers. Returns what was loaded.
+   */
+  importLca(agg: LcaAggregate): { years: number[]; employers: number; filings: number } {
+    const ys = [...agg.years].sort();
+    this.tx(() => {
+      const clear = this.db.prepare("delete from lca where year = ?");
+      for (const y of ys) clear.run(y);
+      const ins = this.db.prepare("insert into lca (employer_key, year, title_core, state, employer, title, soc, n, wages, pw, levels) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      for (const [id, a] of agg.groups) {
+        const [key, year, core, state] = id.split("\u0000");
+        const sorted = (xs: number[]) => JSON.stringify(xs.sort((x, y) => x - y));
+        ins.run(key!, Number(year), core!, state!, a.employer, a.title, a.soc || null, a.wages.length, sorted(a.wages), sorted(a.pw), JSON.stringify(a.levels));
+      }
+    });
+    return { years: ys, employers: agg.employers.size, filings: agg.filings };
+  }
+
+  /** The company's LCA groups: its alias or exact key, else the busiest key starting with its name. */
+  lcaGroups(company: string, aliases?: Record<string, string>): LcaGroup[] {
+    const key = employerKey(aliasFor(company, aliases) ?? company);
+    if (key.length < 3) return [];
+    let match = key;
+    if (!this.db.prepare("select 1 from lca where employer_key = ? limit 1").get(key)) {
+      const best = this.db
+        .prepare("select employer_key, sum(n) as total from lca where employer_key >= ? and employer_key < ? group by employer_key order by total desc limit 1")
+        .get(`${key} `, `${key}!`) as Row | undefined;
+      if (!best) return [];
+      match = String(best.employer_key);
+    }
+    return (this.db.prepare("select * from lca where employer_key = ?").all(match) as Row[]).map((r) => ({
+      employer: String(r.employer),
+      year: Number(r.year),
+      titleCore: String(r.title_core),
+      title: String(r.title),
+      state: String(r.state),
+      soc: s(r.soc),
+      n: Number(r.n),
+      wages: JSON.parse(String(r.wages)) as number[],
+      pw: JSON.parse(String(r.pw)) as number[],
+      levels: JSON.parse(String(r.levels)) as Record<string, number>,
+    }));
+  }
+
+  h1bYears(): { year: number; employers: number; initial: number }[] {
+    return (this.db.prepare("select year, count(*) as n, sum(initial) as i from h1b group by year order by year desc").all() as Row[]).map((r) => ({
+      year: Number(r.year),
+      employers: Number(r.n),
+      initial: Number(r.i ?? 0),
+    }));
+  }
+
+  /**
+   * Matches a job's company to a USCIS employer: an alias from config, then the exact normalised
+   * name, then the busiest petitioner whose name starts with it ("Palantir" -> "Palantir
+   * Technologies"). Returns null when data is loaded but nothing matches.
+   */
+  sponsorHistory(company: string, aliases?: Record<string, string>): SponsorHistory | null {
+    const alias = aliasFor(company, aliases);
+    const key = employerKey(alias ?? company);
+    if (key.length < 3) return null;
+    let match = key;
+    let how: SponsorHistory["match"] = alias ? "alias" : "exact";
+    const exact = this.db.prepare("select 1 from h1b where employer_key = ? limit 1").get(key);
+    if (!exact) {
+      how = "prefix";
+      // Keys sort with a space right after the shared prefix, so [key + " ", key + "!") is the prefix range.
+      const best = this.db
+        .prepare(
+          `select employer_key, sum(initial + continuing) as total from h1b
+           where employer_key >= ? and employer_key < ? group by employer_key order by total desc limit 1`,
+        )
+        .get(`${key} `, `${key}!`) as Row | undefined;
+      if (!best) return null;
+      match = String(best.employer_key);
+    }
+    const rows = this.db.prepare("select * from h1b where employer_key = ? order by year desc").all(match) as Row[];
+    const top = rows[0];
+    if (!top) return null;
+    return {
+      name: String(top.name),
+      state: s(top.state),
+      years: rows.map((r) => ({ year: Number(r.year), initial: Number(r.initial), continuing: Number(r.continuing), denials: Number(r.denials) })),
+      match: how,
+    };
+  }
+
+  /** Busiest H-1B petitioners in the latest loaded year, optionally limited to NAICS prefixes. */
+  topSponsors(opts: { naicsPrefixes?: string[]; limit?: number } = {}): SponsorLeader[] {
+    const latest = this.db.prepare("select max(year) as y from h1b").get() as Row | undefined;
+    if (!latest || latest.y === null) return [];
+    const prefixes = opts.naicsPrefixes ?? [];
+    const where = prefixes.length ? `and (${prefixes.map(() => "naics like ?").join(" or ")})` : "";
+    const rows = this.db
+      .prepare(`select * from h1b where year = ? ${where} order by initial desc, continuing desc limit ?`)
+      .all(Number(latest.y), ...prefixes.map((p) => `${p}%`), Math.max(1, Math.min(opts.limit ?? 50, 500))) as Row[];
+    return rows.map((r) => ({
+      key: String(r.employer_key),
+      name: String(r.name),
+      year: Number(r.year),
+      initial: Number(r.initial),
+      continuing: Number(r.continuing),
+      state: s(r.state),
+      naics: s(r.naics),
+    }));
+  }
+
+  /** External ids of a listing's jobs that already have a description (paged sources skip them). */
+  describedIds(listingKey: string): Set<string> {
+    const rows = this.db.prepare("select external_id from jobs where listing_key = ? and description != ''").all(listingKey) as Row[];
+    return new Set(rows.map((r) => String(r.external_id)));
+  }
+
+  /** Open, primary jobs grouped by company, for the Companies page. */
+  companySummaries(): { company: string; open: number; best: number; tracked: number; sponsor: SponsorHistory["years"][number] | null; sponsorName: string | null }[] {
+    const rows = this.db
+      .prepare(
+        `select j.company, count(*) as open, max(coalesce(j.score, 0)) as best, sum(case when a.stage is not null and a.stage != 'dismissed' then 1 else 0 end) as tracked,
+           (select score_detail from jobs j2 where j2.company = j.company and j2.score_detail is not null and j2.closed_at is null limit 1) as detail
+         from jobs j left join applications a on a.job_id = j.id
+         where j.closed_at is null and j.duplicate_of is null group by j.company order by best desc`,
+      )
+      .all() as Row[];
+    return rows.map((r) => {
+      const sp = parseJson<ScoreResult | null>(r.detail, null)?.sponsor;
+      return {
+        company: String(r.company),
+        open: Number(r.open),
+        best: Number(r.best),
+        tracked: Number(r.tracked ?? 0),
+        sponsor: sp ? { year: sp.year, initial: sp.initial, continuing: sp.continuing, denials: 0 } : null,
+        sponsorName: sp?.name ?? null,
+      };
+    });
+  }
+
+  /** Jobs first seen after a time, best first; used for "new since your last visit" and alerts. */
+  newSince(since: string, minScore = 0): JobRecord[] {
+    return (
+      this.db
+        .prepare(
+          `select j.*, a.stage as stage from jobs j left join applications a on a.job_id = j.id
+           where j.first_seen > ? and j.closed_at is null and j.duplicate_of is null and coalesce(j.score, 0) >= ?
+           order by j.score desc`,
+        )
+        .all(since, minScore) as Row[]
+    ).map(toRecord);
+  }
+
+  // ---------- Queries ----------
+
+  listJobs(q: JobQuery = {}): JobRecord[] {
+    const where: string[] = [];
+    const params: SQLInputValue[] = [];
+    if (!q.includeInactive) where.push("j.closed_at is null and j.duplicate_of is null");
+    if (q.stages?.length) {
+      const named = q.stages.filter((st) => st !== "new");
+      const parts: string[] = [];
+      if (q.stages.includes("new")) parts.push("a.stage is null");
+      if (named.length) {
+        parts.push(`a.stage in (${named.map(() => "?").join(",")})`);
+        params.push(...named);
+      }
+      where.push(`(${parts.join(" or ")})`);
+    }
+    if (q.text?.trim()) {
+      where.push("(j.title like ? or j.company like ? or j.location_text like ?)");
+      const like = `%${q.text.trim()}%`;
+      params.push(like, like, like);
+    }
+    const sql = `select j.*, a.stage as stage from jobs j left join applications a on a.job_id = j.id
+      ${where.length ? `where ${where.join(" and ")}` : ""}
+      order by coalesce(j.score, -1) desc, coalesce(j.posted_at, j.first_seen) desc
+      limit ${Math.max(1, Math.min(q.limit ?? 5000, 20000))}`;
+    return (this.db.prepare(sql).all(...params) as Row[]).map(toRecord);
+  }
+
+  getJob(id: number): JobRecord | undefined {
+    const r = this.db.prepare("select j.*, a.stage as stage from jobs j left join applications a on a.job_id = j.id where j.id = ?").get(id) as Row | undefined;
+    return r ? toRecord(r) : undefined;
+  }
+
+  /** Other postings that share this job's dedupe key: duplicates and earlier closed reposts. */
+  relatedJobs(job: JobRecord): JobRecord[] {
+    return (this.db.prepare("select j.*, null as stage from jobs j where dedupe_key = ? and id != ? order by first_seen").all(job.dedupeKey, job.id) as Row[]).map(toRecord);
+  }
+
+  counts(): { open: number; closed: number; duplicates: number; companies: number; newToday: number } {
+    const r = this.db
+      .prepare(
+        `select
+          sum(case when closed_at is null and duplicate_of is null then 1 else 0 end) as open,
+          sum(case when closed_at is not null then 1 else 0 end) as closed,
+          sum(case when closed_at is null and duplicate_of is not null then 1 else 0 end) as duplicates,
+          count(distinct case when closed_at is null then lower(company) end) as companies,
+          sum(case when closed_at is null and duplicate_of is null and first_seen >= ? then 1 else 0 end) as newToday
+         from jobs`,
+      )
+      .get(new Date(Date.now() - 86_400_000).toISOString()) as Row;
+    return {
+      open: Number(r.open ?? 0),
+      closed: Number(r.closed ?? 0),
+      duplicates: Number(r.duplicates ?? 0),
+      companies: Number(r.companies ?? 0),
+      newToday: Number(r.newToday ?? 0),
+    };
+  }
+
+  // ---------- Pipeline ----------
+
+  /**
+   * Moves a job to a stage. `followUpDays` sets a follow-up date that many days after moving to
+   * "applied" when the application has none in the future yet.
+   */
+  setStage(jobId: number, stage: Stage | "new", note?: string, now = new Date().toISOString(), opts: { followUpDays?: number } = {}): void {
+    this.tx(() => {
+      if (stage === "new") {
+        this.db.prepare("delete from applications where job_id = ?").run(jobId);
+      } else {
+        this.db
+          .prepare(
+            `insert into applications (job_id, stage, updated_at, applied_at) values (?, ?, ?, ?)
+             on conflict (job_id) do update set stage = excluded.stage, updated_at = excluded.updated_at,
+               applied_at = coalesce(applications.applied_at, excluded.applied_at)`,
+          )
+          .run(jobId, stage, now, stage === "applied" ? now : null);
+      }
+      this.db.prepare("insert into stage_events (job_id, stage, at, note) values (?, ?, ?, ?)").run(jobId, stage, now, note ?? null);
+      if (stage === "applied" && opts.followUpDays && opts.followUpDays > 0) {
+        const today = now.slice(0, 10);
+        const due = new Date(Date.parse(now) + opts.followUpDays * 86_400_000).toISOString().slice(0, 10);
+        this.db
+          .prepare("update applications set next_action_at = ? where job_id = ? and (next_action_at is null or next_action_at <= ?)")
+          .run(due, jobId, today);
+      }
+    });
+  }
+
+  /** Every application with its job facts and stage timeline, for analytics. */
+  applicationHistories(): AppHistory[] {
+    const rows = this.db
+      .prepare(
+        `select a.*, j.title, j.company, j.source, j.score, j.visa, j.score_detail
+         from applications a join jobs j on j.id = a.job_id where a.stage != 'dismissed'`,
+      )
+      .all() as Row[];
+    const events = new Map<number, { stage: string; at: string }[]>();
+    for (const e of this.db.prepare("select job_id, stage, at from stage_events order by at, id").all() as Row[]) {
+      const id = Number(e.job_id);
+      events.set(id, [...(events.get(id) ?? []), { stage: String(e.stage), at: String(e.at) }]);
+    }
+    const versions = new Map<number, string>();
+    for (const v of this.db.prepare("select job_id, version from sent_materials where version is not null order by created_at desc, id desc").all() as Row[]) {
+      versions.set(Number(v.job_id), String(v.version));
+    }
+    return rows.map((r) => {
+      const sp = parseJson<ScoreResult | null>(r.score_detail, null)?.sponsor;
+      return {
+        jobId: Number(r.job_id),
+        title: String(r.title),
+        company: String(r.company),
+        source: String(r.source),
+        score: r.score === null ? null : Number(r.score),
+        visa: parseJson<{ status: AppHistory["visa"] }>(r.visa, { status: "unknown" }).status,
+        sponsorInitial: sp ? sp.initial : null,
+        stage: String(r.stage) as Stage,
+        appliedAt: s(r.applied_at),
+        updatedAt: String(r.updated_at),
+        nextActionAt: s(r.next_action_at),
+        events: events.get(Number(r.job_id)) ?? [],
+        resumeVersion: versions.get(Number(r.job_id)) ?? null,
+      };
+    });
+  }
+
+  /** Applications with a follow-up date, soonest first, excluding finished ones. */
+  followUps(): FollowUp[] {
+    const rows = this.db
+      .prepare(
+        `select a.job_id, a.stage, a.next_action_at, j.title, j.company, coalesce(j.apply_url, j.url) as url
+         from applications a join jobs j on j.id = a.job_id
+         where a.next_action_at is not null and a.stage not in ('accepted', 'rejected', 'withdrawn', 'ghosted', 'dismissed')
+         order by a.next_action_at`,
+      )
+      .all() as Row[];
+    return rows.map((r) => ({
+      jobId: Number(r.job_id),
+      title: String(r.title),
+      company: String(r.company),
+      stage: String(r.stage),
+      date: String(r.next_action_at).slice(0, 10),
+      url: String(r.url ?? ""),
+    }));
+  }
+
+  application(jobId: number): { stage: Stage; updatedAt: string; appliedAt: string | null; nextActionAt: string | null; notes: string } | undefined {
+    const r = this.db.prepare("select * from applications where job_id = ?").get(jobId) as Row | undefined;
+    if (!r) return undefined;
+    return {
+      stage: String(r.stage) as Stage,
+      updatedAt: String(r.updated_at),
+      appliedAt: s(r.applied_at),
+      nextActionAt: s(r.next_action_at),
+      notes: String(r.notes ?? ""),
+    };
+  }
+
+  updateApplication(jobId: number, fields: { notes?: string; nextActionAt?: string | null }): void {
+    if (!this.application(jobId)) this.setStage(jobId, "saved");
+    if (fields.notes !== undefined) this.db.prepare("update applications set notes = ? where job_id = ?").run(fields.notes, jobId);
+    if (fields.nextActionAt !== undefined) this.db.prepare("update applications set next_action_at = ? where job_id = ?").run(fields.nextActionAt, jobId);
+  }
+
+  stageEvents(jobId: number): { stage: string; at: string; note: string | null }[] {
+    return (this.db.prepare("select stage, at, note from stage_events where job_id = ? order by at, id").all(jobId) as Row[]).map((r) => ({
+      stage: String(r.stage),
+      at: String(r.at),
+      note: s(r.note),
+    }));
+  }
+
+  // ---------- Saved searches ----------
+
+  listSearches(): SavedSearch[] {
+    return (this.db.prepare("select * from searches order by name").all() as Row[]).map((r) => ({
+      id: Number(r.id),
+      name: String(r.name),
+      enabled: Number(r.enabled) === 1,
+      spec: withDefaults(parseJson<Partial<SearchSpec>>(r.spec, {})),
+    }));
+  }
+
+  getSearch(id: number): SavedSearch | undefined {
+    return this.listSearches().find((x) => x.id === id);
+  }
+
+  saveSearch(input: { id?: number | undefined; name: string; enabled: boolean; spec: SearchSpec }): number {
+    if (input.id) {
+      this.db.prepare("update searches set name = ?, enabled = ?, spec = ? where id = ?").run(input.name, input.enabled ? 1 : 0, JSON.stringify(input.spec), input.id);
+      return input.id;
+    }
+    const res = this.db
+      .prepare("insert into searches (name, enabled, spec, created_at) values (?, ?, ?, ?)")
+      .run(input.name, input.enabled ? 1 : 0, JSON.stringify(input.spec), new Date().toISOString());
+    return Number(res.lastInsertRowid);
+  }
+
+  deleteSearch(id: number): void {
+    this.db.prepare("delete from searches where id = ?").run(id);
+  }
+
+  // ---------- Fetch log ----------
+
+  startRun(listingKey: string, now = new Date().toISOString()): number {
+    return Number(this.db.prepare("insert into fetch_runs (listing_key, started_at) values (?, ?)").run(listingKey, now).lastInsertRowid);
+  }
+
+  finishRun(id: number, outcome: { ok: boolean; stats?: UpsertStats; error?: string }): void {
+    this.db
+      .prepare("update fetch_runs set finished_at = ?, ok = ?, seen = ?, added = ?, closed = ?, error = ? where id = ?")
+      .run(new Date().toISOString(), outcome.ok ? 1 : 0, outcome.stats?.seen ?? null, outcome.stats?.added ?? null, outcome.stats?.closed ?? null, outcome.error ?? null, id);
+  }
+
+  /** Latest run for exactly this listing key, or for any key when the key is "". */
+  lastRun(listingKey: string, onlyOk = false): FetchRun | undefined {
+    const where = [listingKey ? "listing_key = ?" : "1 = 1", onlyOk ? "ok = 1" : "1 = 1"].join(" and ");
+    const stmt = this.db.prepare(`select * from fetch_runs where ${where} order by started_at desc, id desc limit 1`);
+    const r = (listingKey ? stmt.get(listingKey) : stmt.get()) as Row | undefined;
+    if (!r) return undefined;
+    return {
+      listingKey: String(r.listing_key),
+      startedAt: String(r.started_at),
+      finishedAt: s(r.finished_at),
+      ok: r.ok === null ? null : Number(r.ok) === 1,
+      seen: n(r.seen),
+      added: n(r.added),
+      closed: n(r.closed),
+      error: s(r.error),
+    };
+  }
+
+  openCountByListing(): Map<string, number> {
+    const rows = this.db.prepare("select listing_key, count(*) as c from jobs where closed_at is null group by listing_key").all() as Row[];
+    return new Map(rows.map((r) => [String(r.listing_key), Number(r.c)]));
+  }
+}

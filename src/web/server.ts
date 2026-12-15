@@ -1,0 +1,713 @@
+// Local web UI. Binds to 127.0.0.1 only, checks Host (DNS rebinding) and Origin plus a per-process
+// token on every POST, and renders posting text as escaped text, never as HTML.
+
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Config } from "../config.ts";
+import { PROJECT_ROOT, normalizeProfile, saveConfig, saveProfile, saveResume } from "../config.ts";
+import { cliRunner, type AiRunner } from "../ai/claude.ts";
+import { coverage, KIT_KINDS, kitInputHash, runKit, splitQuestions, type KitKind, type Requirements } from "../ai/kit.ts";
+import type { AtsKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
+import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
+import { DEFAULT_SPEC, matches } from "../core/search.ts";
+import { splitList } from "../core/text.ts";
+import type { Store } from "../db/store.ts";
+import { refresh, type RefreshSummary } from "../refresh.ts";
+import { discoverBoards, listingKey, validToken, type DiscoveredBoard } from "../sources/ats.ts";
+import { employerKey } from "../sources/h1b.ts";
+import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
+import { payBenchmark } from "../core/pay.ts";
+import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
+import { computeInsights } from "../core/insights.ts";
+import { followUpsIcs, toCsv } from "../core/export.ts";
+import { aliasFor } from "../db/store.ts";
+import {
+  companiesPage,
+  insightsPage,
+  materialsPage,
+  AI_MODELS,
+  SENT_KINDS,
+  errorPage,
+  inboxPage,
+  jobPage,
+  pipelinePage,
+  profilePage,
+  searchesPage,
+  sourcesPage,
+  type PageContext,
+} from "./views.ts";
+
+export interface AppState {
+  store: Store;
+  config: Config;
+  profile: Profile;
+  /** The master resume text (data/resume.md). */
+  resume: string;
+  /** When false, config and profile edits stay in memory (tests). */
+  persist: boolean;
+  /** Replaces the Claude Code CLI runner (tests). */
+  ai?: AiRunner | undefined;
+  /** Replaces the desktop notifier (tests). */
+  notifier?: Notifier | undefined;
+  /** Where this app is served, opened when a notification is clicked. */
+  baseUrl?: string | undefined;
+}
+
+interface Ctx {
+  req: IncomingMessage;
+  res: ServerResponse;
+  url: URL;
+  form: URLSearchParams;
+}
+
+const STATIC: Record<string, { type: string; file: string }> = {
+  "/static/app.css": { type: "text/css; charset=utf-8", file: "app.css" },
+  "/static/app.js": { type: "text/javascript; charset=utf-8", file: "app.js" },
+};
+
+const SECURITY_HEADERS = {
+  "content-security-policy":
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "cache-control": "no-store",
+};
+
+export function createApp(state: AppState): { server: Server; csrf: string; refreshNow: () => Promise<RefreshSummary | undefined> } {
+  const csrf = randomBytes(18).toString("base64url");
+  let refreshing: Promise<RefreshSummary> | undefined;
+  let flash: string | undefined;
+  let h1bBusy = false;
+  const kitBusy = new Set<number>();
+  const staticCache = new Map<string, string>();
+
+  const refreshNow = async (): Promise<RefreshSummary | undefined> => {
+    if (refreshing) return refreshing;
+    refreshing = refresh(state.store, state.config, state.profile, { log: (l) => console.log(`[refresh] ${l}`), resume: state.resume });
+    try {
+      const summary = await refreshing;
+      flash = `Refresh done: ${summary.added} new (${summary.newMatches.length} scoring ${state.config.alertScore}+), ${summary.closed} closed${summary.failed ? `, ${summary.failed} failed (see Sources)` : ""}.`;
+      const notice = state.config.notify ? matchNotice(summary.newMatches, state.baseUrl) : undefined;
+      if (notice) await (state.notifier ?? desktopNotifier)(notice).catch((err: Error) => console.log(`[notify] ${err.message}`));
+      return summary;
+    } catch (err) {
+      flash = `Refresh failed: ${(err as Error).message}`;
+      return undefined;
+    } finally {
+      refreshing = undefined;
+    }
+  };
+
+  const page = (nav: PageContext["nav"]): PageContext => {
+    const ctx: PageContext = { csrf, nav, refreshing: !!refreshing, flash };
+    flash = undefined;
+    return ctx;
+  };
+
+  const send = (res: ServerResponse, status: number, body: string, type = "text/html; charset=utf-8") => {
+    res.writeHead(status, { ...SECURITY_HEADERS, "content-type": type });
+    res.end(body);
+  };
+  const redirect = (res: ServerResponse, to: string) => {
+    const safe = to.startsWith("/") && !to.startsWith("//") ? to : "/";
+    res.writeHead(303, { ...SECURITY_HEADERS, location: safe });
+    res.end();
+  };
+
+  const persistConfig = () => state.persist && saveConfig(state.config);
+  const rescore = (ids?: number[]) => state.store.rescoreAll(state.profile, { employerAliases: state.config.employerAliases, resume: state.resume, ids });
+
+  const h1bTask = (label: string, run: () => Promise<H1bImportResult> | H1bImportResult) => {
+    if (h1bBusy) return;
+    h1bBusy = true;
+    void (async () => {
+      try {
+        const r = await run();
+        const errors = r.files.filter((f) => f.error);
+        if (r.years.length) rescore();
+        flash = `${label}: ${r.years.length ? `loaded FY${r.years.join(", FY")} (${r.employers} employers); jobs re-scored` : "nothing loaded"}${errors.length ? `. Problems: ${errors.map((f) => `${f.file}: ${f.error}`).join("; ")}` : ""}.`;
+      } catch (err) {
+        flash = `${label} failed: ${(err as Error).message}`;
+      } finally {
+        h1bBusy = false;
+      }
+    })();
+  };
+
+  const kitData = (job: JobRecord) => {
+    const outputs = state.store.kitOutputs(job.id);
+    const k = { model: state.config.ai.model, resume: state.resume, bank: state.store.answerBank() };
+    const stale = KIT_KINDS.filter((kind) => kind !== "answers" && outputs[kind] && outputs[kind].inputHash !== kitInputHash(kind, job, { ...k, model: outputs[kind].model }));
+    const req = outputs.requirements?.output as Requirements | undefined;
+    return {
+      aiEnabled: state.config.ai.enabled,
+      hasResume: !!state.resume.trim(),
+      outputs,
+      stale,
+      coverage: req ? coverage(req, state.profile, state.resume) : [],
+      sent: state.store.sentMaterials(job.id),
+      versions: state.store.resumeVersions().map((v) => v.name),
+    };
+  };
+
+  const searchCounts = (jobs: JobRecord[]) =>
+    state.store.listSearches().map((search) => ({ search, count: jobs.filter((j) => matches(j, search.spec)).length }));
+
+  const routes: { method: string; re: RegExp; fn: (c: Ctx, m: RegExpMatchArray) => void | Promise<void> }[] = [
+    {
+      method: "GET",
+      re: /^\/$/,
+      fn: ({ res, url }) => {
+        const view = url.searchParams.get("view") ?? "new";
+        const text = url.searchParams.get("q") ?? "";
+        const stages: (Stage | "new")[] | undefined = view === "new" ? ["new"] : view === "dismissed" ? ["dismissed"] : undefined;
+        const all = state.store.listJobs({});
+        let jobs = state.store.listJobs({ stages, text });
+        if (view === "all") jobs = jobs.filter((j) => j.stage !== "dismissed");
+        const sid = Number(url.searchParams.get("search"));
+        const activeSearch = sid ? state.store.getSearch(sid) : undefined;
+        if (activeSearch) jobs = jobs.filter((j) => matches(j, activeSearch.spec));
+        else jobs = jobs.filter((j) => matches(j, { ...DEFAULT_SPEC, hideBlocked: false }));
+        const pipelineCounts: Record<string, number> = {};
+        for (const j of state.store.listJobs({ includeInactive: true, stages: [...STAGES] })) if (j.stage) pipelineCounts[j.stage] = (pipelineCounts[j.stage] ?? 0) + 1;
+        const lastRefresh = state.store.lastRun("")?.startedAt;
+        let seenAt = state.store.meta("inbox_seen_at");
+        if (!seenAt) {
+          seenAt = new Date().toISOString();
+          state.store.setMeta("inbox_seen_at", seenAt);
+        }
+        const newSinceSeen = all.filter((j) => j.firstSeen > (seenAt as string) && !j.stage && !j.score?.blocked).length;
+        send(
+          res,
+          200,
+          inboxPage(page("inbox"), {
+            jobs: jobs.slice(0, 300),
+            total: jobs.length,
+            searches: searchCounts(all.filter((j) => !j.stage)),
+            activeSearch,
+            view,
+            text,
+            counts: state.store.counts(),
+            pipelineCounts,
+            lastRefresh,
+            seenAt,
+            newSinceSeen,
+          }),
+        );
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/job\/(\d+)$/,
+      fn: ({ res }, m) => {
+        const job = state.store.getJob(Number(m[1]));
+        if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        send(
+          res,
+          200,
+          jobPage(page("job"), {
+            job,
+            application: state.store.application(job.id),
+            events: state.store.stageEvents(job.id),
+            related: state.store.relatedJobs(job),
+            sponsor: state.store.h1bLoaded() ? state.store.sponsorHistory(job.company, state.config.employerAliases) : undefined,
+            pay: state.store.lcaLoaded() ? (payBenchmark(job, state.store.lcaGroups(job.company, state.config.employerAliases)) ?? null) : undefined,
+            alias: aliasFor(job.company, state.config.employerAliases),
+            kit: kitData(job),
+          }),
+        );
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/kit\/(requirements|bullets|cover|answers)$/,
+      fn: async ({ res, form }, m) => {
+        const id = Number(m[1]);
+        const kind = m[2] as KitKind;
+        const job = state.store.getJob(id);
+        if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        const back = `/job/${id}#kit`;
+        if (!state.config.ai.enabled) {
+          flash = "Claude drafts are off; turn them on under Materials.";
+          return redirect(res, back);
+        }
+        if (kitBusy.has(id)) {
+          flash = "A draft for this job is already running.";
+          return redirect(res, back);
+        }
+        kitBusy.add(id);
+        try {
+          const run = state.ai ?? cliRunner(state.config.ai);
+          const req = state.store.kitOutputs(id).requirements?.output as Requirements | undefined;
+          const r = await runKit(kind, job, { run, model: state.config.ai.model, profile: state.profile, resume: state.resume, bank: state.store.answerBank() }, { req, questions: splitQuestions(form.get("questions") ?? "") });
+          state.store.saveKitOutput(id, { kind, inputHash: r.inputHash, model: state.config.ai.model, output: r.output });
+          if (kind === "requirements") rescore([id]);
+        } catch (err) {
+          flash = `Draft failed: ${(err as Error).message}`;
+        } finally {
+          kitBusy.delete(id);
+        }
+        redirect(res, back);
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/sent$/,
+      fn: ({ res, form }, m) => {
+        const id = Number(m[1]);
+        if (!state.store.getJob(id)) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        const kind = form.get("kind") ?? "";
+        const content = (form.get("content") ?? "").replace(/\r\n/g, "\n").trim();
+        if (!(SENT_KINDS as readonly string[]).includes(kind)) return send(res, 400, errorPage(page("job"), 400, "Unknown material type."));
+        if (!content || content.length > 100_000) return send(res, 400, errorPage(page("job"), 400, "Nothing to record, or it is over 100,000 characters."));
+        const versionName = form.get("version") ?? "";
+        const version = state.store.resumeVersions().some((v) => v.name === versionName) ? versionName : null;
+        state.store.recordSent(id, kind, content, undefined, version);
+        if (form.has("markApplied")) state.store.setStage(id, "applied", `Recorded ${kind} as sent`, undefined, { followUpDays: state.config.followUpDays });
+        flash = `Recorded the ${kind} as sent.`;
+        redirect(res, `/job/${id}#kit`);
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/materials$/,
+      fn: ({ res }) => send(res, 200, materialsPage(page("materials"), { ai: state.config.ai, resume: state.resume, bank: state.store.answerBank(), versions: state.store.resumeVersions() })),
+    },
+    {
+      method: "POST",
+      re: /^\/materials\/ai$/,
+      fn: ({ res, form }) => {
+        const model = form.get("model") ?? "";
+        state.config.ai.enabled = form.has("enabled");
+        if ((AI_MODELS as readonly string[]).includes(model)) state.config.ai.model = model;
+        persistConfig();
+        flash = state.config.ai.enabled ? `Claude drafts are on (${state.config.ai.model}).` : "Claude drafts are off.";
+        redirect(res, "/materials");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/materials\/resume$/,
+      fn: ({ res, form }) => {
+        const text = (form.get("resume") ?? "").replace(/\r\n/g, "\n");
+        if (text.length > 200_000) return send(res, 400, errorPage(page("materials"), 400, "The resume is over 200,000 characters."));
+        state.resume = text;
+        if (state.persist) saveResume(text);
+        rescore();
+        flash = "Resume saved; jobs re-scored.";
+        redirect(res, "/materials");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/materials\/version$/,
+      fn: ({ res, form }) => {
+        const id = Number(form.get("id")) || undefined;
+        if (id && form.get("delete") === "1") {
+          state.store.deleteResumeVersion(id);
+          flash = "Version deleted; sent records keep its name.";
+          return redirect(res, "/materials");
+        }
+        const name = (form.get("name") ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+        let content = (form.get("content") ?? "").replace(/\r\n/g, "\n");
+        if (!id && !content.trim()) content = state.resume;
+        if (!name) return send(res, 400, errorPage(page("materials"), 400, "A version name is required."));
+        if (content.length > 200_000) return send(res, 400, errorPage(page("materials"), 400, "The version is over 200,000 characters."));
+        if (state.store.resumeVersions().some((v) => v.name === name && v.id !== id)) {
+          return send(res, 400, errorPage(page("materials"), 400, "Another version already has that name."));
+        }
+        state.store.saveResumeVersion({ id, name, content });
+        flash = `Saved resume version "${name}".`;
+        redirect(res, "/materials");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/materials\/answer$/,
+      fn: ({ res, form }) => {
+        const id = Number(form.get("id")) || undefined;
+        if (id && form.get("delete") === "1") {
+          state.store.deleteAnswer(id);
+          flash = "Answer deleted.";
+          return redirect(res, "/materials");
+        }
+        const question = (form.get("question") ?? "").trim().slice(0, 500);
+        const answer = (form.get("answer") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 5000);
+        if (!question) return send(res, 400, errorPage(page("materials"), 400, "A question is required."));
+        state.store.saveAnswer({ id, question, answer });
+        flash = "Answer bank saved.";
+        redirect(res, "/materials");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/stage$/,
+      fn: ({ res, form }, m) => {
+        const id = Number(m[1]);
+        const stage = form.get("stage") ?? "";
+        if (!state.store.getJob(id)) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        if (stage !== "new" && !(STAGES as readonly string[]).includes(stage)) return send(res, 400, errorPage(page("job"), 400, "Unknown stage."));
+        state.store.setStage(id, stage as Stage | "new", form.get("note")?.trim() || undefined, undefined, { followUpDays: state.config.followUpDays });
+        redirect(res, form.get("back") ?? `/job/${id}`);
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/notes$/,
+      fn: ({ res, form }, m) => {
+        const id = Number(m[1]);
+        if (!state.store.getJob(id)) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        const date = form.get("nextActionAt") ?? "";
+        state.store.updateApplication(id, {
+          notes: (form.get("notes") ?? "").slice(0, 20_000),
+          nextActionAt: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+        });
+        redirect(res, `/job/${id}`);
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/pipeline$/,
+      fn: ({ res }) => {
+        const jobs = state.store.listJobs({ includeInactive: true, stages: [...STAGES] });
+        const byStage = new Map<Stage, JobRecord[]>();
+        const due: { job: JobRecord; nextActionAt: string }[] = [];
+        const today = new Date().toISOString().slice(0, 10);
+        for (const j of jobs) {
+          if (!j.stage) continue;
+          byStage.set(j.stage, [...(byStage.get(j.stage) ?? []), j]);
+          const app = state.store.application(j.id);
+          if (app?.nextActionAt && app.nextActionAt <= today) due.push({ job: j, nextActionAt: app.nextActionAt });
+        }
+        send(res, 200, pipelinePage(page("pipeline"), byStage, due));
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/searches$/,
+      fn: ({ res, url }) => {
+        const all = state.store.listJobs({ stages: ["new"] });
+        const edit = Number(url.searchParams.get("edit"));
+        send(res, 200, searchesPage(page("searches"), searchCounts(all), edit ? state.store.getSearch(edit) : undefined, DEFAULT_SPEC));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/searches\/save$/,
+      fn: ({ res, form }) => {
+        const name = (form.get("name") ?? "").trim().slice(0, 80);
+        if (!name) return send(res, 400, errorPage(page("searches"), 400, "A search needs a name."));
+        const maxAge = Number(form.get("maxAgeDays"));
+        const sources = form.getAll("sources").filter((s): s is SourceKind => [...ATS_KINDS, ...FEED_KINDS].includes(s as never));
+        const spec: SearchSpec = {
+          keywords: splitList(form.get("keywords")),
+          titleKeywords: splitList(form.get("titleKeywords")),
+          exclude: splitList(form.get("exclude")),
+          remoteOnly: form.has("remoteOnly"),
+          maxAgeDays: form.get("maxAgeDays") && Number.isFinite(maxAge) ? Math.max(0, maxAge) : null,
+          minScore: Math.max(0, Math.min(100, Number(form.get("minScore")) || 0)),
+          hideBlocked: form.has("hideBlocked"),
+          sponsorEvidence: form.has("sponsorEvidence"),
+          sources,
+        };
+        const id = Number(form.get("id")) || undefined;
+        try {
+          state.store.saveSearch({ id, name, enabled: form.has("enabled"), spec });
+        } catch {
+          return send(res, 400, errorPage(page("searches"), 400, "A search with that name already exists."));
+        }
+        redirect(res, "/searches");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/searches\/(\d+)\/delete$/,
+      fn: ({ res }, m) => {
+        state.store.deleteSearch(Number(m[1]));
+        redirect(res, "/searches");
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/sources$/,
+      fn: async ({ res, url }) => {
+        const open = state.store.openCountByListing();
+        const boardRuns = state.config.boards.map((board) => {
+          const key = listingKey(board);
+          return { board, key, open: open.get(key) ?? 0, last: state.store.lastRun(key) };
+        });
+        const feedRuns = FEED_KINDS.map((kind) => ({ kind, enabled: !!state.config.feeds[kind]?.enabled, last: state.store.lastRun(kind) }));
+        const q = (url.searchParams.get("discover") ?? "").trim().slice(0, 80);
+        let discovered: { query: string; results: DiscoveredBoard[] } | undefined;
+        if (q) discovered = { query: q, results: await discoverBoards(q, { userAgent: state.config.fetch.userAgent }) };
+        const h1b = { years: state.store.h1bYears(), files: listH1bFiles(), busy: h1bBusy };
+        const lca = { years: state.store.lcaSummary(), files: listLcaFiles() };
+        send(res, 200, sourcesPage(page("sources"), { config: state.config, boardRuns, feedRuns, discovered, h1b, lca }));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/boards\/add$/,
+      fn: ({ res, form }) => {
+        const ats = form.get("ats") ?? "";
+        const token = (form.get("token") ?? "").trim();
+        if (!ATS_KINDS.includes(ats as AtsKind) || !validToken(ats as AtsKind, token)) {
+          return send(res, 400, errorPage(page("sources"), 400, "Pick an ATS and a board token made of letters, digits, dots, dashes or underscores (Recruitee: lowercase letters, digits and dashes)."));
+        }
+        const key = listingKey({ ats: ats as AtsKind, token });
+        if (!state.config.boards.some((b) => listingKey(b) === key)) {
+          state.config.boards.push({ ats: ats as AtsKind, token, company: (form.get("company") ?? "").trim().slice(0, 80) || undefined });
+          persistConfig();
+          flash = `Watching ${key}. Press Refresh now to fetch it.`;
+        }
+        redirect(res, "/sources");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/boards\/remove$/,
+      fn: ({ res, form }) => {
+        const key = form.get("key") ?? "";
+        state.config.boards = state.config.boards.filter((b) => listingKey(b) !== key);
+        persistConfig();
+        redirect(res, "/sources");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/alias$/,
+      fn: ({ res, form }, match) => {
+        const job = state.store.getJob(Number(match[1]));
+        if (!job) return send(res, 404, errorPage(page("job"), 404, "No such job."));
+        const employer = (form.get("employer") ?? "").replace(/\s+/g, " ").trim();
+        if (employer.length > 200) return send(res, 400, errorPage(page("job"), 400, "Employer name is too long."));
+        const aliases = { ...state.config.employerAliases };
+        for (const k of Object.keys(aliases)) if (k.toLowerCase() === job.company.toLowerCase()) delete aliases[k];
+        if (employer) aliases[job.company] = employer;
+        state.config = { ...state.config, employerAliases: aliases };
+        persistConfig();
+        rescore();
+        redirect(res, `/job/${job.id}`);
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/insights$/,
+      fn: ({ res }) => {
+        const insights = computeInsights(state.store.applicationHistories(), { staleDays: state.config.staleDays });
+        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays));
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/export\/follow-ups\.ics$/,
+      fn: ({ res }) => {
+        res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "text/calendar; charset=utf-8", "content-disposition": 'attachment; filename="job-follow-ups.ics"' });
+        res.end(followUpsIcs(state.store.followUps()));
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/export\/applications\.csv$/,
+      fn: ({ res }) => {
+        const rows = state.store
+          .applicationHistories()
+          .sort((a, b) => (b.appliedAt ?? b.updatedAt).localeCompare(a.appliedAt ?? a.updatedAt))
+          .map((h) => [h.company, h.title, h.stage, h.appliedAt?.slice(0, 10) ?? "", h.updatedAt.slice(0, 10), h.nextActionAt ?? "", h.score ?? "", h.source, h.visa, h.jobId]);
+        res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="applications.csv"' });
+        res.end(toCsv(["company", "title", "stage", "applied", "updated", "follow_up", "score", "source", "visa_signal", "job_id"], rows));
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/companies$/,
+      fn: ({ res }) => {
+        const companies = state.store.companySummaries();
+        const h1bLoaded = state.store.h1bLoaded();
+        const seen = companies.map((c) => employerKey(c.company)).filter((k) => k.length >= 3);
+        const watched = (key: string) => seen.some((k) => key === k || key.startsWith(`${k} `));
+        const leaders = h1bLoaded ? state.store.topSponsors({ naicsPrefixes: ["51", "54"], limit: 120 }).filter((l) => !watched(l.key)).slice(0, 40) : [];
+        send(res, 200, companiesPage(page("companies"), { companies, leaders, h1bLoaded }));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/inbox\/seen$/,
+      fn: ({ res, form }) => {
+        state.store.setMeta("inbox_seen_at", new Date().toISOString());
+        redirect(res, form.get("back") ?? "/");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/h1b\/import$/,
+      fn: ({ res }) => {
+        h1bTask("H-1B import", () => importH1bFiles(state.store, listH1bFiles()));
+        flash = flash ?? "Importing H-1B files. Reload in a moment.";
+        redirect(res, "/sources");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/notify$/,
+      fn: async ({ res, form }) => {
+        if (form.has("test")) {
+          const notice = { title: "Job Autopilot", body: "Notifications work. New matches will show up like this.", url: state.baseUrl };
+          flash = await (state.notifier ?? desktopNotifier)(notice).then(
+            () => "Sent a test notification.",
+            (err: Error) => `The notification failed: ${err.message}`,
+          );
+        } else {
+          state.config.notify = form.has("enabled");
+          persistConfig();
+          flash = state.config.notify ? `Notifications are on for new jobs scoring ${state.config.alertScore}+.` : "Notifications are off.";
+        }
+        redirect(res, "/sources");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/lca\/import$/,
+      fn: ({ res }) => {
+        if (!h1bBusy) {
+          h1bBusy = true;
+          flash = "Importing LCA files. This takes a minute or two per file; reload later.";
+          void (async () => {
+            try {
+              const r = await importLcaFiles(state.store, listLcaFiles(), (l) => console.log(`[lca] ${l}`));
+              if (r.years.length) rescore();
+              const errors = r.files.filter((f) => f.error);
+              flash = `LCA import: ${r.years.length ? `loaded FY${r.years.join(", FY")} (${r.employers} employers); jobs re-scored` : "nothing loaded"}${errors.length ? `. Problems: ${errors.map((f) => `${f.file}: ${f.error}`).join("; ")}` : ""}.`;
+            } catch (err) {
+              flash = `LCA import failed: ${(err as Error).message}`;
+            } finally {
+              h1bBusy = false;
+            }
+          })();
+        }
+        redirect(res, "/sources");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/h1b\/download$/,
+      fn: ({ res }) => {
+        h1bTask("H-1B download", () => downloadH1b(state.store, defaultDownloadYears(), { userAgent: state.config.fetch.userAgent }));
+        flash = flash ?? "Downloading H-1B data from USCIS. Reload in a minute.";
+        redirect(res, "/sources");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/refresh$/,
+      fn: ({ res, req }) => {
+        void refreshNow();
+        flash = "Refresh started. Reload in a minute to see new jobs.";
+        const ref = req.headers.referer;
+        redirect(res, ref ? new URL(ref).pathname : "/");
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/profile$/,
+      fn: ({ res }) => send(res, 200, profilePage(page("profile"), state.profile)),
+    },
+    {
+      method: "POST",
+      re: /^\/profile$/,
+      fn: ({ res, form }) => {
+        const skills = (form.get("skills") ?? "")
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .map((line) => {
+            const w = /\*\s*([\d.]+)\s*$/.exec(line);
+            const body = w ? line.slice(0, w.index) : line;
+            const [name, ...aliases] = body.split("|").map((x) => x.trim()).filter(Boolean);
+            return { name: name ?? "", aliases, weight: w ? Number(w[1]) : undefined };
+          })
+          .filter((s) => s.name);
+        const num = (k: string) => {
+          const v = form.get(k);
+          return v && Number.isFinite(Number(v)) ? Number(v) : undefined;
+        };
+        state.profile = normalizeProfile({
+          targetTitles: splitList(form.get("targetTitles")),
+          skills,
+          avoidKeywords: splitList(form.get("avoidKeywords")),
+          locations: splitList(form.get("locations")),
+          remote: form.get("remote"),
+          countries: splitList(form.get("countries")),
+          seniority: form.getAll("seniority").filter((l) => (LEVELS as readonly string[]).includes(l)),
+          yearsExperience: num("yearsExperience"),
+          minSalary: num("minSalary"),
+          needsSponsorship: form.has("needsSponsorship"),
+          prefersEVerify: form.has("prefersEVerify"),
+        });
+        if (state.persist) saveProfile(state.profile);
+        const n = rescore();
+        flash = `Profile saved; re-scored ${n} jobs.`;
+        redirect(res, "/profile");
+      },
+    },
+  ];
+
+  const hostOk = (host: string | undefined, port: number) =>
+    !!host && [`127.0.0.1:${port}`, `localhost:${port}`].includes(host.toLowerCase());
+
+  const readBody = (req: IncomingMessage): Promise<string> =>
+    new Promise((resolve, reject) => {
+      let size = 0;
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => {
+        size += c.length;
+        if (size > 1_000_000) {
+          reject(new Error("body too large"));
+          req.destroy();
+          return;
+        }
+        chunks.push(c);
+      });
+      req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+      req.on("error", reject);
+    });
+
+  const server = createServer(async (req, res) => {
+    try {
+      const addr = server.address();
+      const port = addr && typeof addr === "object" ? addr.port : 0;
+      if (!hostOk(req.headers.host, port)) return send(res, 421, "Misdirected request", "text/plain");
+      const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+      const stat = STATIC[url.pathname];
+      if (req.method === "GET" && stat) {
+        let body = staticCache.get(stat.file);
+        if (body === undefined) {
+          body = readFileSync(join(PROJECT_ROOT, "src", "web", "static", stat.file), "utf8");
+          staticCache.set(stat.file, body);
+        }
+        return send(res, 200, body, stat.type);
+      }
+      let form = new URLSearchParams();
+      if (req.method === "POST") {
+        const origin = req.headers.origin;
+        if (origin && !hostOk(origin.replace(/^https?:\/\//, ""), port)) return send(res, 403, "Cross-origin request refused", "text/plain");
+        form = new URLSearchParams(await readBody(req));
+        if (form.get("csrf") !== csrf) return send(res, 403, errorPage(page("inbox"), 403, "This form expired (the app restarted). Go back, reload and try again."));
+      }
+      for (const r of routes) {
+        if (r.method !== req.method) continue;
+        const m = url.pathname.match(r.re);
+        if (m) return await r.fn({ req, res, url, form }, m);
+      }
+      send(res, 404, errorPage(page("inbox"), 404, "Page not found."));
+    } catch (err) {
+      console.error(err);
+      if (!res.headersSent) send(res, 500, errorPage(page("inbox"), 500, "Something went wrong; details are in the terminal."));
+      else res.end();
+    }
+  });
+
+  return { server, csrf, refreshNow };
+}

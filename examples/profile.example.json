@@ -1,0 +1,20 @@
+{
+  "targetTitles": ["Machine Learning Engineer", "Software Engineer", "Data Scientist"],
+  "skills": [
+    { "name": "Python", "weight": 2 },
+    { "name": "PyTorch", "aliases": ["torch"] },
+    { "name": "SQL" },
+    { "name": "Machine learning", "aliases": ["ML", "deep learning"], "weight": 2 },
+    { "name": "Kubernetes", "aliases": ["k8s"] },
+    { "name": "AWS", "aliases": ["Amazon Web Services"] }
+  ],
+  "avoidKeywords": ["sales", "unpaid"],
+  "locations": ["New York", "NY", "San Francisco", "Seattle"],
+  "remote": "ok",
+  "countries": ["US"],
+  "seniority": ["entry", "mid"],
+  "yearsExperience": 2,
+  "needsSponsorship": false,
+  "prefersEVerify": false,
+  "minSalary": 100000
+}

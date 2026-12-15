@@ -1,0 +1,134 @@
+# Features
+
+What Job Autopilot does now, and its accepted scope. Planned work lives in `todo.md`.
+
+## Purpose and scope
+
+A personal radar for a job search that values speed, fit and honesty about work authorisation over
+volume. It finds new roles within hours of posting, explains why each one fits, hides roles the
+user cannot legally take, and keeps one pipeline of everything applied to. It runs on one
+computer, and the user's data stays there.
+
+Out of scope: unattended mass applying, scraping sites that forbid it (LinkedIn, Indeed),
+signing in to job sites for the user, and solving captchas.
+
+## Sources
+
+- **Company ATS boards:** Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee and Workable public
+  job-board APIs. Each board returns the company's complete open list, so a job missing on the
+  next fetch is marked closed. SmartRecruiters lists come without descriptions, so its
+  descriptions are fetched only for new jobs whose title shares a word with a target title and
+  whose location is not clearly outside the profile's countries (at most 40 a fetch). Boards are
+  added from the Sources page, `add-board`, or `discover`, which probes likely slugs on all six
+  ATSs.
+- **Employer H-1B history:** USCIS H-1B Employer Data Hub files, downloaded for the newest years
+  USCIS serves directly (FY2021–FY2023) or imported from a hub download saved in `data/h1b/`
+  (any year; comma or tab separated, UTF-8 or UTF-16, renamed columns tolerated).
+- **Employer LCA wages:** DOL Labor Condition Application disclosure workbooks (H-1B, H-1B1 and
+  E-3), saved by hand in `data/lca/` because the DOL site refuses scripted downloads. Only the
+  latest quarter per fiscal year is read (quarters are cumulative), keeping certified full-time
+  filings with annualised offered and prevailing wages and the wage level.
+- **Feeds:** Remotive (remote jobs; fetched at most every 6 hours per its terms, with a link back
+  to Remotive), Arbeitnow (first pages only), and the current Hacker News "Who is hiring?" thread
+  through the Algolia HN API. The pipe-separated headers of HN comments are parsed into company,
+  role and location.
+
+## Understanding each job
+
+- **Enrichment:** seniority from the title (intern to director, including L3–L7 codes), minimum
+  years asked, remote / hybrid / onsite, US or other country, and salary from structured fields
+  or from the text (ranges, k-suffixes, hourly, monthly).
+- **Work-authorisation signals:** quoted evidence for "no sponsorship" (including OPT, CPT and
+  F-1 exclusions and "without current or future sponsorship"), "sponsors visas", "citizenship
+  required" (including ITAR and US-person rules) and "clearance required", plus E-Verify
+  mentions, which matter for STEM OPT. The bare word "sponsorship" is ignored, to avoid false
+  hits.
+- **Sponsorship history:** each company is matched to a USCIS petitioner (alias from config, then
+  the exact normalised name, then the busiest petitioner whose name starts with it, and "DBA"
+  trade names). When a posting says nothing about sponsorship, recent new-employment approvals
+  raise the work-authorisation part and no match lowers it, with the numbers in its detail line.
+  The job page says how the employer was matched and, for prefix matches or no match, offers a
+  field to set the company's USCIS name, which is saved to `employerAliases` and re-scores.
+- **Explainable fit score (0–100):** title, skills, seniority, location, freshness, salary and
+  work authorisation, each with its points and a sentence of detail, minus avoid-keyword
+  penalties. Hard mismatches cap the total and show as a "Hard mismatch" line: two or more levels
+  off target, onsite outside the chosen countries, or not remote when remote-only. Jobs that
+  need sponsorship the posting rules out are marked blocked and hidden by default. Once Claude
+  has read a job's requirements, the skills part counts the posting's own must-have skills (75%)
+  and nice-to-have skills (25%) that the profile or master resume covers, and names the missing
+  must-haves; a read that finds no sponsorship on an otherwise silent posting caps the total at 40
+  for someone who needs it. Unread jobs keep the keyword score. With LCA wages loaded and at
+  least three similar filings, a posting without pay is scored on the employer's filed median
+  against the profile minimum, and posted pay below the middle half of the filings is flagged.
+- **Pay on file:** the employer's certified LCA filings from its two latest loaded years for
+  similar titles (level words ignored), narrowed to the posting's state when it has three or more:
+  offered-wage 25th percentile, median and 75th percentile, the median prevailing wage and usual
+  level, the most-filed titles, and whether the posted range is below, within or above them.
+- **Duplicates and reposts:** the same role from several sources is merged, preferring the ATS
+  copy. When that copy closes, the next one takes over. A role that closes and reappears is
+  linked to its earlier posting and flagged "Reposted Nx", a ghost-job signal.
+
+## Working the search
+
+- **Inbox:** stat tiles (open, new in 24 hours, companies, applied, interviewing, duplicates
+  merged), tabs per saved search with counts, a New / All open / Dismissed view, a text filter,
+  one-click Save or Dismiss, an "H-1B n new" badge, and "New" markers on jobs first seen since
+  the last "Mark all seen".
+- **Saved searches:** standing filters (keywords, title keywords, exclusions, remote-only, maximum
+  age, minimum score, hide blocked, sponsorship evidence, sources), seeded from `config.json` and
+  edited in the UI. "Sponsorship evidence" keeps jobs whose posting says it sponsors or whose
+  employer had new-employment H-1B approvals.
+- **Job page:** the score breakdown with bars, visa evidence quotes, the employer's H-1B history
+  by fiscal year, its pay on file, facts, other postings of the same role, links to the posting and apply page,
+  and the description as plain text.
+- **Companies page:** every company with open jobs, its best score, pipeline count and latest
+  H-1B year; and the busiest tech and professional-services sponsors (NAICS 51 and 54) not yet
+  seen in the jobs, each with a "Find board" link into discovery.
+- **Pipeline:** stages saved → applying → applied → screening → interviewing → offer, plus outcomes
+  (accepted, rejected, withdrawn, no response, dismissed). Each change is a timeline event with an
+  optional note. The first "applied" date is kept, and the job keeps notes and a follow-up date.
+  The Pipeline page shows a board per stage and the follow-ups that are due. Moving a job to
+  "applied" sets a follow-up date `followUpDays` later (default 7) unless one is already ahead.
+- **Insights page:** the funnel (applied, heard back, screened, interviewed, offer) with rates,
+  median days to the first response, applications per week, and heard-back and interview rates
+  by score band, sponsorship signal, source and, once sent records name one, resume version. It
+  also lists likely-ghosted applications
+  (applied, unchanged for `staleDays`, default 21, with no follow-up ahead), each with a
+  one-click "Mark no response". `insights` prints the same in the CLI.
+- **Exports:** follow-up dates as an `.ics` calendar file (stable event ids, so re-importing
+  updates events) and applications as CSV, with cells that start like a formula neutralised.
+- **Application kit (opt-in, Claude):** on each job page, Claude reads the posting into
+  must-haves and nice-to-haves (plus years, degree, sponsorship, clearance, travel, on-call and a
+  two-line summary) and marks each one "have" or "gap" against the profile skills and resume. It
+  also drafts up to six resume bullets, a short cover note, and answers to pasted application
+  questions. Every claim must quote the master resume or the answer bank, and a local check
+  rejects quotes that are not found and numbers that are not in the quote. Bullets list the
+  requirements the resume has no evidence for. Salary, demographic and criminal-history
+  questions are always left blank for the user. Drafts note when the resume, answer bank or
+  posting changed since they were made.
+- **What was sent:** an edited draft (or anything else) can be recorded as sent, optionally
+  marking the job applied and naming the resume version used. Records are permanent (the database
+  refuses edits) and show their time and content hash.
+- **Materials page:** the master resume (`data/resume.md`; saving it re-scores), named resume
+  versions (a new one starts from the master), the answer bank, and the Claude
+  switch and model (Sonnet, Opus or Haiku). Claude runs through the Claude Code CLI on the
+  subscription login, never an API key.
+- **Profile page:** edits the targeting profile and re-scores every open job on save.
+- **Sources page:** each board's open count and last fetch result (failures shown with their
+  error), feed status, board discovery, adding or removing boards, the notification switch and a
+  test button, the loaded H-1B years with download and import buttons, and the loaded LCA years
+  with an import button.
+- **New-match alerts:** each refresh reports new jobs scoring at least `alertScore` (default 70)
+  in its CLI output and the UI's refresh message. With `notify` on, it also shows a desktop
+  notification (Windows toast, macOS Notification Center, Linux `notify-send`) listing the top
+  three; clicking the Windows toast opens the inbox.
+- **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `add-board`,
+  `h1b-download`, `h1b-import`, `lca-import`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
+  matches, one at a time), `list` and `stats`.
+
+## Privacy and safety
+
+- Everything is stored in `data/` on the computer, which Git ignores.
+- The web UI listens on 127.0.0.1 only and rejects foreign Host headers. Every form needs a
+  per-run token and a same-origin Origin. Pages carry a strict Content-Security-Policy, and
+  posting text is escaped and shown as text.

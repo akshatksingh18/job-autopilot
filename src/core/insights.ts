@@ -1,0 +1,163 @@
+// Pipeline analytics: funnel, response rates by segment, time to first response, stale applications.
+// Pure functions over application histories so they are easy to test.
+
+import type { Stage, VisaStatus } from "./types.ts";
+
+export interface AppHistory {
+  jobId: number;
+  title: string;
+  company: string;
+  source: string;
+  score: number | null;
+  visa: VisaStatus;
+  /** New-employment H-1B approvals in the employer's latest matched year, if any data matched. */
+  sponsorInitial: number | null;
+  stage: Stage;
+  appliedAt: string | null;
+  updatedAt: string;
+  nextActionAt: string | null;
+  events: { stage: string; at: string }[];
+  /** The resume version first recorded as sent for this job, if any. */
+  resumeVersion?: string | null | undefined;
+}
+
+/** Stages that mean the employer answered (a human screen, an interview, an offer or a rejection). */
+const RESPONSE_STAGES = new Set(["screening", "interviewing", "offer", "accepted", "rejected"]);
+const INTERVIEW_STAGES = new Set(["interviewing", "offer", "accepted"]);
+const FUNNEL: { key: string; label: string; stages: string[] }[] = [
+  { key: "applied", label: "Applied", stages: ["applied", "screening", "interviewing", "offer", "accepted", "rejected", "ghosted"] },
+  { key: "response", label: "Heard back", stages: [...RESPONSE_STAGES] },
+  { key: "screening", label: "Screened or further", stages: ["screening", "interviewing", "offer", "accepted"] },
+  { key: "interviewing", label: "Interviewed", stages: [...INTERVIEW_STAGES] },
+  { key: "offer", label: "Offer", stages: ["offer", "accepted"] },
+];
+
+export interface FunnelStep {
+  key: string;
+  label: string;
+  count: number;
+  /** Share of applied, 0–1. */
+  rate: number;
+}
+
+export interface Segment {
+  label: string;
+  applied: number;
+  responded: number;
+  interviewed: number;
+}
+
+export interface Insights {
+  funnel: FunnelStep[];
+  bySource: Segment[];
+  byScore: Segment[];
+  bySponsorship: Segment[];
+  /** Empty until a sent record names a resume version. */
+  byResumeVersion: Segment[];
+  /** Median whole days from applying to the first response, over applications that got one. */
+  medianDaysToResponse: number | null;
+  responses: number;
+  /** Applications per ISO week (Monday start), oldest first, for the last `weeks` weeks. */
+  weekly: { week: string; count: number }[];
+  /** Applied with no stage change for `staleDays` and no future follow-up date. */
+  stale: AppHistory[];
+}
+
+const reached = (h: AppHistory): Set<string> => new Set([h.stage, ...h.events.map((e) => e.stage)]);
+
+/** Whether the application was actually sent (an applied date or any post-apply stage). */
+export function wasApplied(h: AppHistory): boolean {
+  const r = reached(h);
+  return h.appliedAt !== null || FUNNEL[0]!.stages.some((s) => r.has(s));
+}
+
+function firstAppliedAt(h: AppHistory): string | null {
+  return h.appliedAt ?? h.events.find((e) => e.stage === "applied")?.at ?? null;
+}
+
+export function scoreBand(score: number | null): string {
+  if (score === null) return "unscored";
+  if (score >= 85) return "85+";
+  if (score >= 70) return "70–84";
+  if (score >= 50) return "50–69";
+  return "under 50";
+}
+
+export function sponsorshipSignal(h: Pick<AppHistory, "visa" | "sponsorInitial">): string {
+  if (h.visa === "sponsors") return "posting sponsors";
+  if (h.visa !== "unknown") return "posting restricts";
+  if (h.sponsorInitial === null) return "no H-1B data";
+  return h.sponsorInitial > 0 ? "employer files new H-1Bs" : "no recent new H-1Bs";
+}
+
+function segments(apps: AppHistory[], key: (h: AppHistory) => string, order?: string[]): Segment[] {
+  const map = new Map<string, Segment>();
+  for (const h of apps) {
+    const label = key(h);
+    const seg = map.get(label) ?? { label, applied: 0, responded: 0, interviewed: 0 };
+    const r = reached(h);
+    seg.applied++;
+    if ([...r].some((s) => RESPONSE_STAGES.has(s))) seg.responded++;
+    if ([...r].some((s) => INTERVIEW_STAGES.has(s))) seg.interviewed++;
+    map.set(label, seg);
+  }
+  const list = [...map.values()];
+  return order ? list.sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label)) : list.sort((a, b) => b.applied - a.applied);
+}
+
+/** Monday of the week containing `iso`, as YYYY-MM-DD (UTC). */
+export function weekOf(iso: string): string {
+  const d = new Date(iso);
+  const day = (d.getUTCDay() + 6) % 7;
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day)).toISOString().slice(0, 10);
+}
+
+export function computeInsights(all: AppHistory[], opts: { now?: number; staleDays?: number; weeks?: number } = {}): Insights {
+  const now = opts.now ?? Date.now();
+  const staleDays = opts.staleDays ?? 21;
+  const weeks = opts.weeks ?? 8;
+  const applied = all.filter(wasApplied);
+  const funnel = FUNNEL.map((f) => {
+    const count = applied.filter((h) => f.stages.some((s) => reached(h).has(s))).length;
+    return { key: f.key, label: f.label, count, rate: applied.length ? count / applied.length : 0 };
+  });
+
+  const days: number[] = [];
+  for (const h of applied) {
+    const start = firstAppliedAt(h);
+    const first = h.events.find((e) => RESPONSE_STAGES.has(e.stage) && (!start || e.at >= start));
+    if (start && first) days.push(Math.max(0, Math.round((Date.parse(first.at) - Date.parse(start)) / 86_400_000)));
+  }
+  days.sort((a, b) => a - b);
+  const mid = days.length >> 1;
+  const median = days.length ? (days.length % 2 ? days[mid]! : Math.round((days[mid - 1]! + days[mid]!) / 2)) : null;
+
+  const thisWeek = weekOf(new Date(now).toISOString());
+  const weekly: { week: string; count: number }[] = [];
+  for (let i = weeks - 1; i >= 0; i--) {
+    const w = new Date(Date.parse(thisWeek) - i * 7 * 86_400_000).toISOString().slice(0, 10);
+    weekly.push({ week: w, count: 0 });
+  }
+  for (const h of applied) {
+    const at = firstAppliedAt(h);
+    const slot = at ? weekly.find((w) => w.week === weekOf(at)) : undefined;
+    if (slot) slot.count++;
+  }
+
+  const today = new Date(now).toISOString().slice(0, 10);
+  const stale = all
+    .filter((h) => h.stage === "applied" && now - Date.parse(h.updatedAt) >= staleDays * 86_400_000 && !(h.nextActionAt && h.nextActionAt > today))
+    .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+
+  return {
+    funnel,
+    bySource: segments(applied, (h) => h.source),
+    byScore: segments(applied, (h) => scoreBand(h.score), ["85+", "70–84", "50–69", "under 50", "unscored"]),
+    bySponsorship: segments(applied, sponsorshipSignal, ["posting sponsors", "employer files new H-1Bs", "no recent new H-1Bs", "no H-1B data", "posting restricts"]),
+    byResumeVersion: applied.some((h) => h.resumeVersion) ? segments(applied, (h) => h.resumeVersion ?? "not recorded") : [],
+    medianDaysToResponse: median,
+    responses: days.length,
+    weekly,
+    stale,
+  };
+}

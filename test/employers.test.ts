@@ -1,0 +1,234 @@
+// Synthetic test data only; employer names and counts are invented.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { decodeText, employerKey, employerKeys, parseDelimited, parseH1bExport, yearFromFileName } from "../src/sources/h1b.ts";
+import { fetchBoard, parseRecruitee, parseSmartRecruitersDetail, parseSmartRecruitersList, parseWorkable, validToken } from "../src/sources/ats.ts";
+import { setFetcher } from "../src/sources/http.ts";
+import { Store } from "../src/db/store.ts";
+import { scoreJob } from "../src/core/score.ts";
+import { rejectReason, withDefaults } from "../src/core/search.ts";
+import { detailFilter } from "../src/refresh.ts";
+import { NOW, PROFILE, raw, record } from "./helpers.ts";
+
+after(() => setFetcher(null));
+
+const FY2023 = `"Fiscal Year",Employer,"Initial Approval","Initial Denial","Continuing Approval","Continuing Denial",NAICS,"Tax ID",State,City,ZIP
+2023,"ACME ROBOTICS INC",12,1,30,0,54,1234,NY,NEW YORK,10001
+2023,"ACME ROBOTICS INC",3,0,5,1,54,1234,CA,SAN JOSE,95101
+2023,"QUILLWORK HOLDINGS LLC DBA QUILL AI",0,0,4,0,51,,WA,SEATTLE,98101
+2023,"BIGBANK NA",40,2,100,3,52,,NY,NEW YORK,10002
+`;
+
+test("parseDelimited handles quotes, embedded commas, tabs and CRLF", () => {
+  assert.deepEqual(parseDelimited('a,"b, c","d ""q"""\r\n1,2,3\r\n'), [["a", "b, c", 'd "q"'], ["1", "2", "3"]]);
+  assert.deepEqual(parseDelimited("x\ty\n1\t2"), [["x", "y"], ["1", "2"]]);
+});
+
+test("parseH1bExport reads the FY2023 file layout", () => {
+  const rows = parseH1bExport(FY2023);
+  assert.equal(rows.length, 4);
+  assert.deepEqual(rows[0], { year: 2023, employer: "ACME ROBOTICS INC", initial: 12, continuing: 30, denials: 1, naics: "54", state: "NY", city: "NEW YORK" });
+});
+
+test("parseH1bExport reads a UTF-16 tab export with renamed columns and a title row", () => {
+  const text = "H-1B Employer Data Hub\nEmployer (Petitioner) Name\tNew Employment Approval\tContinuation Approval\tChange of Employer Approval\tNew Employment Denial\tIndustry (NAICS) Code\tPetitioner State\n" +
+    "Acme Robotics Inc\t1,204\t10\t5\t2\t54 - Professional\tNY\n";
+  const le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]);
+  const rows = parseH1bExport(decodeText(le), 2025);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.year, 2025);
+  assert.equal(rows[0]?.initial, 1204);
+  assert.equal(rows[0]?.continuing, 15);
+  assert.equal(rows[0]?.denials, 2);
+  assert.throws(() => parseH1bExport("Name,Count\nx,1"), /employer and approval/);
+  assert.throws(() => parseH1bExport("Employer,Initial Approval\nx,1"), /fiscal year/);
+});
+
+test("employer keys drop suffixes and split DBA names", () => {
+  assert.equal(employerKey("Acme Robotics, Inc."), "acme robotics");
+  assert.equal(employerKey("ACME ROBOTICS INC"), "acme robotics");
+  assert.deepEqual(employerKeys("QUILLWORK HOLDINGS LLC DBA QUILL AI"), ["quillwork holdings", "quill ai"]);
+  assert.equal(yearFromFileName("h1b_datahubexport-2022.csv"), 2022);
+  assert.equal(yearFromFileName("export.csv"), undefined);
+});
+
+test("store imports H-1B data, aggregates sites and matches company names", () => {
+  const st = new Store(":memory:");
+  assert.equal(st.h1bLoaded(), false);
+  const res = st.importH1b(parseH1bExport(FY2023));
+  assert.deepEqual(res.years, [2023]);
+  const acme = st.sponsorHistory("Acme Robotics");
+  assert.equal(acme?.name, "ACME ROBOTICS INC");
+  assert.equal(acme?.state, "NY");
+  assert.deepEqual(acme?.years, [{ year: 2023, initial: 15, continuing: 35, denials: 2 }]);
+  // Prefix match ("Quillwork" -> "quillwork holdings") and DBA name.
+  assert.equal(st.sponsorHistory("Quillwork")?.years[0]?.continuing, 4);
+  assert.equal(st.sponsorHistory("Quill AI")?.years[0]?.continuing, 4);
+  assert.equal(st.sponsorHistory("Nobody Here"), null);
+  assert.equal(st.sponsorHistory("Initech", { Initech: "Acme Robotics Inc" })?.name, "ACME ROBOTICS INC");
+  // Re-importing a year replaces it.
+  st.importH1b(parseH1bExport(FY2023));
+  assert.equal(st.sponsorHistory("Acme Robotics")?.years[0]?.initial, 15);
+  assert.deepEqual(st.topSponsors({ naicsPrefixes: ["51", "54"] }).map((l) => l.key), ["acme robotics", "quillwork holdings", "quill ai"]);
+  assert.equal(st.h1bYears()[0]?.year, 2023);
+  st.close();
+});
+
+test("sponsor history fills the work-authorisation score when the posting is silent", () => {
+  const silent = record({ descriptionText: "Python, PyTorch, k8s." });
+  const base = scoreJob(silent, PROFILE, NOW);
+  const strong = scoreJob(silent, PROFILE, NOW, { name: "ACME", state: "NY", years: [{ year: 2023, initial: 15, continuing: 35, denials: 0 }] });
+  const none = scoreJob(silent, PROFILE, NOW, null);
+  const visa = (r: typeof base) => r.parts.find((p) => p.key === "visa")?.points ?? -1;
+  assert.equal(visa(strong), 4);
+  assert.match(strong.parts.find((p) => p.key === "visa")?.detail ?? "", /15 new/);
+  assert.equal(strong.sponsor?.initial, 15);
+  assert.ok(visa(none) < visa(base));
+  assert.ok(none.flags.includes("No H-1B record found"));
+  // An explicit "no sponsorship" in the posting still wins.
+  const blocked = scoreJob(record({ descriptionText: "We are unable to sponsor visas." }), PROFILE, NOW, { name: "ACME", state: null, years: [{ year: 2023, initial: 50, continuing: 0, denials: 0 }] });
+  assert.equal(blocked.blocked, true);
+});
+
+test("the sponsor-evidence filter keeps postings that sponsor or employers with new approvals", () => {
+  const spec = withDefaults({ sponsorEvidence: true, hideBlocked: false });
+  const silent = record({ descriptionText: "Python." });
+  assert.equal(rejectReason(silent, spec, NOW), "no sponsor evidence");
+  const says = record({ descriptionText: "We sponsor H-1B visas." });
+  assert.equal(rejectReason(says, spec, NOW), undefined);
+  const withHistory = { ...silent, score: scoreJob(silent, PROFILE, NOW, { name: "A", state: null, years: [{ year: 2023, initial: 2, continuing: 0, denials: 0 }] }) };
+  assert.equal(rejectReason(withHistory, spec, NOW), undefined);
+});
+
+test("upserts keep a stored description when a paged source sends none and report new ids", () => {
+  const st = new Store(":memory:");
+  const first = st.upsertListing({ listingKey: "smartrecruiters:acme", complete: true, jobs: [raw({ source: "smartrecruiters", externalId: "9" })] });
+  assert.equal(first.addedIds.length, 1);
+  assert.deepEqual([...st.describedIds("smartrecruiters:acme")], ["9"]);
+  const second = st.upsertListing({ listingKey: "smartrecruiters:acme", complete: true, jobs: [raw({ source: "smartrecruiters", externalId: "9", descriptionText: "" })] });
+  assert.equal(second.updated, 0);
+  assert.equal(second.addedIds.length, 0);
+  assert.match(st.listJobs({}).at(0)?.description ?? "", /PyTorch/);
+  st.close();
+});
+
+test("SmartRecruiters list and detail parsers", () => {
+  const board = { ats: "smartrecruiters" as const, token: "AcmeCo" };
+  const [j] = parseSmartRecruitersList(
+    {
+      totalFound: 1,
+      content: [
+        {
+          id: "744000",
+          name: "Data Scientist ",
+          releasedDate: "2026-06-01T10:00:00.000Z",
+          company: { identifier: "AcmeCo", name: "Acme Co" },
+          location: { city: "Austin", region: "TX", country: "us", remote: false, hybrid: true, fullLocation: "Austin, TX, United States" },
+          department: { label: "Data" },
+          typeOfEmployment: { label: "Full-time" },
+          experienceLevel: { label: "Mid-Senior Level" },
+        },
+      ],
+    },
+    board,
+  );
+  assert.ok(j);
+  assert.equal(j.company, "Acme Co");
+  assert.equal(j.workplace, "hybrid");
+  assert.equal(j.url, "https://jobs.smartrecruiters.com/AcmeCo/744000");
+  assert.equal(j.locationText, "Austin, TX, United States");
+  const d = parseSmartRecruitersDetail({
+    postingUrl: "https://jobs.smartrecruiters.com/AcmeCo/744000-data-scientist",
+    applyUrl: "https://jobs.smartrecruiters.com/AcmeCo/744000-data-scientist?oga=true",
+    jobAd: { sections: { companyDescription: { title: "About", text: "<p>We build.</p>" }, jobDescription: { title: "Role", text: "<p>Use <b>SQL</b></p>" } } },
+  });
+  assert.equal(d.text, "Role\nUse SQL\n\nAbout\nWe build.");
+  assert.match(d.applyUrl ?? "", /oga=true/);
+});
+
+test("SmartRecruiters fetch pages, skips known jobs and only details wanted ones", async () => {
+  const urls: string[] = [];
+  setFetcher(async (url) => {
+    urls.push(url);
+    if (url.includes("?limit=")) {
+      const offset = Number(new URL(url).searchParams.get("offset"));
+      const content = Array.from({ length: offset === 0 ? 100 : 2 }, (_, i) => ({ id: String(offset + i), name: i === 0 ? "ML Engineer" : "Accountant", location: {} }));
+      return Response.json({ totalFound: 102, content });
+    }
+    return Response.json({ jobAd: { sections: { jobDescription: { title: "Role", text: "Python" } } } });
+  });
+  const res = await fetchBoard({ ats: "smartrecruiters", token: "acme" }, {}, { known: new Set(["0"]), wantDetail: (j) => j.title.includes("ML") });
+  assert.equal(res.jobs.length, 102);
+  assert.equal(res.complete, true);
+  const details = urls.filter((u) => !u.includes("?limit="));
+  assert.deepEqual(details, ["https://api.smartrecruiters.com/v1/companies/acme/postings/100"]);
+  assert.equal(res.jobs.find((j) => j.externalId === "100")?.descriptionText, "Role\nPython");
+});
+
+test("Recruitee and Workable parsers", () => {
+  const [r] = parseRecruitee(
+    {
+      offers: [
+        {
+          id: 77,
+          status: "published",
+          title: "Backend Engineer",
+          careers_url: "https://acme.recruitee.com/o/backend-engineer",
+          careers_apply_url: "https://acme.recruitee.com/o/backend-engineer/c/new",
+          location: "Berlin, Germany",
+          remote: false,
+          hybrid: true,
+          description: "<p>Go and Postgres</p>",
+          requirements: "<ul><li>3 years</li></ul>",
+          published_at: "2026-06-01 09:00:00 UTC",
+          salary: { min: "60000", max: "80000", period: "year", currency: "EUR" },
+          company_name: "Acme GmbH",
+        },
+        { id: 78, status: "draft", title: "Hidden", careers_url: "https://x" },
+      ],
+    },
+    { ats: "recruitee", token: "acme" },
+  );
+  assert.ok(r);
+  assert.equal(r.workplace, "hybrid");
+  assert.equal(r.postedAt, "2026-06-01T09:00:00.000Z");
+  assert.deepEqual(r.salary, { min: 60000, max: 80000, currency: "EUR", interval: "year", origin: "structured" });
+  assert.match(r.descriptionText, /Go and Postgres\n\n- 3 years/);
+
+  const [w] = parseWorkable(
+    {
+      name: "Acme Inc",
+      jobs: [
+        {
+          title: "Data Analyst",
+          shortcode: "AB12CD",
+          url: "https://apply.workable.com/j/AB12CD",
+          application_url: "https://apply.workable.com/j/AB12CD/apply",
+          telecommuting: true,
+          published_on: "2026-06-02",
+          city: "Denver",
+          state: "Colorado",
+          country: "United States",
+          locations: [{ city: "Denver", region: "Colorado", country: "United States", hidden: false }],
+          description: "<p>SQL</p>",
+        },
+      ],
+    },
+    { ats: "workable", token: "acme" },
+  );
+  assert.ok(w);
+  assert.equal(w.company, "Acme Inc");
+  assert.equal(w.workplace, "remote");
+  assert.equal(w.locationText, "Denver, Colorado, United States");
+  assert.equal(w.descriptionText, "SQL");
+  assert.equal(validToken("recruitee", "Acme_Co"), false);
+  assert.equal(validToken("workable", "acme-co"), true);
+});
+
+test("detailFilter keeps target titles in allowed countries", () => {
+  const f = detailFilter(PROFILE);
+  assert.equal(f(raw({ title: "Senior Machine Learning Engineer" })), true);
+  assert.equal(f(raw({ title: "Account Executive" })), false);
+  assert.equal(f(raw({ title: "Data Scientist", locationText: "London, United Kingdom" })), false);
+  assert.equal(f(raw({ title: "Data Scientist", locationText: "London, United Kingdom", workplace: "remote" })), true);
+});

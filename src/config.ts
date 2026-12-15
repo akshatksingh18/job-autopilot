@@ -1,0 +1,204 @@
+// Local configuration. Everything personal lives in the data directory, which Git ignores:
+//   data/config.json   boards to watch, feeds, server and fetch settings
+//   data/profile.json  your targeting profile (titles, skills, locations, work authorisation)
+//   data/jobs.db       the SQLite database
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { AtsKind, FeedKind, Level, Profile, SearchSpec } from "./core/types.ts";
+import { ATS_KINDS, LEVELS } from "./core/types.ts";
+import type { Board } from "./sources/ats.ts";
+import type { FeedConfig } from "./sources/feeds.ts";
+import { withDefaults } from "./core/search.ts";
+import { DEFAULT_AI, type AiConfig } from "./ai/claude.ts";
+
+export interface Config {
+  boards: Board[];
+  feeds: Partial<Record<FeedKind, FeedConfig>>;
+  searches: { name: string; spec: SearchSpec }[];
+  fetch: { concurrency: number; timeoutMs: number; userAgent?: string | undefined };
+  server: { port: number; refreshHours: number };
+  /** Job company name -> USCIS employer name, when automatic matching picks the wrong petitioner. */
+  employerAliases: Record<string, string>;
+  /** Score at or above which a newly found job is reported after each fetch. */
+  alertScore: number;
+  /** Show a desktop notification when a refresh finds new jobs at or above `alertScore`. */
+  notify: boolean;
+  /** Days after applying when a follow-up date is set automatically (0 = off). */
+  followUpDays: number;
+  /** Days without a stage change after which an applied job is listed as likely ghosted. */
+  staleDays: number;
+  /** Application-kit drafts through the local Claude Code CLI (subscription login). */
+  ai: AiConfig;
+}
+
+export const PROJECT_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+
+export function dataDir(): string {
+  return resolve(process.env.JAP_DATA_DIR ?? join(PROJECT_ROOT, "data"));
+}
+
+export const paths = {
+  h1bDir: () => join(dataDir(), "h1b"),
+  lcaDir: () => join(dataDir(), "lca"),
+  config: () => join(dataDir(), "config.json"),
+  profile: () => join(dataDir(), "profile.json"),
+  resume: () => join(dataDir(), "resume.md"),
+  db: () => join(dataDir(), "jobs.db"),
+};
+
+const DEFAULT_CONFIG: Config = {
+  boards: [],
+  feeds: {},
+  searches: [],
+  fetch: { concurrency: 6, timeoutMs: 20_000 },
+  server: { port: 4517, refreshHours: 0 },
+  employerAliases: {},
+  alertScore: 70,
+  notify: false,
+  followUpDays: 7,
+  staleDays: 21,
+  ai: DEFAULT_AI,
+};
+
+export const DEFAULT_PROFILE: Profile = {
+  targetTitles: [],
+  skills: [],
+  avoidKeywords: [],
+  locations: [],
+  remote: "ok",
+  countries: ["US"],
+  seniority: [],
+  needsSponsorship: false,
+};
+
+function readJson(path: string): unknown {
+  return JSON.parse(readFileSync(path, "utf8").replace(/^﻿/, ""));
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+export function normalizeConfig(input: unknown): Config {
+  const c = isObj(input) ? input : {};
+  const boards: Board[] = (Array.isArray(c.boards) ? c.boards : []).flatMap((b) => {
+    if (!isObj(b) || typeof b.token !== "string" || !ATS_KINDS.includes(b.ats as AtsKind)) return [];
+    return [{ ats: b.ats as AtsKind, token: b.token.trim(), company: typeof b.company === "string" ? b.company : undefined }];
+  });
+  const feeds: Config["feeds"] = {};
+  if (isObj(c.feeds)) {
+    for (const [k, v] of Object.entries(c.feeds)) {
+      if (!isObj(v) || !["remotive", "arbeitnow", "hn"].includes(k)) continue;
+      feeds[k as FeedKind] = {
+        enabled: v.enabled === true,
+        category: typeof v.category === "string" ? v.category : undefined,
+        search: typeof v.search === "string" ? v.search : undefined,
+        pages: typeof v.pages === "number" ? v.pages : undefined,
+      };
+    }
+  }
+  const searches = (Array.isArray(c.searches) ? c.searches : []).flatMap((sv) =>
+    isObj(sv) && typeof sv.name === "string" ? [{ name: sv.name, spec: withDefaults(isObj(sv.spec) ? (sv.spec as Partial<SearchSpec>) : {}) }] : [],
+  );
+  const f = isObj(c.fetch) ? c.fetch : {};
+  const srv = isObj(c.server) ? c.server : {};
+  const ai = isObj(c.ai) ? c.ai : {};
+  const employerAliases: Record<string, string> = {};
+  if (isObj(c.employerAliases)) for (const [k, v] of Object.entries(c.employerAliases)) if (typeof v === "string" && v.trim()) employerAliases[k] = v.trim();
+  return {
+    boards,
+    feeds,
+    searches,
+    fetch: {
+      concurrency: typeof f.concurrency === "number" ? Math.max(1, Math.min(16, f.concurrency)) : DEFAULT_CONFIG.fetch.concurrency,
+      timeoutMs: typeof f.timeoutMs === "number" ? f.timeoutMs : DEFAULT_CONFIG.fetch.timeoutMs,
+      userAgent: typeof f.userAgent === "string" ? f.userAgent : undefined,
+    },
+    server: {
+      port: typeof srv.port === "number" ? srv.port : DEFAULT_CONFIG.server.port,
+      refreshHours: typeof srv.refreshHours === "number" ? Math.max(0, srv.refreshHours) : 0,
+    },
+    employerAliases,
+    alertScore: typeof c.alertScore === "number" ? Math.max(0, Math.min(100, c.alertScore)) : DEFAULT_CONFIG.alertScore,
+    notify: c.notify === true,
+    followUpDays: typeof c.followUpDays === "number" ? Math.max(0, Math.min(90, Math.round(c.followUpDays))) : DEFAULT_CONFIG.followUpDays,
+    staleDays: typeof c.staleDays === "number" ? Math.max(1, Math.min(365, Math.round(c.staleDays))) : DEFAULT_CONFIG.staleDays,
+    ai: {
+      enabled: ai.enabled === true,
+      command: typeof ai.command === "string" && ai.command.trim() ? ai.command.trim() : DEFAULT_AI.command,
+      model: typeof ai.model === "string" && /^[\w.\-\[\]]{1,60}$/.test(ai.model) ? ai.model : DEFAULT_AI.model,
+      timeoutMs: typeof ai.timeoutMs === "number" ? Math.max(10_000, Math.min(900_000, ai.timeoutMs)) : DEFAULT_AI.timeoutMs,
+    },
+  };
+}
+
+export function normalizeProfile(input: unknown): Profile {
+  const p = isObj(input) ? input : {};
+  const remote = p.remote === "only" || p.remote === "no" ? p.remote : "ok";
+  return {
+    targetTitles: strList(p.targetTitles),
+    skills: (Array.isArray(p.skills) ? p.skills : []).flatMap((sk) => {
+      if (typeof sk === "string") return [{ name: sk }];
+      if (!isObj(sk) || typeof sk.name !== "string") return [];
+      return [{ name: sk.name, aliases: strList(sk.aliases), weight: typeof sk.weight === "number" ? sk.weight : undefined }];
+    }),
+    avoidKeywords: strList(p.avoidKeywords),
+    locations: strList(p.locations),
+    remote,
+    countries: p.countries === undefined ? ["US"] : strList(p.countries),
+    seniority: strList(p.seniority).filter((l): l is Level => (LEVELS as readonly string[]).includes(l)),
+    yearsExperience: typeof p.yearsExperience === "number" ? p.yearsExperience : undefined,
+    needsSponsorship: p.needsSponsorship === true,
+    prefersEVerify: p.prefersEVerify === true,
+    minSalary: typeof p.minSalary === "number" ? p.minSalary : undefined,
+  };
+}
+
+export function loadConfig(): Config {
+  const p = paths.config();
+  return existsSync(p) ? normalizeConfig(readJson(p)) : structuredClone(DEFAULT_CONFIG);
+}
+
+export function saveConfig(cfg: Config): void {
+  mkdirSync(dataDir(), { recursive: true });
+  writeFileSync(paths.config(), `${JSON.stringify(cfg, null, 2)}\n`);
+}
+
+export function loadProfile(): Profile {
+  const p = paths.profile();
+  return existsSync(p) ? normalizeProfile(readJson(p)) : structuredClone(DEFAULT_PROFILE);
+}
+
+export function saveProfile(profile: Profile): void {
+  mkdirSync(dataDir(), { recursive: true });
+  writeFileSync(paths.profile(), `${JSON.stringify(profile, null, 2)}\n`);
+}
+
+/** The master resume: plain text or Markdown the application kit draws every claim from. */
+export function loadResume(): string {
+  const p = paths.resume();
+  return existsSync(p) ? readFileSync(p, "utf8").replace(/^\uFEFF/, "") : "";
+}
+
+export function saveResume(text: string): void {
+  mkdirSync(dataDir(), { recursive: true });
+  writeFileSync(paths.resume(), text.replace(/\r\n/g, "\n"));
+}
+
+/** Creates data/ with the example config and profile when they do not exist yet. */
+export function initDataDir(): string[] {
+  mkdirSync(dataDir(), { recursive: true });
+  const created: string[] = [];
+  const pairs: [string, string][] = [
+    [join(PROJECT_ROOT, "examples", "config.example.json"), paths.config()],
+    [join(PROJECT_ROOT, "examples", "profile.example.json"), paths.profile()],
+  ];
+  for (const [from, to] of pairs) {
+    if (!existsSync(to)) {
+      copyFileSync(from, to);
+      created.push(to);
+    }
+  }
+  return created;
+}
