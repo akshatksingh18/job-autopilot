@@ -910,6 +910,13 @@ export class Store {
     return (this.db.prepare(sql).all(...params) as Row[]).map(toRecord);
   }
 
+  /** A job by its source and the ATS's own id; a merged duplicate resolves to the copy it points at. */
+  jobByExternal(source: string, externalId: string): JobRecord | undefined {
+    const r = this.db.prepare("select id, duplicate_of from jobs where source = ? and lower(external_id) = lower(?)").get(source, externalId) as Row | undefined;
+    if (!r) return undefined;
+    return this.getJob(Number(r.duplicate_of ?? r.id)) ?? this.getJob(Number(r.id));
+  }
+
   getJob(id: number): JobRecord | undefined {
     const r = this.db.prepare("select j.*, a.stage as stage from jobs j left join applications a on a.job_id = j.id where j.id = ?").get(id) as Row | undefined;
     return r ? toRecord(r) : undefined;

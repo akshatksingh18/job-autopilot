@@ -15,7 +15,9 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Ar
 - tracks your applications through a pipeline with notes and follow-ups, shows which kinds of
   applications get answers, and exports follow-ups to your calendar;
 - optionally, through your Claude Code login, reads each posting's requirements and drafts resume
-  bullets, a cover note and answers, where every claim must quote your own resume.
+  bullets, a cover note and answers, where every claim must quote your own resume;
+- with its browser extension, fills Greenhouse, Lever and Ashby application forms from your
+  profile and approved answers when you press a button, and leaves checking and submitting to you.
 
 Everything runs on your computer and stays there. It never applies to a job by itself.
 

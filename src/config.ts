@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AtsKind, FeedKind, Level, Profile, SearchSpec } from "./core/types.ts";
-import { ATS_KINDS, LEVELS } from "./core/types.ts";
+import { ATS_KINDS, LEVELS, CONTACT_FIELDS, type Contact } from "./core/types.ts";
 import type { Board } from "./sources/ats.ts";
 import type { FeedConfig } from "./sources/feeds.ts";
 import { withDefaults } from "./core/search.ts";
@@ -152,7 +152,19 @@ export function normalizeProfile(input: unknown): Profile {
     needsSponsorship: p.needsSponsorship === true,
     prefersEVerify: p.prefersEVerify === true,
     minSalary: typeof p.minSalary === "number" ? p.minSalary : undefined,
+    authorizedToWork: typeof p.authorizedToWork === "boolean" ? p.authorizedToWork : undefined,
+    contact: normalizeContact(p.contact),
   };
+}
+
+function normalizeContact(input: unknown): Contact | undefined {
+  if (!isObj(input)) return undefined;
+  const out: Contact = {};
+  for (const k of CONTACT_FIELDS) {
+    const v = input[k];
+    if (typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 200);
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 export function loadConfig(): Config {

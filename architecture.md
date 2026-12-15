@@ -39,7 +39,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `ai/claude.ts` | Runs `claude -p` (Claude Code print mode) with structured output, no tools, no MCP, no settings, no saved session, and an environment without `ANTHROPIC_*` variables. |
 | `ai/evidence.ts` | Verbatim quote matching (typography-tolerant) and the numbers-must-be-in-the-quote rule. |
 | `ai/kit.ts` | Kit prompts, JSON schemas, reply validation, requirement coverage and input hashes (`KIT_VERSION`). |
+| `core/apply.ts` | The fill pack for the extension: application-page URL to stored job, the answers allowed into forms. |
 | `web/` | HTTP server, escaped HTML templates (`html.ts`), page views and static CSS/JS. |
+| `extension/` (outside `src/`) | Manifest V3 browser extension: `classify.js` (pure field classifier, also loaded by the tests), `content.js` (button, filling, panel in a closed shadow root), `background.js` (the only part that calls the app), `options.*`. |
 
 ## Decisions
 
@@ -130,6 +132,13 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   click URL travel in environment variables and are XML-escaped inside it, so a job title cannot
   run code. Only a 127.0.0.1 or localhost URL is used as the click target.
 
+- **Form filling is an extension, not page automation.** A browser extension runs in the
+  user's own signed-in browser and only on their click, so there is no headless browser, no
+  stored session and no risk of submitting by accident. It reads the fill pack from the local app
+  with a pairing token instead of storing the profile in the extension, so there is one copy of
+  the data. Labels are classified by plain rules (tested without a browser) rather than by Claude,
+  so filling is instant, free and predictable; unmatched fields are listed for the user.
+
 ## Data model
 
 - `jobs`: one row per (source, external id); posting fields, enrichment (`salary` and `visa` as
@@ -175,6 +184,16 @@ Every request carries the `job-autopilot/0.1` user agent, a timeout and bounded 
 sent with bounded concurrency (6 by default).
 
 ## Security
+
+- The fill API (`GET /api/fill?url=`) answers only with `Authorization: Bearer <pairing token>`,
+  compared in constant time. The token is random, stored in the database's meta table, shown on
+  Materials and replaceable there. The API sends no CORS headers, so web pages cannot read it;
+  only the extension's background worker (with host permission for 127.0.0.1 and localhost) calls
+  it, and its options accept only a loopback http address. The Host check still applies.
+- The extension's content scripts run only on the Greenhouse, Lever and Ashby application hosts,
+  fill only on a click, set values through the native setters with input and change events,
+  and never submit. Draft answers reach forms only when every evidence check passed and their
+  basis is the resume or answer bank.
 
 - Binds to 127.0.0.1. Requests whose Host is not `127.0.0.1:<port>` or `localhost:<port>` get
   421, which blocks DNS rebinding.

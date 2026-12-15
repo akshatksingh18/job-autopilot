@@ -113,7 +113,18 @@ signing in to job sites for the user, and solving captchas.
   versions (a new one starts from the master), the answer bank, and the Claude
   switch and model (Sonnet, Opus or Haiku). Claude runs through the Claude Code CLI on the
   subscription login, never an API key.
-- **Profile page:** edits the targeting profile and re-scores every open job on save.
+- **Profile page:** edits the targeting profile and re-scores every open job on save. It also
+  holds the contact details (name, email, phone, location, LinkedIn, GitHub, website) and the
+  "authorised to work today" answer used only for form filling.
+- **Form filler (browser extension, review before submit):** an unpacked Chrome or Edge extension
+  in `extension/` adds a **Fill from Job Autopilot** button to Greenhouse, Lever and Ashby
+  application pages. Pressing it fills empty fields only, highlights each one, and lists the
+  required fields left for the user. It fills contact details, the sponsorship and
+  work-authorisation questions (text, selects and yes/no radios), and questions that match the
+  answer bank or this job's checked Claude answers. It never presses submit and never touches
+  file uploads, captchas, passwords, signatures, consent boxes or voluntary self-identification
+  questions (gender, race, veteran, disability and similar). The Materials page shows the pairing
+  token it needs.
 - **Sources page:** each board's open count and last fetch result (failures shown with their
   error), feed status, board discovery, adding or removing boards, the notification switch and a
   test button, the loaded H-1B years with download and import buttons, and the loaded LCA years

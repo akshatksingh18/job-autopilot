@@ -97,6 +97,22 @@ export interface SkillSpec {
 }
 
 /** The user's own targeting profile; stored locally in data/profile.json, never committed. */
+/** Details application forms ask for; used only to fill forms on this computer. */
+export interface Contact {
+  firstName?: string | undefined;
+  lastName?: string | undefined;
+  preferredName?: string | undefined;
+  email?: string | undefined;
+  phone?: string | undefined;
+  /** City, state or country as forms ask for it. */
+  location?: string | undefined;
+  linkedin?: string | undefined;
+  github?: string | undefined;
+  website?: string | undefined;
+}
+
+export const CONTACT_FIELDS = ["firstName", "lastName", "preferredName", "email", "phone", "location", "linkedin", "github", "website"] as const;
+
 export interface Profile {
   targetTitles: string[];
   skills: SkillSpec[];
@@ -113,6 +129,9 @@ export interface Profile {
   prefersEVerify?: boolean | undefined;
   /** Annual minimum in USD. */
   minSalary?: number | undefined;
+  /** Legally authorised to work in the target country today; undefined leaves the question to the user. */
+  authorizedToWork?: boolean | undefined;
+  contact?: Contact | undefined;
 }
 
 /** What the fit score takes from a Claude requirement read, with coverage already decided. */

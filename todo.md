@@ -3,11 +3,12 @@
 Open work only, highest priority first. Each iteration is analysed, built, pushed and checked in CI
 before the next starts.
 
-## Next: assisted applying
+## Next: daily rhythm
 
-- Review-before-submit autofill for Greenhouse, Lever and Ashby forms: fill from the profile and
-  answer bank, and leave submitting to the user; captchas are never touched.
 - A daily digest (local notification, optional email to self).
+- Form filler, step two: custom dropdowns (React selects on Greenhouse and Ashby), Workday-style
+  multi-page forms, and recording on the job's timeline that the form was filled. Needs checks on
+  live forms, since the tests use a mock page.
 
 ## Sponsorship depth
 

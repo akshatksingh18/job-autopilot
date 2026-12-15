@@ -289,6 +289,9 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
 }
 
 export interface MaterialsData {
+  /** Pairing token the browser extension sends with each request. */
+  fillToken: string;
+  appUrl: string;
   ai: AiConfig;
   resume: string;
   bank: AnswerBankEntry[];
@@ -347,6 +350,18 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
     <textarea name="answer" rows="3" placeholder="Your answer" maxlength="5000"></textarea>
     <button>Add to answer bank</button>
   </form>
+</section>
+<section class="panel narrow">
+  <h2>Browser extension</h2>
+  <p class="small">Fills empty fields on Greenhouse, Lever and Ashby application pages from your profile's contact details, work-authorisation answers, this answer bank and checked Claude answers for that job. It never presses submit, and it leaves voluntary self-identification questions, file uploads and captchas to you.</p>
+  <ol class="small">
+    <li>In Chrome or Edge, open <code>chrome://extensions</code>, turn on Developer mode, choose <b>Load unpacked</b> and pick the <code>extension</code> folder of this app.</li>
+    <li>In the extension's options, enter the app address <code>${d.appUrl}</code> and the pairing token below.</li>
+    <li>On an application page, press <b>Fill from Job Autopilot</b>, then check every field before you submit.</li>
+  </ol>
+  <label>Pairing token <input value="${d.fillToken}" readonly class="mono"></label>
+  <form method="post" action="/materials/fill-token" class="inline">${csrfField(ctx)}<button class="small ghost">Make a new token</button></form>
+  <p class="muted small">The token lets the extension read your contact details and answers from this app. Making a new one disconnects the extension until you enter it again.</p>
 </section>`;
   return layout(ctx, "Materials", body);
 }
@@ -704,6 +719,28 @@ export function profilePage(ctx: PageContext, p: Profile): string {
     </div>
     <label class="check"><input type="checkbox" name="needsSponsorship" ${raw(p.needsSponsorship ? "checked" : "")}> I need visa sponsorship (now or later)</label>
     <label class="check"><input type="checkbox" name="prefersEVerify" ${raw(p.prefersEVerify ? "checked" : "")}> Prefer E-Verify employers (STEM OPT)</label>
+    <label>Authorised to work in the target country today <select name="authorizedToWork">
+      <option value="" ${raw(p.authorizedToWork === undefined ? "selected" : "")}>Leave the question to me</option>
+      <option value="yes" ${raw(p.authorizedToWork === true ? "selected" : "")}>Yes</option>
+      <option value="no" ${raw(p.authorizedToWork === false ? "selected" : "")}>No</option></select></label>
+    <fieldset><legend>Contact details for form filling</legend>
+      <p class="muted small">Used only by the browser extension to fill application forms you open; never sent anywhere else.</p>
+      <div class="row">
+        <label>First name <input name="c_firstName" value="${p.contact?.firstName ?? ""}" maxlength="200" autocomplete="off"></label>
+        <label>Last name <input name="c_lastName" value="${p.contact?.lastName ?? ""}" maxlength="200" autocomplete="off"></label>
+        <label>Preferred name <input name="c_preferredName" value="${p.contact?.preferredName ?? ""}" maxlength="200" autocomplete="off"></label>
+      </div>
+      <div class="row">
+        <label>Email <input type="email" name="c_email" value="${p.contact?.email ?? ""}" maxlength="200" autocomplete="off"></label>
+        <label>Phone <input name="c_phone" value="${p.contact?.phone ?? ""}" maxlength="200" autocomplete="off"></label>
+        <label>Location <input name="c_location" value="${p.contact?.location ?? ""}" maxlength="200" placeholder="City, State" autocomplete="off"></label>
+      </div>
+      <div class="row">
+        <label>LinkedIn URL <input name="c_linkedin" value="${p.contact?.linkedin ?? ""}" maxlength="200" autocomplete="off"></label>
+        <label>GitHub URL <input name="c_github" value="${p.contact?.github ?? ""}" maxlength="200" autocomplete="off"></label>
+        <label>Website <input name="c_website" value="${p.contact?.website ?? ""}" maxlength="200" autocomplete="off"></label>
+      </div>
+    </fieldset>
     <button class="primary">Save profile</button>
   </form>
 </section>`;

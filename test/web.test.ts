@@ -254,3 +254,33 @@ test("LCA pay panel and notification settings", async () => {
   assert.equal((await post("/notify", { csrf }, { origin: base })).status, 303);
   assert.match(await (await fetch(`${base}/sources`)).text(), /Notifications are off/);
 });
+
+test("fill API needs the pairing token and returns the job's checked answers", async () => {
+  const materials = await (await fetch(`${base}/materials`)).text();
+  const token = /Pairing token <input value="([^"]+)"/.exec(materials)?.[1] ?? "";
+  assert.ok(token.length >= 20);
+  const page = "https://job-boards.greenhouse.io/acme/jobs/2";
+  const api = (t?: string) => fetch(`${base}/api/fill?url=${encodeURIComponent(page)}`, { headers: t ? { authorization: `Bearer ${t}` } : {} });
+  assert.equal((await api()).status, 401);
+  assert.equal((await api("wrong")).status, 401);
+  const res = await api(token);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /application\/json/);
+  assert.equal(res.headers.get("access-control-allow-origin"), null);
+  const pack = (await res.json()) as { job: { title: string } | null; answers: { question: string; from: string }[]; workAuth: { needsSponsorship: boolean } };
+  assert.equal(pack.job?.title, "Data Scientist");
+  assert.deepEqual(pack.answers.filter((a) => a.from === "job").map((a) => a.question), ["Why us?"], "unchecked drafts are left out");
+  assert.equal(pack.workAuth.needsSponsorship, PROFILE.needsSponsorship);
+  const other = (await (await fetch(`${base}/api/fill?url=${encodeURIComponent("https://example.com/")}`, { headers: { authorization: `Bearer ${token}` } })).json()) as { job: unknown };
+  assert.equal(other.job, null);
+  assert.equal((await post("/materials/fill-token", { csrf }, { origin: base })).status, 303);
+  assert.equal((await api(token)).status, 401, "a new token disconnects the old one");
+});
+
+test("profile form saves contact details and work authorisation", async () => {
+  const form: Record<string, string> = { csrf, targetTitles: "ML Engineer", remote: "ok", countries: "US", authorizedToWork: "yes", c_firstName: "Sam", c_email: "sam@example.com" };
+  assert.equal((await post("/profile", form, { origin: base })).status, 303);
+  const body = await (await fetch(`${base}/profile`)).text();
+  assert.match(body, /name="c_firstName" value="Sam"/);
+  assert.match(body, /<option value="yes" selected>/);
+});

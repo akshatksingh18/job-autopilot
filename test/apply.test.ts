@@ -1,0 +1,88 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import "../extension/classify.js";
+import { fillAnswers, jobRefFromUrl } from "../src/core/apply.ts";
+import { normalizeProfile } from "../src/config.ts";
+
+interface Answer {
+  question: string;
+  answer: string;
+}
+const F = (globalThis as unknown as { JapFill: {
+  classifyField(label: string, hints?: string): string | null;
+  valueFor(key: string, pack: unknown): string | undefined;
+  chooseOption(options: string[], value: string): number;
+  matchAnswer(label: string, answers: Answer[]): Answer | undefined;
+} }).JapFill;
+
+const PACK = {
+  contact: { firstName: "Sam", lastName: "Example", email: "sam@example.com", phone: "555-0100", linkedin: "https://www.linkedin.com/in/example" },
+  workAuth: { needsSponsorship: true, authorizedToWork: true },
+  answers: [
+    { question: "Why do you want to work here?", answer: "Because of the mission.", from: "job" },
+    { question: "What is your notice period?", answer: "Two weeks.", from: "bank" },
+  ],
+};
+
+test("application page URLs map to the stored ATS job", () => {
+  assert.deepEqual(jobRefFromUrl("https://job-boards.greenhouse.io/acme/jobs/4012345?gh_src=x"), { source: "greenhouse", externalId: "4012345" });
+  assert.deepEqual(jobRefFromUrl("https://boards.greenhouse.io/embed/job_app?for=acme&token=777"), { source: "greenhouse", externalId: "777" });
+  assert.deepEqual(jobRefFromUrl("https://careers.acme.com/open?gh_jid=55"), { source: "greenhouse", externalId: "55" });
+  const id = "0b9e8d4c-1a2b-4c3d-8e9f-0123456789AB";
+  assert.deepEqual(jobRefFromUrl(`https://jobs.lever.co/acme/${id}/apply`), { source: "lever", externalId: id.toLowerCase() });
+  assert.deepEqual(jobRefFromUrl(`https://jobs.ashbyhq.com/acme/${id}/application`), { source: "ashby", externalId: id.toLowerCase() });
+  assert.equal(jobRefFromUrl("https://example.com/jobs/1"), undefined);
+  assert.equal(jobRefFromUrl("javascript:alert(1)"), undefined);
+  assert.equal(jobRefFromUrl("not a url"), undefined);
+});
+
+test("fields are classified from labels and hints, and sensitive ones are skipped", () => {
+  assert.equal(F.classifyField("First Name *"), "firstName");
+  assert.equal(F.classifyField("Last name"), "lastName");
+  assert.equal(F.classifyField("Preferred First Name"), "preferredName");
+  assert.equal(F.classifyField("Full name"), "fullName");
+  assert.equal(F.classifyField("Name", "name"), "fullName");
+  assert.equal(F.classifyField("Email address"), "email");
+  assert.equal(F.classifyField("Phone"), "phone");
+  assert.equal(F.classifyField("LinkedIn Profile"), "linkedin");
+  assert.equal(F.classifyField("", "given-name"), "firstName");
+  assert.equal(F.classifyField("Will you now or in the future require sponsorship for employment visa status (e.g. H-1B)?"), "sponsorship");
+  assert.equal(F.classifyField("Are you legally authorized to work in the United States?"), "authorized");
+  for (const label of ["Gender", "Are you Hispanic/Latino?", "Veteran Status", "Disability Status", "Race", "I certify that the information is true", "Upload resume file"])
+    assert.equal(F.classifyField(label), "skip", label);
+  assert.equal(F.classifyField("Why do you want to work here?"), null);
+});
+
+test("values come from the profile and answers match loosely but not wildly", () => {
+  assert.equal(F.valueFor("fullName", PACK), "Sam Example");
+  assert.equal(F.valueFor("sponsorship", PACK), "Yes");
+  assert.equal(F.valueFor("authorized", PACK), "Yes");
+  assert.equal(F.valueFor("authorized", { ...PACK, workAuth: { needsSponsorship: false, authorizedToWork: null } }), undefined);
+  assert.equal(F.valueFor("github", PACK), undefined);
+  assert.equal(F.chooseOption(["Select...", "Yes", "No"], "Yes"), 1);
+  assert.equal(F.chooseOption(["Select...", "No, I will not", "Yes, I will require sponsorship"], "Yes"), 2);
+  assert.equal(F.chooseOption(["Yes", "Yes - later"], "Yes"), 0);
+  assert.equal(F.chooseOption(["Maybe", "Perhaps"], "Yes"), -1);
+  assert.equal(F.matchAnswer("Why do you want to work here? *", PACK.answers)?.answer, "Because of the mission.");
+  assert.equal(F.matchAnswer("Why do you want to work at Acme?", PACK.answers)?.answer, "Because of the mission.");
+  assert.equal(F.matchAnswer("What is your notice period", PACK.answers)?.answer, "Two weeks.");
+  assert.equal(F.matchAnswer("Describe a project you are proud of", PACK.answers), undefined);
+});
+
+test("only checked drafts resting on the user's own text are offered for filling", () => {
+  const drafts = [
+    { question: "Why us?", answer: "Mission.", basis: "answer bank" as const, evidence: "", ok: true, problems: [] },
+    { question: "Salary?", answer: "$1", basis: "resume" as const, evidence: "", ok: false, problems: ["quote not found"] },
+    { question: "Start date?", answer: "", basis: "needs your input" as const, evidence: "", ok: true, problems: [] },
+  ];
+  const out = fillAnswers([{ question: "Notice?", answer: "Two weeks" }, { question: "Empty?", answer: " " }], drafts);
+  assert.deepEqual(out.map((a) => `${a.from}:${a.question}`), ["job:Why us?", "bank:Notice?"]);
+});
+
+test("contact details and work authorisation normalise safely", () => {
+  const p = normalizeProfile({ authorizedToWork: "yes", contact: { firstName: "  Sam ", email: "", phone: 5, extra: "x" } });
+  assert.equal(p.authorizedToWork, undefined);
+  assert.deepEqual(p.contact, { firstName: "Sam" });
+  assert.equal(normalizeProfile({ contact: { email: "" } }).contact, undefined);
+  assert.equal(normalizeProfile({ authorizedToWork: false }).authorizedToWork, false);
+});

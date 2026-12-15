@@ -8,7 +8,7 @@ notes and answers through the local Claude Code CLI on the user's subscription. 
 to a job on its own. Repository: public `akshatksingh18/job-autopilot`.
 
 **Status:** Active; the radar, sponsorship layer (H-1B history and LCA wages), notifications,
-insights and application kit pass local checks
+insights, application kit and form-filler extension pass local checks
 and GitHub CI; next is the first open goal in `todo.md`.
 
 ## Files
@@ -23,8 +23,10 @@ and GitHub CI; next is the first open goal in `todo.md`.
   (type stripping, no build step, no runtime dependencies).
 - `src/` — the app: `core/` (types, text, visa, enrichment, scoring, search), `sources/`
   (HTTP, ATS boards, feeds, USCIS H-1B files, xlsx reader, DOL LCA rows), `db/store.ts`
-  (SQLite), `refresh.ts`, `employers.ts` (H-1B and LCA import), `notify.ts`, `ai/` (Claude Code
+  (SQLite), `core/apply.ts` (fill pack), `refresh.ts`, `employers.ts` (H-1B and LCA import), `notify.ts`, `ai/` (Claude Code
   runner, evidence checks, kit), `config.ts`, `web/` (server, views, static assets) and `cli.ts`.
+- `extension/` — the unpacked Manifest V3 form-filler extension (classifier, content script,
+  background worker, options page); see `setup.md` to load it.
 - `test/` — `node --test` suites with synthetic fixtures only.
 - `examples/` — the example config and profile that `init` copies into `data/`.
 - `.github/workflows/ci.yml` — typecheck and tests on Ubuntu.
@@ -41,8 +43,9 @@ and GitHub CI; next is the first open goal in `todo.md`.
 - Read sources only through official public APIs, keep within each provider's stated limits and
   attribution terms, and never scrape LinkedIn or Indeed or sign in on the user's behalf. Any new
   source or network request is recorded in `architecture.md` with its terms.
-- Applying stays human-in-the-loop: the app may prepare and fill forms in later iterations, but
-  the user reviews and presses submit, and captchas are left to them.
+- Applying stays human-in-the-loop: the app and its extension prepare and fill forms only on the
+  user's click, the user reviews and presses submit, and captchas and self-identification
+  questions are left to them.
 - Typecheck and tests run on GitHub Actions; run only targeted checks locally.
 - Visible UI changes need a mockup the owner approves first, except fixes that keep the current look.
 - Index each new working file or routed subfolder under `## Files` in the same edit.

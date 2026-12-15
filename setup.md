@@ -82,6 +82,18 @@ status` shows `"authMethod": "claude.ai"`). Then turn them on under **Materials*
 can be the full path to `claude.exe`). `ai-check` makes one tiny call to confirm it works, and
 `ai-read [--min-score 70] [--limit 10]` reads requirements for the best open matches.
 
+## Form filler extension
+
+1. Fill in the contact details and the work-authorisation answer on **Profile**.
+2. In Chrome or Edge, open `chrome://extensions` (or `edge://extensions`), turn on Developer mode,
+   choose **Load unpacked** and pick the `extension` folder.
+3. In the extension's options, enter the app address (`http://127.0.0.1:4517` by default) and the
+   pairing token from **Materials**. **Make a new token** there disconnects the old one.
+4. With `serve` running, open a Greenhouse, Lever or Ashby application page and press **Fill from
+   Job Autopilot**. Check every highlighted field, fill the listed ones, and submit yourself.
+
+After pulling changes to `extension/`, press the reload button on the extension's card.
+
 `JAP_DATA_DIR` points the app at another data folder, which is useful for a throwaway trial run.
 
 ## Checks

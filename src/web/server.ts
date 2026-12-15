@@ -2,15 +2,15 @@
 // token on every POST, and renders posting text as escaped text, never as HTML.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Config } from "../config.ts";
 import { PROJECT_ROOT, normalizeProfile, saveConfig, saveProfile, saveResume } from "../config.ts";
 import { cliRunner, type AiRunner } from "../ai/claude.ts";
-import { coverage, KIT_KINDS, kitInputHash, runKit, splitQuestions, type KitKind, type Requirements } from "../ai/kit.ts";
+import { coverage, KIT_KINDS, kitInputHash, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements } from "../ai/kit.ts";
 import type { AtsKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
-import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
+import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { DEFAULT_SPEC, matches } from "../core/search.ts";
 import { splitList } from "../core/text.ts";
 import type { Store } from "../db/store.ts";
@@ -19,6 +19,7 @@ import { discoverBoards, listingKey, validToken, type DiscoveredBoard } from "..
 import { employerKey } from "../sources/h1b.ts";
 import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
+import { fillAnswers, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
 import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
 import { computeInsights } from "../core/insights.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
@@ -109,6 +110,12 @@ export function createApp(state: AppState): { server: Server; csrf: string; refr
   const send = (res: ServerResponse, status: number, body: string, type = "text/html; charset=utf-8") => {
     res.writeHead(status, { ...SECURITY_HEADERS, "content-type": type });
     res.end(body);
+  };
+  const sendJson = (res: ServerResponse, status: number, body: unknown) => send(res, status, JSON.stringify(body), "application/json; charset=utf-8");
+  const fillToken = () => {
+    let t = state.store.meta("fill_token");
+    if (!t) state.store.setMeta("fill_token", (t = randomBytes(24).toString("base64url")));
+    return t;
   };
   const redirect = (res: ServerResponse, to: string) => {
     const safe = to.startsWith("/") && !to.startsWith("//") ? to : "/";
@@ -273,7 +280,48 @@ export function createApp(state: AppState): { server: Server; csrf: string; refr
     {
       method: "GET",
       re: /^\/materials$/,
-      fn: ({ res }) => send(res, 200, materialsPage(page("materials"), { ai: state.config.ai, resume: state.resume, bank: state.store.answerBank(), versions: state.store.resumeVersions() })),
+      fn: ({ res, req }) =>
+        send(
+          res,
+          200,
+          materialsPage(page("materials"), {
+            fillToken: fillToken(),
+            appUrl: `http://${req.headers.host ?? "127.0.0.1"}`,
+            ai: state.config.ai,
+            resume: state.resume,
+            bank: state.store.answerBank(),
+            versions: state.store.resumeVersions(),
+          }),
+        ),
+    },
+    {
+      method: "POST",
+      re: /^\/materials\/fill-token$/,
+      fn: ({ res }) => {
+        state.store.setMeta("fill_token", randomBytes(24).toString("base64url"));
+        flash = "Made a new pairing token; enter it in the extension's options.";
+        redirect(res, "/materials");
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/api\/fill$/,
+      fn: ({ req, res, url }) => {
+        const given = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1] ?? "";
+        const want = fillToken();
+        const ok = given.length === want.length && timingSafeEqual(Buffer.from(given), Buffer.from(want));
+        if (!ok) return sendJson(res, 401, { error: "Pairing token missing or wrong; copy it from the Materials page." });
+        const ref = jobRefFromUrl(url.searchParams.get("url") ?? "");
+        const job = ref ? state.store.jobByExternal(ref.source, ref.externalId) : undefined;
+        const drafts = job ? (state.store.kitOutputs(job.id).answers?.output as AnswersDraft | undefined)?.answers : undefined;
+        const pack: FillPack = {
+          job: job ? { id: job.id, title: job.title, company: job.company, link: `http://${req.headers.host}/job/${job.id}` } : null,
+          contact: state.profile.contact ?? {},
+          workAuth: workAuth(state.profile),
+          answers: fillAnswers(state.store.answerBank(), drafts),
+        };
+        sendJson(res, 200, pack);
+      },
     },
     {
       method: "POST",
@@ -645,6 +693,8 @@ export function createApp(state: AppState): { server: Server; csrf: string; refr
           minSalary: num("minSalary"),
           needsSponsorship: form.has("needsSponsorship"),
           prefersEVerify: form.has("prefersEVerify"),
+          authorizedToWork: form.get("authorizedToWork") === "yes" ? true : form.get("authorizedToWork") === "no" ? false : undefined,
+          contact: Object.fromEntries(CONTACT_FIELDS.map((k) => [k, form.get(`c_${k}`) ?? ""])),
         });
         if (state.persist) saveProfile(state.profile);
         const n = rescore();
