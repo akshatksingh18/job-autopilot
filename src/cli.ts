@@ -18,6 +18,7 @@ import { desktopNotifier, matchNotice } from "./notify.ts";
 import { createApp, digestFrom } from "./web/server.ts";
 import { digestNotice, digestSince, digestText, localDay } from "./core/digest.ts";
 import { parseContactsAny } from "./core/contacts.ts";
+import { parseApplications } from "./core/applications.ts";
 import { jobsExchange } from "./core/export.ts";
 import { employerKey } from "./sources/h1b.ts";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -56,6 +57,10 @@ Commands
                                Connections.csv, any CSV with name and company columns,
                                or a job-autopilot-contacts/1 JSON file (which replaces
                                the whole list; --replace does the same for a CSV)
+  applications-import <file> [--dry-run]
+                               Add applications tracked elsewhere from a CSV with company
+                               and job title columns (status, date applied, last update,
+                               link, location and notes optional); tracked ones are kept
   jobs-export <file> [--min-score n] [--all]
                                Write open matches as job-autopilot-jobs/1 JSON for
                                another local tool (--all keeps blocked jobs)
@@ -309,6 +314,24 @@ async function main(argv: string[]): Promise<number> {
       }
       const r = store.importContacts(rows, parsed.exchange ? "exchange" : "csv", { replace });
       console.log(`Contacts: ${r.added} added, ${r.updated} updated, ${r.removed} removed${skipped ? `, ${skipped} rows skipped` : ""}; ${store.contactTotal()} in total.`);
+      store.close();
+      return 0;
+    }
+    case "applications-import": {
+      const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { "dry-run": { type: "boolean" } } });
+      if (positionals.length !== 1) return usage("give one CSV file of applications");
+      let parsed: ReturnType<typeof parseApplications>;
+      try {
+        parsed = parseApplications(readFileSync(positionals[0] as string, "utf8"));
+      } catch (e) {
+        return usage(`could not read applications: ${(e as Error).message}`);
+      }
+      if (!parsed.headerFound) return usage("the CSV needs a header row with a company column and a job title column");
+      const store = openStore();
+      const outcomes = store.importApplications(parsed.rows, { dryRun: Boolean(values["dry-run"]) });
+      for (const x of parsed.skipped) console.log(`  row ${x.row} skipped: ${x.reason}`);
+      const added = outcomes.filter((o) => o.result !== "tracked").length;
+      console.log(`${values["dry-run"] ? "Would import" : "Imported"} ${added} application(s); ${outcomes.length - added} already in the pipeline, ${parsed.skipped.length} row(s) skipped${parsed.truncated ? `, ${parsed.truncated} beyond the row limit not read` : ""}.`);
       store.close();
       return 0;
     }

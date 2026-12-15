@@ -2,6 +2,7 @@
 // Pure functions over application histories so they are easy to test.
 
 import type { Stage, VisaStatus } from "./types.ts";
+import { IMPORT_UNDATED_NOTE } from "./applications.ts";
 
 export interface AppHistory {
   jobId: number;
@@ -126,7 +127,8 @@ export function computeInsights(all: AppHistory[], opts: { now?: number; staleDa
   for (const h of applied) {
     const start = firstAppliedAt(h);
     const first = h.events.find((e) => RESPONSE_STAGES.has(e.stage) && (!start || e.at >= start));
-    if (start && first) days.push(Math.max(0, Math.round((Date.parse(first.at) - Date.parse(start)) / 86_400_000)));
+    // An imported response without its own date says nothing about how long it took.
+    if (start && first && first.note !== IMPORT_UNDATED_NOTE) days.push(Math.max(0, Math.round((Date.parse(first.at) - Date.parse(start)) / 86_400_000)));
   }
   days.sort((a, b) => a - b);
   const mid = days.length >> 1;

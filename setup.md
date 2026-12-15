@@ -72,7 +72,7 @@ Then open http://127.0.0.1:4517. **Refresh now** fetches every board and feed; w
 commands: `fetch [--only greenhouse:acme] [--force]` (prints new matches at or above
 `alertScore`), `list [--search name] [--all]`, `stats`, `add-board <ats> <token> [company]`,
 `h1b-download [year...]`, `h1b-import [file...]`, `lca-import [file...]`, `contacts-import
-<file> [--replace]`, `jobs-export <file> [--min-score n] [--all]`, `digest [--days n]
+<file> [--replace]`, `applications-import <file> [--dry-run]`, `jobs-export <file> [--min-score n] [--all]`, `digest [--days n]
 [--notify]` and `insights`. Keep exported contacts files and `jobs-export` output outside the
 repository; delete a contacts file once it is imported. Set `notify` to `true` in `data/config.json` (or tick it on Sources)
 for a desktop notification when a refresh finds new matches; **Send a test** there checks that

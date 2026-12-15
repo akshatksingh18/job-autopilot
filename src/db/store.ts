@@ -1,6 +1,7 @@
 // SQLite storage (node:sqlite). One file, no server; schema migrations run on open.
 
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { IMPORT_NOTE, IMPORT_UNDATED_NOTE, linkKey, samePlace, splitDedupeKey, type ApplicationRow } from "../core/applications.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -280,7 +281,15 @@ const SOURCE_PRIORITY: Record<SourceKind, number> = {
   remotive: 2,
   arbeitnow: 1,
   hn: 0,
+  import: -1,
 };
+
+export interface ImportOutcome {
+  row: ApplicationRow;
+  /** "new" makes a record; "matched" tracks a stored posting; "tracked" is left as it is. */
+  result: "new" | "matched" | "tracked";
+  jobId: number;
+}
 
 export interface UpsertStats {
   seen: number;
@@ -592,8 +601,11 @@ export class Store {
     const touch = this.db.prepare("update jobs set last_seen = ?, closed_at = null, listing_key = ? where id = ?");
     this.tx(() => {
       const seenIds: number[] = [];
+      const adopt = this.importedAdopter();
       for (const incoming of result.jobs) {
-        const existing = find.get(incoming.source, incoming.externalId) as Row | undefined;
+        let existing = find.get(incoming.source, incoming.externalId) as Row | undefined;
+        // An imported application's posting turned up: it becomes this job and keeps its history.
+        if (!existing && adopt(incoming)) existing = find.get(incoming.source, incoming.externalId) as Row | undefined;
         // Paged sources skip descriptions they already have; keep the stored text then.
         const raw = existing && !incoming.descriptionText && existing.description ? { ...incoming, descriptionText: String(existing.description) } : incoming;
         const hash = hashContent(raw);
@@ -615,6 +627,104 @@ export class Store {
       if (result.complete) stats.closed = this.closeMissing(result.listingKey, seenIds, now);
     });
     return stats;
+  }
+
+  /** Turns an imported record into the stored copy of a posting a listing has just returned. */
+  private importedAdopter(): (raw: RawJob) => boolean {
+    const waiting = (this.db.prepare("select id, url, dedupe_key from jobs where source = 'import'").all() as Row[]).map((r) => ({
+      id: Number(r.id),
+      link: linkKey(String(r.url)),
+      ...splitDedupeKey(String(r.dedupe_key)),
+    }));
+    return (raw) => {
+      if (!waiting.length) return false;
+      const links = [linkKey(raw.url), linkKey(raw.applyUrl)].filter(Boolean);
+      const e = enrich(raw);
+      const key = dedupeKey(raw.company, raw.title, raw.locationText, e.remote);
+      const { role, place } = splitDedupeKey(key);
+      let at = waiting.findIndex((w) => w.link !== "" && links.includes(w.link));
+      if (at < 0) at = waiting.findIndex((w) => w.role === role && samePlace(w.place, place));
+      if (at < 0) return false;
+      const [found] = waiting.splice(at, 1);
+      // An empty hash makes the listing's own fields overwrite the imported ones.
+      this.db
+        .prepare("update jobs set source = ?, external_id = ?, dedupe_key = ?, posted_at = ?, content_hash = '' where id = ?")
+        .run(raw.source, raw.externalId, key, raw.postedAt ?? null, found!.id);
+      return true;
+    };
+  }
+
+  // ---------- Imported applications ----------
+
+  /**
+   * Adds applications tracked elsewhere. A row for a posting already stored (same link, or same
+   * company and title in a compatible location) tracks that posting; one that is already in the
+   * pipeline is never changed. With `dryRun` everything is worked out and then rolled back.
+   */
+  importApplications(rows: ApplicationRow[], opts: { dryRun?: boolean; now?: string } = {}): ImportOutcome[] {
+    const now = opts.now ?? new Date().toISOString();
+    const noon = (day: string) => `${day}T12:00:00.000Z`;
+    type Known = { id: number; role: string; place: string; links: string[]; tracked: boolean; live: boolean };
+    const known: Known[] = (
+      this.db
+        .prepare("select j.id, j.url, j.apply_url, j.dedupe_key, j.closed_at, j.duplicate_of, a.stage from jobs j left join applications a on a.job_id = j.id order by j.id desc")
+        .all() as Row[]
+    ).map((r) => ({
+      id: Number(r.id),
+      ...splitDedupeKey(String(r.dedupe_key)),
+      links: [linkKey(s(r.url)), linkKey(s(r.apply_url))].filter(Boolean),
+      tracked: r.stage !== null,
+      live: r.closed_at === null && r.duplicate_of === null,
+    }));
+    const event = this.db.prepare("insert into stage_events (job_id, stage, at, note) values (?, ?, ?, ?)");
+    const out: ImportOutcome[] = [];
+    this.db.exec("begin");
+    try {
+      for (const row of rows) {
+        const raw: RawJob = {
+          source: "import",
+          externalId: "",
+          company: row.company,
+          title: row.title,
+          url: row.url,
+          locationText: row.location,
+          descriptionText: "",
+        };
+        const { role, place } = splitDedupeKey(dedupeKey(row.company, row.title, row.location, enrich(raw).remote));
+        const link = linkKey(row.url);
+        let matches = link ? known.filter((k) => k.links.includes(link)) : [];
+        if (!matches.length) matches = known.filter((k) => k.role === role && samePlace(k.place, place));
+        const tracked = matches.find((k) => k.tracked);
+        if (tracked) {
+          out.push({ row, result: "tracked", jobId: tracked.id });
+          continue;
+        }
+        let target = matches.find((k) => k.live) ?? matches[0];
+        const result = target ? "matched" : "new";
+        if (!target) {
+          raw.externalId = createHash("sha1").update(`${role}|${place}|${link}`).digest("hex");
+          const id = this.insertJob(raw, "import", hashContent(raw), now);
+          known.push((target = { id, role, place, links: link ? [link] : [], tracked: false, live: false }));
+        }
+        target.tracked = true;
+        const applied = row.appliedOn ? noon(row.appliedOn) : null;
+        const changed = row.updatedOn ? noon(row.updatedOn) : null;
+        // Silence in an active conversation is unknown without a date, so it is not counted from applying.
+        const talking = row.stage === "screening" || row.stage === "interviewing" || row.stage === "offer";
+        const updatedAt = changed ?? (talking ? now : (applied ?? now));
+        this.db
+          .prepare("insert into applications (job_id, stage, updated_at, applied_at, notes) values (?, ?, ?, ?, ?)")
+          .run(target.id, row.stage, updatedAt, applied, row.notes);
+        if (applied) event.run(target.id, "applied", applied, IMPORT_NOTE);
+        if (row.stage !== "applied") event.run(target.id, row.stage, changed ?? applied ?? now, changed || !applied ? IMPORT_NOTE : IMPORT_UNDATED_NOTE);
+        out.push({ row, result, jobId: target.id });
+      }
+      this.db.exec(opts.dryRun ? "rollback" : "commit");
+    } catch (err) {
+      this.db.exec("rollback");
+      throw err;
+    }
+    return out;
   }
 
   private insertJob(raw: RawJob, listingKey: string, hash: string, now: string): number {
@@ -737,7 +847,7 @@ export class Store {
   rescoreAll(profile: Profile, opts: RescoreOptions = {}): number {
     const now = opts.now ?? Date.now();
     const ids = opts.ids ? new Set(opts.ids) : undefined;
-    const rows = (this.db.prepare("select * from jobs where closed_at is null").all() as Row[]).filter((r) => !ids || ids.has(Number(r.id)));
+    const rows = (this.db.prepare("select * from jobs where closed_at is null and source != 'import'").all() as Row[]).filter((r) => !ids || ids.has(Number(r.id)));
     const upd = this.db.prepare("update jobs set score = ?, score_detail = ? where id = ?");
     const loaded = this.h1bLoaded();
     const reads = new Map<number, RequirementRead | undefined>();
@@ -940,7 +1050,7 @@ export class Store {
         `select j.company, count(*) as open, max(coalesce(j.score, 0)) as best, sum(case when a.stage is not null and a.stage != 'dismissed' then 1 else 0 end) as tracked,
            (select score_detail from jobs j2 where j2.company = j.company and j2.score_detail is not null and j2.closed_at is null limit 1) as detail
          from jobs j left join applications a on a.job_id = j.id
-         where j.closed_at is null and j.duplicate_of is null group by j.company order by best desc`,
+         where j.closed_at is null and j.duplicate_of is null and j.source != 'import' group by j.company order by best desc`,
       )
       .all() as Row[];
     return rows.map((r) => {
@@ -1162,7 +1272,7 @@ export class Store {
       this.db
         .prepare(
           `select j.*, a.stage as stage from jobs j left join applications a on a.job_id = j.id
-           where j.first_seen > ? and j.closed_at is null and j.duplicate_of is null and coalesce(j.score, 0) >= ?
+           where j.first_seen > ? and j.closed_at is null and j.duplicate_of is null and j.source != 'import' and coalesce(j.score, 0) >= ?
            order by j.score desc`,
         )
         .all(since, minScore) as Row[]
@@ -1174,7 +1284,7 @@ export class Store {
   listJobs(q: JobQuery = {}): JobRecord[] {
     const where: string[] = [];
     const params: SQLInputValue[] = [];
-    if (!q.includeInactive) where.push("j.closed_at is null and j.duplicate_of is null");
+    if (!q.includeInactive) where.push("j.closed_at is null and j.duplicate_of is null and j.source != 'import'");
     if (q.stages?.length) {
       const named = q.stages.filter((st) => st !== "new");
       const parts: string[] = [];
@@ -1256,7 +1366,7 @@ export class Store {
           sum(case when closed_at is null and duplicate_of is not null then 1 else 0 end) as duplicates,
           count(distinct case when closed_at is null then lower(company) end) as companies,
           sum(case when closed_at is null and duplicate_of is null and first_seen >= ? then 1 else 0 end) as newToday
-         from jobs`,
+         from jobs where source != 'import'`,
       )
       .get(new Date(Date.now() - 86_400_000).toISOString()) as Row;
     return {

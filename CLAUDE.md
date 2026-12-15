@@ -15,12 +15,14 @@ open goal in `todo.md`.
 - `README.md` — what the app does and a quick start, for GitHub readers.
 - `setup.md` — install, run, configure and test; read before running or changing the toolchain.
 - `features.md` — what the app does now and its accepted scope; read before adding a feature.
+- `applying.md` — the same for Claude drafts, materials and the form filler; read before changing
+  them.
 - `architecture.md` — modules, data model, source choices with their terms, security, and the
   decisions with their reasons; read before changing structure, storage or a connector.
 - `todo.md` — the iteration roadmap and open work, highest priority first.
 - `package.json`, `package-lock.json`, `tsconfig.json`, `.nvmrc` — Node 24 TypeScript toolchain
   (type stripping, no build step, no runtime dependencies).
-- `src/` — the app: `core/` (types, text, visa, enrichment, scoring, search, digest, cadence, contacts, history, tuning, board health, boards to watch, skill gaps), `sources/`
+- `src/` — the app: `core/` (types, text, visa, enrichment, scoring, search, digest, cadence, contacts, history, application import, tuning, board health, boards to watch, skill gaps), `sources/`
   (HTTP, ATS boards, feeds, USCIS H-1B files, xlsx reader, DOL LCA rows), `db/store.ts`
   (SQLite), `core/apply.ts` (fill pack), `refresh.ts`, `employers.ts` (H-1B and LCA import), `notify.ts`, `ai/` (Claude Code
   runner, evidence checks, kit), `config.ts`, `web/` (server, views, static assets) and `cli.ts`.

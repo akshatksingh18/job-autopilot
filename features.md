@@ -1,6 +1,7 @@
 # Features
 
-What Job Autopilot does now, and its accepted scope. Planned work lives in `todo.md`.
+What Job Autopilot does now, and its accepted scope. Claude drafts, materials and the form filler
+are in [applying.md](applying.md); planned work lives in `todo.md`.
 
 ## Purpose and scope
 
@@ -169,47 +170,16 @@ signing in to job sites for the user, and solving captchas.
   `jobs-export <file>` writes open matches as `job-autopilot-jobs/1` JSON (job facts, score, visa
   signal, stage and a link back to the app; no profile data) for a local networking tool to show
   next to the people it knows; the user picks the path, outside the repository.
-- **Application kit (opt-in, Claude):** on each job page, Claude reads the posting into
-  must-haves and nice-to-haves (plus years, degree, sponsorship, clearance, travel, on-call and a
-  two-line summary) and marks each one "have" or "gap" against the profile skills and resume. It
-  also drafts up to six resume bullets, a short cover note, and answers to pasted application
-  questions. Every claim must quote the master resume or the answer bank, and a local check
-  rejects quotes that are not found and numbers that are not in the quote. Bullets list the
-  requirements the resume has no evidence for. Salary, demographic and criminal-history
-  questions are always left blank for the user. Drafts note when the resume, answer bank or
-  posting changed since they were made.
-- **Interview prep and thank-you notes (Claude):** a prep brief tuned to the next scheduled round
-  (topics they will probe; likely questions, each with the posting phrase behind it and flagged
-  when that phrase is not in the posting; talking points that must quote the resume; honest
-  handling of gaps; questions to ask). After an interview, a short thank-you note from that
-  interview's own notes and the resume, with invented numbers and unmatched claims flagged; it is
-  shown for copying, and the app never sends it. Today links each interview awaiting an outcome
-  to it.
-- **What was sent:** an edited draft (or anything else) can be recorded as sent, optionally
-  marking the job applied and naming the resume version used. Records are permanent (the database
-  refuses edits) and show their time and content hash.
-- **Materials page:** the master resume (`data/resume.md`; saving it re-scores), named resume
-  versions (a new one starts from the master), the answer bank, and the Claude
-  switch and model (Sonnet, Opus or Haiku). Claude runs through the Claude Code CLI on the
-  subscription login, never an API key.
-- **Profile page:** edits the targeting profile and re-scores every open job on save. It also
-  holds the contact details (name, email, phone, location, LinkedIn, GitHub, website) and the
-  "authorised to work today" answer used only for form filling.
-- **Form filler (browser extension, review before submit):** an unpacked Chrome or Edge extension
-  in `extension/` adds a **Fill from Job Autopilot** button to Greenhouse, Lever and Ashby
-  application pages. Pressing it fills empty fields only, highlights each one, and lists the
-  required fields left for the user. It fills contact details, the sponsorship and
-  work-authorisation questions, and questions that match the answer bank or this job's checked
-  Claude answers. It handles text fields, native selects, yes/no radios, toggle-button yes/no
-  questions (Ashby) and searchable dropdowns (React Select on Greenhouse's job boards), where it
-  opens the menu, picks the one matching option and types the city to search location
-  suggestions. A dropdown whose options do not clearly match (for example several "Yes, <visa>"
-  choices) is left for the user. On multi-step forms the button stays, and each press fills the
-  step on screen. It never presses submit and never touches
-  file uploads, captchas, passwords, signatures, consent boxes or voluntary self-identification
-  questions (gender, race, veteran, disability and similar). The Materials page shows the pairing
-  token it needs. After a fill on a job the app knows, a new or saved job moves to "Applying",
-  with a timeline note saying the form was filled and not submitted by the app.
+- **Imported applications:** applications tracked elsewhere (a spreadsheet, or this app's own CSV
+  export) are pasted on Pipeline or loaded with `applications-import`. Company and job title
+  columns are required; status, date applied, last update, link, location and notes are used when
+  present. Anything past "applying" needs a date applied, and a row with an unreadable date or an
+  unknown status is skipped and reported. A preview (`--dry-run`) shows the result before anything
+  is saved. A row for a stored posting (same link, or same company and title in a compatible
+  location) tracks that posting, and applications already in the pipeline are never changed. The
+  rest count in Pipeline, company history, Today and Insights but are not open postings: they are
+  not scored or listed in the inbox. A matching posting that a board or feed returns later takes
+  over the record and its history.
 - **Board health:** a watched board is flagged when its last three or more fetches all failed over
   at least a day, or when it has listed no open job on three or more fetches for two weeks. The
   flag shows on Sources and Today (and in the digest and its notification) with a "Find board" link
@@ -223,7 +193,7 @@ signing in to job sites for the user, and solving captchas.
   notification (Windows toast, macOS Notification Center, Linux `notify-send`) listing the top
   three; clicking the Windows toast opens the inbox.
 - **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `add-board`,
-  `h1b-download`, `h1b-import`, `lca-import`, `contacts-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
+  `h1b-download`, `h1b-import`, `lca-import`, `contacts-import`, `applications-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
   matches, one at a time), `list` and `stats`.
 
 ## Privacy and safety

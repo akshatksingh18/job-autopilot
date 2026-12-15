@@ -19,6 +19,7 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Ar
   applications get answers, keeps each interview round with its outcome, compares offers, suggests a reasoned counter
   (with the employer's filed H-1B wages when loaded), and exports follow-ups
   and interviews to your calendar;
+- imports applications you tracked in a spreadsheet, with a preview before anything is saved;
 - shows people you know at each company from your own contacts export, strongest first, with a
   referral note to copy, and exchanges files with a local networking dashboard;
 - optionally, through your Claude Code login, reads each posting's requirements and drafts resume
@@ -39,8 +40,8 @@ node src/cli.ts init      # creates data/ with an example config and profile
 node src/cli.ts serve     # open http://127.0.0.1:4517 and press "Refresh now"
 ```
 
-See [setup.md](setup.md) for configuration and commands, [features.md](features.md) for what it
-does, and [architecture.md](architecture.md) for how it works.
+See [setup.md](setup.md) for configuration and commands, [features.md](features.md) and
+[applying.md](applying.md) for what it does, and [architecture.md](architecture.md) for how it works.
 
 Data from Remotive is provided by [Remotive](https://remotive.com); Hacker News data comes from
 the [HN Algolia API](https://hn.algolia.com/api). Employer H-1B figures are public

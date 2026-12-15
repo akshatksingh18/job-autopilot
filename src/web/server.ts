@@ -2,6 +2,7 @@
 // token on every POST, and renders posting text as escaped text, never as HTML.
 
 import { parseContactsAny } from "../core/contacts.ts";
+import { parseApplications } from "../core/applications.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -40,6 +41,7 @@ import {
   AI_MODELS,
   SENT_KINDS,
   errorPage,
+  importPreviewPage,
   inboxPage,
   jobPage,
   pipelinePage,
@@ -879,6 +881,24 @@ export function createApp(state: AppState): App {
           if (found) state.store.setMeta("watch_ignored", [...watchIgnored(), found.key].join(", "));
         }
         redirect(res, "/companies");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/applications\/import$/,
+      fn: ({ res, form }) => {
+        const csv = form.get("csv") ?? "";
+        const parsed = parseApplications(csv);
+        if (!parsed.headerFound || (!parsed.rows.length && !parsed.skipped.length)) {
+          flash = "No applications found: the CSV needs a header row with a company column and a job title column, then one row per application.";
+          return redirect(res, "/pipeline");
+        }
+        const confirmed = form.get("confirm") === "yes";
+        const outcomes = state.store.importApplications(parsed.rows, { dryRun: !confirmed });
+        if (!confirmed) return send(res, 200, importPreviewPage(page("pipeline"), csv, outcomes, parsed));
+        const added = outcomes.filter((o) => o.result !== "tracked").length;
+        flash = `Imported ${added} application${added === 1 ? "" : "s"}; ${outcomes.length - added} already in your pipeline, ${parsed.skipped.length} rows skipped.`;
+        redirect(res, "/pipeline");
       },
     },
     {

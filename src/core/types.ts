@@ -6,7 +6,8 @@ export type AtsKind = (typeof ATS_KINDS)[number];
 export const FEED_KINDS = ["remotive", "arbeitnow", "hn"] as const;
 export type FeedKind = (typeof FEED_KINDS)[number];
 
-export type SourceKind = AtsKind | FeedKind;
+/** "import" marks an application brought in from a CSV; it is not an open posting. */
+export type SourceKind = AtsKind | FeedKind | "import";
 
 export type Workplace = "remote" | "hybrid" | "onsite";
 

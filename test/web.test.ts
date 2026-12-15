@@ -567,3 +567,24 @@ test("insights lists skills that read postings keep asking for", async () => {
   assert.match(page, /Skills postings ask that you lack/);
   assert.match(page, /<strong>Fortran<\/strong>/);
 });
+
+test("applications import previews first, saves on confirm and shows on the pipeline", async () => {
+  const csv = "company,title,status,date applied\nGlobex,<b>Analyst</b>,applied,2026-01-05\nGlobex,Mystery,pondering,2026-01-05\n";
+  const before = store.applicationHistories().length;
+  const preview = await post("/applications/import", { csrf, csv });
+  assert.equal(preview.status, 200);
+  const body = await preview.text();
+  assert.ok(body.includes("&lt;b&gt;Analyst"));
+  assert.ok(body.includes("unknown status"));
+  assert.equal(store.applicationHistories().length, before);
+  const done = await post("/applications/import", { csrf, csv, confirm: "yes" });
+  assert.equal(done.status, 303);
+  assert.equal(store.applicationHistories().length, before + 1);
+  const added = store.applicationHistories().find((h) => h.company === "Globex")!;
+  const jobHtml = await (await fetch(`${base}/job/${added.jobId}`)).text();
+  assert.ok(jobHtml.includes("Imported from your own tracker"));
+  assert.ok(!jobHtml.includes("Open posting"));
+  assert.ok((await (await fetch(`${base}/pipeline`)).text()).includes("Import applications you tracked elsewhere"));
+  const none = await post("/applications/import", { csrf, csv: "nothing here" });
+  assert.equal(none.status, 303);
+});

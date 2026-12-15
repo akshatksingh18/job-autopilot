@@ -2,6 +2,8 @@
 
 import { canFollowUp, followUpDraft } from "../core/cadence.ts";
 import { referralNote, type Connection } from "../core/contacts.ts";
+import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applications.ts";
+import type { ImportOutcome } from "../db/store.ts";
 import type { CompanyHistory } from "../core/history.ts";
 import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
 import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
@@ -657,7 +659,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
     <h1>${j.title}</h1>
     <p class="muted">${j.company} · ${j.locationText || "Location not stated"}${j.department ? ` · ${j.department}` : ""}${j.employmentType ? ` · ${j.employmentType}` : ""}</p>
     <p>
-      <a class="button" href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">Open posting</a>
+      ${j.url ? html`<a class="button" href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">Open posting</a>` : ""}
       ${j.applyUrl ? html`<a class="button primary" href="${safeUrl(j.applyUrl)}" target="_blank" rel="noopener noreferrer">Apply page</a>` : ""}
       <span class="muted small">Source: ${j.source}${j.source === "remotive" ? " (via Remotive)" : ""} · first seen ${new Date(j.firstSeen).toLocaleDateString()}${j.closedAt ? html` · <b>closed ${new Date(j.closedAt).toLocaleDateString()}</b>` : ""}</span>
     </p>
@@ -673,7 +675,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
               <td class="muted">${p.detail}</td></tr>`,
           )}</table>
           ${sc.flags.length ? html`<div class="flags">${sc.flags.map((f) => html`<span class="flag">${f}</span>`)}</div>` : ""}`
-        : html`<p class="muted">Not scored yet.</p>`}
+        : html`<p class="muted">${j.source === "import" ? "Imported from your own tracker. There is no posting text to score." : "Not scored yet."}</p>`}
       <h3>Work authorisation</h3>
       <p>${visaBadge(j)}</p>
       ${j.visa.evidence.length ? html`<ul class="quotes">${j.visa.evidence.map((e) => html`<li>“${e}”</li>`)}</ul>` : html`<p class="muted small">The posting does not mention sponsorship, citizenship or clearance.</p>`}
@@ -714,10 +716,10 @@ export function jobPage(ctx: PageContext, d: JobData): string {
     </section>
   </div>
   ${kitSection(ctx, j.id, d.kit, !!d.application && !["saved", "applying"].includes(d.application.stage))}
-  <section class="panel">
+  ${j.description ? html`<section class="panel">
     <h2>Description</h2>
     <div class="desc">${j.description}</div>
-  </section>
+  </section>` : ""}
 </article>`;
   return layout(ctx, j.title, body);
 }
@@ -744,6 +746,43 @@ function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undef
   <p class="muted small">Usual year is base, bonus and equity; first year adds one-time payments. Filed wages are the employer's certified LCA filings for similar titles.</p></section>`;
 }
 
+/** Where to paste applications tracked elsewhere; nothing is saved until the preview is confirmed. */
+function importPanel(ctx: PageContext): Raw {
+  return html`<details class="panel" id="import"><summary>Import applications you tracked elsewhere</summary>
+  <p class="muted small">Paste a CSV with company and job title columns. It may also have status, date applied, last update, link, location and notes. Dates are read as YYYY-MM-DD, month/day/year or "5 Mar 2026". You see what would happen before anything is saved, and applications already in your pipeline are not changed.</p>
+  <form method="post" action="/applications/import" class="stack">
+    ${csrfField(ctx)}
+    <label>CSV <textarea name="csv" rows="6" required placeholder="company,title,status,date applied"></textarea></label>
+    <button>Preview</button>
+  </form></details>`;
+}
+
+const IMPORT_RESULTS: Record<ImportOutcome["result"], string> = {
+  new: "New record",
+  matched: "Tracks a posting on file",
+  tracked: "Already in your pipeline, unchanged",
+};
+
+export function importPreviewPage(ctx: PageContext, csv: string, outcomes: ImportOutcome[], parsed: ParsedApplications): string {
+  const adding = outcomes.filter((o) => o.result !== "tracked").length;
+  const body = html`<section class="panel">
+  <h1>Import preview</h1>
+  <p>${adding} to add, ${outcomes.length - adding} already in your pipeline, ${parsed.skipped.length} skipped.${parsed.truncated ? ` Only the first ${MAX_APPLICATION_ROWS} rows were read.` : ""}</p>
+  ${parsed.skipped.length
+    ? html`<h3>Skipped</h3><ul class="small">${parsed.skipped.slice(0, 50).map((x) => html`<li>Row ${x.row}: ${x.reason}</li>`)}</ul>${parsed.skipped.length > 50 ? html`<p class="muted small">and ${parsed.skipped.length - 50} more</p>` : ""}`
+    : ""}
+  ${outcomes.length
+    ? html`<table class="list compact"><tr><th>Company</th><th>Job title</th><th>Stage</th><th>Applied</th><th>What happens</th></tr>
+      ${outcomes.slice(0, 200).map((o) => html`<tr><td>${o.row.company}</td><td>${o.row.title}</td><td>${STAGE_LABELS[o.row.stage]}</td><td class="nowrap">${o.row.appliedOn ?? "–"}</td><td class="muted">${IMPORT_RESULTS[o.result]}</td></tr>`)}
+    </table>${outcomes.length > 200 ? html`<p class="muted small">and ${outcomes.length - 200} more</p>` : ""}`
+    : ""}
+  ${adding
+    ? html`<form method="post" action="/applications/import">${csrfField(ctx)}<input type="hidden" name="confirm" value="yes"><textarea name="csv" hidden>${"\n" + csv}</textarea><button>Import ${adding}</button> <a href="/pipeline">Cancel</a></form>`
+    : html`<p><a href="/pipeline">Back to Pipeline</a></p>`}
+</section>`;
+  return layout(ctx, "Import preview", body);
+}
+
 export function pipelinePage(
   ctx: PageContext,
   byStage: Map<Stage, JobRecord[]>,
@@ -754,6 +793,7 @@ export function pipelinePage(
   const body = html`
 ${offersPanel(offers)}
 <p class="muted small">Export: <a href="/export/follow-ups.ics">follow-up dates (.ics)</a> · <a href="/export/applications.csv">applications (.csv)</a></p>
+${importPanel(ctx)}
 ${due.length ? html`<section class="panel"><h2>Follow-ups due</h2><ul>${due.map((x) => html`<li><a href="/job/${x.job.id}">${x.job.title}</a> · ${x.job.company} <span class="muted">due ${x.nextActionAt.slice(0, 10)}</span></li>`)}</ul></section>` : ""}
 <div class="board">
   ${ACTIVE_STAGES.map(
