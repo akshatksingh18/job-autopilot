@@ -18,6 +18,7 @@ import type { Store } from "../db/store.ts";
 import { refresh, type RefreshSummary } from "../refresh.ts";
 import { discoverBoards, listingKey, validToken, type DiscoveredBoard } from "../sources/ats.ts";
 import { employerKey } from "../sources/h1b.ts";
+import { companyHistory } from "../core/history.ts";
 import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
 import { fillAnswers, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
@@ -288,6 +289,7 @@ export function createApp(state: AppState): App {
             interviews: state.store.interviews(job.id),
             offer: state.store.offer(job.id),
             counter: counterFor(job)?.plan,
+            history: companyHistory(state.store.companyApplications(job, state.config.employerAliases)),
             contacts: state.store.contactsAt(job.company, state.config.employerAliases),
             contactTotal: state.store.contactTotal(),
             senderName: [state.profile.contact?.preferredName || state.profile.contact?.firstName, state.profile.contact?.lastName].filter(Boolean).join(" "),

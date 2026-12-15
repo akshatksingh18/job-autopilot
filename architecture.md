@@ -32,6 +32,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/pay.ts` | Pay benchmark for a job from an employer's LCA groups. |
 | `employers.ts` | Downloading and importing H-1B files, and importing LCA workbooks, shared by the CLI and web UI. |
 | `notify.ts` | Desktop notifications per platform, with text passed as data. |
+| `core/history.ts` | Other applications at the same employer (read by `Store.companyApplications`, matched like contacts) and the focus and reapply cautions with their thresholds. |
 | `core/contacts.ts` | Contacts from a CSV (RFC 4180 reader; LinkedIn's export has notes above the header) or the `job-autopilot-contacts/1` JSON, validated and clamped, and the referral-note text. |
 | `core/digest.ts` | The daily digest (offer deadlines, interviews this week and outcomes to record, new matches, follow-ups due, closed saved jobs, likely ghosted, weekly goal), its notice and text, its window and once-a-day rule. |
 | `core/offers.ts` | Offer amounts and form validation, first-year and usual-year pay, the forward-only stage move, the check of a base salary against the employer's LCA filings, and the counter plan (anchors, ask, other asks) with the figures a counter-offer draft may use. |

@@ -449,3 +449,14 @@ test("a recorded offer gets a reasoned counter and a checked counter-offer draft
   assert.equal((await post(`/job/${a!.id}/kit/negotiate`, { csrf }, { origin: base })).status, 303);
   assert.match(await (await fetch(`${base}/job/${a!.id}`)).text(), /Record the offer first/);
 });
+
+test("the job page shows your history with the same employer and a reapply caution", async () => {
+  const a = store.listJobs({ text: "Data Scientist", includeInactive: true })[0]!;
+  const b = store.listJobs({ text: "ML Engineer", includeInactive: true })[0]!;
+  store.setStage(a.id, "applied", undefined, new Date(Date.now() - 20 * 86_400_000).toISOString());
+  store.setStage(a.id, "rejected", undefined, new Date(Date.now() - 5 * 86_400_000).toISOString());
+  const page = await (await fetch(`${base}/job/${b.id}`)).text();
+  assert.match(page, /Your history with this company <span class="count">1<\/span>/);
+  assert.match(page, /rejected for &quot;Data Scientist&quot; 5 days ago/);
+  assert.match(await (await fetch(`${base}/job/${a.id}`)).text(), /Your history with this company/, "each job sees the other");
+});

@@ -90,7 +90,7 @@ signing in to job sites for the user, and solving captchas.
   employer had new-employment H-1B approvals.
 - **Job page:** the score breakdown with bars, visa evidence quotes, the employer's H-1B history
   by fiscal year, its pay on file, facts, other postings of the same role, links to the posting and apply page,
-  interviews, people you know there, and the description as plain text.
+  interviews, your history with the company, people you know there, and the description as plain text.
 - **Interviews:** each job keeps its rounds (local date and time, length, kind: recruiter screen,
   hiring manager, technical, onsite, final or other; who, where, prep notes) with an outcome of
   passed, not moving on or cancelled. Adding one notes it on the timeline and moves the job
@@ -119,6 +119,11 @@ signing in to job sites for the user, and solving captchas.
   in five days if none is set. The inbox shows a contact count per job and Companies a People
   column. A JSON import is the whole list (people it leaves out are removed); after one, a CSV
   replaces the list only when asked. "Remove all" needs a ticked box. The app never contacts anyone.
+- **Company history:** the job page lists your other applications at the same employer (name or
+  alias; saved and dismissed jobs and duplicates of this role left out) with stage and applied date.
+  It warns when two or more other roles were applied to in the last 30 days (pick the best fit) and
+  when one was rejected in the last 90 days (some employers ask candidates to wait before
+  reapplying). Deterministic; nothing is sent anywhere.
 - **Companies page:** every company with open jobs, its best score, pipeline count and latest
   H-1B year; and the busiest tech and professional-services sponsors (NAICS 51 and 54) not yet
   seen in the jobs, each with a "Find board" link into discovery.

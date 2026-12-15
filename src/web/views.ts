@@ -1,6 +1,7 @@
 // Server-rendered pages. Plain layout: neutral surfaces, one accent, data shown as bars and badges.
 
 import { referralNote, type Connection } from "../core/contacts.ts";
+import type { CompanyHistory } from "../core/history.ts";
 import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
 import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
@@ -249,6 +250,7 @@ export interface JobData {
   offer: Offer | undefined;
   /** The reasoned counter for the offer, when there is one. */
   counter: CounterPlan | undefined;
+  history: CompanyHistory;
   contacts: Connection[];
   contactTotal: number;
   /** The user's name, to sign referral notes. */
@@ -341,6 +343,16 @@ function interviewsSection(ctx: PageContext, d: JobData): Raw {
         <p class="muted small">Times are your local time. A screen moves the job to Screening, any other round to Interviewing; it never moves a job backwards.</p>
       </form>
     </details>`;
+}
+
+function historySection(d: JobData): Raw | string {
+  const h = d.history;
+  if (!h.rows.length) return "";
+  return html`<h3>Your history with this company <span class="count">${h.rows.length}</span></h3>
+    ${h.notes.map((n) => html`<p class="small warn">${n}</p>`)}
+    <ul class="related">${h.rows.map(
+      (r) => html`<li><a href="/job/${r.jobId}">${r.title}</a> <span class="badge">${STAGE_LABELS[r.stage] ?? r.stage}</span> <span class="muted small">${r.appliedAt ? `applied ${r.appliedAt.slice(0, 10)}` : ""}${r.closed ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
+    )}</ul>`;
 }
 
 function peopleSection(ctx: PageContext, d: JobData): Raw | string {
@@ -666,6 +678,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
       </form>
       ${interviewsSection(ctx, d)}
       ${offerSection(ctx, d)}
+      ${historySection(d)}
       ${peopleSection(ctx, d)}
       ${d.events.length ? html`<h3>Timeline</h3><ol class="timeline">${d.events.map((e) => html`<li><b>${STAGE_LABELS[e.stage as Stage] ?? e.stage}</b> <span class="muted">${new Date(e.at).toLocaleString()}</span>${e.note ? html`<div>${e.note}</div>` : ""}</li>`)}</ol>` : ""}
       ${d.related.length ? html`<h3>Same role elsewhere</h3><ul class="related">${d.related.map((r) => html`<li><a href="/job/${r.id}">${r.source}</a> <span class="muted">${r.closedAt ? `closed ${new Date(r.closedAt).toLocaleDateString()}` : r.duplicateOf ? "duplicate" : "open"} · first seen ${new Date(r.firstSeen).toLocaleDateString()}</span></li>`)}</ul>` : ""}

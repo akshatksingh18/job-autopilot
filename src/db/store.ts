@@ -32,6 +32,7 @@ import { readRequirements, requirementRead, type AnswerBankEntry, type KitKind }
 import type { PayBenchmark, RequirementRead } from "../core/types.ts";
 import { payBenchmark, type LcaGroup } from "../core/pay.ts";
 import type { LcaAggregate } from "../sources/lca.ts";
+import type { CompanyApplication } from "../core/history.ts";
 import type { Connection, ContactRow } from "../core/contacts.ts";
 import type { Offer, OfferInput, OfferRow } from "../core/offers.ts";
 import type { Interview, InterviewInput, InterviewKind, InterviewOutcome, UpcomingInterview } from "../core/interviews.ts";
@@ -1179,6 +1180,31 @@ export class Store {
   /** Other postings that share this job's dedupe key: duplicates and earlier closed reposts. */
   relatedJobs(job: JobRecord): JobRecord[] {
     return (this.db.prepare("select j.*, null as stage from jobs j where dedupe_key = ? and id != ? order by first_seen").all(job.dedupeKey, job.id) as Row[]).map(toRecord);
+  }
+
+  /** Other applications at the same employer (or its alias), excluding this job and its duplicates. */
+  companyApplications(job: JobRecord, aliases?: Record<string, string>): CompanyApplication[] {
+    const alias = aliasFor(job.company, aliases);
+    const keys = new Set([employerKey(job.company), ...(alias ? [employerKey(alias)] : [])].filter((k) => k.length >= 2));
+    if (!keys.size) return [];
+    const rows = this.db
+      .prepare(
+        `select j.id, j.title, j.company, j.closed_at, a.stage, a.applied_at,
+           (select max(e.at) from stage_events e where e.job_id = j.id and e.stage = 'rejected') as rejected_at
+         from jobs j join applications a on a.job_id = j.id
+         where j.id != ? and j.dedupe_key != ? and a.stage not in ('dismissed', 'saved')`,
+      )
+      .all(job.id, job.dedupeKey) as Row[];
+    return rows
+      .filter((r) => keys.has(employerKey(String(r.company))))
+      .map((r) => ({
+        jobId: Number(r.id),
+        title: String(r.title),
+        stage: String(r.stage) as Stage,
+        appliedAt: (r.applied_at as string | null) ?? null,
+        rejectedAt: (r.rejected_at as string | null) ?? null,
+        closed: r.closed_at !== null && r.closed_at !== undefined,
+      }));
   }
 
   counts(): { open: number; closed: number; duplicates: number; companies: number; newToday: number } {
