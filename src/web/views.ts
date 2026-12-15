@@ -132,6 +132,12 @@ export interface InboxData {
   newSinceSeen: number;
   /** How many imported contacts work at a company. */
   knows: (company: string) => number;
+  /** How many other roles at the job's employer are already tracked as applications. */
+  appliedHere: (job: JobRecord) => number;
+}
+
+function appliedBadge(n: number): Raw | string {
+  return n ? html` · <span class="badge" title="You have tracked ${n} other application${n === 1 ? "" : "s"} at this employer">Applied here${n > 1 ? ` ×${n}` : ""}</span>` : "";
 }
 
 function knowsBadge(n: number): Raw | string {
@@ -177,7 +183,7 @@ ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a
   ${d.jobs.map(
     (j) => html`<tr class="${j.score?.blocked ? "dim" : ""}">
       <td>${scoreBar(j.score)}</td>
-      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${knowsBadge(d.knows(j.company))}</div>
+      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${knowsBadge(d.knows(j.company))}</div>
         ${j.score?.flags.length ? html`<div class="flags">${j.score.flags.map((f) => html`<span class="flag">${f}</span>`)}</div>` : ""}</td>
       <td>${j.remote ? html`<span class="badge">Remote</span> ` : j.workplace === "hybrid" ? html`<span class="badge">Hybrid</span> ` : ""}<span class="muted">${j.locationText}</span></td>
       <td class="nowrap">${age(j)}</td>

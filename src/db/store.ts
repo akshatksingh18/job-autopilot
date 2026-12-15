@@ -1207,6 +1207,14 @@ export class Store {
       }));
   }
 
+  /** Tracked applications (not saved or dismissed) as employer key and dedupe key, for the inbox marker. */
+  appliedEmployers(): { key: string; dedupeKey: string }[] {
+    const rows = this.db
+      .prepare("select j.company, j.dedupe_key from jobs j join applications a on a.job_id = j.id where a.stage not in ('dismissed', 'saved')")
+      .all() as Row[];
+    return rows.map((r) => ({ key: employerKey(String(r.company)), dedupeKey: String(r.dedupe_key) }));
+  }
+
   counts(): { open: number; closed: number; duplicates: number; companies: number; newToday: number } {
     const r = this.db
       .prepare(

@@ -83,7 +83,8 @@ signing in to job sites for the user, and solving captchas.
 - **Inbox:** stat tiles (open, new in 24 hours, companies, applied, interviewing, duplicates
   merged), tabs per saved search with counts, a New / All open / Dismissed view, a text filter,
   one-click Save or Dismiss, an "H-1B n new" badge, and "New" markers on jobs first seen since
-  the last "Mark all seen".
+  the last "Mark all seen", and an "Applied here ×n" badge on untracked jobs at an employer where
+  you already track n other applications (reposts of the same job excluded).
 - **Saved searches:** standing filters (keywords, title keywords, exclusions, remote-only, maximum
   age, minimum score, hide blocked, sponsorship evidence, sources), seeded from `config.json` and
   edited in the UI. "Sponsorship evidence" keeps jobs whose posting says it sponsors or whose

@@ -175,6 +175,15 @@ export function createApp(state: AppState): App {
       return (alias ? counts.get(employerKey(alias)) : undefined) ?? counts.get(employerKey(company)) ?? 0;
     };
   };
+  /** How many other roles at a job's employer (or its alias) are already tracked as applications. */
+  const appliedFn = () => {
+    const rows = state.store.appliedEmployers();
+    return (job: JobRecord) => {
+      const alias = aliasFor(job.company, state.config.employerAliases);
+      const keys = new Set([employerKey(job.company), ...(alias ? [employerKey(alias)] : [])].filter((k) => k.length >= 2));
+      return rows.filter((r) => keys.has(r.key) && r.dedupeKey !== job.dedupeKey).length;
+    };
+  };
   const rescore = (ids?: number[]) => state.store.rescoreAll(state.profile, { employerAliases: state.config.employerAliases, resume: state.resume, ids });
 
   const h1bTask = (label: string, run: () => Promise<H1bImportResult> | H1bImportResult) => {
@@ -264,6 +273,7 @@ export function createApp(state: AppState): App {
             seenAt,
             newSinceSeen,
             knows: knowsFn(),
+            appliedHere: appliedFn(),
           }),
         );
       },

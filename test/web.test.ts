@@ -460,3 +460,13 @@ test("the job page shows your history with the same employer and a reapply cauti
   assert.match(page, /rejected for &quot;Data Scientist&quot; 5 days ago/);
   assert.match(await (await fetch(`${base}/job/${a.id}`)).text(), /Your history with this company/, "each job sees the other");
 });
+
+test("the inbox marks untracked jobs at an employer you already applied to", async () => {
+  const a = store.listJobs({ text: "Data Scientist", includeInactive: true })[0]!;
+  store.setStage(a.id, "applied");
+  store.upsertListing({ listingKey: "greenhouse:acme-extra", complete: false, jobs: [raw({ externalId: "3", title: "Platform Analyst", descriptionText: "SQL." })] });
+  const inbox = await (await fetch(`${base}/?view=all&q=Platform%20Analyst`)).text();
+  assert.match(inbox, /Applied here ×2<\/span>/);
+  const own = await (await fetch(`${base}/?view=all&q=Data%20Scientist`)).text();
+  assert.doesNotMatch(own, /Applied here/, "a tracked job shows its stage instead");
+});
