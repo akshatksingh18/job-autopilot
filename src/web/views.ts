@@ -1,5 +1,6 @@
 // Server-rendered pages. Plain layout: neutral surfaces, one accent, data shown as bars and badges.
 
+import { canFollowUp, followUpDraft } from "../core/cadence.ts";
 import { referralNote, type Connection } from "../core/contacts.ts";
 import type { CompanyHistory } from "../core/history.ts";
 import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
@@ -197,7 +198,12 @@ ${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${
   return layout(ctx, "Inbox", body);
 }
 
-export function todayPage(ctx: PageContext, d: Digest, days: number): string {
+/** Follow-up and snooze buttons for an application row on Today. */
+function quietActions(ctx: PageContext, jobId: number, stage: string): Raw {
+  return html`${canFollowUp(stage) ? html`<form method="post" action="/job/${jobId}/followed-up" class="inline">${csrfField(ctx)}<button class="small">I followed up</button></form> ` : ""}<form method="post" action="/job/${jobId}/snooze" class="inline">${csrfField(ctx)}<span class="muted small">Snooze</span> ${[3, 7, 14].map((n) => html`<button name="days" value="${n}" class="small ghost">${n}d</button> `)}</form>`;
+}
+
+export function todayPage(ctx: PageContext, d: Digest, days: number, senderName?: string): string {
   const choices: [number, string][] = [
     [1, "Past day"],
     [3, "Past 3 days"],
@@ -229,7 +235,7 @@ ${d.awaitingOutcome.length ? html`<section class="panel"><h2>Interview outcomes 
 ${d.interviewsSoon.length ? html`<section class="panel"><h2>Interviews this week <span class="count">${d.interviewsSoon.length}</span></h2>
   <table class="list compact">${d.interviewsSoon.map((i) => html`<tr><td class="nowrap">${interviewWhen(i.at)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}${i.withWhom ? ` · ${i.withWhom}` : ""}</td></tr>`)}</table></section>` : ""}
 ${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span class="count">${d.followUpsDue.length}</span></h2>
-  <table class="list compact">${d.followUpsDue.map((f) => html`<tr><td>${jobLink(f.jobId, f.title, f.company)}</td><td class="muted nowrap">${STAGE_LABELS[f.stage as Stage] ?? f.stage}</td><td class="muted nowrap">due ${f.date}</td></tr>`)}</table></section>` : ""}
+  <table class="list compact">${d.followUpsDue.map((f) => html`<tr><td>${jobLink(f.jobId, f.title, f.company)}</td><td class="muted nowrap">${STAGE_LABELS[f.stage as Stage] ?? f.stage}</td><td class="muted nowrap">due ${f.date}</td><td class="nowrap">${quietActions(ctx, f.jobId, f.stage)}</td></tr>`)}</table></section>` : ""}
 ${d.newMatches.length ? html`<section class="panel"><h2>New matches <span class="count">${d.newMatches.length}</span></h2>
   <table class="list compact">${d.newMatches.slice(0, 25).map((j) => html`<tr><td>${scoreBar(j.score)}</td><td class="full">${jobLink(j.id, j.title, j.company)}</td><td>${visaBadge(j)}</td><td class="nowrap">${stageButtons(ctx, j, "/today")}</td></tr>`)}</table>
   ${d.newMatches.length > 25 ? html`<p class="muted small">${d.newMatches.length - 25} more in the <a href="/">Inbox</a>.</p>` : ""}</section>` : ""}
@@ -237,8 +243,9 @@ ${d.closedTracked.length ? html`<section class="panel"><h2>Saved jobs that close
   <p class="muted small">The posting disappeared from its board. Apply elsewhere or move them out of the pipeline.</p>
   <table class="list compact">${d.closedTracked.map((j) => html`<tr><td>${jobLink(j.id, j.title, j.company)}</td><td class="muted nowrap">${j.stage ? STAGE_LABELS[j.stage] : ""}</td><td class="muted nowrap">closed ${(j.closedAt ?? "").slice(0, 10)}</td></tr>`)}</table></section>` : ""}
 ${d.quiet.length ? html`<section class="panel"><h2>Quiet applications <span class="count">${d.quiet.length}</span></h2>
-  <table class="list compact">${d.quiet.map((n) => html`<tr><td>${jobLink(n.history.jobId, n.history.title, n.history.company)}</td><td class="muted nowrap">${STAGE_LABELS[n.history.stage]} · ${n.quietDays} days quiet</td><td class="muted small">${n.advice}</td></tr>`)}</table>
-  <p class="muted small">Set a follow-up date on the job to quiet a row until then. The app never sends anything for you.</p></section>` : ""}
+  <table class="list compact">${d.quiet.map((n) => html`<tr><td>${jobLink(n.history.jobId, n.history.title, n.history.company)}</td><td class="muted nowrap">${STAGE_LABELS[n.history.stage]} · ${n.quietDays} days quiet</td><td class="muted small">${n.advice}${n.sent ? ` Followed up ${n.sent === 1 ? "once" : `${n.sent} times`}.` : ""}
+    <details><summary class="small">Follow-up note</summary><textarea readonly rows="9">${followUpDraft(n.history, senderName)}</textarea></details></td><td class="nowrap">${quietActions(ctx, n.history.jobId, n.history.stage)}</td></tr>`)}</table>
+  <p class="muted small">Copy the note, send it yourself, then press "I followed up". The app never sends anything for you.</p></section>` : ""}
 ${d.stale.length ? html`<section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
   <table class="list compact">${d.stale.map((h) => html`<tr><td>${jobLink(h.jobId, h.title, h.company)}</td><td class="muted nowrap">since ${h.updatedAt.slice(0, 10)}</td>
     <td><form method="post" action="/job/${h.jobId}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="stage" value="ghosted"><input type="hidden" name="back" value="/today"><button class="small ghost">Mark no response</button></form></td></tr>`)}</table></section>` : ""}`;

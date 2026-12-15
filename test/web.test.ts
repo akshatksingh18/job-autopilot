@@ -314,6 +314,26 @@ test("Today page, daily digest notification and its settings", async () => {
   assert.equal((await post("/notify", { csrf }, { origin: base })).status, 303);
 });
 
+test("quiet applications can be followed up or snoozed from Today", async () => {
+  const job = store.listJobs({ text: "Data Scientist", includeInactive: true })[0]!;
+  store.setStage(job.id, "screening", undefined, new Date(Date.now() - 9 * 86_400_000).toISOString());
+  store.db.prepare("update applications set next_action_at = null where job_id = ?").run(job.id);
+  const body = await (await fetch(`${base}/today`)).text();
+  assert.match(body, /Follow-up note[\s\S]*Subject: Following up: Data Scientist/);
+  assert.match(body, new RegExp(`action="/job/${job.id}/followed-up"`));
+  const changed = store.application(job.id)!.updatedAt;
+  for (let i = 0; i < 2; i++) assert.equal((await post(`/job/${job.id}/followed-up`, { csrf }, { origin: base })).status, 303);
+  assert.equal(store.stageEvents(job.id).filter((e) => e.note === "Followed up").length, 1, "one record a day");
+  assert.equal(store.application(job.id)!.updatedAt, changed, "silence keeps counting");
+  assert.ok(store.application(job.id)!.nextActionAt! > new Date().toISOString().slice(0, 10));
+  assert.doesNotMatch(await (await fetch(`${base}/today`)).text(), /Quiet applications <span/);
+  assert.equal((await post(`/job/${job.id}/snooze`, { csrf, days: "5" }, { origin: base })).status, 400);
+  assert.equal((await post(`/job/${job.id}/snooze`, { csrf, days: "14" }, { origin: base })).status, 303);
+  assert.equal(store.application(job.id)!.nextActionAt, new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10));
+  assert.equal(store.recordFollowUp(999_999, 7), false);
+  store.setStage(job.id, "applied");
+});
+
 test("the extension's fill report moves a new job to Applying, with a token and JSON only", async () => {
   const materials = await (await fetch(`${base}/materials`)).text();
   const token = /Pairing token <input value="([^"]+)"/.exec(materials)?.[1] ?? "";

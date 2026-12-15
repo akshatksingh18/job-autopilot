@@ -27,6 +27,7 @@ import { scoreJob } from "../core/score.ts";
 import type { SponsorHistory } from "../core/types.ts";
 import type { AppHistory } from "../core/insights.ts";
 import type { FollowUp } from "../core/export.ts";
+import { canFollowUp, FOLLOW_UP_NOTE } from "../core/cadence.ts";
 import { employerKey, employerKeys, type H1bRow } from "../sources/h1b.ts";
 import { readRequirements, requirementRead, type AnswerBankEntry, type KitKind } from "../ai/kit.ts";
 import type { PayBenchmark, RequirementRead } from "../core/types.ts";
@@ -1266,6 +1267,30 @@ export class Store {
     });
   }
 
+  /**
+   * Records that the user chased an application and hides it until `nextDays` from now. The stage
+   * and its last-change time stay, so the employer's silence keeps counting. One record per day;
+   * false when the job is not at a stage worth chasing.
+   */
+  recordFollowUp(jobId: number, nextDays: number, now = new Date().toISOString()): boolean {
+    const app = this.application(jobId);
+    if (!app || !canFollowUp(app.stage)) return false;
+    this.tx(() => {
+      const today = this.db
+        .prepare("select 1 from stage_events where job_id = ? and note = ? and substr(at, 1, 10) = ?")
+        .get(jobId, FOLLOW_UP_NOTE, now.slice(0, 10));
+      if (!today) this.db.prepare("insert into stage_events (job_id, stage, at, note) values (?, ?, ?, ?)").run(jobId, app.stage, now, FOLLOW_UP_NOTE);
+      this.snooze(jobId, nextDays, now);
+    });
+    return true;
+  }
+
+  /** Sets the follow-up date `days` from now; false when the job has no application. */
+  snooze(jobId: number, days: number, now = new Date().toISOString()): boolean {
+    const due = new Date(Date.parse(now) + days * 86_400_000).toISOString().slice(0, 10);
+    return Number(this.db.prepare("update applications set next_action_at = ? where job_id = ?").run(due, jobId).changes) > 0;
+  }
+
   /** Every application with its job facts and stage timeline, for analytics. */
   applicationHistories(): AppHistory[] {
     const rows = this.db
@@ -1274,10 +1299,10 @@ export class Store {
          from applications a join jobs j on j.id = a.job_id where a.stage != 'dismissed'`,
       )
       .all() as Row[];
-    const events = new Map<number, { stage: string; at: string }[]>();
-    for (const e of this.db.prepare("select job_id, stage, at from stage_events order by at, id").all() as Row[]) {
+    const events = new Map<number, AppHistory["events"]>();
+    for (const e of this.db.prepare("select job_id, stage, at, note from stage_events order by at, id").all() as Row[]) {
       const id = Number(e.job_id);
-      events.set(id, [...(events.get(id) ?? []), { stage: String(e.stage), at: String(e.at) }]);
+      events.set(id, [...(events.get(id) ?? []), { stage: String(e.stage), at: String(e.at), note: s(e.note) }]);
     }
     const versions = new Map<number, string>();
     for (const v of this.db.prepare("select job_id, version from sent_materials where version is not null order by created_at desc, id desc").all() as Row[]) {

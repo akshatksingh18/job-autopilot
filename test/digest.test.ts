@@ -73,7 +73,7 @@ test("the digest window and the once-a-day rule", () => {
   assert.equal(digestDue({ hour: 9, notify: false, lastDay: undefined, now: at(10) }), false, "notifications off");
 });
 
-import { nudges } from "../src/core/cadence.ts";
+import { followUpDraft, followUpsSent, nudges, FOLLOW_UP_NOTE } from "../src/core/cadence.ts";
 
 const hist = (jobId: number, stage: "applied" | "screening" | "interviewing" | "rejected", quiet: number, nextActionAt: string | null = null) => ({
   jobId, title: `Role ${jobId}`, company: "Globex", source: "lever" as const, score: 70, visa: "unknown" as const, sponsorInitial: null,
@@ -94,4 +94,22 @@ test("quiet applications reach the digest, its text and notice", () => {
   assert.equal(d.quiet.length, 1);
   assert.equal(digestNotice(d)?.title, "Today: 1 quiet application");
   assert.match(digestText(d), /Quiet applications \(1\)\n {2}8d quiet {2}Role 2 — Globex {2}#2/);
+});
+
+test("recorded follow-ups change the advice and reset when the stage moves", () => {
+  const sent = (stage: string) => ({ stage, at: daysAgo(9), note: FOLLOW_UP_NOTE });
+  const one = { ...hist(1, "applied", 8), events: [sent("applied")] };
+  const two = { ...hist(2, "screening", 8), events: [sent("screening"), sent("screening")] };
+  const moved = { ...hist(3, "interviewing", 6), events: [sent("screening"), { stage: "interviewing", at: daysAgo(6), note: null }] };
+  assert.equal(followUpsSent(moved), 0);
+  const list = nudges([one, two, moved], { now: NOW });
+  assert.deepEqual(list.map((n) => [n.history.jobId, n.kind, n.sent]), [[1, "second", 1], [2, "close", 2], [3, "timeline", 0]]);
+});
+
+test("a follow-up draft fits the stage and is signed when a name is known", () => {
+  const applied = followUpDraft({ stage: "applied", title: "ML Engineer", company: "Globex", appliedAt: "2030-01-02T10:00:00.000Z" }, "Sam Example");
+  assert.match(applied, /^Subject: Following up: ML Engineer\n/);
+  assert.match(applied, /I applied for the ML Engineer role at Globex on 2030-01-02/);
+  assert.match(applied, /Thank you,\nSam Example$/);
+  assert.match(followUpDraft({ stage: "screening", title: "ML Engineer", company: "Globex", appliedAt: null }), /next step[\s\S]*Thank you,$/);
 });

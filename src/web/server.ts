@@ -167,6 +167,8 @@ export function createApp(state: AppState): App {
   };
 
   const persistConfig = () => state.persist && saveConfig(state.config);
+  /** The name that signs copy-only notes. */
+  const senderName = () => [state.profile.contact?.preferredName || state.profile.contact?.firstName, state.profile.contact?.lastName].filter(Boolean).join(" ");
   /** How many imported contacts work at a company, through its employer alias too. */
   const knowsFn = () => {
     const counts = state.store.contactCounts();
@@ -302,7 +304,7 @@ export function createApp(state: AppState): App {
             history: companyHistory(state.store.companyApplications(job, state.config.employerAliases)),
             contacts: state.store.contactsAt(job.company, state.config.employerAliases),
             contactTotal: state.store.contactTotal(),
-            senderName: [state.profile.contact?.preferredName || state.profile.contact?.firstName, state.profile.contact?.lastName].filter(Boolean).join(" "),
+            senderName: senderName(),
           }),
         );
       },
@@ -579,6 +581,27 @@ export function createApp(state: AppState): App {
     },
     {
       method: "POST",
+      re: /^\/job\/(\d+)\/followed-up$/,
+      fn: ({ res }, m) => {
+        const days = state.config.followUpDays || 7;
+        flash = state.store.recordFollowUp(Number(m[1]), days)
+          ? `Follow-up recorded; this application comes back in ${days} day${days === 1 ? "" : "s"}.`
+          : "That job is not at a stage to follow up on.";
+        redirect(res, "/today");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/snooze$/,
+      fn: ({ res, form }, m) => {
+        const days = Number(form.get("days"));
+        if (![3, 7, 14].includes(days)) return send(res, 400, errorPage(page("today"), 400, "Snooze for 3, 7 or 14 days."));
+        flash = state.store.snooze(Number(m[1]), days) ? `Snoozed for ${days} days.` : "That job is not in the pipeline.";
+        redirect(res, "/today");
+      },
+    },
+    {
+      method: "POST",
       re: /^\/goal$/,
       fn: ({ res, form }) => {
         const n = Number(form.get("weeklyGoal"));
@@ -598,7 +621,7 @@ export function createApp(state: AppState): App {
       fn: ({ res, url }) => {
         const days = [1, 3, 7].includes(Number(url.searchParams.get("days"))) ? Number(url.searchParams.get("days")) : 1;
         const since = new Date(Date.now() - days * 86_400_000).toISOString();
-        send(res, 200, todayPage(page("today"), digestFrom(state.store, state.config, since), days));
+        send(res, 200, todayPage(page("today"), digestFrom(state.store, state.config, since), days, senderName()));
       },
     },
     {

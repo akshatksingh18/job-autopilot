@@ -16,7 +16,7 @@ export interface AppHistory {
   appliedAt: string | null;
   updatedAt: string;
   nextActionAt: string | null;
-  events: { stage: string; at: string }[];
+  events: { stage: string; at: string; note?: string | null }[];
   /** The resume version first recorded as sent for this job, if any. */
   resumeVersion?: string | null | undefined;
 }

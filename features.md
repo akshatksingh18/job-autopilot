@@ -77,7 +77,11 @@ signing in to job sites for the user, and solving captchas.
   in-progress jobs whose posting closed, quiet applications that merit a nudge (applied 7+ days,
   screening 7+, interviewing 5+ days unchanged, with a one-line suggestion each: first or second
   check-in, ask for status or timeline, or a last ask when quiet for `staleDays`; hidden while a
-  follow-up date is ahead), and applications that look ghosted. The same digest
+  follow-up date is ahead), and applications that look ghosted. Follow-up and quiet rows can be
+  snoozed 3, 7 or 14 days, and at the applied, screening and interviewing stages marked "I
+  followed up", which notes it on the timeline and hides the row for `followUpDays` (7 when 0)
+  without restarting the quiet count; two unanswered follow-ups change the advice to letting it
+  rest. Each quiet row has a short note for its stage to copy and send yourself. The same digest
   comes as one desktop notification a day after `digestHour` while `serve` runs (Sources page
   setting; needs `notify`), or from `digest --notify`, which an OS scheduler can run; it covers
   the time since the last digest, at most a week. A weekly goal (`weeklyGoal`, default 10, edited
