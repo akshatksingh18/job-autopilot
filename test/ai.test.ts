@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { claudeArgs, DEFAULT_AI, parseCliResult, subscriptionEnv } from "../src/ai/claude.ts";
 import { checkClaim, numbersIn, quoteFound, unsupportedNumbers } from "../src/ai/evidence.ts";
 import { scoreJob } from "../src/core/score.ts";
+import { nextInterview, prepPrompt, readPrep, readThanks, thanksPrompt } from "../src/ai/kit.ts";
 import { coverage, requirementRead, isSensitiveQuestion, kitInputHash, readAnswers, readBullets, readCover, readRequirements, runKit, splitQuestions } from "../src/ai/kit.ts";
 import { PROFILE, record } from "./helpers.ts";
 
@@ -96,4 +97,37 @@ test("drafting needs a resume", async () => {
   await assert.rejects(runKit("bullets", record(), { run, model: "sonnet", profile: PROFILE, resume: " ", bank: [] }), /master resume/);
   const r = await runKit("requirements", record(), { run, model: "sonnet", profile: PROFILE, resume: "", bank: [] });
   assert.equal(r.kind, "requirements");
+});
+
+test("prep briefs and thank-you notes are re-checked locally", () => {
+  const job = { ...record(), description: "You will own model serving and mentor engineers." };
+  const iv = { id: 3, jobId: job.id, at: "2026-01-06T10:00", minutes: 60, kind: "technical" as const, withWhom: "Sam Example", location: "", notes: "Discussed ranking", outcome: null };
+  assert.match(prepPrompt(job, undefined, RESUME, iv), /The next round is a technical interview of 60 minutes\./);
+  assert.match(prepPrompt(job, undefined, RESUME, undefined), /No round is scheduled yet/);
+  const p = readPrep(
+    {
+      focus: ["serving", 7],
+      questions: [{ question: "How do you serve models?", kind: "technical", basis: "own model serving" }, { question: "Q2", kind: "weird", basis: "invented text here" }],
+      stories: [
+        { requirement: "ranking", point: "Built a ranking model that raised click-through by 12%", evidence: "raised click-through by 12%" },
+        { requirement: "leadership", point: "Led 9 engineers", evidence: "Led a team of 4 engineers" },
+      ],
+      gaps: [{ requirement: "Go", approach: "Be direct." }, { requirement: "", approach: "x" }],
+      askThem: ["What is on-call like?"],
+    },
+    job,
+    RESUME,
+    iv,
+  );
+  assert.equal(p.round, "Technical");
+  assert.deepEqual(p.focus, ["serving"]);
+  assert.deepEqual(p.questions.map((q) => [q.kind, q.grounded]), [["technical", true], ["role", false]]);
+  assert.deepEqual(p.stories.map((s) => s.ok), [true, false]);
+  assert.equal(p.gaps.length, 1);
+  assert.ok(thanksPrompt(job, RESUME, iv).includes("Discussed ranking"));
+  const t = readThanks({ subject: "Thanks", paragraphs: ["Thank you.", "I raised click-through by 30%."], claims: [{ claim: "raised click-through", evidence: "raised click-through by 12%" }] }, job, RESUME, iv);
+  assert.equal(t.interviewId, 3);
+  assert.equal(t.text, "Thank you.\n\nI raised click-through by 30%.");
+  assert.match(t.problems[0] ?? "", /uses 30%/);
+  assert.deepEqual(nextInterview([{ ...iv, at: "2026-01-01T09:00" }, { ...iv, id: 4, at: "2026-01-09T09:00", outcome: "cancelled" as const }, { ...iv, id: 5, at: "2026-01-08T09:00" }], "2026-01-05T00:00")?.id, 5);
 });

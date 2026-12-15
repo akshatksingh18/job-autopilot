@@ -9,7 +9,7 @@ import { join } from "node:path";
 import type { Config } from "../config.ts";
 import { PROJECT_ROOT, normalizeProfile, saveConfig, saveProfile, saveResume } from "../config.ts";
 import { cliRunner, type AiRunner } from "../ai/claude.ts";
-import { coverage, KIT_KINDS, kitInputHash, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements } from "../ai/kit.ts";
+import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements } from "../ai/kit.ts";
 import type { AtsKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
 import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { DEFAULT_SPEC, matches } from "../core/search.ts";
@@ -196,7 +196,7 @@ export function createApp(state: AppState): App {
   const kitData = (job: JobRecord) => {
     const outputs = state.store.kitOutputs(job.id);
     const k = { model: state.config.ai.model, resume: state.resume, bank: state.store.answerBank() };
-    const stale = KIT_KINDS.filter((kind) => kind !== "answers" && outputs[kind] && outputs[kind].inputHash !== kitInputHash(kind, job, { ...k, model: outputs[kind].model }));
+    const stale = KIT_KINDS.filter((kind) => !ONE_OFF_KINDS.includes(kind) && outputs[kind] && outputs[kind].inputHash !== kitInputHash(kind, job, { ...k, model: outputs[kind].model }));
     const req = outputs.requirements?.output as Requirements | undefined;
     return {
       aiEnabled: state.config.ai.enabled,
@@ -206,6 +206,7 @@ export function createApp(state: AppState): App {
       coverage: req ? coverage(req, state.profile, state.resume) : [],
       sent: state.store.sentMaterials(job.id),
       versions: state.store.resumeVersions().map((v) => v.name),
+      pastInterviews: state.store.interviews(job.id).filter((i) => i.at <= localStamp(new Date()) && i.outcome !== "cancelled"),
     };
   };
 
@@ -285,7 +286,7 @@ export function createApp(state: AppState): App {
     },
     {
       method: "POST",
-      re: /^\/job\/(\d+)\/kit\/(requirements|bullets|cover|answers)$/,
+      re: /^\/job\/(\d+)\/kit\/(requirements|bullets|cover|answers|prep|thanks)$/,
       fn: async ({ res, form }, m) => {
         const id = Number(m[1]);
         const kind = m[2] as KitKind;
@@ -304,7 +305,13 @@ export function createApp(state: AppState): App {
         try {
           const run = state.ai ?? cliRunner(state.config.ai);
           const req = state.store.kitOutputs(id).requirements?.output as Requirements | undefined;
-          const r = await runKit(kind, job, { run, model: state.config.ai.model, profile: state.profile, resume: state.resume, bank: state.store.answerBank() }, { req, questions: splitQuestions(form.get("questions") ?? "") });
+          const interviews = state.store.interviews(id);
+          const r = await runKit(kind, job, { run, model: state.config.ai.model, profile: state.profile, resume: state.resume, bank: state.store.answerBank() }, {
+            req,
+            questions: splitQuestions(form.get("questions") ?? ""),
+            next: nextInterview(interviews, localStamp(new Date())),
+            interview: interviews.find((i) => i.id === Number(form.get("interview"))),
+          });
           state.store.saveKitOutput(id, { kind, inputHash: r.inputHash, model: state.config.ai.model, output: r.output });
           if (kind === "requirements") rescore([id]);
         } catch (err) {

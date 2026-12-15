@@ -42,7 +42,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `config.ts` | `data/` paths, config and profile loading with validation, `init`. |
 | `ai/claude.ts` | Runs `claude -p` (Claude Code print mode) with structured output, no tools, no MCP, no settings, no saved session, and an environment without `ANTHROPIC_*` variables. |
 | `ai/evidence.ts` | Verbatim quote matching (typography-tolerant) and the numbers-must-be-in-the-quote rule. |
-| `ai/kit.ts` | Kit prompts, JSON schemas, reply validation, requirement coverage and input hashes (`KIT_VERSION`). |
+| `ai/kit.ts` | Kit prompts, JSON schemas, reply validation (resume bullets, cover note, answers, interview prep brief, thank-you note), requirement coverage and input hashes (`KIT_VERSION`). |
 | `core/apply.ts` | The fill pack for the extension: application-page URL to stored job, the answers allowed into forms. |
 | `web/` | HTTP server, escaped HTML templates (`html.ts`), page views and static CSS/JS. |
 | `extension/` (outside `src/`) | Manifest V3 browser extension: `classify.js` (pure field classifier, also loaded by the tests), `content.js` (button, filling, panel in a closed shadow root), `background.js` (the only part that calls the app), `options.*`. |

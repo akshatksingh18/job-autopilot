@@ -17,6 +17,15 @@ async function fakeAi(req: AiRequest): Promise<unknown> {
   aiCalls.push(req);
   const props = (req.schema as { properties: Record<string, unknown> }).properties;
   if ("mustHave" in props) return { mustHave: ["Python", "Rust"], niceToHave: [], mustSkills: ["Python", "Rust"], niceSkills: [], minYears: 2, degree: null, sponsorship: "offered", clearance: false, travel: null, onCall: false, summary: "Builds models." };
+  if ("focus" in props)
+    return {
+      focus: ["model serving"],
+      questions: [{ question: "How do you ship models?", kind: "technical", basis: "machine learning" }, { question: "Tell me about a hard call", kind: "behavioral", basis: "not in the posting text" }],
+      stories: [{ requirement: "Python", point: "Shipped PyTorch models used by 3 teams", evidence: "Shipped PyTorch models used by 3 teams" }],
+      gaps: [{ requirement: "Rust", approach: "Say you have not used it in production." }],
+      askThem: ["What does the first quarter look like?"],
+    };
+  if ("subject" in props) return { subject: "Thank you", paragraphs: ["Thanks for <b>the chat</b>.", "I shipped models used by 7 teams."], claims: [] };
   if ("bullets" in props)
     return {
       bullets: [
@@ -395,4 +404,24 @@ test("an offer is recorded from the job page, moves the stage and shows on Pipel
   await post(`/job/${job.id}/offer`, { csrf, action: "remove" }, { origin: base });
   assert.equal(store.offer(job.id), undefined);
   assert.doesNotMatch(await (await fetch(`${base}/pipeline`)).text(), /Offers <span class="count">/);
+});
+
+test("an interview prep brief and a thank-you note are drafted on the job page and checked", async () => {
+  const [job] = store.listJobs({ text: "Data Scientist", includeInactive: true });
+  const id = job!.id;
+  const page0 = await (await fetch(`${base}/job/${id}`)).text();
+  assert.match(page0, /After an interview added above has taken place/);
+  assert.equal((await post(`/job/${id}/kit/prep`, { csrf }, { origin: base })).status, 303);
+  const iv = store.addInterview(id, { at: "2020-01-06T10:00", minutes: 30, kind: "screen", withWhom: "", location: "", notes: "Talked about model serving" });
+  assert.equal((await post(`/job/${id}/kit/thanks`, { csrf, interview: String(iv) }, { origin: base })).status, 303);
+  assert.ok(aiCalls.at(-1)!.prompt.includes("Talked about model serving"), "the interview notes reach the prompt");
+  const page = await (await fetch(`${base}/job/${id}`)).text();
+  assert.match(page, /They will probe:<\/b> model serving/);
+  assert.match(page, /<b>Not found in the posting:<\/b>/);
+  assert.match(page, /Your talking points \(1\/1 verified\)/);
+  assert.match(page, /Subject: Thank you\n\nThanks for &lt;b&gt;the chat/);
+  assert.match(page, /The note uses 7/);
+  assert.equal((await post(`/job/${id}/kit/thanks`, { csrf, interview: "99999" }, { origin: base })).status, 303);
+  assert.match(await (await fetch(`${base}/job/${id}`)).text(), /Pick the interview to thank them for/);
+  store.removeInterview(id, iv);
 });

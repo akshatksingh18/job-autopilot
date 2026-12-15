@@ -10,7 +10,7 @@ import type { Board, DiscoveredBoard } from "../sources/ats.ts";
 import type { FetchRun, SponsorLeader } from "../db/store.ts";
 import type { Insights, Segment } from "../core/insights.ts";
 import type { Config } from "../config.ts";
-import type { AnswerBankEntry, AnswersDraft, BulletsDraft, CoverDraft, KitKind, Requirements } from "../ai/kit.ts";
+import type { AnswerBankEntry, AnswersDraft, BulletsDraft, CoverDraft, KitKind, PrepBrief, Requirements, ThanksDraft } from "../ai/kit.ts";
 import type { ResumeVersion, SentRecord, StoredKit } from "../db/store.ts";
 import { LCA_PAGE } from "../sources/lca.ts";
 import type { AiConfig } from "../ai/claude.ts";
@@ -216,7 +216,7 @@ ${d.offerDeadlines.length ? html`<section class="panel"><h2>Offer deadlines <spa
   <table class="list compact">${d.offerDeadlines.map((o) => html`<tr><td class="nowrap">${o.deadline}</td><td>${jobLink(o.jobId, o.title, o.company)}</td><td class="muted nowrap">${usd(o.base)} base</td></tr>`)}</table>
   <p class="muted small"><a href="/pipeline">Compare offers on Pipeline</a>.</p></section>` : ""}
 ${d.awaitingOutcome.length ? html`<section class="panel"><h2>Interview outcomes to record <span class="count">${d.awaitingOutcome.length}</span></h2>
-  <table class="list compact">${d.awaitingOutcome.map((i) => html`<tr><td class="nowrap">${interviewWhen(i.at)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}</td><td><a href="/job/${i.jobId}#interviews" class="small">Record</a></td></tr>`)}</table>
+  <table class="list compact">${d.awaitingOutcome.map((i) => html`<tr><td class="nowrap">${interviewWhen(i.at)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}</td><td class="nowrap"><a href="/job/${i.jobId}#interviews" class="small">Record</a> · <a href="/job/${i.jobId}#prep" class="small">Thank-you note</a></td></tr>`)}</table>
   <p class="muted small">A short thank-you note the same day is still worth sending; the app never sends it for you.</p></section>` : ""}
 ${d.interviewsSoon.length ? html`<section class="panel"><h2>Interviews this week <span class="count">${d.interviewsSoon.length}</span></h2>
   <table class="list compact">${d.interviewsSoon.map((i) => html`<tr><td class="nowrap">${interviewWhen(i.at)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}${i.withWhom ? ` · ${i.withWhom}` : ""}</td></tr>`)}</table></section>` : ""}
@@ -344,6 +344,8 @@ export interface KitData {
   sent: SentRecord[];
   /** Names of saved resume versions, for tagging what was sent. */
   versions: string[];
+  /** Interviews that have happened (not cancelled), for the thank-you note. */
+  pastInterviews: Interview[];
 }
 
 export const SENT_KINDS = ["resume", "cover note", "answers", "other"] as const;
@@ -422,12 +424,44 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
         ${a.answer ? html`<div class="muted small">${a.ok ? `From your ${a.basis}` : html`<b>Not verified:</b> ${a.problems.join("; ")}`}: “${a.evidence}”</div>` : ""}</li>`)}</ul>
       ${sentForm(ctx, jobId, "answers", answers.answers.map((a) => `${a.question}\n${a.answer}`).join("\n\n"), applied, k.versions)}`
     : html`<p class="muted small">Answers come from your answer bank first, then your resume. Salary, demographic and criminal-history questions are always left to you.</p>`}
+  ${prepSection(ctx, jobId, k, canDraft)}
   <h3>What was sent</h3>
   ${k.sent.length
     ? html`<ul class="sent">${k.sent.map((s) => html`<li><details><summary><b>${s.kind}</b>${s.version ? html` · ${s.version}` : ""} <span class="muted small">${new Date(s.createdAt).toLocaleString()} · ${s.contentHash.slice(0, 10)}</span></summary><pre class="sentbody">${s.content}</pre></details></li>`)}</ul>`
     : html`<p class="muted small">Nothing recorded yet. Records are permanent, so you can see later exactly what each company received.</p>`}
   <details><summary class="small">Record something else</summary>${sentForm(ctx, jobId, "other", "", applied, k.versions)}</details>
 </section>`;
+}
+
+function prepSection(ctx: PageContext, jobId: number, k: KitData, canDraft: boolean): Raw {
+  const prep = k.outputs.prep?.output as PrepBrief | undefined;
+  const thanks = k.outputs.thanks?.output as ThanksDraft | undefined;
+  const thanksFor = thanks ? k.pastInterviews.find((i) => i.id === thanks.interviewId) : undefined;
+  return html`<h3 id="prep">Interview prep ${kitButton(ctx, jobId, "prep", prep ? "Draft again" : "Draft a prep brief", canDraft)}</h3>
+  ${prep
+    ? html`${madeWith(k.outputs.prep, k.stale.includes("prep"))}${prep.round ? html` <span class="badge">for the ${prep.round.toLowerCase()}</span>` : ""}
+      ${prep.focus.length ? html`<p><b>They will probe:</b> ${prep.focus.join(" · ")}</p>` : ""}
+      <details open><summary class="small">Likely questions (${prep.questions.length})</summary>
+        <ul class="claims">${prep.questions.map((q) => html`<li>${q.question} <span class="badge">${q.kind}</span>
+          <div class="muted small">${q.grounded ? html`From the posting: “${q.basis}”` : html`<b>Not found in the posting:</b> “${q.basis}”`}</div></li>`)}</ul></details>
+      <details open><summary class="small">Your talking points (${prep.stories.filter((s) => s.ok).length}/${prep.stories.length} verified)</summary>
+        <ul class="claims">${prep.stories.map((s) => html`<li class="${s.ok ? "" : "unverified"}">${s.text}
+          <div class="muted small">${s.ok ? "From your resume" : html`<b>Not verified:</b> ${s.problems.join("; ")}`}: “${s.evidence}”${s.requirement ? ` · for ${s.requirement}` : ""}</div></li>`)}</ul></details>
+      ${prep.gaps.length ? html`<details><summary class="small">Gaps and how to handle them honestly (${prep.gaps.length})</summary>
+        <ul>${prep.gaps.map((g) => html`<li><b>${g.requirement}</b>: ${g.approach}</li>`)}</ul></details>` : ""}
+      ${prep.askThem.length ? html`<details><summary class="small">Questions to ask them (${prep.askThem.length})</summary><ul>${prep.askThem.map((q) => html`<li>${q}</li>`)}</ul></details>` : ""}`
+    : html`<p class="muted small">Likely questions tied to the posting, talking points from your resume (each checked against it), honest answers for gaps and questions to ask, tuned to the next scheduled round.</p>`}
+  <h3>Thank-you note</h3>
+  ${k.pastInterviews.length
+    ? html`<form method="post" action="/job/${jobId}/kit/thanks" class="inline">${csrfField(ctx)}
+        <select name="interview">${k.pastInterviews.map((i) => html`<option value="${i.id}" ${raw(thanks?.interviewId === i.id ? "selected" : "")}>${interviewWhen(i.at)} · ${INTERVIEW_KINDS[i.kind]}</option>`)}</select>
+        <button ${raw(canDraft ? "" : "disabled")}>${thanks ? "Draft again" : "Draft a thank-you note"}</button></form>
+      ${thanks
+        ? html`${madeWith(k.outputs.thanks, false)}${thanksFor ? html` <span class="muted small">for ${interviewWhen(thanksFor.at)}</span>` : ""}
+          ${thanks.problems.map((p) => html`<p class="small warn">${p}</p>`)}
+          <label>Copy, edit and send it yourself <textarea rows="${Math.min(14, thanks.text.split("\n").length + 3)}">${thanks.subject ? `Subject: ${thanks.subject}\n\n` : ""}${thanks.text}</textarea></label>`
+        : html`<p class="muted small">Uses the prep notes you wrote on the interview (what you discussed) and only facts from your resume. The app never sends it.</p>`}`
+    : html`<p class="muted small">After an interview added above has taken place, draft a short thank-you note here.</p>`}`;
 }
 
 export interface MaterialsData {

@@ -3,7 +3,7 @@
 A local-first job-search autopilot for one person's own search. It watches companies' public applicant-tracking-system (ATS) job boards and a few free
 feeds. It scores each job against a local profile with an explanation, flags work-authorisation
 signals (sponsorship, OPT, citizenship, clearance, E-Verify), merges duplicates, spots reposts and
-tracks applications. An opt-in application kit drafts evidence-checked resume bullets, cover
+tracks applications. An opt-in application kit drafts evidence-checked interview prep briefs, thank-you notes, resume bullets, cover
 notes and answers through the local Claude Code CLI on the user's subscription. It never applies
 to a job on its own. Repository: public `akshatksingh18/job-autopilot`.
 
