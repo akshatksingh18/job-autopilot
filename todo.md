@@ -3,12 +3,12 @@
 Open work only, highest priority first. Each iteration is analysed, built, pushed and checked in CI
 before the next starts.
 
-## Next: daily rhythm
+## Next: form filler, step two
 
-- A daily digest (local notification, optional email to self).
-- Form filler, step two: custom dropdowns (React selects on Greenhouse and Ashby), Workday-style
-  multi-page forms, and recording on the job's timeline that the form was filled. Needs checks on
-  live forms, since the tests use a mock page.
+- Custom dropdowns (React selects on Greenhouse and Ashby) and Workday-style multi-page forms.
+  Needs checks on live forms, since the tests use a mock page.
+- Email digest to self: needs a mail endpoint and stored credentials, so it waits for the owner's
+  approval of that endpoint.
 
 ## Sponsorship depth
 

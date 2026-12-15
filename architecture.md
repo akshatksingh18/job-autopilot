@@ -32,6 +32,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/pay.ts` | Pay benchmark for a job from an employer's LCA groups. |
 | `employers.ts` | Downloading and importing H-1B files, and importing LCA workbooks, shared by the CLI and web UI. |
 | `notify.ts` | Desktop notifications per platform, with text passed as data. |
+| `core/digest.ts` | The daily digest (new matches, follow-ups due, closed saved jobs, likely ghosted), its notice and text, its window and once-a-day rule. |
 | `sources/feeds.ts` | Remotive, Arbeitnow and HN parsers, with per-feed minimum intervals. |
 | `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log. |
 | `refresh.ts` | One refresh cycle, the detail-call prefilter, new-match alerts and saved-search seeding. |
@@ -139,6 +140,12 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   the data. Labels are classified by plain rules (tested without a browser) rather than by Claude,
   so filling is instant, free and predictable; unmatched fields are listed for the user.
 
+- **The digest is a page plus one notification, not email.** Mail to self would need SMTP
+  credentials or a mail service (a new network endpoint and a stored secret). A local page and a
+  once-a-day desktop notification cover the need with nothing leaving the computer; the
+  `digest --notify` command lets an OS scheduler deliver it when the server is not running. The
+  last delivery is kept in meta (`digest_last_at`, `digest_last_day`).
+
 ## Data model
 
 - `jobs`: one row per (source, external id); posting fields, enrichment (`salary` and `visa` as
@@ -185,6 +192,10 @@ sent with bounded concurrency (6 by default).
 
 ## Security
 
+- `/api/` routes are the only ones that skip the CSRF token and Origin check: they need the bearer
+  token (no cookies are involved), and POSTs there accept only `application/json`, which a web
+  page cannot send cross-origin without a preflight the server never answers. `POST
+  /api/fill/log` can only move a known new or saved job to "Applying".
 - The fill API (`GET /api/fill?url=`) answers only with `Authorization: Bearer <pairing token>`,
   compared in constant time. The token is random, stored in the database's meta table, shown on
   Materials and replaceable there. The API sends no CORS headers, so web pages cannot read it;

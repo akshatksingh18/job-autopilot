@@ -1,0 +1,69 @@
+// Synthetic test data only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildDigest, digestDue, digestNotice, digestSince, digestText, localDay } from "../src/core/digest.ts";
+import type { ScoreResult } from "../src/core/types.ts";
+import { NOW, daysAgo, record } from "./helpers.ts";
+
+const score = (total: number, blocked = false) => ({ total, blocked, parts: [], flags: [] }) as unknown as ScoreResult;
+
+const input = {
+  open: [
+    record({ title: "Fresh strong" }, { id: 1, firstSeen: daysAgo(0.5), score: score(85) }),
+    record({ title: "Fresh weak" }, { id: 2, firstSeen: daysAgo(0.5), score: score(40) }),
+    record({ title: "Old strong" }, { id: 3, firstSeen: daysAgo(3), score: score(90) }),
+    record({ title: "Fresh blocked" }, { id: 4, firstSeen: daysAgo(0.5), score: score(95, true) }),
+    record({ title: "Fresh but saved" }, { id: 5, firstSeen: daysAgo(0.5), score: score(88), stage: "saved" }),
+    record({ title: "Fresher strong" }, { id: 6, firstSeen: daysAgo(0.2), score: score(92) }),
+  ],
+  tracked: [
+    record({ title: "Saved, closed today" }, { id: 7, stage: "saved", closedAt: daysAgo(0.3) }),
+    record({ title: "Saved, closed long ago" }, { id: 8, stage: "saved", closedAt: daysAgo(10) }),
+    record({ title: "Applying, open" }, { id: 9, stage: "applying" }),
+  ],
+  followUps: [
+    { jobId: 10, title: "Due role", company: "Acme", stage: "applied", date: "2026-06-14", url: "" },
+    { jobId: 11, title: "Later role", company: "Acme", stage: "applied", date: "2026-06-20", url: "" },
+  ],
+  histories: [
+    {
+      jobId: 12, title: "Quiet role", company: "Beta", source: "lever" as const, score: 70, visa: "unknown" as const, sponsorInitial: null,
+      stage: "applied" as const, appliedAt: daysAgo(30), updatedAt: daysAgo(30), nextActionAt: null, events: [], resumeVersion: null,
+    },
+  ],
+  alertScore: 70,
+  staleDays: 21,
+};
+
+test("the digest gathers new strong matches, due follow-ups, closed saved jobs and ghosted applications", () => {
+  const d = buildDigest(input, daysAgo(1), NOW);
+  assert.deepEqual(d.newMatches.map((j) => j.title), ["Fresher strong", "Fresh strong"]);
+  assert.deepEqual(d.followUpsDue.map((f) => f.title), ["Due role"]);
+  assert.deepEqual(d.closedTracked.map((j) => j.title), ["Saved, closed today"]);
+  assert.deepEqual(d.stale.map((h) => h.title), ["Quiet role"]);
+  const n = digestNotice(d, "http://127.0.0.1:4517/today");
+  assert.equal(n?.title, "Today: 2 new matches, 1 follow-up due, 1 saved job closed, 1 likely ghosted");
+  assert.match(n?.body ?? "", /^Follow up: Due role — Acme\n92 · Fresher strong/);
+  assert.equal(n?.url, "http://127.0.0.1:4517/today");
+  assert.match(digestText(d), /Follow-ups due \(1\)\n {2}2026-06-14 {2}Due role — Acme {2}#10/);
+});
+
+test("an empty digest stays quiet", () => {
+  const d = buildDigest({ ...input, open: [], tracked: [], followUps: [], histories: [] }, daysAgo(1), NOW);
+  assert.equal(digestNotice(d), undefined);
+  assert.match(digestText(d), /^Nothing needs you since /);
+});
+
+test("the digest window and the once-a-day rule", () => {
+  assert.equal(digestSince(undefined, NOW), daysAgo(1));
+  assert.equal(digestSince(daysAgo(2), NOW), daysAgo(2));
+  assert.equal(digestSince(daysAgo(30), NOW), daysAgo(7), "capped to a week");
+  assert.equal(digestSince("garbage", NOW), daysAgo(1));
+  const at = (h: number) => new Date(2026, 5, 15, h, 30);
+  assert.equal(digestDue({ hour: 9, notify: true, lastDay: undefined, now: at(8) }), false, "before the hour");
+  assert.equal(digestDue({ hour: 9, notify: true, lastDay: undefined, now: at(9) }), true);
+  assert.equal(digestDue({ hour: 9, notify: true, lastDay: localDay(at(9)), now: at(15) }), false, "already shown today");
+  assert.equal(digestDue({ hour: 9, notify: true, lastDay: "2026-06-14", now: at(10) }), true);
+  assert.equal(digestDue({ hour: null, notify: true, lastDay: undefined, now: at(10) }), false, "off");
+  assert.equal(digestDue({ hour: 9, notify: false, lastDay: undefined, now: at(10) }), false, "notifications off");
+});

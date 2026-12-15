@@ -25,6 +25,8 @@ export interface Config {
   alertScore: number;
   /** Show a desktop notification when a refresh finds new jobs at or above `alertScore`. */
   notify: boolean;
+  /** Local hour (0-23) for the once-a-day digest notification while `serve` runs; null = off. */
+  digestHour: number | null;
   /** Days after applying when a follow-up date is set automatically (0 = off). */
   followUpDays: number;
   /** Days without a stage change after which an applied job is listed as likely ghosted. */
@@ -57,6 +59,7 @@ const DEFAULT_CONFIG: Config = {
   employerAliases: {},
   alertScore: 70,
   notify: false,
+  digestHour: null,
   followUpDays: 7,
   staleDays: 21,
   ai: DEFAULT_AI,
@@ -122,6 +125,7 @@ export function normalizeConfig(input: unknown): Config {
     employerAliases,
     alertScore: typeof c.alertScore === "number" ? Math.max(0, Math.min(100, c.alertScore)) : DEFAULT_CONFIG.alertScore,
     notify: c.notify === true,
+    digestHour: typeof c.digestHour === "number" && Number.isInteger(c.digestHour) && c.digestHour >= 0 && c.digestHour <= 23 ? c.digestHour : null,
     followUpDays: typeof c.followUpDays === "number" ? Math.max(0, Math.min(90, Math.round(c.followUpDays))) : DEFAULT_CONFIG.followUpDays,
     staleDays: typeof c.staleDays === "number" ? Math.max(1, Math.min(365, Math.round(c.staleDays))) : DEFAULT_CONFIG.staleDays,
     ai: {

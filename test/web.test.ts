@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { Store } from "../src/db/store.ts";
-import { createApp } from "../src/web/server.ts";
+import { createApp, type App } from "../src/web/server.ts";
 import { normalizeConfig } from "../src/config.ts";
 import { PROFILE, raw } from "./helpers.ts";
 import type { AiRequest } from "../src/ai/claude.ts";
@@ -32,6 +32,7 @@ let base = "";
 let csrf = "";
 let store: Store;
 let close: () => void;
+let app: App;
 
 before(async () => {
   store = new Store(":memory:");
@@ -44,7 +45,7 @@ before(async () => {
     ],
   });
   store.rescoreAll(PROFILE);
-  const app = createApp({ store, config: normalizeConfig({}), profile: PROFILE, resume: "", persist: false, ai: fakeAi, notifier: async (n) => void notices.push(n) });
+  app = createApp({ store, config: normalizeConfig({}), profile: PROFILE, resume: "", persist: false, ai: fakeAi, notifier: async (n) => void notices.push(n) });
   await new Promise<void>((r) => app.server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   csrf = app.csrf;
@@ -283,4 +284,39 @@ test("profile form saves contact details and work authorisation", async () => {
   const body = await (await fetch(`${base}/profile`)).text();
   assert.match(body, /name="c_firstName" value="Sam"/);
   assert.match(body, /<option value="yes" selected>/);
+});
+
+test("Today page, daily digest notification and its settings", async () => {
+  const body = await (await fetch(`${base}/today?days=7`)).text();
+  assert.match(body, /<title>Today/);
+  assert.match(body, /class="tab on" href="\/today\?days=7"/);
+  assert.equal((await post("/notify", { csrf, enabled: "on", digestHour: "0" }, { origin: base })).status, 303);
+  assert.match(await (await fetch(`${base}/sources`)).text(), /<option value="0" selected>at 00:00/);
+  assert.equal((await post("/notify", { csrf, enabled: "on", digestHour: "99" }, { origin: base })).status, 303);
+  assert.doesNotMatch(await (await fetch(`${base}/sources`)).text(), /<option value="\d+" selected>at/, "invalid hour turns it off");
+  assert.equal((await post("/notify", { csrf, enabled: "on", digestHour: "0" }, { origin: base })).status, 303);
+  store.setStage(store.listJobs({ text: "Data Scientist", includeInactive: true })[0]!.id, "applied");
+  store.db.prepare("update applications set next_action_at = '2000-01-01'").run();
+  const before = notices.length;
+  assert.equal(await app.digestTick(new Date()), true);
+  assert.match(notices[before]!.title, /^Today: .*follow-up/);
+  assert.equal(await app.digestTick(new Date()), false, "once a day");
+  assert.equal((await post("/notify", { csrf }, { origin: base })).status, 303);
+});
+
+test("the extension's fill report moves a new job to Applying, with a token and JSON only", async () => {
+  const materials = await (await fetch(`${base}/materials`)).text();
+  const token = /Pairing token <input value="([^"]+)"/.exec(materials)?.[1] ?? "";
+  const [job] = store.listJobs({ text: "ML Engineer" });
+  store.setStage(job!.id, "saved");
+  const log = (body: unknown, t = token, type = "application/json") =>
+    fetch(`${base}/api/fill/log`, { method: "POST", headers: { authorization: `Bearer ${t}`, "content-type": type, origin: "chrome-extension://abc" }, body: JSON.stringify(body) });
+  const page = `https://job-boards.greenhouse.io/acme/jobs/${job!.externalId}`;
+  assert.equal((await log({ url: page, filled: 3 }, "nope")).status, 401);
+  assert.equal((await log({ url: page, filled: 3 }, token, "application/x-www-form-urlencoded")).status, 415);
+  assert.deepEqual(await (await log({ url: "https://example.com/", filled: 3 })).json(), { recorded: false });
+  assert.deepEqual(await (await log({ url: page, filled: 3 })).json(), { recorded: true, stage: "applying" });
+  assert.equal(store.application(job!.id)?.stage, "applying");
+  assert.equal((await log({ url: page, filled: 3 })).status, 200);
+  assert.equal(store.application(job!.id)?.stage, "applying", "later stages are left alone");
 });

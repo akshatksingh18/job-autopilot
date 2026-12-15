@@ -15,7 +15,8 @@ import { computeInsights } from "./core/insights.ts";
 import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
 import { LCA_PAGE } from "./sources/lca.ts";
 import { desktopNotifier, matchNotice } from "./notify.ts";
-import { createApp } from "./web/server.ts";
+import { createApp, digestFrom } from "./web/server.ts";
+import { digestNotice, digestSince, digestText, localDay } from "./core/digest.ts";
 
 const HELP = `Job Autopilot: a local job-search radar.
 
@@ -30,6 +31,10 @@ Commands
   add-board <ats> <token> [company]
                                Watch a board (ats: greenhouse | lever | ashby |
                                smartrecruiters | recruitee | workable)
+  digest [--days n] [--notify] What needs you today: follow-ups due, new matches, saved
+                               jobs that closed, likely ghosted (default: since the
+                               last digest, at most a week); --notify also shows it
+                               as a desktop notification and marks it delivered
   insights                     Application funnel, response rates and likely-ghosted jobs
   ai-check                     Check that Claude Code answers on your subscription login
   ai-read [--min-score n] [--limit n]
@@ -90,12 +95,17 @@ async function main(argv: string[]): Promise<number> {
       await new Promise<void>((resolve) => app.server.listen(port, "127.0.0.1", resolve));
       console.log(`Job Autopilot on http://127.0.0.1:${port}  (Ctrl+C to stop)`);
       let timer: NodeJS.Timeout | undefined;
+      // The daily digest is checked every ten minutes; it shows once a day after config.digestHour.
+      const digestTimer = setInterval(() => void app.digestTick(), 600_000);
+      void app.digestTick();
+      if (config.notify && config.digestHour !== null) console.log(`Daily digest after ${String(config.digestHour).padStart(2, "0")}:00.`);
       if (hours > 0) {
         timer = setInterval(() => void app.refreshNow(), hours * 3_600_000);
         console.log(`Refreshing every ${hours}h while running.`);
       }
       const stop = () => {
         if (timer) clearInterval(timer);
+        clearInterval(digestTimer);
         app.server.close();
         store.close();
         process.exit(0);
@@ -187,6 +197,24 @@ async function main(argv: string[]): Promise<number> {
       }
       for (const j of jobs.slice(0, Number(values.limit ?? 25))) {
         console.log(`${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company} [${j.locationText || "?"}] ${VISA_LABELS[j.visa.status]}  #${j.id}`);
+      }
+      store.close();
+      return 0;
+    }
+    case "digest": {
+      const { values } = parseArgs({ args: rest, options: { days: { type: "string" }, notify: { type: "boolean" } } });
+      const store = openStore();
+      const config = loadConfig();
+      const now = new Date();
+      const days = values.days ? Number(values.days) : NaN;
+      const since = Number.isFinite(days) && days > 0 ? new Date(now.getTime() - Math.min(days, 30) * 86_400_000).toISOString() : digestSince(store.meta("digest_last_at"), now.getTime());
+      const d = digestFrom(store, config, since, now.getTime());
+      console.log(digestText(d));
+      if (values.notify) {
+        store.setMeta("digest_last_day", localDay(now));
+        store.setMeta("digest_last_at", now.toISOString());
+        const notice = digestNotice(d);
+        if (notice) await desktopNotifier(notice).catch((err: Error) => console.log(`Notification failed: ${err.message}`));
       }
       store.close();
       return 0;

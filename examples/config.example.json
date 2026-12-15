@@ -25,6 +25,7 @@
   "server": { "port": 4517, "refreshHours": 0 },
   "alertScore": 70,
   "notify": false,
+  "digestHour": null,
   "followUpDays": 7,
   "staleDays": 21,
   "employerAliases": {},

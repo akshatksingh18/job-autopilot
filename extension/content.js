@@ -187,6 +187,16 @@
         }
         msg.append(sub, ul);
       }
+      if (job && filled.length) {
+        // Puts the job in the app's pipeline as "Applying" (only if it was new or saved).
+        chrome.runtime.sendMessage({ type: "jap-log", url: location.href, filled: filled.length }, (r) => {
+          if (chrome.runtime.lastError || !r || !r.recorded) return;
+          const done = document.createElement("div");
+          done.className = "muted";
+          done.textContent = "Marked as Applying in Job Autopilot.";
+          msg.append(done);
+        });
+      }
     });
   });
 

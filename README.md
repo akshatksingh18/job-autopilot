@@ -10,7 +10,9 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Ar
   says nothing about sponsorship;
 - compares pay with the wages the employer filed on certified H-1B Labor Condition Applications
   for similar titles (public DOL data you save locally), and estimates it when a posting has none;
-- optionally shows a desktop notification when a refresh finds new strong matches;
+- optionally shows a desktop notification when a refresh finds new strong matches, and a Today
+  page (plus one notification a day) with follow-ups due, new matches, saved jobs that closed and
+  applications that look ghosted;
 - merges duplicates across sources, marks closed jobs and spots reposted roles;
 - tracks your applications through a pipeline with notes and follow-ups, shows which kinds of
   applications get answers, and exports follow-ups to your calendar;

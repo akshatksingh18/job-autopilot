@@ -13,15 +13,17 @@ import type { AnswerBankEntry, AnswersDraft, BulletsDraft, CoverDraft, KitKind, 
 import type { ResumeVersion, SentRecord, StoredKit } from "../db/store.ts";
 import { LCA_PAGE } from "../sources/lca.ts";
 import type { AiConfig } from "../ai/claude.ts";
+import { digestEmpty, type Digest } from "../core/digest.ts";
 
 export interface PageContext {
   csrf: string;
-  nav: "inbox" | "pipeline" | "insights" | "companies" | "searches" | "sources" | "materials" | "profile" | "job";
+  nav: "today" | "inbox" | "pipeline" | "insights" | "companies" | "searches" | "sources" | "materials" | "profile" | "job";
   refreshing: boolean;
   flash?: string | undefined;
 }
 
 const NAV: [PageContext["nav"], string, string][] = [
+  ["today", "Today", "/today"],
   ["inbox", "Inbox", "/"],
   ["pipeline", "Pipeline", "/pipeline"],
   ["insights", "Insights", "/insights"],
@@ -177,6 +179,36 @@ ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a
 </table>
 ${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${d.total}. Narrow with a search or filter.</p>` : ""}`;
   return layout(ctx, "Inbox", body);
+}
+
+export function todayPage(ctx: PageContext, d: Digest, days: number): string {
+  const choices: [number, string][] = [
+    [1, "Past day"],
+    [3, "Past 3 days"],
+    [7, "Past week"],
+  ];
+  const jobLink = (id: number, title: string, company: string) => html`<a href="/job/${id}">${title}</a> <span class="muted">· ${company}</span>`;
+  const body = html`
+<section class="stats">
+  <div><b>${d.followUpsDue.length}</b><span>follow-ups due</span></div>
+  <div><b>${d.newMatches.length}</b><span>new matches</span></div>
+  <div><b>${d.closedTracked.length}</b><span>saved jobs closed</span></div>
+  <div><b>${d.stale.length}</b><span>likely ghosted</span></div>
+</section>
+<div class="tabs">${choices.map(([n, label]) => html`<a class="tab ${n === days ? "on" : ""}" href="/today?days=${n}">${label}</a>`)}</div>
+${digestEmpty(d) ? html`<p class="empty">Nothing needs you. New matches show up here after a refresh.</p>` : ""}
+${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span class="count">${d.followUpsDue.length}</span></h2>
+  <table class="list compact">${d.followUpsDue.map((f) => html`<tr><td>${jobLink(f.jobId, f.title, f.company)}</td><td class="muted nowrap">${STAGE_LABELS[f.stage as Stage] ?? f.stage}</td><td class="muted nowrap">due ${f.date}</td></tr>`)}</table></section>` : ""}
+${d.newMatches.length ? html`<section class="panel"><h2>New matches <span class="count">${d.newMatches.length}</span></h2>
+  <table class="list compact">${d.newMatches.slice(0, 25).map((j) => html`<tr><td>${scoreBar(j.score)}</td><td class="full">${jobLink(j.id, j.title, j.company)}</td><td>${visaBadge(j)}</td><td class="nowrap">${stageButtons(ctx, j, "/today")}</td></tr>`)}</table>
+  ${d.newMatches.length > 25 ? html`<p class="muted small">${d.newMatches.length - 25} more in the <a href="/">Inbox</a>.</p>` : ""}</section>` : ""}
+${d.closedTracked.length ? html`<section class="panel"><h2>Saved jobs that closed <span class="count">${d.closedTracked.length}</span></h2>
+  <p class="muted small">The posting disappeared from its board. Apply elsewhere or move them out of the pipeline.</p>
+  <table class="list compact">${d.closedTracked.map((j) => html`<tr><td>${jobLink(j.id, j.title, j.company)}</td><td class="muted nowrap">${j.stage ? STAGE_LABELS[j.stage] : ""}</td><td class="muted nowrap">closed ${(j.closedAt ?? "").slice(0, 10)}</td></tr>`)}</table></section>` : ""}
+${d.stale.length ? html`<section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
+  <table class="list compact">${d.stale.map((h) => html`<tr><td>${jobLink(h.jobId, h.title, h.company)}</td><td class="muted nowrap">since ${h.updatedAt.slice(0, 10)}</td>
+    <td><form method="post" action="/job/${h.jobId}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="stage" value="ghosted"><input type="hidden" name="back" value="/today"><button class="small ghost">Mark no response</button></form></td></tr>`)}</table></section>` : ""}`;
+  return layout(ctx, "Today", body);
 }
 
 export interface JobData {
@@ -601,9 +633,10 @@ export function sourcesPage(ctx: PageContext, d: SourcesData): string {
     <h2>Notifications</h2>
     <form method="post" action="/notify" class="inline">${csrfField(ctx)}
       <label class="check"><input type="checkbox" name="enabled" ${raw(d.config.notify ? "checked" : "")}> Desktop notification when a refresh finds new jobs scoring ${d.config.alertScore}+</label>
+      <label>Daily digest <select name="digestHour"><option value="">Off</option>${Array.from({ length: 24 }, (_, h) => html`<option value="${h}" ${raw(d.config.digestHour === h ? "selected" : "")}>at ${String(h).padStart(2, "0")}:00</option>`)}</select></label>
       <button class="small">Save</button></form>
     <form method="post" action="/notify" class="inline">${csrfField(ctx)}<input type="hidden" name="test" value="1"><button class="small ghost">Send a test</button></form>
-    <p class="muted small">Shown by Windows, macOS or Linux while the app is running with scheduled refresh (<code>serve --refresh</code>) or after <code>fetch</code>. Clicking it opens the inbox. Nothing leaves this computer.</p>
+    <p class="muted small">Shown by Windows, macOS or Linux while the app is running with scheduled refresh (<code>serve --refresh</code>) or after <code>fetch</code>. Clicking it opens the inbox. The daily digest (what the Today page shows) comes once a day after the chosen hour while <code>serve</code> runs, or from <code>digest --notify</code>. Nothing leaves this computer.</p>
     <h2>Employer H-1B data</h2>
     ${d.h1b.years.length
       ? html`<table class="list compact"><thead><tr><th>Fiscal year</th><th>Employers</th><th>New-employment approvals</th></tr></thead>${d.h1b.years.map((y) => html`<tr><td>FY${y.year}</td><td>${y.employers}</td><td>${y.initial}</td></tr>`)}</table>`

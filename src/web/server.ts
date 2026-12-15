@@ -20,6 +20,7 @@ import { employerKey } from "../sources/h1b.ts";
 import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
 import { fillAnswers, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
+import { buildDigest, digestDue, digestNotice, digestSince, localDay, type Digest } from "../core/digest.ts";
 import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
 import { computeInsights } from "../core/insights.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
@@ -37,6 +38,7 @@ import {
   profilePage,
   searchesPage,
   sourcesPage,
+  todayPage,
   type PageContext,
 } from "./views.ts";
 
@@ -61,6 +63,7 @@ interface Ctx {
   res: ServerResponse;
   url: URL;
   form: URLSearchParams;
+  json?: unknown;
 }
 
 const STATIC: Record<string, { type: string; file: string }> = {
@@ -76,7 +79,31 @@ const SECURITY_HEADERS = {
   "cache-control": "no-store",
 };
 
-export function createApp(state: AppState): { server: Server; csrf: string; refreshNow: () => Promise<RefreshSummary | undefined> } {
+export interface App {
+  server: Server;
+  csrf: string;
+  refreshNow: () => Promise<RefreshSummary | undefined>;
+  /** Shows the daily digest notification when it is due; returns whether one was shown. */
+  digestTick: (now?: Date) => Promise<boolean>;
+}
+
+/** The digest from the store since a moment. */
+export function digestFrom(store: Store, config: Config, since: string, now = Date.now()): Digest {
+  return buildDigest(
+    {
+      open: store.listJobs(),
+      tracked: store.listJobs({ includeInactive: true, stages: ["saved", "applying"] }),
+      followUps: store.followUps(),
+      histories: store.applicationHistories(),
+      alertScore: config.alertScore,
+      staleDays: config.staleDays,
+    },
+    since,
+    now,
+  );
+}
+
+export function createApp(state: AppState): App {
   const csrf = randomBytes(18).toString("base64url");
   let refreshing: Promise<RefreshSummary> | undefined;
   let flash: string | undefined;
@@ -116,6 +143,11 @@ export function createApp(state: AppState): { server: Server; csrf: string; refr
     let t = state.store.meta("fill_token");
     if (!t) state.store.setMeta("fill_token", (t = randomBytes(24).toString("base64url")));
     return t;
+  };
+  const tokenOk = (req: IncomingMessage) => {
+    const given = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1] ?? "";
+    const want = fillToken();
+    return given.length === want.length && timingSafeEqual(Buffer.from(given), Buffer.from(want));
   };
   const redirect = (res: ServerResponse, to: string) => {
     const safe = to.startsWith("/") && !to.startsWith("//") ? to : "/";
@@ -304,13 +336,26 @@ export function createApp(state: AppState): { server: Server; csrf: string; refr
       },
     },
     {
+      method: "POST",
+      re: /^\/api\/fill\/log$/,
+      fn: ({ req, res, json }) => {
+        if (!tokenOk(req)) return sendJson(res, 401, { error: "Pairing token missing or wrong; copy it from the Materials page." });
+        const body = json && typeof json === "object" ? (json as Record<string, unknown>) : {};
+        const filled = typeof body.filled === "number" && Number.isFinite(body.filled) ? Math.max(0, Math.min(500, Math.round(body.filled))) : 0;
+        const ref = jobRefFromUrl(typeof body.url === "string" ? body.url : "");
+        const job = ref ? state.store.jobByExternal(ref.source, ref.externalId) : undefined;
+        if (!job || filled === 0) return sendJson(res, 200, { recorded: false });
+        // Filling a form means the application is under way; later stages are left alone.
+        if (job.stage && job.stage !== "saved") return sendJson(res, 200, { recorded: false, stage: job.stage });
+        state.store.setStage(job.id, "applying", `Form filled with the extension (${filled} field${filled === 1 ? "" : "s"}); not submitted by the app.`);
+        sendJson(res, 200, { recorded: true, stage: "applying" });
+      },
+    },
+    {
       method: "GET",
       re: /^\/api\/fill$/,
       fn: ({ req, res, url }) => {
-        const given = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1] ?? "";
-        const want = fillToken();
-        const ok = given.length === want.length && timingSafeEqual(Buffer.from(given), Buffer.from(want));
-        if (!ok) return sendJson(res, 401, { error: "Pairing token missing or wrong; copy it from the Materials page." });
+        if (!tokenOk(req)) return sendJson(res, 401, { error: "Pairing token missing or wrong; copy it from the Materials page." });
         const ref = jobRefFromUrl(url.searchParams.get("url") ?? "");
         const job = ref ? state.store.jobByExternal(ref.source, ref.externalId) : undefined;
         const drafts = job ? (state.store.kitOutputs(job.id).answers?.output as AnswersDraft | undefined)?.answers : undefined;
@@ -413,6 +458,15 @@ export function createApp(state: AppState): { server: Server; csrf: string; refr
           nextActionAt: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
         });
         redirect(res, `/job/${id}`);
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/today$/,
+      fn: ({ res, url }) => {
+        const days = [1, 3, 7].includes(Number(url.searchParams.get("days"))) ? Number(url.searchParams.get("days")) : 1;
+        const since = new Date(Date.now() - days * 86_400_000).toISOString();
+        send(res, 200, todayPage(page("today"), digestFrom(state.store, state.config, since), days));
       },
     },
     {
@@ -609,6 +663,8 @@ export function createApp(state: AppState): { server: Server; csrf: string; refr
           );
         } else {
           state.config.notify = form.has("enabled");
+          const hour = form.get("digestHour");
+          state.config.digestHour = hour && /^\d{1,2}$/.test(hour) && Number(hour) <= 23 ? Number(hour) : null;
           persistConfig();
           flash = state.config.notify ? `Notifications are on for new jobs scoring ${state.config.alertScore}+.` : "Notifications are off.";
         }
@@ -740,7 +796,17 @@ export function createApp(state: AppState): { server: Server; csrf: string; refr
         return send(res, 200, body, stat.type);
       }
       let form = new URLSearchParams();
-      if (req.method === "POST") {
+      let json: unknown;
+      if (req.method === "POST" && url.pathname.startsWith("/api/")) {
+        // Token-authenticated JSON from the extension: no cookies are involved, so no CSRF token,
+        // and the extension's own origin is expected here.
+        if (!/^application\/json\b/i.test(req.headers["content-type"] ?? "")) return send(res, 415, "JSON only", "text/plain");
+        try {
+          json = JSON.parse((await readBody(req)) || "null");
+        } catch {
+          return send(res, 400, "Bad JSON", "text/plain");
+        }
+      } else if (req.method === "POST") {
         const origin = req.headers.origin;
         if (origin && !hostOk(origin.replace(/^https?:\/\//, ""), port)) return send(res, 403, "Cross-origin request refused", "text/plain");
         form = new URLSearchParams(await readBody(req));
@@ -749,7 +815,7 @@ export function createApp(state: AppState): { server: Server; csrf: string; refr
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = url.pathname.match(r.re);
-        if (m) return await r.fn({ req, res, url, form }, m);
+        if (m) return await r.fn({ req, res, url, form, json }, m);
       }
       send(res, 404, errorPage(page("inbox"), 404, "Page not found."));
     } catch (err) {
@@ -759,5 +825,16 @@ export function createApp(state: AppState): { server: Server; csrf: string; refr
     }
   });
 
-  return { server, csrf, refreshNow };
+  const digestTick = async (now = new Date()): Promise<boolean> => {
+    if (!digestDue({ hour: state.config.digestHour, notify: state.config.notify, lastDay: state.store.meta("digest_last_day"), now })) return false;
+    const d = digestFrom(state.store, state.config, digestSince(state.store.meta("digest_last_at"), now.getTime()), now.getTime());
+    state.store.setMeta("digest_last_day", localDay(now));
+    state.store.setMeta("digest_last_at", now.toISOString());
+    const notice = digestNotice(d, state.baseUrl ? `${state.baseUrl}today` : undefined);
+    if (!notice) return false;
+    await (state.notifier ?? desktopNotifier)(notice).catch((err: Error) => console.log(`[notify] ${err.message}`));
+    return true;
+  };
+
+  return { server, csrf, refreshNow, digestTick };
 }

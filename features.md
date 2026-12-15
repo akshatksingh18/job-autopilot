@@ -70,6 +70,12 @@ signing in to job sites for the user, and solving captchas.
 
 ## Working the search
 
+- **Today page (daily digest):** what needs attention, for the past day, three days or week:
+  follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), saved or
+  in-progress jobs whose posting closed, and applications that look ghosted. The same digest
+  comes as one desktop notification a day after `digestHour` while `serve` runs (Sources page
+  setting; needs `notify`), or from `digest --notify`, which an OS scheduler can run; it covers
+  the time since the last digest, at most a week.
 - **Inbox:** stat tiles (open, new in 24 hours, companies, applied, interviewing, duplicates
   merged), tabs per saved search with counts, a New / All open / Dismissed view, a text filter,
   one-click Save or Dismiss, an "H-1B n new" badge, and "New" markers on jobs first seen since
@@ -124,7 +130,8 @@ signing in to job sites for the user, and solving captchas.
   answer bank or this job's checked Claude answers. It never presses submit and never touches
   file uploads, captchas, passwords, signatures, consent boxes or voluntary self-identification
   questions (gender, race, veteran, disability and similar). The Materials page shows the pairing
-  token it needs.
+  token it needs. After a fill on a job the app knows, a new or saved job moves to "Applying",
+  with a timeline note saying the form was filled and not submitted by the app.
 - **Sources page:** each board's open count and last fetch result (failures shown with their
   error), feed status, board discovery, adding or removing boards, the notification switch and a
   test button, the loaded H-1B years with download and import buttons, and the loaded LCA years
@@ -134,7 +141,7 @@ signing in to job sites for the user, and solving captchas.
   notification (Windows toast, macOS Notification Center, Linux `notify-send`) listing the top
   three; clicking the Windows toast opens the inbox.
 - **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `add-board`,
-  `h1b-download`, `h1b-import`, `lca-import`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
+  `h1b-download`, `h1b-import`, `lca-import`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
   matches, one at a time), `list` and `stats`.
 
 ## Privacy and safety
