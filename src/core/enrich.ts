@@ -138,8 +138,18 @@ export function annualMid(salary: Salary | null | undefined): number | undefined
   return mid;
 }
 
+/** The most a posted USD salary pays in a year; undefined when unstated or in another currency. */
+export function annualTop(salary: Salary | null | undefined): number | undefined {
+  if (!salary || (salary.currency ?? "USD").toUpperCase() !== "USD") return undefined;
+  const top = salary.max ?? salary.min;
+  if (top === undefined) return undefined;
+  if (salary.interval === "hour") return top * 2080;
+  if (salary.interval === "month") return top * 12;
+  return top;
+}
+
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 6;
+export const ENRICH_VERSION = 7;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;

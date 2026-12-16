@@ -1,7 +1,7 @@
-# Companies and people
+# Companies, people and boards
 
-What the app knows about employers and the people the user knows there. The rest of the feature
-set is in [features.md](features.md).
+What the app knows about employers, the people the user knows there and the boards and feeds it
+watches. The rest of the feature set is in [features.md](features.md).
 
 - **Referral helper:** contacts come from a CSV the user exports (a LinkedIn `Connections.csv` or
   any sheet with name and company columns) or from a `job-autopilot-contacts/1` JSON file a local
@@ -35,3 +35,17 @@ set is in [features.md](features.md).
   for aliases and shorter or unspaced forms. Each has "Find board" and "Not this one" (undone for
   all at once), and a job that came from a feed says so on its page with the same link. Adding the
   board stays the user's click.
+- **Source yield (Insights page and `insights`):** for each watched board and enabled feed, the
+  jobs ever seen (closed ones too), those no other source is showing instead, how many of those
+  score at least `alertScore`, and how many were saved, dismissed, applied to, answered and
+  interviewed for. Once a source has been seen for 21 days with nothing saved or applied to, it
+  says why it may not be worth watching: everything repeats another source, five or more of its
+  jobs were dismissed, or none scored high enough. Removing it stays the user's choice.
+- **Board health:** a watched board is flagged when its last three or more fetches all failed over
+  at least a day, or when it has listed no open job on three or more fetches for two weeks. The
+  flag shows on Sources and Today (and in the digest and its notification) with a "Find board" link
+  that searches for the company's new board; removing the old one stays the user's click.
+- **Sources page:** each board's open count and last fetch result (failures shown with their
+  error), feed status, board discovery, adding or removing boards, the notification switch and a
+  test button, the loaded H-1B years with download and import buttons, and the loaded LCA years
+  with an import button.

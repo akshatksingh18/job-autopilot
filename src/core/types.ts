@@ -194,6 +194,8 @@ export interface ScoreResult {
   flags: string[];
   /** True when a hard blocker applies (for example no sponsorship while the profile needs it). */
   blocked: boolean;
+  /** Why the job is a hard mismatch, whether or not the cap lowered the total. */
+  mismatch?: string | undefined;
   /** Latest H-1B year matched to the company, when employer data is loaded and a match exists. */
   sponsor?: SponsorSnapshot | undefined;
   /** The employer's certified LCA wages for similar titles, when LCA data is loaded and matches. */
@@ -240,6 +242,12 @@ export interface SearchSpec {
   /** Only jobs whose stated application deadline is close and not past. */
   closingSoon: boolean;
   capExempt: boolean;
+  /** Hide jobs that need more days a week at the workplace; null means no filter. */
+  maxOfficeDays: number | null;
+  /** Hide jobs whose posted USD pay tops out below this a year (unstated pay passes). */
+  minPay: number | null;
+  /** Hide jobs the score caps as a hard mismatch. */
+  hideMismatch: boolean;
   sources: SourceKind[];
 }
 

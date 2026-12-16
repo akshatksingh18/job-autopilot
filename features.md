@@ -130,12 +130,18 @@ signing in to job sites for the user, and solving captchas.
   merged), tabs per saved search with counts, a New / All open / Dismissed view, a text filter,
   one-click Save or Dismiss, an "H-1B n new" badge, and "New" markers on jobs first seen since
   the last "Mark all seen", and an "Applied here ×n" badge on untracked jobs at an employer where
-  you already track n other applications (reposts of the same job excluded).
+  you already track n other applications (reposts of the same job excluded). Rows sort by fit,
+  newest posting or highest posted USD pay (unstated last), and note the office days a week a
+  posting states.
 - **Saved searches:** standing filters (keywords, title keywords, exclusions, remote-only, maximum
-  age, minimum score, hide blocked, sponsorship evidence, closing soon, possibly cap-exempt,
-  sources), seeded from `config.json` and edited in the UI. "Sponsorship evidence" keeps jobs whose posting says it
+  age, minimum score, minimum posted pay, most office days, hide blocked, hide hard mismatches,
+  sponsorship evidence, closing soon, possibly cap-exempt, sources), seeded from `config.json` and
+  edited in the UI. "Sponsorship evidence" keeps jobs whose posting says it
   sponsors or whose employer had new-employment H-1B approvals; "closing soon" keeps jobs whose
-  stated application deadline is within 14 days and not past.
+  stated application deadline is within 14 days and not past. "Minimum pay" compares the top of a
+  posted USD range, per year; "office days" counts the posting's figure, or five for a plainly
+  onsite job, and none when remote. Both keep jobs that do not say. "Hard mismatches" are those the
+  score caps, whether or not the cap lowered the total.
 - **Days and weeks** are the computer's local calendar: follow-up dates, snoozes, "today", the
   weekly count (from Monday) and shown or exported dates do not move a day early in the evening.
 - **Suggested exclusions (Searches page):** a title word or two-word phrase found in three or more
@@ -179,12 +185,6 @@ signing in to job sites for the user, and solving captchas.
   also lists likely-ghosted applications
   (applied, unchanged for `staleDays`, default 21, with no follow-up ahead), each with a
   one-click "Mark no response". `insights` prints the pipeline figures in the CLI.
-- **Source yield (Insights page and `insights`):** for each watched board and enabled feed, the
-  jobs ever seen (closed ones too), those no other source is showing instead, how many of those
-  score at least `alertScore`, and how many were saved, dismissed, applied to, answered and
-  interviewed for. Once a source has been seen for 21 days with nothing saved or applied to, it
-  says why it may not be worth watching: everything repeats another source, five or more of its
-  jobs were dismissed, or none scored high enough. Removing it stays the user's choice.
 - **Unsaid skills (Insights page):** across the open roles saved, started or untriaged at
   `alertScore` or above (blocked ones left out, one role once), the profile skills that two or
   more postings name and the master resume never states, or states only under another name, with
@@ -209,14 +209,8 @@ signing in to job sites for the user, and solving captchas.
   rest count in Pipeline, company history, Today and Insights but are not open postings: they are
   not scored or listed in the inbox. A matching posting that a board or feed returns later takes
   over the record and its history.
-- **Board health:** a watched board is flagged when its last three or more fetches all failed over
-  at least a day, or when it has listed no open job on three or more fetches for two weeks. The
-  flag shows on Sources and Today (and in the digest and its notification) with a "Find board" link
-  that searches for the company's new board; removing the old one stays the user's click.
-- **Sources page:** each board's open count and last fetch result (failures shown with their
-  error), feed status, board discovery, adding or removing boards, the notification switch and a
-  test button, the loaded H-1B years with download and import buttons, and the loaded LCA years
-  with an import button.
+- **Boards and feeds:** what each has led to, board health and the Sources page; see
+  [companies.md](companies.md).
 - **New-match alerts:** each refresh reports new jobs scoring at least `alertScore` (default 70)
   in its CLI output and the UI's refresh message. With `notify` on, it also shows a desktop
   notification (Windows toast, macOS Notification Center, Linux `notify-send`) listing the top
@@ -229,4 +223,4 @@ signing in to job sites for the user, and solving captchas.
 
 - Everything is stored in `data/` on the computer, which Git ignores.
 - The web UI listens on this computer only; its protections are in
-  [architecture.md](architecture.md#security).
+  [security.md](security.md).

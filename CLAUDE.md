@@ -19,10 +19,12 @@ open goal in `todo.md`.
   them.
 - `interviews-offers.md` — the same for employer emails, assessments, interview rounds, offers,
   negotiation and why applications end; read before changing them.
-- `companies.md` — the same for employer pages, referral contacts and boards worth watching; read
-  before changing them.
-- `architecture.md` — modules, source choices with their terms, security, and the decisions with
-  their reasons; read before changing structure or a connector.
+- `companies.md` — the same for employer pages, referral contacts, the Sources page and how boards
+  and feeds are judged; read before changing them.
+- `architecture.md` — modules, source choices with their terms and the decisions with their
+  reasons; read before changing structure or a connector.
+- `security.md` — protections of the local server, fill API and extension; read before changing
+  routes, forms or the extension.
 - `data-model.md` — the SQLite tables; read before changing storage.
 - `todo.md` — the iteration roadmap and open work, highest priority first.
 - `package.json`, `package-lock.json`, `tsconfig.json`, `.nvmrc` — Node 24 TypeScript toolchain

@@ -1,0 +1,36 @@
+# Security
+
+How the local server and the extension are protected. The rest of the design is in
+[architecture.md](architecture.md).
+
+- `/api/` routes are the only ones that skip the CSRF token and Origin check: they need the bearer
+  token (no cookies are involved), and POSTs there accept only `application/json`, which a web
+  page cannot send cross-origin without a preflight the server never answers. `POST
+  /api/fill/log` can only move a known new or saved job to "Applying" and add form question
+  wordings (length-checked, at most 40 a report and 200 kept).
+- The fill API (`GET /api/fill?url=`) answers only with `Authorization: Bearer <pairing token>`,
+  compared in constant time. The token is random, stored in the database's meta table, shown on
+  Materials and replaceable there. The API sends no CORS headers, so web pages cannot read it;
+  only the extension's background worker (with host permission for 127.0.0.1 and localhost) calls
+  it, and its options accept only a loopback http address. The Host check still applies.
+- The extension's content scripts run only on the Greenhouse, Lever and Ashby application hosts,
+  fill only on a click, set values through the native setters with input and change events,
+  and never submit. Dropdowns are driven with synthetic pointer events on the widget and its
+  option; hidden validation inputs (`aria-hidden`, negative `tabIndex`) are skipped, and a toggle
+  button is pressed only when it cannot submit a form (no form owner, or `type="button"`). Draft
+  answers reach forms only when every evidence check passed and their basis is the resume or
+  answer bank.
+- Binds to 127.0.0.1. Requests whose Host is not `127.0.0.1:<port>` or `localhost:<port>` get
+  421, which blocks DNS rebinding.
+- POST needs the per-process CSRF token. A cross-origin Origin header gets 403. Redirect targets
+  must be same-site paths.
+- Content-Security-Policy: `default-src 'none'`, scripts and styles from self only (inline style
+  attributes are allowed for bar widths), `form-action 'self'`, `frame-ancestors 'none'`; also
+  `nosniff`, `no-referrer` and `no-store`.
+- Every interpolated value is HTML-escaped by the `html` template tag. Posting descriptions are
+  stored and shown as plain text. Links render only for http(s) URLs, with
+  `rel="noopener noreferrer"`.
+- Exports are attachments built from stored data: calendar URLs only for http(s) postings, and
+  CSV cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading quote.
+- Request bodies are capped at 1 MB. Board tokens are limited to `[A-Za-z0-9._-]` (Recruitee: a
+  lowercase DNS label), checked again before any URL is built.

@@ -19,7 +19,7 @@ import { cliRunner, type AiRunner } from "../ai/claude.ts";
 import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, readRequirements, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements, type TailorDraft } from "../ai/kit.ts";
 import type { AtsKind, FeedKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
 import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
-import { DEFAULT_SPEC, matches } from "../core/search.ts";
+import { DEFAULT_SPEC, inboxSort, matches, sortJobs } from "../core/search.ts";
 import { splitList } from "../core/text.ts";
 import { suggestExclusions } from "../core/tuning.ts";
 import { FEED_SOURCES, watchChecker, watchSuggestions, WATCH_LIMIT } from "../core/watch.ts";
@@ -168,6 +168,12 @@ export function digestFrom(store: Store, config: Config, since: string, now = Da
     since,
     now,
   );
+}
+
+/** A whole number typed into an optional field, held to 0..max; null when left empty. */
+function optionalNumber(value: string | null, max: number): number | null {
+  const n = Number(value);
+  return value?.trim() && Number.isFinite(n) ? Math.min(max, Math.max(0, Math.floor(n))) : null;
 }
 
 export function createApp(state: AppState): App {
@@ -444,6 +450,7 @@ export function createApp(state: AppState): App {
       fn: ({ res, url }) => {
         const view = url.searchParams.get("view") ?? "new";
         const text = url.searchParams.get("q") ?? "";
+        const sort = inboxSort(url.searchParams.get("sort"));
         const stages: (Stage | "new")[] | undefined = view === "new" ? ["new"] : view === "dismissed" ? ["dismissed"] : undefined;
         const all = state.store.listJobs({});
         let jobs = state.store.listJobs({ stages, text });
@@ -465,7 +472,8 @@ export function createApp(state: AppState): App {
           res,
           200,
           inboxPage(page("inbox"), {
-            jobs: jobs.slice(0, 300),
+            jobs: sortJobs(jobs, sort).slice(0, 300),
+            sort,
             total: jobs.length,
             searches: searchCounts(all.filter((j) => !j.stage)),
             activeSearch,
@@ -1104,6 +1112,9 @@ export function createApp(state: AppState): App {
           sponsorEvidence: form.has("sponsorEvidence"),
           closingSoon: form.has("closingSoon"),
           capExempt: form.has("capExempt"),
+          maxOfficeDays: optionalNumber(form.get("maxOfficeDays"), 5),
+          minPay: optionalNumber(form.get("minPay"), 10_000_000) || null,
+          hideMismatch: form.has("hideMismatch"),
           sources,
         };
         const id = Number(form.get("id")) || undefined;

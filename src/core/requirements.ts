@@ -2,6 +2,8 @@
 // whether it pays to relocate. Precision first, with the words that gave each answer. Computed from
 // the stored text, so nothing is saved.
 
+import type { JobRecord } from "./types.ts";
+
 export type DegreeLevel = "bachelor" | "master" | "phd";
 
 export interface DegreeAsked {
@@ -121,6 +123,15 @@ export function findOfficeDays(text: string): OfficeDays | undefined {
     return { days: WORDS[n] ?? Number(n), quote: tidy(m[0]) };
   }
   return undefined;
+}
+
+/**
+ * Days a week a job needs at the workplace: none when remote, the posting's own figure when it
+ * states one, five when it is plainly onsite, otherwise unknown.
+ */
+export function officeDaysNeeded(job: Pick<JobRecord, "remote" | "workplace" | "description">): number | undefined {
+  if (job.remote) return 0;
+  return findOfficeDays(job.description)?.days ?? (job.workplace === "onsite" ? 5 : undefined);
 }
 
 const PACKAGE = "(?:\\s+(?:assistance|support|package|benefits?|bonus|stipend|reimbursement|expenses|costs))?";

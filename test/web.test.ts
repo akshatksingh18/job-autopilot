@@ -889,3 +889,20 @@ test("the job page quotes the degree, office days and relocation a posting state
   assert.match(body, /<dt>Relocation<\/dt><dd>Not offered/);
   assert.match(body, /Outside your preferred cities, and the posting says/);
 });
+
+test("the inbox sorts, notes office days and saved searches keep the triage filters", async () => {
+  const body = await (await fetch(`${base}/?view=all&sort=new`)).text();
+  assert.match(body, /<option value="new" selected>Newest first/);
+  assert.match(body, /3 days a week in office/);
+  assert.match(body, /href="\/\?view=all&amp;sort=new"/);
+
+  assert.equal((await post("/searches/save", { csrf, name: "Triage", enabled: "on", minPay: "120000", maxOfficeDays: "0", hideMismatch: "on" })).status, 303);
+  const saved = () => store.listSearches().find((x) => x.name === "Triage")!;
+  assert.equal(saved().spec.minPay, 120_000);
+  assert.equal(saved().spec.maxOfficeDays, 0);
+  assert.equal(saved().spec.hideMismatch, true);
+  assert.match(await (await fetch(`${base}/searches?edit=${saved().id}`)).text(), /name="maxOfficeDays" value="0"/);
+  await post("/searches/save", { csrf, id: String(saved().id), name: "Triage", minPay: "", maxOfficeDays: "" });
+  assert.equal(saved().spec.minPay, null);
+  assert.equal(saved().spec.maxOfficeDays, null);
+});

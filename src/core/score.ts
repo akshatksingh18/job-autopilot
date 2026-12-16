@@ -348,5 +348,5 @@ export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), spon
     parts.push({ key: "cap", label: "Hard mismatch", points: cap.limit - sum, max: 0, detail: `${cap.reason}: total capped at ${cap.limit}` });
   }
   const total = cap ? Math.min(sum, cap.limit) : sum;
-  return { total: Math.max(0, Math.min(100, total)), parts, flags, blocked: visa.blocked, sponsor: sponsorSnapshot(sponsor), pay };
+  return { total: Math.max(0, Math.min(100, total)), parts, flags, blocked: visa.blocked, mismatch: cap?.reason, sponsor: sponsorSnapshot(sponsor), pay };
 }

@@ -17,6 +17,7 @@ import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult,
 import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
 import { ageDays } from "../core/score.ts";
+import type { InboxSort } from "../core/search.ts";
 import type { ExclusionSuggestion } from "../core/tuning.ts";
 import { watchReason, type WatchSuggestion } from "../core/watch.ts";
 import type { SkillGaps } from "../core/skillgaps.ts";
@@ -147,6 +148,7 @@ export interface InboxData {
   activeSearch: SavedSearch | undefined;
   view: string;
   text: string;
+  sort: InboxSort;
   counts: { open: number; closed: number; duplicates: number; companies: number; newToday: number };
   pipelineCounts: Record<string, number>;
   lastRefresh: string | undefined;
@@ -206,15 +208,29 @@ function knowsBadge(n: number): Raw | string {
   return n ? html` · <span class="badge" title="People you know there">${n} contact${n === 1 ? "" : "s"}</span>` : "";
 }
 
+const SORT_LABELS: [InboxSort, string][] = [
+  ["fit", "Best fit"],
+  ["new", "Newest first"],
+  ["pay", "Highest posted pay"],
+];
+
+/** The days a week a posting states at the workplace, under the row's location. */
+function officeNote(job: JobRecord): Raw | string {
+  if (job.remote) return "";
+  const d = findOfficeDays(job.description);
+  return d ? html`<div class="muted small" title="${d.quote}">${d.days} day${d.days === 1 ? "" : "s"} a week in office</div>` : "";
+}
+
 export function inboxPage(ctx: PageContext, d: InboxData): string {
-  const back = `/?${new URLSearchParams({ ...(d.activeSearch ? { search: String(d.activeSearch.id) } : {}), view: d.view, q: d.text })}`;
+  const sorted: Record<string, string> = d.sort === "fit" ? {} : { sort: d.sort };
+  const back = `/?${new URLSearchParams({ ...(d.activeSearch ? { search: String(d.activeSearch.id) } : {}), view: d.view, q: d.text, ...sorted })}`;
   const views: [string, string][] = [
     ["new", "New"],
     ["all", "All open"],
     ["dismissed", "Dismissed"],
   ];
   const tab = (params: Record<string, string>, label: string, on: boolean, count?: number) =>
-    html`<a class="tab ${on ? "on" : ""}" href="/?${new URLSearchParams(params).toString()}">${label}${count !== undefined ? html` <span class="count">${count}</span>` : ""}</a>`;
+    html`<a class="tab ${on ? "on" : ""}" href="/?${new URLSearchParams({ ...params, ...sorted }).toString()}">${label}${count !== undefined ? html` <span class="count">${count}</span>` : ""}</a>`;
   const body = html`
 <section class="stats">
   <div><b>${d.counts.open}</b><span>open jobs</span></div>
@@ -236,6 +252,7 @@ export function inboxPage(ctx: PageContext, d: InboxData): string {
   ${d.activeSearch ? html`<input type="hidden" name="search" value="${d.activeSearch.id}">` : ""}
   <select name="view" data-autosubmit>${views.map(([v, l]) => html`<option value="${v}" ${raw(v === d.view ? "selected" : "")}>${l}</option>`)}</select>
   <input type="search" name="q" value="${d.text}" placeholder="Filter by title, company or location">
+  <select name="sort" data-autosubmit aria-label="Sort by">${SORT_LABELS.map(([v, l]) => html`<option value="${v}" ${raw(v === d.sort ? "selected" : "")}>${l}</option>`)}</select>
   <button>Filter</button>
 </form>
 ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a href="/sources">Sources</a>, set your <a href="/profile">Profile</a>, then press Refresh now.</p>` : ""}
@@ -247,7 +264,7 @@ ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a
       <td>${scoreBar(j.score)}</td>
       <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${deadlineBadge(j)}${d.needsSponsorship ? capBadge(j) : ""}${knowsBadge(d.knows(j.company))}</div>
         ${j.score?.flags.length ? html`<div class="flags">${j.score.flags.map((f) => html`<span class="flag">${f}</span>`)}</div>` : ""}</td>
-      <td>${j.remote ? html`<span class="badge">Remote</span> ` : j.workplace === "hybrid" ? html`<span class="badge">Hybrid</span> ` : ""}<span class="muted">${j.locationText}</span></td>
+      <td>${j.remote ? html`<span class="badge">Remote</span> ` : j.workplace === "hybrid" ? html`<span class="badge">Hybrid</span> ` : ""}<span class="muted">${j.locationText}</span>${officeNote(j)}</td>
       <td class="nowrap">${age(j)}</td>
       <td>${visaBadge(j)}</td>
       <td class="nowrap">${j.stage ? "" : stageButtons(ctx, j, back)}</td>
@@ -1201,6 +1218,11 @@ function specFields(spec: SearchSpec): Raw {
     <label>Max age (days) <input type="number" min="0" name="maxAgeDays" value="${spec.maxAgeDays ?? ""}"></label>
     <label>Min score <input type="number" min="0" max="100" name="minScore" value="${spec.minScore}"></label>
   </div>
+  <div class="row">
+    <label>Min posted pay (USD a year) <input type="number" min="0" step="1000" name="minPay" value="${spec.minPay ?? ""}" placeholder="unstated pay still shows"></label>
+    <label>Most office days a week <input type="number" min="0" max="5" name="maxOfficeDays" value="${spec.maxOfficeDays ?? ""}" placeholder="any"></label>
+  </div>
+  <label class="check"><input type="checkbox" name="hideMismatch" ${raw(spec.hideMismatch ? "checked" : "")}> Hide hard mismatches (level, years, degree, country or remote)</label>
   <label class="check"><input type="checkbox" name="remoteOnly" ${raw(spec.remoteOnly ? "checked" : "")}> Remote only</label>
   <label class="check"><input type="checkbox" name="hideBlocked" ${raw(spec.hideBlocked ? "checked" : "")}> Hide jobs blocked by work authorisation</label>
   <label class="check"><input type="checkbox" name="sponsorEvidence" ${raw(spec.sponsorEvidence ? "checked" : "")}> Only jobs with sponsorship evidence (posting says so, or recent H-1B approvals for new hires)</label>
