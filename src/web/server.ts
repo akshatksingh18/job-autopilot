@@ -30,7 +30,7 @@ import { refresh, type RefreshSummary } from "../refresh.ts";
 import { discoverBoards, listingKey, validToken, type DiscoveredBoard } from "../sources/ats.ts";
 import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "../core/history.ts";
-import { keywordCheck } from "../core/keywords.ts";
+import { keywordCheck, wordingGaps } from "../core/keywords.ts";
 import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
 import { fillAnswers, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
@@ -276,6 +276,16 @@ export function createApp(state: AppState): App {
     return resume.trim() ? { ...keywordCheck(job, state.profile, resume), tailored } : null;
   };
 
+  /** Open roles being gone for (saved, started or untriaged strong matches) against the master resume. */
+  const wording = () =>
+    wordingGaps(
+      state.store
+        .listJobs({ stages: ["new", "saved", "applying"] })
+        .filter((j) => !j.score?.blocked && (j.stage === "saved" || j.stage === "applying" || (j.score?.total ?? 0) >= state.config.alertScore)),
+      state.profile,
+      resumeText(),
+    );
+
   const checksFor = (job: JobRecord): Check[] => {
     const aliases = state.config.employerAliases;
     return preApplyChecks(job, {
@@ -424,6 +434,7 @@ export function createApp(state: AppState): App {
             newSinceSeen,
             knows: knowsFn(),
             appliedHere: appliedFn(),
+            needsSponsorship: state.profile.needsSponsorship,
           }),
         );
       },
@@ -438,6 +449,7 @@ export function createApp(state: AppState): App {
           res,
           200,
           jobPage(page("job"), {
+            needsSponsorship: state.profile.needsSponsorship,
             job,
             application: state.store.application(job.id),
             events: state.store.stageEvents(job.id),
@@ -950,6 +962,7 @@ export function createApp(state: AppState): App {
           hideBlocked: form.has("hideBlocked"),
           sponsorEvidence: form.has("sponsorEvidence"),
           closingSoon: form.has("closingSoon"),
+          capExempt: form.has("capExempt"),
           sources,
         };
         const id = Number(form.get("id")) || undefined;
@@ -1041,7 +1054,7 @@ export function createApp(state: AppState): App {
         const insights = computeInsights(histories, { staleDays: state.config.staleDays });
         const yields = sourceYields(watchedSources(state.config), state.store.listingJobs(), histories, { alertScore: state.config.alertScore });
         const reads = state.store.requirementReads().map((r) => ({ ...r, requirements: readRequirements(r.output) }));
-        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, resumeText()), { rows: yields, alertScore: state.config.alertScore }, questionBank(state.store.allInterviews()), endings(histories, state.store.rejections())));
+        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, resumeText()), { rows: yields, alertScore: state.config.alertScore }, questionBank(state.store.allInterviews()), endings(histories, state.store.rejections()), wording()));
       },
     },
     {

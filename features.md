@@ -57,6 +57,13 @@ signing in to job sites for the user, and solving captchas.
   raise the work-authorisation part and no match lowers it, with the numbers in its detail line.
   The job page says how the employer was matched and, for prefix matches or no match, offers a
   field to set the company's USCIS name, which is saved to `employerAliases` and re-scores.
+- **H-1B cap exemption (a lead to confirm):** for a profile that needs sponsorship, a job is
+  badged "May be cap-exempt" in the inbox, with the reason on its page, when the posting says so or
+  the employer's name is plainly a university, college, institute of technology or national
+  laboratory (such employers can file at any time of year, without the lottery). A posting that
+  says it is not, or that rules sponsorship out, is never badged. It does not change the score.
+  Affiliated non-profits and research institutes that do not show this in their name or posting
+  are missed.
 - **Explainable fit score (0–100):** title, skills, seniority, location, freshness, salary and
   work authorisation, each with its points and a sentence of detail, minus avoid-keyword
   penalties. Titles are compared with abbreviations and spellings written one way (ML, SWE, Sr,
@@ -117,8 +124,8 @@ signing in to job sites for the user, and solving captchas.
   the last "Mark all seen", and an "Applied here ×n" badge on untracked jobs at an employer where
   you already track n other applications (reposts of the same job excluded).
 - **Saved searches:** standing filters (keywords, title keywords, exclusions, remote-only, maximum
-  age, minimum score, hide blocked, sponsorship evidence, closing soon, sources), seeded from
-  `config.json` and edited in the UI. "Sponsorship evidence" keeps jobs whose posting says it
+  age, minimum score, hide blocked, sponsorship evidence, closing soon, possibly cap-exempt,
+  sources), seeded from `config.json` and edited in the UI. "Sponsorship evidence" keeps jobs whose posting says it
   sponsors or whose employer had new-employment H-1B approvals; "closing soon" keeps jobs whose
   stated application deadline is within 14 days and not past.
 - **Days and weeks** are the computer's local calendar: follow-up dates, snoozes, "today", the
@@ -168,6 +175,10 @@ signing in to job sites for the user, and solving captchas.
   interviewed for. Once a source has been seen for 21 days with nothing saved or applied to, it
   says why it may not be worth watching: everything repeats another source, five or more of its
   jobs were dismissed, or none scored high enough. Removing it stays the user's choice.
+- **Unsaid skills (Insights page):** across the open roles saved, started or untriaged at
+  `alertScore` or above (blocked ones left out, one role once), the profile skills that two or
+  more postings name and the master resume never states, or states only under another name, with
+  how many roles and linked examples. No Claude; it needs a master resume.
 - **Skill gaps (Insights page):** skills that two or more roles Claude has read ask for and neither
   the profile nor the master resume mentions, must-haves first, with how many roles ask and linked
   examples. Dismissed jobs are left out and the same role from two sources counts once; nothing new

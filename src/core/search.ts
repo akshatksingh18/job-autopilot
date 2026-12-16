@@ -6,6 +6,7 @@ import { ageDays } from "./score.ts";
 import { localDay } from "./day.ts";
 import { CLOSING_SOON_DAYS, jobDeadline } from "./deadline.ts";
 import { daysUntil } from "./offers.ts";
+import { capExempt } from "./capexempt.ts";
 
 export const DEFAULT_SPEC: SearchSpec = {
   keywords: [],
@@ -17,6 +18,7 @@ export const DEFAULT_SPEC: SearchSpec = {
   hideBlocked: true,
   sponsorEvidence: false,
   closingSoon: false,
+  capExempt: false,
   sources: [],
 };
 
@@ -26,7 +28,7 @@ export function withDefaults(spec: Partial<SearchSpec>): SearchSpec {
 
 export type MatchableJob = Pick<
   JobRecord,
-  "title" | "description" | "remote" | "source" | "postedAt" | "firstSeen" | "score" | "closedAt" | "duplicateOf" | "visa"
+  "company" | "title" | "description" | "remote" | "source" | "postedAt" | "firstSeen" | "score" | "closedAt" | "duplicateOf" | "visa"
 >;
 
 /** The posting says it sponsors, or the employer had H-1B approvals for new hires recently. */
@@ -55,7 +57,8 @@ export function rejectReason(job: MatchableJob, spec: SearchSpec, now = Date.now
   if (spec.hideBlocked && job.score?.blocked) return "work authorisation";
   if (spec.sponsorEvidence && !hasSponsorEvidence(job)) return "no sponsor evidence";
   if ((job.score?.total ?? 0) < spec.minScore) return "score";
-  // Last, as it reads the whole posting.
+  // Last, as they read the whole posting.
+  if (spec.capExempt && !capExempt(job)) return "no cap-exempt sign";
   if (spec.closingSoon && !closingSoon(job, now)) return "no close deadline";
   return undefined;
 }

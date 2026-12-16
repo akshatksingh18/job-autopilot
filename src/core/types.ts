@@ -229,6 +229,7 @@ export interface SearchSpec {
   sponsorEvidence: boolean;
   /** Only jobs whose stated application deadline is close and not past. */
   closingSoon: boolean;
+  capExempt: boolean;
   sources: SourceKind[];
 }
 

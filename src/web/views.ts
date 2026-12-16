@@ -6,7 +6,8 @@ import { referralNote, type Connection } from "../core/contacts.ts";
 import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applications.ts";
 import type { ImportOutcome } from "../db/store.ts";
 import type { CompanyHistory } from "../core/history.ts";
-import type { KeywordCheck } from "../core/keywords.ts";
+import type { KeywordCheck, Wording } from "../core/keywords.ts";
+import { capExempt } from "../core/capexempt.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
@@ -134,6 +135,7 @@ function stageButtons(ctx: PageContext, job: JobRecord, back: string): Raw {
 }
 
 export interface InboxData {
+  needsSponsorship: boolean;
   jobs: JobRecord[];
   total: number;
   searches: { search: SavedSearch; count: number }[];
@@ -166,6 +168,18 @@ function deadlineFact(job: JobRecord): Raw | string {
   if (!d) return "";
   const days = daysUntil(d.date, localDay());
   return html`<dt>Apply by</dt><dd>${d.date} (${days < 0 ? "passed" : deadlineLabel(days).toLowerCase()})<div class="muted small">“${d.quote}”</div></dd>`;
+}
+
+function capBadge(job: JobRecord): Raw | string {
+  const c = capExempt(job);
+  return c ? html` · <span class="badge" title="${c.reason}. Confirm with the employer.">May be cap-exempt</span>` : "";
+}
+
+/** For someone who needs sponsorship: an employer that may file outside the H-1B lottery. */
+function capFact(job: JobRecord): Raw | string {
+  const c = capExempt(job);
+  if (!c) return "";
+  return html`<dt>H-1B cap</dt><dd>May be exempt: such an employer can file at any time of year, without the lottery.<div class="muted small">${c.reason}${c.quote ? `: “${c.quote}”` : ""}. Confirm with the employer.</div></dd>`;
 }
 
 function appliedBadge(n: number): Raw | string {
@@ -215,7 +229,7 @@ ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a
   ${d.jobs.map(
     (j) => html`<tr class="${j.score?.blocked ? "dim" : ""}">
       <td>${scoreBar(j.score)}</td>
-      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${deadlineBadge(j)}${knowsBadge(d.knows(j.company))}</div>
+      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${deadlineBadge(j)}${d.needsSponsorship ? capBadge(j) : ""}${knowsBadge(d.knows(j.company))}</div>
         ${j.score?.flags.length ? html`<div class="flags">${j.score.flags.map((f) => html`<span class="flag">${f}</span>`)}</div>` : ""}</td>
       <td>${j.remote ? html`<span class="badge">Remote</span> ` : j.workplace === "hybrid" ? html`<span class="badge">Hybrid</span> ` : ""}<span class="muted">${j.locationText}</span></td>
       <td class="nowrap">${age(j)}</td>
@@ -301,6 +315,7 @@ ${d.boards.length ? html`<section class="panel"><h2>Boards to check <span class=
 }
 
 export interface JobData {
+  needsSponsorship: boolean;
   job: JobRecord;
   application: { stage: Stage; appliedAt: string | null; nextActionAt: string | null; notes: string } | undefined;
   events: { stage: string; at: string; note: string | null }[];
@@ -909,6 +924,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
         <dt>Workplace</dt><dd>${j.remote ? "Remote" : j.workplace ?? "Not stated"}</dd>
         <dt>Pay</dt><dd>${j.salary ? `${j.salary.currency ?? ""} ${j.salary.min ?? "?"} – ${j.salary.max ?? "?"} per ${j.salary.interval ?? "year"} (${j.salary.origin})` : "Not stated"}</dd>
         ${deadlineFact(j)}
+        ${d.needsSponsorship ? capFact(j) : ""}
         <dt>Reposts</dt><dd>${j.repostCount ? `Reposted ${j.repostCount} time(s) after closing` : "None seen"}</dd>
       </dl>
     </section>
@@ -1046,6 +1062,7 @@ function specFields(spec: SearchSpec): Raw {
   <label class="check"><input type="checkbox" name="hideBlocked" ${raw(spec.hideBlocked ? "checked" : "")}> Hide jobs blocked by work authorisation</label>
   <label class="check"><input type="checkbox" name="sponsorEvidence" ${raw(spec.sponsorEvidence ? "checked" : "")}> Only jobs with sponsorship evidence (posting says so, or recent H-1B approvals for new hires)</label>
   <label class="check"><input type="checkbox" name="closingSoon" ${raw(spec.closingSoon ? "checked" : "")}> Only jobs whose stated deadline is within ${CLOSING_SOON_DAYS} days</label>
+  <label class="check"><input type="checkbox" name="capExempt" ${raw(spec.capExempt ? "checked" : "")}> Only employers that may be exempt from the H-1B cap (universities, research bodies, or the posting says so)</label>
   <fieldset><legend>Sources (none = all)</legend>
     ${[...ATS_KINDS, ...FEED_KINDS].map((src) => html`<label class="check"><input type="checkbox" name="sources" value="${src}" ${raw(spec.sources.includes(src as never) ? "checked" : "")}> ${src}</label>`)}
   </fieldset>`;
@@ -1215,6 +1232,17 @@ function gapsPanel(g: SkillGaps): Raw {
   </section>`;
 }
 
+function wordingPanel(w: Wording): Raw | string {
+  if (!w.checked) return "";
+  return html`<section class="panel" id="wording"><h2>Skills your resume leaves unsaid</h2>
+  ${w.gaps.length
+    ? html`<p class="muted small">From ${w.checked} open roles you saved, started or match strongly: profile skills that two or more postings name and your master resume does not say in those words. Screening searches often look for the exact term.</p>
+      <table class="list compact"><thead><tr><th>Posting says</th><th>Your resume says</th><th>Roles</th><th>For example</th></tr></thead>
+      ${w.gaps.map((g) => html`<tr><td><strong>${g.term}</strong></td><td>${g.resume ?? html`<span class="muted">nothing</span>`}</td><td>${g.jobs}</td><td class="small">${g.examples.map((e, i) => html`${i ? " · " : ""}<a href="/job/${e.jobId}">${e.company}</a>`)}</td></tr>`)}</table>`
+    : html`<p class="muted">Your resume states every profile skill that two or more of ${w.checked} open roles name.</p>`}
+  </section>`;
+}
+
 function yieldPanel(rows: SourceYield[], alertScore: number) {
   if (!rows.length) return "";
   return html`<section class="panel"><h2>What each board and feed has led to</h2>
@@ -1249,7 +1277,7 @@ function questionsPanel(rows: AskedQuestion[]): Raw | string {
 </section>`;
 }
 
-export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps, yields: { rows: SourceYield[]; alertScore: number }, questions: AskedQuestion[], ended: Endings): string {
+export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps, yields: { rows: SourceYield[]; alertScore: number }, questions: AskedQuestion[], ended: Endings, wording: Wording): string {
   const applied = d.funnel[0]?.count ?? 0;
   const maxWeek = Math.max(1, ...d.weekly.map((w) => w.count));
   const body = html`
@@ -1272,6 +1300,7 @@ export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, g
 ${yieldPanel(yields.rows, yields.alertScore)}
 ${endingsPanel(ended)}
 ${gapsPanel(gaps)}
+${wordingPanel(wording)}
 ${questionsPanel(questions)}
 <section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
   <p class="muted small">Applied, unchanged for ${staleDays}+ days and no follow-up date ahead. Send a follow-up or close them out.</p>

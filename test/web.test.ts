@@ -717,3 +717,34 @@ test("a rejection's reason is read from the message and shown on the job and Ins
   assert.deepEqual(store.rejections().get(id), { reason: "pay", quote: "" });
   store.setStage(id, "new");
 });
+
+test("cap-exempt signs and resume wording gaps show on the inbox, job page and Insights", async () => {
+  const own = new Store(":memory:");
+  own.upsertListing({
+    listingKey: "greenhouse:globex",
+    complete: true,
+    jobs: [
+      raw({ externalId: "1", company: "Example University", title: "ML Engineer", descriptionText: "PyTorch and Kubernetes." }),
+      raw({ externalId: "2", company: "Globex", title: "Data Engineer", descriptionText: "PyTorch pipelines on Kubernetes." }),
+    ],
+  });
+  const profile = { ...PROFILE, needsSponsorship: true };
+  own.rescoreAll(profile);
+  for (const job of own.listJobs({})) own.setStage(job.id, "saved");
+  const other = createApp({ store: own, config: normalizeConfig({}), profile, resume: "Services on k8s.", persist: false, ai: fakeAi, notifier: async () => {}, tailoredDir });
+  await new Promise<void>((r) => other.server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${(other.server.address() as AddressInfo).port}`;
+  const get = async (path: string) => (await fetch(url + path)).text();
+  try {
+    assert.equal((await get("/?view=all")).split("May be cap-exempt<").length, 2);
+    const id = own.listJobs({}).find((j) => j.company === "Example University")!.id;
+    assert.match(await get(`/job/${id}`), /H-1B cap[\s\S]*reads as a university/);
+    const insights = await get("/insights");
+    assert.match(insights, /Skills your resume leaves unsaid/);
+    assert.match(insights, /<strong>PyTorch<\/strong><\/td><td><span class="muted">nothing/);
+    assert.match(insights, /<strong>Kubernetes<\/strong><\/td><td>k8s/);
+  } finally {
+    other.server.close();
+    own.close();
+  }
+});
