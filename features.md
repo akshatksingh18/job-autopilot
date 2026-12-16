@@ -41,8 +41,9 @@ signing in to job sites for the user, and solving captchas.
   or from the text (ranges, k-suffixes, hourly, monthly). A number after the job noun ("Engineer 2",
   "SDE 3") reads like I, II and III, and years are read from "N+ years of software development" as
   well as "years of experience".
-- **Stated conditions:** application deadlines, degree, office days, relocation, job type
-  (contract, temporary, part-time, internship) and unpaid or commission-only wording are read from
+- **Stated conditions:** application deadlines, degree, office days, relocation, where you may or
+  may not live, travel, on-call and shift work, job type (contract, temporary, part-time,
+  internship) and unpaid or commission-only wording are read from
   the posting and shown with its words; see [posting-facts.md](posting-facts.md).
 - **Work-authorisation signals:** quoted evidence for "no sponsorship" (including OPT, CPT and
   F-1 exclusions and "without current or future sponsorship"), "sponsors visas", "citizenship
@@ -126,13 +127,14 @@ signing in to job sites for the user, and solving captchas.
   newest posting or highest posted USD pay (unstated last), and note the office days a week a
   posting states.
 - **Saved searches:** standing filters (keywords, title keywords, exclusions, remote-only, maximum
-  age, minimum score, minimum posted pay, most office days, hide blocked, hide hard mismatches,
+  age, minimum score, minimum posted pay, most office days, most travel, hide on-call or shift work, hide blocked, hide hard mismatches,
   sponsorship evidence, closing soon, possibly cap-exempt, permanent paid jobs only, sources), seeded from `config.json` and
   edited in the UI. "Sponsorship evidence" keeps jobs whose posting says it
   sponsors or whose employer had new-employment H-1B approvals; "closing soon" keeps jobs whose
   stated application deadline is within 14 days and not past. "Minimum pay" compares the top of a
   posted USD range, per year; "office days" counts the posting's figure, or five for a plainly
-  onsite job, and none when remote. Both keep jobs that do not say. "Hard mismatches" are those the
+  onsite job, and none when remote. "Most travel" compares the stated share; "occasional" is over a
+  limit of 0 only. All keep jobs that do not say. "Hard mismatches" are those the
   score caps, whether or not the cap lowered the total. "Permanent paid jobs only" hides every job
   type and pay warning above, and keeps jobs that say neither.
 - **Days and weeks** are the computer's local calendar: follow-up dates, snoozes, "today", the
@@ -150,7 +152,7 @@ signing in to job sites for the user, and solving captchas.
   look at first, most serious first: already applied through another posting, posting closed,
   work authorisation blocked (with the quote), dismissed earlier, pay warnings, contract,
   temporary or part-time work, hard mismatch and score cautions,
-  the company-history cautions, reposts, a posting 30+ days old, profile skills the posting names
+  the company-history cautions, reposts, a posting 30+ days old, travel of 25% or more, night, weekend or shift work, profile skills the posting names
   that the resume never says, and contacts not yet asked for a referral. Advice only; nothing is
   blocked.
 - **Changed since you applied:** the posting's text is kept when an application is marked applied

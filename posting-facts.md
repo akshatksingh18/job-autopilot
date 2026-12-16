@@ -23,6 +23,15 @@ unusual phrasing is missed rather than guessed.
   judged when a listed place is not recognised, when moving there is accepted, or when the Profile
   location names no US state. Split states count in each of their zones. Preferences ("Pacific
   preferred"), where a team sits and where data must reside are ignored.
+- **States it will not hire in:** wording such as "unable to hire in" or "not open to residents of"
+  followed by state names or codes (cities are ignored, as they would rule out a whole state). A
+  remote job that lists your home state, with no preferred location in a state it does not list, is
+  flagged "Remote not open to ...", capped and raised before applying like a limit on where to live.
+- **Travel, on call and shifts:** the highest share of time the posting says you will travel (or
+  "occasional" or none), on-call duty, and night, weekend or shift work, each on the job page with
+  its sentence. Paid or reimbursed travel, travel businesses, paging products and denials ("no
+  on-call") are ignored. Travel of 25% or more and shift work are before-you-apply tips. These do
+  not change the score.
 - **Job type and pay warnings:** contract (including freelance), temporary or fixed-term, part-time
   and internship are read from the source's employment field, the title and sentences describing
   this job, with contract-to-hire noted and "Contract Manager"-style titles ignored. Contract,

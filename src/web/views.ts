@@ -13,7 +13,8 @@ import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
 import { DEGREE_NAMES, findDegree, findOfficeDays, findRelocation } from "../core/requirements.ts";
-import { findResidency, residencyPlaces } from "../core/residency.ts";
+import { findExcludedStates, findResidency, residencyPlaces } from "../core/residency.ts";
+import { findOnCall, findShifts, findTravel } from "../core/conditions.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
 import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
 import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
@@ -215,11 +216,19 @@ function requirementFacts(job: JobRecord): Raw {
   const office = findOfficeDays(job.description);
   const move = findRelocation(job.description);
   const live = findResidency(job.description);
+  const excluded = findExcludedStates(job.description);
+  const travel = findTravel(job.description);
+  const onCall = findOnCall(job.description);
+  const shifts = findShifts(job.description);
   const quote = (text: string) => html`<div class="muted small">“${text}”</div>`;
   return html`${degree ? html`<dt>Degree</dt><dd>${DEGREE_NAMES[degree.level]} ${degree.required ? "required" : "preferred"}${degree.orExperience ? ", or equivalent experience" : ""}${quote(degree.quote)}</dd>` : ""}
     ${office ? html`<dt>In the office</dt><dd>${office.days} day${office.days === 1 ? "" : "s"} a week or more${quote(office.quote)}</dd>` : ""}
     ${move ? html`<dt>Relocation</dt><dd>${move.offered ? "Offered" : "Not offered"}${quote(move.quote)}</dd>` : ""}
-    ${live ? html`<dt>Where you can live</dt><dd>${live.complete ? residencyPlaces(live) : "Limited, see the wording"}${live.relocatable ? ", or willing to move there" : ""}${quote(live.quote)}</dd>` : ""}`;
+    ${live ? html`<dt>Where you can live</dt><dd>${live.complete ? residencyPlaces(live) : "Limited, see the wording"}${live.relocatable ? ", or willing to move there" : ""}${quote(live.quote)}</dd>` : ""}
+    ${excluded ? html`<dt>Not hiring in</dt><dd>${residencyPlaces({ states: excluded.states, zones: [] })}${quote(excluded.quote)}</dd>` : ""}
+    ${travel ? html`<dt>Travel</dt><dd>${travel.amount === "percent" ? `Up to ${travel.percent}% of the time` : travel.amount === "occasional" ? "Occasional" : "None"}${quote(travel.quote)}</dd>` : ""}
+    ${onCall ? html`<dt>On call</dt><dd>Yes${quote(onCall.quote)}</dd>` : ""}
+    ${shifts ? html`<dt>Nights, weekends or shifts</dt><dd>Mentioned${quote(shifts.quote)}</dd>` : ""}`;
 }
 
 function appliedBadge(n: number): Raw | string {
@@ -1301,8 +1310,10 @@ function specFields(spec: SearchSpec): Raw {
   <div class="row">
     <label>Min posted pay (USD a year) <input type="number" min="0" step="1000" name="minPay" value="${spec.minPay ?? ""}" placeholder="unstated pay still shows"></label>
     <label>Most office days a week <input type="number" min="0" max="5" name="maxOfficeDays" value="${spec.maxOfficeDays ?? ""}" placeholder="any"></label>
+    <label>Most travel (% of time) <input type="number" min="0" max="100" name="maxTravel" value="${spec.maxTravel ?? ""}" placeholder="any"></label>
   </div>
   <label class="check"><input type="checkbox" name="hideMismatch" ${raw(spec.hideMismatch ? "checked" : "")}> Hide hard mismatches (level, years, degree, country, where you live or remote)</label>
+  <label class="check"><input type="checkbox" name="hideOnCall" ${raw(spec.hideOnCall ? "checked" : "")}> Hide jobs that state on-call, night, weekend or shift work</label>
   <label class="check"><input type="checkbox" name="remoteOnly" ${raw(spec.remoteOnly ? "checked" : "")}> Remote only</label>
   <label class="check"><input type="checkbox" name="hideBlocked" ${raw(spec.hideBlocked ? "checked" : "")}> Hide jobs blocked by work authorisation</label>
   <label class="check"><input type="checkbox" name="sponsorEvidence" ${raw(spec.sponsorEvidence ? "checked" : "")}> Only jobs with sponsorship evidence (posting says so, or recent H-1B approvals for new hires)</label>

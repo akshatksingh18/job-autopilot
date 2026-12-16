@@ -244,6 +244,10 @@ export interface SearchSpec {
   capExempt: boolean;
   /** Hide jobs that need more days a week at the workplace; null means no filter. */
   maxOfficeDays: number | null;
+  /** Hide jobs stating more travel than this share of time (unstated passes); null means no filter. */
+  maxTravel: number | null;
+  /** Hide jobs that state on-call duty or night, weekend or shift work. */
+  hideOnCall: boolean;
   /** Hide jobs whose posted USD pay tops out below this a year (unstated pay passes). */
   minPay: number | null;
   /** Hide jobs the score caps as a hard mismatch. */

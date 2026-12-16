@@ -114,17 +114,52 @@ export function residencyPlaces(r: Pick<Residency, "states" | "zones">): string 
   return [r.states.length ? list(r.states) : "", r.zones.length ? `${list(r.zones)} time states` : ""].filter(Boolean).join(" or ");
 }
 
+/** "We are unable to hire in ...", "not open to residents of ...", up to where the list starts. */
+const NOT_HIRED = new RegExp(
+  "(?:\\b(?:not|unable to|cannot|can['’]t)|n['’]t)\\s+(?:(?:currently|presently|yet|be)\\s+)*(?:(?:able|in a position)\\s+to\\s+)?" +
+    "(?:hir(?:e|ing)|employ(?:ing)?|consider(?:ing)?|accept(?:ing)?|open|available)\\b" +
+    "(?:\\s+(?:remote|new|to|applications?|applicants?|candidates?|employees?|residents?|individuals?|people|those|anyone|from|who|are|currently|resid(?:e|es|ing)|liv(?:e|es|ing)|located|based))*" +
+    "\\s+(?:in|of|from)\\b\\s*(?:the\\s+(?:following\\s+)?(?:US\\s+)?(?:states?|locations)(?:\\s+of)?\\b)?\\s*:?\\s*",
+  "gi",
+);
+
 /**
- * Set when a remote posting limits where you may live, your home state is outside the limit and you
- * have named nowhere inside it as a preferred location. Unknown home states are never judged.
+ * States a posting says it will not hire in. Only states by name or code count (a city would rule
+ * out too much), and the list ends at the first thing that is not one.
+ */
+export function findExcludedStates(text: string): { states: string[]; quote: string } | undefined {
+  const plain = text.replace(/\bD\.C\./g, "DC").replace(/\bU\.S\.(?:A\.)?/g, "US");
+  for (const m of plain.matchAll(NOT_HIRED)) {
+    const start = m.index + m[0].length;
+    const sentence = plain.slice(start, start + 200).split(/\n|•|[.!?](?=\s|$)|:/)[0]!;
+    const states: string[] = [];
+    for (const item of sentence.split(/\s*(?:,|;|\/|&|\s(?:or|and)\s)\s*(?:(?:or|and)\s+)?/)) {
+      const core = item.trim().replace(/^(?:the\s+)?(?:state of\s+)?/i, "").replace(/\s+(?:at this time|at the moment|currently|yet|for this (?:role|position))$/i, "");
+      const code = /^[A-Z]{2}$/.test(core) ? usState(core) : STATES[core.toLowerCase()];
+      if (!code) break;
+      states.push(code);
+    }
+    if (!states.length) continue;
+    const quote = plain.slice(Math.max(0, m.index - 60), start + sentence.length).replace(/^[^.\n•]*[.\n•]\s*/, "").replace(/\s+/g, " ").trim().slice(0, 220);
+    return { states: [...new Set(states)], quote };
+  }
+  return undefined;
+}
+
+/**
+ * Set when a remote posting limits where you may live, your home state is outside the limit (or in
+ * one it will not hire in) and you have named nowhere it allows as a preferred location. Unknown
+ * home states are never judged.
  */
 export function residencyShortfall(job: Pick<JobRecord, "remote" | "description">, profile: Pick<Profile, "contact" | "locations">): string | undefined {
   if (!job.remote) return undefined;
   const home = usState(profile.contact?.location ?? "");
   if (!home) return undefined;
+  const mine = [home, ...profile.locations.map(usState)].filter((s): s is string => !!s);
+  const excluded = findExcludedStates(job.description);
+  if (excluded && mine.every((s) => excluded.states.includes(s))) return `Remote not open to ${residencyPlaces({ states: [home], zones: [] })}`;
   const limit = findResidency(job.description);
   if (!limit?.complete || limit.relocatable) return undefined;
-  const mine = [home, ...profile.locations.map(usState)].filter((s): s is string => !!s);
   const allowed = (s: string) => limit.states.includes(s) || limit.zones.some((z) => ZONE_STATES[z].split(" ").includes(s));
   return mine.some(allowed) ? undefined : `Remote only from ${residencyPlaces(limit)}`;
 }

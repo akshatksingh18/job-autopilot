@@ -7,6 +7,7 @@ import { dayOf, localDay } from "./day.ts";
 import { daysUntil } from "./offers.ts";
 import { OLD_POSTING_DAYS } from "./queue.ts";
 import { findRelocation } from "./requirements.ts";
+import { findShifts, findTravel } from "./conditions.ts";
 import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "./jobtype.ts";
 import type { JobRecord, Stage } from "./types.ts";
 
@@ -46,7 +47,10 @@ export const wasSent = (a: Tracked | undefined): boolean => !!a && (a.appliedAt 
 const on = (at: string | null) => (at ? ` on ${dayOf(at)}` : "");
 
 /** Score flags that are reasons to think twice on their own. */
-const CAUTION_FLAG = /^(Asks \d|Avoid: |Pay below your minimum|Filed wages below your minimum|Clearance required|Requires a |Remote only from )/;
+const CAUTION_FLAG = /^(Asks \d|Avoid: |Pay below your minimum|Filed wages below your minimum|Clearance required|Requires a |Remote only from |Remote not open to )/;
+
+/** Travel below this is ordinary enough to leave to the job page. */
+const TRAVEL_TIP_PERCENT = 25;
 
 const ORDER: Record<CheckLevel, number> = { stop: 0, warn: 1, tip: 2 };
 
@@ -98,6 +102,10 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     const relocation = findRelocation(job.description);
     if (relocation?.offered === false) add("tip", `Outside your preferred cities, and the posting says “${relocation.quote}”.`);
   }
+  const travel = findTravel(job.description);
+  if ((travel?.percent ?? 0) >= TRAVEL_TIP_PERCENT) add("tip", `Expects travel up to ${travel!.percent}% of the time: “${travel!.quote}”`);
+  const shifts = findShifts(job.description);
+  if (shifts) add("tip", `Mentions night, weekend or shift work: “${shifts.quote}”`);
   const unsaid = input.unsaid ?? [];
   if (unsaid.length) {
     add("tip", `Your resume never says ${unsaid.slice(0, 6).join(", ")}, which the posting names and your profile lists. Add what is true before sending.`);

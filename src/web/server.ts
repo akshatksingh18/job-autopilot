@@ -1148,6 +1148,8 @@ export function createApp(state: AppState): App {
           closingSoon: form.has("closingSoon"),
           capExempt: form.has("capExempt"),
           maxOfficeDays: optionalNumber(form.get("maxOfficeDays"), 5),
+          maxTravel: optionalNumber(form.get("maxTravel"), 100),
+          hideOnCall: form.has("hideOnCall"),
           minPay: optionalNumber(form.get("minPay"), 10_000_000) || null,
           hideMismatch: form.has("hideMismatch"),
           permanentOnly: form.has("permanentOnly"),

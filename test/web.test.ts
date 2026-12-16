@@ -878,7 +878,7 @@ test("the job page quotes the degree, office days and relocation a posting state
   store.upsertListing({
     listingKey: "greenhouse:initech",
     complete: true,
-    jobs: [raw({ externalId: "req", company: "Initech", locationText: "Austin, TX", descriptionText: "PhD preferred. 3 days a week in our Austin office. No relocation is offered. You must reside in Texas." })],
+    jobs: [raw({ externalId: "req", company: "Initech", locationText: "Austin, TX", descriptionText: "PhD preferred. 3 days a week in our Austin office. No relocation is offered. You must reside in Texas. Travel up to 30%. Join the on-call rotation. Weekend shifts apply. We are unable to hire in Alaska." })],
   });
   store.rescoreAll(PROFILE);
   const job = store.listJobs({ includeInactive: true }).find((j) => j.company === "Initech");
@@ -889,6 +889,10 @@ test("the job page quotes the degree, office days and relocation a posting state
   assert.match(body, /<dt>Where you can live<\/dt><dd>TX/);
   assert.match(body, /<dt>Relocation<\/dt><dd>Not offered/);
   assert.match(body, /Outside your preferred cities, and the posting says/);
+  assert.match(body, /<dt>Travel<\/dt><dd>Up to 30% of the time/);
+  assert.match(body, /<dt>On call<\/dt><dd>Yes/);
+  assert.match(body, /<dt>Nights, weekends or shifts<\/dt>/);
+  assert.match(body, /<dt>Not hiring in<\/dt><dd>AK/);
 });
 
 test("the inbox sorts, notes office days and saved searches keep the triage filters", async () => {
@@ -897,15 +901,19 @@ test("the inbox sorts, notes office days and saved searches keep the triage filt
   assert.match(body, /3 days a week in office/);
   assert.match(body, /href="\/\?view=all&amp;sort=new"/);
 
-  assert.equal((await post("/searches/save", { csrf, name: "Triage", enabled: "on", minPay: "120000", maxOfficeDays: "0", hideMismatch: "on" })).status, 303);
+  assert.equal((await post("/searches/save", { csrf, name: "Triage", enabled: "on", minPay: "120000", maxOfficeDays: "0", maxTravel: "20", hideOnCall: "on", hideMismatch: "on" })).status, 303);
   const saved = () => store.listSearches().find((x) => x.name === "Triage")!;
   assert.equal(saved().spec.minPay, 120_000);
   assert.equal(saved().spec.maxOfficeDays, 0);
+  assert.equal(saved().spec.maxTravel, 20);
+  assert.equal(saved().spec.hideOnCall, true);
   assert.equal(saved().spec.hideMismatch, true);
   assert.match(await (await fetch(`${base}/searches?edit=${saved().id}`)).text(), /name="maxOfficeDays" value="0"/);
   await post("/searches/save", { csrf, id: String(saved().id), name: "Triage", minPay: "", maxOfficeDays: "" });
   assert.equal(saved().spec.minPay, null);
   assert.equal(saved().spec.maxOfficeDays, null);
+  assert.equal(saved().spec.maxTravel, null);
+  assert.equal(saved().spec.hideOnCall, false);
 });
 
 test("contract work and pay warnings show on the inbox and job page, and a search can hide them", async () => {

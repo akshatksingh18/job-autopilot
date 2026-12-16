@@ -9,6 +9,7 @@ import { daysUntil } from "./offers.ts";
 import { capExempt } from "./capexempt.ts";
 import { annualTop } from "./enrich.ts";
 import { officeDaysNeeded } from "./requirements.ts";
+import { findOnCall, findShifts, findTravel } from "./conditions.ts";
 import { notPermanent } from "./jobtype.ts";
 
 export const DEFAULT_SPEC: SearchSpec = {
@@ -23,6 +24,8 @@ export const DEFAULT_SPEC: SearchSpec = {
   closingSoon: false,
   capExempt: false,
   maxOfficeDays: null,
+  maxTravel: null,
+  hideOnCall: false,
   minPay: null,
   hideMismatch: false,
   permanentOnly: false,
@@ -55,6 +58,12 @@ function closingSoon(job: Pick<JobRecord, "description" | "postedAt" | "firstSee
   return days >= 0 && days <= CLOSING_SOON_DAYS;
 }
 
+/** "Occasional" travel is over a limit of none and within any other. */
+function overTravel(description: string, limit: number): boolean {
+  const t = findTravel(description);
+  return t?.amount === "occasional" ? limit === 0 : (t?.percent ?? 0) > limit;
+}
+
 /** Returns undefined when the job passes, otherwise the first reason it fails. */
 export function rejectReason(job: MatchableJob, spec: SearchSpec, now = Date.now()): string | undefined {
   if (job.closedAt) return "closed";
@@ -76,6 +85,8 @@ export function rejectReason(job: MatchableJob, spec: SearchSpec, now = Date.now
   }
   // Last, as they read the whole posting.
   if (spec.maxOfficeDays !== null && (officeDaysNeeded(job) ?? 0) > spec.maxOfficeDays) return "office days";
+  if (spec.maxTravel !== null && overTravel(job.description, spec.maxTravel)) return "travel";
+  if (spec.hideOnCall && (findOnCall(job.description) || findShifts(job.description))) return "on call or shifts";
   if (spec.permanentOnly && notPermanent(job)) return "not a permanent paid job";
   if (spec.capExempt && !capExempt(job)) return "no cap-exempt sign";
   if (spec.closingSoon && !closingSoon(job, now)) return "no close deadline";
