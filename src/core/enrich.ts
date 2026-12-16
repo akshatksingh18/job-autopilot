@@ -14,6 +14,9 @@ const SENIORITY_RULES: [RegExp, Level][] = [
   [word("junior|jr|entry|entry level|early career|new grad|new college grad|graduate|associate|i|l3|level 1"), "entry"],
   [word("ii|mid|mid level|intermediate|l4|level 2"), "mid"],
 ];
+/** "Engineer 2", "SDE 3": a number right after the job noun, read like I, II and III. */
+const NUMBERED_LEVEL = /\b(?:engineer|developer|sde|swe|scientist|analyst)[ -]*([123])\b(?!\s*(?:\+|-?\s*(?:years?|yrs?|months?|openings?|positions?)\b))/i;
+const NUMBER_LEVELS: Record<string, Level> = { "1": "entry", "2": "mid", "3": "senior" };
 const MANAGER = word("manager|mgr");
 const NON_PEOPLE_MANAGER = word("product manager|program manager|project manager|account manager");
 
@@ -23,14 +26,18 @@ export function inferSeniority(title: string): Level {
   for (const [re, level] of SENIORITY_RULES.slice(0, 2)) if (re.test(t)) return level;
   if (MANAGER.test(t) && !NON_PEOPLE_MANAGER.test(t)) return "manager";
   for (const [re, level] of SENIORITY_RULES.slice(2)) if (re.test(t)) return level;
-  return "unknown";
+  const numbered = NUMBERED_LEVEL.exec(title);
+  return numbered ? NUMBER_LEVELS[numbered[1]!]! : "unknown";
 }
 
 /** Smallest "N+ years" figure stated in the posting, ignoring numbers above 20. */
 export function inferMinYears(text: string): number | undefined {
   const re = /(\d{1,2})\s*\+?\s*(?:(?:-|–|to)\s*\d{1,2}\s*)?\+?\s*(?:years?|yrs?)\b[^.\n]{0,40}?(?:experience|exp\b|industry|professional|working)/gi;
+  // "4+ years of software development", "3-5 years building ..." say it without "experience".
+  // "For 10+ years, building ..." is the employer talking about itself.
+  const work = /(?<!\b(?:for|past|last)\s(?:over\s)?)\b(\d{1,2})\s*(?:\+|(?:-|–|to)\s*\d{1,2}\s*\+?)\s*(?:years?|yrs?)\s+(?:of\s+)?(?:(?:hands-on|relevant|professional)\s+)?(?:software|engineering|development|programming|coding|building|developing|designing|shipping)\b/gi;
   let best: number | undefined;
-  for (const m of text.matchAll(re)) {
+  for (const m of [...text.matchAll(re), ...text.matchAll(work)]) {
     const n = Number(m[1]);
     if (n > 0 && n <= 20 && (best === undefined || n < best)) best = n;
   }
@@ -132,7 +139,7 @@ export function annualMid(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 4;
+export const ENRICH_VERSION = 5;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;

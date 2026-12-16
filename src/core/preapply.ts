@@ -2,6 +2,8 @@
 // blockers, history with the employer and who to ask first. Deterministic; advice only, the user
 // decides whether to apply.
 
+import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline, localDay } from "./deadline.ts";
+import { daysUntil } from "./offers.ts";
 import { OLD_POSTING_DAYS } from "./queue.ts";
 import type { JobRecord, Stage } from "./types.ts";
 
@@ -57,6 +59,12 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
   if (job.score?.blocked) {
     const quote = job.visa.evidence[0];
     add("stop", `Marked blocked for your work authorisation${quote ? `: the posting says “${quote}”` : "."}`);
+  }
+  const deadline = jobDeadline(job);
+  if (deadline) {
+    const days = daysUntil(deadline.date, localDay(new Date(now)));
+    if (days < 0) add("stop", `The posting's deadline passed on ${deadline.date}: “${deadline.quote}”`);
+    else if (days <= CLOSING_SOON_DAYS) add("warn", `${deadlineLabel(days)} (${deadline.date}).`);
   }
   if (input.application?.stage === "dismissed") add("warn", "You dismissed this job earlier.");
   const cap = job.score?.parts.find((p) => p.key === "cap");

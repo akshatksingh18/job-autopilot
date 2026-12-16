@@ -464,6 +464,10 @@ export function aliasFor(company: string, aliases?: Record<string, string>): str
 
 export class Store {
   readonly db: DatabaseSync;
+  /** True after enrichment rules changed, until the next full re-score. */
+  get scoresOutdated(): boolean {
+    return this.meta("scores_outdated") === "1";
+  }
 
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -471,7 +475,7 @@ export class Store {
     this.db.exec("pragma journal_mode = wal; pragma foreign_keys = on; pragma busy_timeout = 5000;");
     this.migrate();
     if (this.meta("enrich_version") !== String(ENRICH_VERSION)) {
-      this.reenrichAll();
+      if (this.reenrichAll()) this.setMeta("scores_outdated", "1");
       this.setMeta("enrich_version", String(ENRICH_VERSION));
     }
   }
@@ -900,6 +904,7 @@ export class Store {
         upd.run(result.total, JSON.stringify(result), job.id);
       }
     });
+    if (!ids) this.setMeta("scores_outdated", "0");
     return rows.length;
   }
 

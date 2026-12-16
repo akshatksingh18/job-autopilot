@@ -24,6 +24,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/search.ts` | Saved-search matching with a reject reason, and dedupe keys. |
 | `core/tuning.ts` | Exclusion suggestions from dismissed titles against kept ones, computed on each view of the Searches page; only the ignored terms are stored (meta `tuning_ignored`). |
 | `core/insights.ts` | Pipeline analytics over application histories: funnel, segments, response time, stale list. |
+| `core/deadline.ts` | The application deadline a posting states (cue words then a date, precision first) and the user's local day; computed from the text on each view, nothing stored. |
 | `core/sourceyield.ts` | What each watched board and enabled feed has led to (jobs seen, matches, tracked, replies) and when to question one; computed on each view of Insights, nothing stored. |
 | `core/watch.ts` | Employers with no watched board that are worth watching (pipeline, contacts, strong feed matches), the watched-name matching and the ranking; only turned-down employers are stored (meta `watch_ignored`). |
 | `core/skillgaps.ts` | Skills that stored requirement reads keep asking for and the profile and resume do not show, computed on each view of Insights. |

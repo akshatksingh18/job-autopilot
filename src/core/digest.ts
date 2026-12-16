@@ -11,6 +11,7 @@ import { nudges, type Nudge } from "./cadence.ts";
 import { daysUntil, type OfferRow } from "./offers.ts";
 import { problemText, type BoardProblem } from "./boardhealth.ts";
 import { waitingToApply, type Waiting } from "./queue.ts";
+import { localDay } from "./deadline.ts";
 import type { ChangedPosting } from "./snapshot.ts";
 
 export interface Digest {
@@ -155,6 +156,4 @@ export function digestDue(opts: { hour: number | null; notify: boolean; lastDay:
   return opts.now.getHours() >= opts.hour && opts.lastDay !== localDay(opts.now);
 }
 
-export function localDay(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+export { localDay };

@@ -38,7 +38,14 @@ signing in to job sites for the user, and solving captchas.
 
 - **Enrichment:** seniority from the title (intern to director, including L3–L7 codes), minimum
   years asked, remote / hybrid / onsite, US or other country, and salary from structured fields
-  or from the text (ranges, k-suffixes, hourly, monthly).
+  or from the text (ranges, k-suffixes, hourly, monthly). A number after the job noun ("Engineer 2",
+  "SDE 3") reads like I, II and III, and years are read from "N+ years of software development" as
+  well as "years of experience".
+- **Application deadlines:** a date the posting states right after words like "apply by" or
+  "applications close" (the latest, if several) is shown on the job page with its quote and, within
+  14 days or once past, as an inbox badge and a before-you-apply check. A saved or started job
+  closing within 14 days is listed on Today at once, ahead of the rest, and the calendar export adds
+  an "Apply by" day for saved and started jobs. Dates without such words are ignored.
 - **Work-authorisation signals:** quoted evidence for "no sponsorship" (including OPT, CPT and
   F-1 exclusions and "without current or future sponsorship"), "sponsors visas", "citizenship
   required" (including ITAR and US-person rules) and "clearance required", plus E-Verify
@@ -186,7 +193,7 @@ signing in to job sites for the user, and solving captchas.
   the profile nor the master resume mentions, must-haves first, with how many roles ask and linked
   examples. Dismissed jobs are left out and the same role from two sources counts once; nothing new
   is sent to Claude.
-- **Exports:** follow-up dates and interviews as an `.ics` calendar file (stable event ids, so
+- **Exports:** follow-up dates, interviews and application deadlines as an `.ics` calendar file (stable event ids, so
   re-importing updates events; interviews are timed events in local time, and a cancelled one is
   exported as cancelled so calendars drop it) and applications as CSV, with cells that start like a formula neutralised.
   `jobs-export <file>` writes open matches as `job-autopilot-jobs/1` JSON (job facts, score, visa

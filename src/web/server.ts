@@ -3,6 +3,7 @@
 
 import { isReferralAsk, parseContactsAny, referralAskNote } from "../core/contacts.ts";
 import { preApplyChecks, type Check } from "../core/preapply.ts";
+import { jobDeadline } from "../core/deadline.ts";
 import { changedPostings, postingChanges } from "../core/snapshot.ts";
 import { parseApplications } from "../core/applications.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -288,6 +289,8 @@ export function createApp(state: AppState): App {
       ignored: new Set(watchIgnored()),
     });
   const rescore = (ids?: number[]) => state.store.rescoreAll(state.profile, { employerAliases: state.config.employerAliases, resume: resumeText(), ids });
+  // Scoring rules changed since the last run: stored scores would otherwise wait for a refresh.
+  if (state.store.scoresOutdated) rescore();
   const ignoredTerms = (): string[] => splitList(state.store.meta("tuning_ignored") ?? "");
   const exclusions = () =>
     suggestExclusions({
@@ -992,7 +995,11 @@ export function createApp(state: AppState): App {
       re: /^\/export\/follow-ups\.ics$/,
       fn: ({ res }) => {
         res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "text/calendar; charset=utf-8", "content-disposition": 'attachment; filename="job-follow-ups.ics"' });
-        res.end(followUpsIcs(state.store.followUps(), Date.now(), state.store.allInterviews()));
+        const applyBy = state.store.listJobs({ stages: ["saved", "applying"] }).flatMap((j) => {
+          const d = jobDeadline(j);
+          return d ? [{ jobId: j.id, title: j.title, company: j.company, date: d.date, url: j.url }] : [];
+        });
+        res.end(followUpsIcs(state.store.followUps(), Date.now(), state.store.allInterviews(), applyBy));
       },
     },
     {

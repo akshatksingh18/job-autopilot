@@ -28,6 +28,7 @@ import type { AiConfig } from "../ai/claude.ts";
 import { digestEmpty, type Digest } from "../core/digest.ts";
 import { problemText, type BoardProblem } from "../core/boardhealth.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, type Interview } from "../core/interviews.ts";
+import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline, localDay } from "../core/deadline.ts";
 import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, type CounterPlan } from "../core/offers.ts";
 
 export interface PageContext {
@@ -147,6 +148,22 @@ export interface InboxData {
   appliedHere: (job: JobRecord) => number;
 }
 
+/** Flags a stated deadline that is close or past on the inbox row. */
+function deadlineBadge(job: JobRecord): Raw | string {
+  const d = jobDeadline(job);
+  if (!d) return "";
+  const days = daysUntil(d.date, localDay());
+  if (days > CLOSING_SOON_DAYS) return "";
+  return html` <span class="badge ${days < 0 ? "bad" : "accent"}" title="${d.quote}">${deadlineLabel(days)}</span>`;
+}
+
+function deadlineFact(job: JobRecord): Raw | string {
+  const d = jobDeadline(job);
+  if (!d) return "";
+  const days = daysUntil(d.date, localDay());
+  return html`<dt>Apply by</dt><dd>${d.date} (${days < 0 ? "passed" : deadlineLabel(days).toLowerCase()})<div class="muted small">“${d.quote}”</div></dd>`;
+}
+
 function appliedBadge(n: number): Raw | string {
   return n ? html` · <span class="badge" title="You have tracked ${n} other application${n === 1 ? "" : "s"} at this employer">Applied here${n > 1 ? ` ×${n}` : ""}</span>` : "";
 }
@@ -194,7 +211,7 @@ ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a
   ${d.jobs.map(
     (j) => html`<tr class="${j.score?.blocked ? "dim" : ""}">
       <td>${scoreBar(j.score)}</td>
-      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${knowsBadge(d.knows(j.company))}</div>
+      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${deadlineBadge(j)}${knowsBadge(d.knows(j.company))}</div>
         ${j.score?.flags.length ? html`<div class="flags">${j.score.flags.map((f) => html`<span class="flag">${f}</span>`)}</div>` : ""}</td>
       <td>${j.remote ? html`<span class="badge">Remote</span> ` : j.workplace === "hybrid" ? html`<span class="badge">Hybrid</span> ` : ""}<span class="muted">${j.locationText}</span></td>
       <td class="nowrap">${age(j)}</td>
@@ -826,6 +843,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
         <dt>Level</dt><dd>${j.seniority}${j.minYears !== null ? ` · asks ${j.minYears}+ years` : ""}</dd>
         <dt>Workplace</dt><dd>${j.remote ? "Remote" : j.workplace ?? "Not stated"}</dd>
         <dt>Pay</dt><dd>${j.salary ? `${j.salary.currency ?? ""} ${j.salary.min ?? "?"} – ${j.salary.max ?? "?"} per ${j.salary.interval ?? "year"} (${j.salary.origin})` : "Not stated"}</dd>
+        ${deadlineFact(j)}
         <dt>Reposts</dt><dd>${j.repostCount ? `Reposted ${j.repostCount} time(s) after closing` : "None seen"}</dd>
       </dl>
     </section>

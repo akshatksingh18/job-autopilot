@@ -4,6 +4,8 @@
 import type { AppHistory } from "./insights.ts";
 import type { JobRecord } from "./types.ts";
 import { isReferralAsk } from "./contacts.ts";
+import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline, localDay } from "./deadline.ts";
+import { daysUntil } from "./offers.ts";
 
 export type WaitingKind = "blocked" | "finish" | "ask" | "asked" | "old" | "fresh";
 
@@ -18,6 +20,8 @@ export interface Waiting {
   advice: string;
   /** The follow-up date that brought it back, when one was set. */
   remindedFor: string | null;
+  /** Days until the posting's stated deadline when it is close or past; null otherwise. */
+  closesIn: number | null;
 }
 
 /** Days a job may sit at each stage before it is listed. */
@@ -54,7 +58,12 @@ export function waitingToApply(
     if (h.nextActionAt && h.nextActionAt > today) continue;
     const since = waitingSince(h.events);
     const days = since ? whole(now - Date.parse(since)) : NaN;
-    if (!(days >= WAIT[h.stage]!)) continue;
+    const deadline = jobDeadline(job);
+    const until = deadline ? daysUntil(deadline.date, localDay(new Date(now))) : null;
+    const closesIn = until !== null && until <= CLOSING_SOON_DAYS ? until : null;
+    // A close deadline lists a job at once, without the usual wait.
+    const urgent = closesIn !== null && closesIn >= 0;
+    if (!(days >= WAIT[h.stage]!) && !(urgent && days >= 0)) continue;
     const posted = job.postedAt ? Date.parse(job.postedAt) : NaN;
     const listedDays = Number.isFinite(posted) ? Math.max(0, whole(now - posted)) : null;
     const asked = h.events.some((e) => isReferralAsk(e.note));
@@ -81,8 +90,16 @@ export function waitingToApply(
       advice = "Apply while the posting is still recent.";
     }
     if (job.repostCount > 0 && kind !== "blocked") advice += " It has been reposted, which can mean a ghost job.";
-    out.push({ job, days, listedDays, kind, advice, remindedFor: h.nextActionAt });
+    if (closesIn !== null && kind !== "blocked") {
+      advice = closesIn < 0 ? "The posting's deadline has passed: check it is still open, or dismiss it." : `${deadlineLabel(closesIn)}. ${advice}`;
+    }
+    out.push({ job, days, listedDays, kind, advice, remindedFor: h.nextActionAt, closesIn });
   }
-  const rank = (w: Waiting) => (w.kind === "blocked" ? -2 : (w.job.score?.total ?? -1));
+  // Blocked last, then closing soon (nearest first), then by score.
+  const rank = (w: Waiting) => {
+    if (w.kind === "blocked") return -2;
+    if (w.closesIn !== null && w.closesIn >= 0) return 1000 - w.closesIn;
+    return w.job.score?.total ?? -1;
+  };
   return out.sort((a, b) => rank(b) - rank(a) || b.days - a.days || a.job.id - b.job.id);
 }

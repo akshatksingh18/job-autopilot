@@ -12,6 +12,16 @@ export interface FollowUp {
   url: string;
 }
 
+/** A stated application deadline on a job not yet applied to. */
+export interface ApplyBy {
+  jobId: number;
+  title: string;
+  company: string;
+  /** YYYY-MM-DD */
+  date: string;
+  url: string;
+}
+
 /** RFC 5545 text escaping. */
 function icsText(s: string): string {
   return s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
@@ -52,7 +62,7 @@ function floating(at: string, plusMinutes = 0): string | undefined {
  * All-day events, one per follow-up, and timed events for interviews; stable UIDs so re-importing
  * updates instead of duplicating. A cancelled interview stays as a cancelled event so calendars drop it.
  */
-export function followUpsIcs(items: FollowUp[], now = Date.now(), interviews: UpcomingInterview[] = []): string {
+export function followUpsIcs(items: FollowUp[], now = Date.now(), interviews: UpcomingInterview[] = [], deadlines: ApplyBy[] = []): string {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//job-autopilot//follow-ups//EN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Job follow-ups and interviews"];
   for (const i of interviews) {
     const start = floating(i.at);
@@ -84,6 +94,19 @@ export function followUpsIcs(items: FollowUp[], now = Date.now(), interviews: Up
       fold(`SUMMARY:${icsText(`Follow up: ${f.title} — ${f.company}`)}`),
       fold(`DESCRIPTION:${icsText(`Stage: ${f.stage}`)}`),
       ...(/^https?:\/\//i.test(f.url) ? [fold(`URL:${f.url.replace(/[\r\n]/g, "")}`)] : []),
+      "TRANSP:TRANSPARENT",
+      "END:VEVENT",
+    );
+  }
+  for (const d of deadlines) {
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:job-${d.jobId}-deadline@job-autopilot.local`,
+      `DTSTAMP:${stamp(now)}`,
+      `DTSTART;VALUE=DATE:${d.date.replace(/-/g, "")}`,
+      `DTEND;VALUE=DATE:${new Date(Date.parse(`${d.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10).replace(/-/g, "")}`,
+      fold(`SUMMARY:${icsText(`Apply by: ${d.title} — ${d.company}`)}`),
+      ...(/^https?:\/\//i.test(d.url) ? [fold(`URL:${d.url.replace(/[\r\n]/g, "")}`)] : []),
       "TRANSP:TRANSPARENT",
       "END:VEVENT",
     );
