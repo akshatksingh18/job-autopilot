@@ -45,15 +45,19 @@ signing in to job sites for the user, and solving captchas.
   mentions, which matter for STEM OPT. The bare word "sponsorship" is ignored, to avoid false
   hits.
 - **Sponsorship history:** each company is matched to a USCIS petitioner (alias from config, then
-  the exact normalised name, then the busiest petitioner whose name starts with it, and "DBA"
-  trade names). When a posting says nothing about sponsorship, recent new-employment approvals
+  the exact normalised name, then the busiest petitioner whose name is it plus corporate words
+  such as Labs or Technologies, so "Cohere" never matches "Cohere Health", and "DBA" trade names). When a posting says nothing about sponsorship, recent new-employment approvals
   raise the work-authorisation part and no match lowers it, with the numbers in its detail line.
   The job page says how the employer was matched and, for prefix matches or no match, offers a
   field to set the company's USCIS name, which is saved to `employerAliases` and re-scores.
 - **Explainable fit score (0–100):** title, skills, seniority, location, freshness, salary and
   work authorisation, each with its points and a sentence of detail, minus avoid-keyword
-  penalties. Hard mismatches cap the total and show as a "Hard mismatch" line: two or more levels
-  off target, onsite outside the chosen countries, or not remote when remote-only. Jobs that
+  penalties. Partial title credit comes from the words that name the work, not "engineer" or
+  "senior", and a title naming another function (sales, marketing, docs, recruiting and similar)
+  earns at most 5 unless a target title names it. A long skill list reaches full skill points at
+  half its weight, since a posting names only a handful of tools. Hard mismatches cap the total
+  and show as a "Hard mismatch" line: two or more levels off target, a years ask three or more
+  above the profile's, onsite outside the chosen countries, or not remote when remote-only. Jobs that
   need sponsorship the posting rules out are marked blocked and hidden by default. Once Claude
   has read a job's requirements, the skills part counts the posting's own must-have skills (75%)
   and nice-to-have skills (25%) that the profile or master resume covers, and names the missing

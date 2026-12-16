@@ -1,7 +1,7 @@
 // Synthetic test data only; employer names and counts are invented.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { decodeText, employerKey, employerKeys, parseDelimited, parseH1bExport, yearFromFileName } from "../src/sources/h1b.ts";
+import { decodeText, employerKey, employerKeys, parseDelimited, parseH1bExport, sameBusiness, yearFromFileName } from "../src/sources/h1b.ts";
 import { fetchBoard, parseRecruitee, parseSmartRecruitersDetail, parseSmartRecruitersList, parseWorkable, validToken } from "../src/sources/ats.ts";
 import { setFetcher } from "../src/sources/http.ts";
 import { Store } from "../src/db/store.ts";
@@ -50,6 +50,8 @@ test("employer keys drop suffixes and split DBA names", () => {
   assert.deepEqual(employerKeys("QUILLWORK HOLDINGS LLC DBA QUILL AI"), ["quillwork holdings", "quill ai"]);
   assert.equal(yearFromFileName("h1b_datahubexport-2022.csv"), 2022);
   assert.equal(yearFromFileName("export.csv"), undefined);
+  assert.ok(sameBusiness("quillwork", "quillwork holdings"));
+  assert.ok(sameBusiness("acme", "acme robotics") === false);
 });
 
 test("store imports H-1B data, aggregates sites and matches company names", () => {
@@ -231,4 +233,16 @@ test("detailFilter keeps target titles in allowed countries", () => {
   assert.equal(f(raw({ title: "Account Executive" })), false);
   assert.equal(f(raw({ title: "Data Scientist", locationText: "London, United Kingdom" })), false);
   assert.equal(f(raw({ title: "Data Scientist", locationText: "London, United Kingdom", workplace: "remote" })), true);
+});
+
+test("a prefix match adds only corporate words, so a busier namesake is not matched", () => {
+  const st = new Store(":memory:");
+  st.importH1b(parseH1bExport(`"Fiscal Year",Employer,"Initial Approval","Initial Denial","Continuing Approval","Continuing Denial",NAICS,"Tax ID",State,City,ZIP
+2023,"GLOBEX HEALTH INC",9,0,9,0,62,,MA,BOSTON,02110
+2023,"GLOBEX LABS INC",1,0,2,0,54,,CA,PALO ALTO,94301
+2023,"INITECH STAFFING LLC",30,0,30,0,56,,TX,AUSTIN,73301
+`));
+  assert.equal(st.sponsorHistory("Globex")?.name, "GLOBEX LABS INC");
+  assert.equal(st.sponsorHistory("Initech"), null, "Initech Staffing is another business");
+  st.close();
 });

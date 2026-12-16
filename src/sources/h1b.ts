@@ -149,6 +149,22 @@ export function employerKey(name: string): string {
     .trim();
 }
 
+/** Words a legal name adds to a brand without naming a different business ("Notion" -> "Notion Labs"). */
+const CORPORATE_TAIL = new Set([
+  "technologies", "technology", "tech", "labs", "lab", "systems", "software", "ai", "computing", "computer",
+  "platforms", "platform", "holdings", "usa", "us", "america", "hq", "io", "app", "apps", "research",
+]);
+
+/**
+ * True when `full` is `prefix` plus only corporate words, so a prefix match names the same business.
+ * "cohere" -> "cohere health" and "harvey" -> "harvey nash" are other companies.
+ */
+export function sameBusiness(prefix: string, full: string): boolean {
+  if (full === prefix) return true;
+  if (!full.startsWith(`${prefix} `)) return false;
+  return full.slice(prefix.length + 1).split(" ").every((w) => CORPORATE_TAIL.has(w));
+}
+
 /** Keys an employer row is indexed under: its legal name and, for "X DBA Y", the trade name too. */
 export function employerKeys(name: string): string[] {
   const parts = name.split(/\s+d\s*\/?\s*b\s*\/?\s*a\s+/i);

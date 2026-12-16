@@ -139,7 +139,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   state) with sorted wage lists for exact percentiles. Matching needs two shared title words and a
   Jaccard of 0.6, and the score uses it only with three or more filings: up to 4 of 5 salary
   points for unstated pay, never more than stated pay can earn. Employers match like H-1B history
-  (alias, exact key, then the busiest prefix key), including trade names.
+  (alias, exact key, then the busiest prefix key that adds only corporate words, `sameBusiness`),
+  including trade names.
 - **Notifications are opt-in and local.** `notify` defaults to off. Windows uses a toast under
   Windows PowerShell's registered app id; the script is fixed and encoded, and the title, body and
   click URL travel in environment variables and are XML-escaped inside it, so a job title cannot

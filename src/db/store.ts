@@ -30,7 +30,7 @@ import type { ListingJob } from "../core/sourceyield.ts";
 import type { AppHistory } from "../core/insights.ts";
 import type { FollowUp } from "../core/export.ts";
 import { canFollowUp, FOLLOW_UP_NOTE } from "../core/cadence.ts";
-import { employerKey, employerKeys, type H1bRow } from "../sources/h1b.ts";
+import { employerKey, employerKeys, sameBusiness, type H1bRow } from "../sources/h1b.ts";
 import { readRequirements, requirementRead, type AnswerBankEntry, type KitKind } from "../ai/kit.ts";
 import type { PayBenchmark, RequirementRead } from "../core/types.ts";
 import { payBenchmark, type LcaGroup } from "../core/pay.ts";
@@ -949,15 +949,17 @@ export class Store {
     return { years: ys, employers: agg.employers.size, filings: agg.filings };
   }
 
-  /** The company's LCA groups: its alias or exact key, else the busiest key starting with its name. */
+  /** The company's LCA groups: its alias or exact key, else the busiest key that is its name plus corporate words. */
   lcaGroups(company: string, aliases?: Record<string, string>): LcaGroup[] {
     const key = employerKey(aliasFor(company, aliases) ?? company);
     if (key.length < 3) return [];
     let match = key;
     if (!this.db.prepare("select 1 from lca where employer_key = ? limit 1").get(key)) {
-      const best = this.db
-        .prepare("select employer_key, sum(n) as total from lca where employer_key >= ? and employer_key < ? group by employer_key order by total desc limit 1")
-        .get(`${key} `, `${key}!`) as Row | undefined;
+      const best = (
+        this.db
+          .prepare("select employer_key, sum(n) as total from lca where employer_key >= ? and employer_key < ? group by employer_key order by total desc limit 20")
+          .all(`${key} `, `${key}!`) as Row[]
+      ).find((r) => sameBusiness(key, String(r.employer_key)));
       if (!best) return [];
       match = String(best.employer_key);
     }
@@ -985,8 +987,8 @@ export class Store {
 
   /**
    * Matches a job's company to a USCIS employer: an alias from config, then the exact normalised
-   * name, then the busiest petitioner whose name starts with it ("Palantir" -> "Palantir
-   * Technologies"). Returns null when data is loaded but nothing matches.
+   * name, then the busiest petitioner whose name is it plus corporate words ("Palantir" -> "Palantir
+   * Technologies", never "Cohere" -> "Cohere Health"). Returns null when data is loaded but nothing matches.
    */
   sponsorHistory(company: string, aliases?: Record<string, string>): SponsorHistory | null {
     const alias = aliasFor(company, aliases);
@@ -998,12 +1000,15 @@ export class Store {
     if (!exact) {
       how = "prefix";
       // Keys sort with a space right after the shared prefix, so [key + " ", key + "!") is the prefix range.
-      const best = this.db
-        .prepare(
-          `select employer_key, sum(initial + continuing) as total from h1b
-           where employer_key >= ? and employer_key < ? group by employer_key order by total desc limit 1`,
-        )
-        .get(`${key} `, `${key}!`) as Row | undefined;
+      // Only names that add corporate words count: "Cohere" is not "Cohere Health".
+      const best = (
+        this.db
+          .prepare(
+            `select employer_key, sum(initial + continuing) as total from h1b
+             where employer_key >= ? and employer_key < ? group by employer_key order by total desc limit 20`,
+          )
+          .all(`${key} `, `${key}!`) as Row[]
+      ).find((r) => sameBusiness(key, String(r.employer_key)));
       if (!best) return null;
       match = String(best.employer_key);
     }

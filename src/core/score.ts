@@ -5,6 +5,14 @@ import { annualMid } from "./enrich.ts";
 import { containsTerm, normalizeText } from "./text.ts";
 
 const STOPWORDS = new Set(["and", "or", "the", "of", "for", "a", "an", "to", "in", "with", "&", "-"]);
+/** Title words that say nothing about the kind of work: "Docs Engineer" shares only these with "Backend Engineer". */
+const GENERIC_TITLE_WORDS = new Set(["engineer", "engineering", "developer", "development", "software", "senior", "sr", "junior", "jr", "lead", "staff", "principal", "associate", "i", "ii", "iii", "iv"]);
+/** Functions other than building software; a title naming one earns few title points unless a target names it. */
+const OTHER_FUNCTIONS = [
+  "sales", "account executive", "account manager", "marketing", "recruiter", "recruiting", "talent", "designer", "counsel", "attorney",
+  "writer", "docs", "documentation", "accountant", "accounting", "customer success", "business development", "product manager",
+  "program manager", "project manager", "communications",
+];
 /** Rough career rank; managers and directors sit beside staff and principal ICs. */
 const LEVEL_RANK: Partial<Record<Level, number>> = { intern: 0, entry: 1, mid: 2, senior: 3, staff: 4, manager: 4, principal: 5, director: 5 };
 const rank = (l: Level): number => LEVEL_RANK[l] ?? -1;
@@ -32,15 +40,22 @@ function titlePart(job: Scorable, profile: Profile): ScorePart {
       bestTarget = target;
       break;
     }
-    const tt = tokens(target);
-    if (!tt.length) continue;
+    const all = tokens(target);
+    // Partial credit comes from the words that name the work, not from "engineer" or "senior".
+    const tt = all.filter((t) => !GENERIC_TITLE_WORDS.has(t));
+    const words = tt.length ? tt : all;
+    if (!words.length) continue;
     const titleTokens = new Set(tokens(job.title));
-    const hit = tt.filter((t) => titleTokens.has(t)).length;
-    const pts = Math.round((hit / tt.length) * (max - 5));
+    const hit = words.filter((t) => titleTokens.has(t)).length;
+    const pts = Math.round((hit / words.length) * (max - 5));
     if (pts > best) {
       best = pts;
       bestTarget = target;
     }
+  }
+  if (best < max) {
+    const other = OTHER_FUNCTIONS.find((f) => containsTerm(title, f) && !profile.targetTitles.some((t) => containsTerm(normalizeText(t), f)));
+    if (other && best > 5) return { key: "title", label: "Title", points: 5, max, detail: `Title names a different function (${other})` };
   }
   const detail = best === max ? `Title contains "${bestTarget}"` : best > 0 ? `Partly matches "${bestTarget}"` : "No target title words";
   return { key: "title", label: "Title", points: best, max, detail };
@@ -77,7 +92,9 @@ function skillsPart(job: Scorable, profile: Profile): ScorePart {
       missing.push(s.name);
     }
   }
-  const points = total ? Math.round((got / total) * max) : 0;
+  // A posting names a handful of tools, so a long skill list reaches full points at half its weight.
+  const full = total <= 6 ? total : Math.max(6, total / 2);
+  const points = total ? Math.round(Math.min(1, got / full) * max) : 0;
   const detail = total
     ? `${found.length}/${profile.skills.length} skills: ${found.slice(0, 8).join(", ") || "none"}${missing.length ? `; missing ${missing.slice(0, 5).join(", ")}` : ""}`
     : "No skills in profile";
@@ -262,6 +279,9 @@ function hardCap(job: Scorable, profile: Profile, read?: RequirementRead): { lim
       if (i - Math.max(...ranks) >= 2) caps.push({ limit: 45, reason: "Well above your level" });
       else if (Math.min(...ranks) - i >= 2) caps.push({ limit: 45, reason: "Well below your level" });
     }
+  }
+  if (job.minYears !== null && profile.yearsExperience !== undefined && job.minYears - profile.yearsExperience >= 3) {
+    caps.push({ limit: 45, reason: `Asks ${job.minYears}+ years, well above yours` });
   }
   const wantsCountry = profile.countries.length === 0 || profile.countries.includes(job.country);
   if (job.country === "other" && !wantsCountry && !(job.remote && profile.countries.includes("other"))) {

@@ -61,10 +61,12 @@ const US_NAME_RE = new RegExp(
 // Case-sensitive so "us" in prose and "Ca" in other words do not count.
 const US_CODE_RE = new RegExp(String.raw`\bUS\b|,\s*(?:${US_ABBR})\b`);
 const OTHER_COUNTRIES_RE =
-  /\b(?:Canada|Toronto|Vancouver|Montreal|United Kingdom|UK|England|London|Ireland|Dublin|Germany|Berlin|Munich|France|Paris|Netherlands|Amsterdam|Spain|Madrid|Barcelona|Portugal|Lisbon|Italy|Poland|Warsaw|Sweden|Stockholm|Denmark|Norway|Finland|Switzerland|Zurich|Austria|Belgium|Czech|Romania|Israel|Tel Aviv|India|Bengaluru|Bangalore|Hyderabad|Pune|Mumbai|Delhi|Gurgaon|Noida|Chennai|Singapore|Japan|Tokyo|Korea|Seoul|China|Shanghai|Beijing|Hong Kong|Taiwan|Australia|Sydney|Melbourne|New Zealand|Brazil|Sao Paulo|Mexico|Argentina|Colombia|Chile|Philippines|Vietnam|Indonesia|Malaysia|EMEA|APAC|LATAM|Europe|EU)\b/i;
+  /\b(?:Canada|Toronto|Vancouver|Montreal|United Kingdom|UK|England|London|Ireland|Dublin|Germany|Berlin|Munich|France|Paris|Netherlands|Amsterdam|Spain|Madrid|Barcelona|Portugal|Lisbon|Italy|Poland|Warsaw|Sweden|Stockholm|Denmark|Norway|Finland|Switzerland|Zurich|Austria|Belgium|Czech|Romania|Israel|Tel Aviv|India|Bengaluru|Bangalore|Hyderabad|Pune|Mumbai|Delhi|Gurgaon|Noida|Chennai|Singapore|Japan|Tokyo|Korea|Seoul|China|Shanghai|Beijing|Hong Kong|Taiwan|Australia|Sydney|Melbourne|New Zealand|Brazil|Sao Paulo|Mexico|Argentina|Colombia|Chile|Philippines|Vietnam|Indonesia|Malaysia|EMEA|APAC|LATAM|Europe|EU|Middle East|UAE|United Arab Emirates|Dubai|Abu Dhabi|Saudi Arabia|Riyadh|Qatar|Doha|Kuwait|Bahrain|Oman|Egypt|Cairo|Turkey|Istanbul|Nigeria|Lagos|Kenya|Nairobi|South Africa|Cape Town|Johannesburg|Pakistan|Karachi|Lahore|Bangladesh|Dhaka|Sri Lanka|Thailand|Bangkok|Gurugram|Kolkata|Ahmedabad|Kochi|Jakarta|Manila|Kuala Lumpur|Ho Chi Minh|Hanoi|Taipei|Shenzhen|Osaka|Auckland|Brisbane|Czechia|Prague|Hungary|Budapest|Serbia|Belgrade|Croatia|Zagreb|Bulgaria|Sofia|Greece|Ukraine|Kyiv|Lithuania|Vilnius|Latvia|Riga|Estonia|Tallinn|Slovakia|Bratislava|Slovenia|Ljubljana|Bucharest|Krakow|Wroclaw|Luxembourg|Iceland|Cyprus|Malta|Scotland|Edinburgh|Hamburg|Frankfurt|Cologne|Stuttgart|Lyon|Milan|Valencia|Copenhagen|Oslo|Helsinki|Geneva|Vienna|Brussels|Rotterdam|Eindhoven|Utrecht|Ottawa|Calgary|Edmonton|Waterloo, ON|Quebec|Costa Rica|Peru|Uruguay|Montevideo|Buenos Aires|Bogota|Medellin|Guadalajara)\b/i;
 const WORLDWIDE_RE = /\b(?:anywhere|worldwide|global|globally|any location|international)\b/i;
 
-export function inferCountry(locationText: string): Country {
+export function inferCountry(raw: string): Country {
+  // "São Paulo" and "Bogotá" match their plain spellings.
+  const locationText = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   if (!locationText.trim()) return "unknown";
   const usName = US_NAME_RE.test(locationText);
   const usCode = US_CODE_RE.test(locationText);
@@ -129,7 +131,7 @@ export function annualMid(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 2;
+export const ENRICH_VERSION = 3;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;

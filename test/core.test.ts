@@ -118,3 +118,40 @@ test("hard mismatches cap the total and say why", () => {
   const fine = scoreJob(record({ descriptionText: "Python, PyTorch, k8s." }), PROFILE, NOW);
   assert.ok(!fine.parts.some((p) => p.key === "cap"));
 });
+
+test("inferCountry knows more countries, strips accents and keeps US towns that share a foreign name", () => {
+  for (const t of ["Doha, Qatar", "Kuwait City, Kuwait", "Middle East; Dubai", "Prague", "Gurugram", "Belgrade, Serbia", "Costa Rica", "São Paulo", "Bogotá"]) {
+    assert.equal(inferCountry(t), "other", t);
+  }
+  for (const t of ["Rome, GA", "Athens, GA", "Lima, OH", "Manchester, NH", "New York; Dubai"]) assert.equal(inferCountry(t), "US", t);
+});
+
+test("title credit comes from the words that name the work", () => {
+  const p = { ...PROFILE, targetTitles: ["Backend Engineer", "AI Solutions Engineer"], avoidKeywords: [] };
+  const title = (t: string) => scoreJob(record({ title: t }), p, NOW).parts.find((x) => x.key === "title")!;
+  assert.equal(title("Docs Engineer").points, 0, "sharing only 'engineer' earns nothing");
+  assert.equal(title("Backend Engineer").points, 25);
+  assert.equal(title("Solutions Architect, AI").points, 20);
+  const sales = title("Sales Engineer, AI Solutions");
+  assert.equal(sales.points, 5);
+  assert.match(sales.detail, /different function \(sales\)/);
+  const wanted = { ...p, targetTitles: [...p.targetTitles, "Sales Engineer"] };
+  assert.equal(scoreJob(record({ title: "Sales Engineer, AI Solutions" }), wanted, NOW).parts.find((x) => x.key === "title")!.points, 25);
+});
+
+test("a years ask well above the profile caps the total", () => {
+  const far = scoreJob(record({ descriptionText: "Python, PyTorch, k8s. 5+ years of experience." }), PROFILE, NOW);
+  assert.ok(far.total <= 45);
+  assert.ok(far.flags.includes("Asks 5+ years, well above yours"));
+  const near = scoreJob(record({ descriptionText: "Python, PyTorch, k8s. 4+ years of experience." }), PROFILE, NOW);
+  assert.ok(!near.parts.some((x) => x.key === "cap"));
+});
+
+test("a long skill list reaches full skill points at half its weight", () => {
+  const names = ["Go", "Rust", "Terraform", "Docker", "AWS", "GCP", "Azure", "Kafka", "Spark", "Airflow", "dbt", "Redis"];
+  const p = { ...PROFILE, skills: names.map((name) => ({ name })) };
+  const skills = (d: string) => scoreJob(record({ descriptionText: d }), p, NOW).parts.find((x) => x.key === "skills")!.points;
+  assert.equal(skills("Go, Rust, Terraform, Docker, AWS, GCP."), 35);
+  assert.equal(skills("Go, Rust, Terraform."), 18);
+  assert.equal(scoreJob(record({ descriptionText: "Python only." }), PROFILE, NOW).parts.find((x) => x.key === "skills")!.points, 18, "short lists keep the plain share");
+});
