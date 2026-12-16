@@ -11,6 +11,16 @@ What the app does once an application gets a reply. The rest of the feature set 
   booked rounds, your notes, people you know there, your other applications, agreed
   [references](#references) and up to three matching stories. A line about the call goes on the
   timeline without changing the stage.
+- **What they told you (no Claude):** on the call sheet and the job page: who is in touch and their
+  email or phone, the base budgeted, whether they sponsor the role, office days and the day you
+  should hear by; saving it empty clears it. Then:
+  - an answered question leaves the call sheet;
+  - their budget replaces the posted range in the pay suggestion, and its top can anchor a counter;
+  - a "no" on sponsorship (for a profile that needs it) stops the before-you-apply checks, and other
+    roles at that employer carry a caution;
+  - the hear-by day replaces the usual follow-up wait: no nudge until it passes, then one that says
+    so (until the application changes after that day);
+  - follow-up notes greet the person by first name.
 - **Update from an employer's email (no Claude):** on Pipeline (linked from Today), a pasted
   message is read by fixed phrases as a rejection, offer, online assessment, interview invitation
   or confirmation of receipt, and matched to tracked applications by the employer's name or

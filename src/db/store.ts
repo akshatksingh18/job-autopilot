@@ -44,6 +44,7 @@ import type { Connection, ContactRow } from "../core/contacts.ts";
 import type { Referee, RefereeInput, RefereeStatus, RefereeUse } from "../core/referees.ts";
 import type { Offer, OfferInput, OfferRow } from "../core/offers.ts";
 import type { StatedPay } from "../core/salary.ts";
+import type { EmployerSaid, SaidInput, SponsorAnswer } from "../core/recruiter.ts";
 import type { Story, StoryInput } from "../core/stories.ts";
 import type { Interview, InterviewInput, InterviewKind, InterviewOutcome, UpcomingInterview } from "../core/interviews.ts";
 import type { RunStreak } from "../core/boardhealth.ts";
@@ -354,6 +355,20 @@ const MIGRATIONS: string[] = [
     given_on text not null,
     primary key (referee_id, job_id)
   ) without rowid;
+  `,
+  // What the employer's side told the user: who is in touch and their answers.
+  `
+  create table employer_said (
+    job_id integer primary key references jobs (id) on delete cascade,
+    name text not null default '',
+    contact text not null default '',
+    pay_low integer,
+    pay_high integer,
+    sponsorship text,
+    office_days integer,
+    hear_by text,
+    updated_at text not null
+  );
   `,
 ];
 
@@ -1424,6 +1439,46 @@ export class Store {
     return Number(this.db.prepare("delete from stated_pay where job_id = ?").run(jobId).changes) === 1;
   }
 
+  /** Keeps what they told you about a job; null clears it. */
+  saveSaid(jobId: number, v: SaidInput | null, now = new Date().toISOString()): void {
+    if (!v) {
+      this.db.prepare("delete from employer_said where job_id = ?").run(jobId);
+      return;
+    }
+    this.db
+      .prepare(
+        `insert or replace into employer_said (job_id, name, contact, pay_low, pay_high, sponsorship, office_days, hear_by, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(jobId, v.name, v.contact, v.payLow, v.payHigh, v.sponsorship, v.officeDays, v.hearBy, now);
+  }
+
+  said(jobId: number): EmployerSaid | undefined {
+    const r = this.db.prepare("select * from employer_said where job_id = ?").get(jobId) as Row | undefined;
+    if (!r) return undefined;
+    const num = (x: unknown) => (x === null || x === undefined ? null : Number(x));
+    return {
+      name: String(r.name),
+      contact: String(r.contact),
+      payLow: num(r.pay_low),
+      payHigh: num(r.pay_high),
+      sponsorship: (r.sponsorship as SponsorAnswer | null) ?? null,
+      officeDays: num(r.office_days),
+      hearBy: (r.hear_by as string | null) ?? null,
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  /** Titles of this employer's other roles (or its alias's) you were told are not sponsored. */
+  sponsorRefusals(job: JobRecord, aliases?: Record<string, string>): string[] {
+    const alias = aliasFor(job.company, aliases);
+    const keys = new Set([employerKey(job.company), ...(alias ? [employerKey(alias)] : [])].filter((k) => k.length >= 2));
+    const rows = this.db
+      .prepare("select j.title, j.company from employer_said s join jobs j on j.id = s.job_id where s.sponsorship = 'no' and j.id != ? and j.dedupe_key != ? order by s.updated_at desc")
+      .all(job.id, job.dedupeKey) as Row[];
+    return rows.filter((r) => keys.has(employerKey(String(r.company)))).map((r) => String(r.title));
+  }
+
   removeOffer(jobId: number): boolean {
     return Number(this.db.prepare("delete from offers where job_id = ?").run(jobId).changes) === 1;
   }
@@ -1746,8 +1801,8 @@ export class Store {
   applicationHistories(): AppHistory[] {
     const rows = this.db
       .prepare(
-        `select a.*, j.title, j.company, j.source, j.posted_at, j.score, j.visa, j.score_detail
-         from applications a join jobs j on j.id = a.job_id where a.stage != 'dismissed'`,
+        `select a.*, j.title, j.company, j.source, j.posted_at, j.score, j.visa, j.score_detail, s.name as contact_name, s.hear_by
+         from applications a join jobs j on j.id = a.job_id left join employer_said s on s.job_id = a.job_id where a.stage != 'dismissed'`,
       )
       .all() as Row[];
     const events = new Map<number, AppHistory["events"]>();
@@ -1774,6 +1829,8 @@ export class Store {
         updatedAt: String(r.updated_at),
         nextActionAt: s(r.next_action_at),
         events: events.get(Number(r.job_id)) ?? [],
+        hearBy: s(r.hear_by),
+        contactName: s(r.contact_name) || undefined,
         listedAt: r.source === "import" ? null : s(r.posted_at),
         resumeVersion: versions.get(Number(r.job_id)) ?? null,
       };

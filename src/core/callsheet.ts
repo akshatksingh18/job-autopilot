@@ -1,7 +1,9 @@
 // The call sheet: what to have in front of you when an employer phones. Which application the call is
 // about, and what the posting leaves open that is worth asking. Computed per request.
 
+import { localDay } from "./day.ts";
 import { openingStatus } from "./opening.ts";
+import type { SaidInput } from "./recruiter.ts";
 import { findOfficeDays } from "./requirements.ts";
 import { normalizeText } from "./text.ts";
 import type { JobRecord, Stage } from "./types.ts";
@@ -42,21 +44,29 @@ export interface CallQuestion {
 
 /**
  * Questions for the caller, from what the posting does not say or what has changed since, most
- * useful first, ending with two that always apply.
+ * useful first, ending with two that always apply. What they have already told you is left out.
  */
-export function callQuestions(job: JobRecord, who: { needsSponsorship: boolean; prefersEVerify?: boolean | undefined }): CallQuestion[] {
+export function callQuestions(
+  job: JobRecord,
+  who: { needsSponsorship: boolean; prefersEVerify?: boolean | undefined },
+  said?: Pick<SaidInput, "payLow" | "sponsorship" | "officeDays" | "hearBy">,
+  today = localDay(),
+): CallQuestion[] {
   const out: CallQuestion[] = [];
   const add = (question: string, why: string) => out.push({ question, why });
   const opening = openingStatus(job);
   if (job.closedAt) add("Is this role still open?", "The posting has come down.");
   else if (opening) add("Is there a specific open role behind this now?", "The posting reads as something other than one live opening.");
   if (job.repostCount > 0) add("What is the search still looking for?", "The role was listed again after closing.");
-  if (who.needsSponsorship && job.visa.status === "unknown") add("Does this role support H-1B visa sponsorship?", "The posting does not mention sponsorship.");
+  if (who.needsSponsorship && job.visa.status === "unknown" && !said?.sponsorship) add("Does this role support H-1B visa sponsorship?", "The posting does not mention sponsorship.");
   if (who.needsSponsorship && who.prefersEVerify && !job.visa.everify) add("Is the company enrolled in E-Verify?", "The posting does not mention E-Verify.");
-  if (!job.salary) add("What base salary range is budgeted for this role?", "The posting states no pay.");
-  if (!job.remote && job.workplace === null) add("Is the role remote, hybrid or in the office, and where is the team?", "The posting does not say how you would work.");
+  if (!job.salary && !said?.payLow) add("What base salary range is budgeted for this role?", "The posting states no pay.");
+  const toldDays = said !== undefined && said.officeDays !== null;
+  if (toldDays) {
+    // Where the work happens is answered.
+  } else if (!job.remote && job.workplace === null) add("Is the role remote, hybrid or in the office, and where is the team?", "The posting does not say how you would work.");
   else if (job.workplace === "hybrid" && !findOfficeDays(job.description)) add("How many days a week are in the office?", "Hybrid, with no number of days.");
   add("What would the person in this role work on first?", "Worth knowing before any interview.");
-  add("What are the next steps and the timeline?", "So you know when to follow up.");
+  if (!said?.hearBy || said.hearBy < today) add("What are the next steps and the timeline?", "So you know when to follow up.");
   return out;
 }

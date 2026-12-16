@@ -158,7 +158,7 @@ const roundUp = (n: number) => Math.ceil(n / 1000) * 1000;
  * roles, the user's other offers with a higher base and the figure the user told this employer. Nothing is estimated: with no figure above
  * the base there is no ask, only the other things worth asking for.
  */
-export function counterPlan(o: OfferInput, pay: PayBenchmark | null | undefined, others: OtherOffer[], told?: { low: number }): CounterPlan {
+export function counterPlan(o: OfferInput, pay: PayBenchmark | null | undefined, others: OtherOffer[], told?: { low: number }, budget?: number | null): CounterPlan {
   const anchors: CounterAnchor[] = [];
   if (pay && pay.n > 0) {
     if (pay.pw !== null && pay.pw > o.base) anchors.push({ label: "median prevailing wage on this employer's similar filings", base: pay.pw });
@@ -167,6 +167,7 @@ export function counterPlan(o: OfferInput, pay: PayBenchmark | null | undefined,
   }
   for (const x of others) if (x.offer.base > o.base) anchors.push({ label: `your ${x.company} offer's base`, base: x.offer.base });
   if (told && told.low > o.base) anchors.push({ label: "what you told them you were looking for", base: told.low });
+  if (budget && budget > o.base) anchors.push({ label: "top of the budget they gave you", base: budget });
   anchors.sort((a, b) => a.base - b.base);
   const top = anchors.at(-1);
   const levers: string[] = [];

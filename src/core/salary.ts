@@ -38,10 +38,17 @@ export const rangeText = (low: number, high: number | null, currency = "USD"): s
 /**
  * The upper half of a posted range; without one, the median to the 75th percentile of the
  * employer's similar filings. Never under the profile minimum. Filings and the minimum are US
- * dollars, so a posting in another currency is judged on its own range only.
+ * dollars, so a posting in another currency is judged on its own range only. A budget the employer
+ * gave you takes the posted range's place.
  */
-export function payAdvice(job: Pick<JobRecord, "salary" | "country">, pay: PayBenchmark | null | undefined, minSalary?: number): PayAdvice {
-  const s = job.salary;
+export function payAdvice(
+  job: Pick<JobRecord, "salary" | "country">,
+  pay: PayBenchmark | null | undefined,
+  minSalary?: number,
+  budget?: { payLow: number | null; payHigh: number | null },
+): PayAdvice {
+  const quoted = budget?.payLow ? { min: budget.payLow, max: budget.payHigh ?? budget.payLow, interval: "year" as const, currency: job.salary?.currency } : undefined;
+  const s = quoted ?? job.salary;
   const currency = s?.currency ?? "USD";
   const usd = currency === "USD" && job.country !== "other";
   const filed = usd && pay && pay.n >= MIN_FILINGS ? pay : undefined;
@@ -56,8 +63,8 @@ export function payAdvice(job: Pick<JobRecord, "salary" | "country">, pay: PayBe
     const posted = { lo: annual(lo, s!.interval), hi: annual(hi, s!.interval) };
     range = { low: toThousand((posted.lo + posted.hi) / 2), high: toThousand(posted.hi) };
     const rate = s!.interval === "hour" ? ", annualised at 2,080 hours" : s!.interval === "month" ? ", annualised" : "";
-    basis.push(`Upper half of the posted ${rangeText(posted.lo, posted.hi, currency)}${rate}.`);
-    if (filed && filed.p50 > posted.hi) cautions.push(`This employer's similar filings have a ${amount(filed.p50)} median, above the posted top: ask whether a higher level is open.`);
+    basis.push(`Upper half of the ${quoted ? `${rangeText(posted.lo, posted.hi, currency)} they gave you` : `posted ${rangeText(posted.lo, posted.hi, currency)}`}${rate}.`);
+    if (filed && filed.p50 > posted.hi) cautions.push(`This employer's similar filings have a ${amount(filed.p50)} median, above the ${quoted ? "top of the range they gave you" : "posted top"}: ask whether a higher level is open.`);
   } else if (filed) {
     range = { low: toThousand(filed.p50), high: toThousand(filed.p75) };
     basis.push(`Median to 75th percentile of ${filed.n} similar certified filings by this employer (${filed.scope}).`);

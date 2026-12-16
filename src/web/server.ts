@@ -30,6 +30,7 @@ import { refresh, type RefreshSummary } from "../refresh.ts";
 import { discoverBoards, listingKey, validToken, type DiscoveredBoard } from "../sources/ats.ts";
 import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "../core/history.ts";
+import { parseSaid } from "../core/recruiter.ts";
 import { keywordCheck, wordingGaps } from "../core/keywords.ts";
 import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
@@ -297,6 +298,11 @@ export function createApp(state: AppState): App {
       return rows.filter((r) => keys.has(r.key) && r.dedupeKey !== job.dedupeKey).length;
     };
   };
+  /** Your history with a job's employer, including what you were told there. */
+  const historyFor = (job: JobRecord) => {
+    const aliases = state.config.employerAliases;
+    return companyHistory(state.store.companyApplications(job, aliases), Date.now(), "other roles", state.store.sponsorRefusals(job, aliases));
+  };
   /** What the user should look at before applying to a job. */
   const changesFor = (job: JobRecord) => {
     const snapshot = state.store.postingSnapshot(job.id);
@@ -328,7 +334,8 @@ export function createApp(state: AppState): App {
     return preApplyChecks(job, {
       application: state.store.application(job.id),
       earlier: state.store.relatedJobs(job).flatMap((r) => state.store.application(r.id) ?? []),
-      historyNotes: companyHistory(state.store.companyApplications(job, aliases)).notes,
+      historyNotes: historyFor(job).notes,
+      refused: state.profile.needsSponsorship && state.store.said(job.id)?.sponsorship === "no",
       people: state.store.contactsAt(job.company, aliases).length,
       asked: state.store.stageEvents(job.id).some((e) => isReferralAsk(e.note)),
       unsaid: keywordsFor(job)?.missing,
@@ -388,10 +395,11 @@ export function createApp(state: AppState): App {
     const offer = state.store.offer(job.id);
     if (!offer) return undefined;
     const others = state.store.offers().filter((r) => r.jobId !== job.id).map((r) => ({ company: r.company, offer: r }));
-    return { offer, plan: counterPlan(offer, payFor(job), others, state.store.statedPay(job.id)) };
+    const said = state.store.said(job.id);
+    return { offer, plan: counterPlan(offer, payFor(job), others, state.store.statedPay(job.id), said?.payHigh ?? said?.payLow) };
   };
 
-  const adviceFor = (job: JobRecord) => payAdvice(job, payFor(job), state.profile.minSalary);
+  const adviceFor = (job: JobRecord) => payAdvice(job, payFor(job), state.profile.minSalary, state.store.said(job.id));
 
   /** The figure to repeat if asked again, else the suggestion; null when there is neither. */
   const payLine = (job: JobRecord): string | null => {
@@ -541,7 +549,8 @@ export function createApp(state: AppState): App {
             counter: counterFor(job)?.plan,
             payAdvice: adviceFor(job),
             statedPay: state.store.statedPay(job.id),
-            history: companyHistory(state.store.companyApplications(job, state.config.employerAliases)),
+            history: historyFor(job),
+            said: state.store.said(job.id),
             checks: checksFor(job),
             changes: changesFor(job),
             keptDescription: state.store.postingSnapshot(job.id)?.description,
@@ -1008,6 +1017,21 @@ export function createApp(state: AppState): App {
     },
     {
       method: "POST",
+      re: /^\/job\/(\d+)\/told$/,
+      fn: ({ res, form }, m) => {
+        const job = state.store.getJob(Number(m[1]));
+        if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        const parsed = parseSaid(form);
+        if (typeof parsed === "string") flash = parsed;
+        else {
+          state.store.saveSaid(job.id, parsed);
+          flash = parsed ? "Saved what they told you." : "Cleared what they told you.";
+        }
+        redirect(res, form.get("back") === "call" ? `/call/${job.id}` : `/job/${job.id}#told`);
+      },
+    },
+    {
+      method: "POST",
       re: /^\/job\/(\d+)\/offer$/,
       fn: ({ res, form }, m) => {
         const job = state.store.getJob(Number(m[1]));
@@ -1097,13 +1121,14 @@ export function createApp(state: AppState): App {
           callPage(page("call"), {
             job,
             application: state.store.application(job.id),
-            questions: callQuestions(job, state.profile),
+            questions: callQuestions(job, state.profile, state.store.said(job.id)),
+            said: state.store.said(job.id),
             advice: adviceFor(job),
             statedPay: state.store.statedPay(job.id),
             freeTimes: scheduleFor(new URLSearchParams()).text,
             interviews: state.store.interviews(job.id),
             people: state.store.contactsAt(job.company, aliases),
-            history: companyHistory(state.store.companyApplications(job, aliases)),
+            history: historyFor(job),
             stories: storiesForJob(state.store.stories(), job, state.profile).matches.slice(0, 3).map((x) => x.story),
             referees: refereeStates(state.store.referees(), state.store.refereeUses()).filter((s) => s.referee.status === "agreed"),
             notes: state.store.stageEvents(job.id).flatMap((e) => (e.note?.startsWith(CALL_NOTE_PREFIX) ? [{ at: e.at, note: e.note }] : [])),
@@ -1384,7 +1409,12 @@ export function createApp(state: AppState): App {
           200,
           companyPage(page("companies"), {
             name,
-            view: companyView(rows, state.store.listingSince()),
+            view: companyView(
+              rows,
+              state.store.listingSince(),
+              Date.now(),
+              rows.filter((r) => state.store.said(r.job.id)?.sponsorship === "no").map((r) => r.job.title),
+            ),
             needsSponsorship: state.profile.needsSponsorship,
             contacts,
             interviews: state.store.allInterviews().filter((i) => ids.has(i.jobId)),

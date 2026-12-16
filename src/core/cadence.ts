@@ -4,8 +4,9 @@
 
 import type { AppHistory } from "./insights.ts";
 import { dayOf, localDay } from "./day.ts";
+import { firstName } from "./recruiter.ts";
 
-export type NudgeKind = "first" | "second" | "status" | "timeline" | "stalled" | "close";
+export type NudgeKind = "first" | "second" | "status" | "timeline" | "promised" | "stalled" | "close";
 
 export interface Nudge {
   history: AppHistory;
@@ -41,6 +42,7 @@ const ADVICE: Record<NudgeKind, string> = {
   second: "One more polite nudge, or reach out to someone you know there, before closing it out.",
   status: "Ask the recruiter what the next step is and when to expect it.",
   timeline: "Ask when you will hear back and thank them again; a decision may be pending.",
+  promised: "The day they said you would hear by has passed. Ask where things stand.",
   stalled: "Quiet for weeks: ask once more for a status, then decide whether to close it out.",
   close: "You have followed up twice with no reply. Let it rest, or mark it as no response.",
 };
@@ -48,7 +50,8 @@ const ADVICE: Record<NudgeKind, string> = {
 /**
  * Quiet applications that deserve a nudge today, longest quiet first. Skips jobs with a follow-up
  * date still ahead (the user already scheduled the next move), and applied jobs that are old
- * enough to count as likely ghosted.
+ * enough to count as likely ghosted. A day the employer said you would hear by replaces the stage's
+ * usual wait, until the application changes after that day.
  */
 export function nudges(histories: AppHistory[], opts: { now?: number; staleDays?: number } = {}): Nudge[] {
   const now = opts.now ?? Date.now();
@@ -60,12 +63,16 @@ export function nudges(histories: AppHistory[], opts: { now?: number; staleDays?
     if (first === undefined) continue;
     if (h.nextActionAt && h.nextActionAt > today) continue;
     const quietDays = Math.floor((now - Date.parse(h.updatedAt)) / 86_400_000);
-    if (!(quietDays >= first)) continue;
+    const promised = h.hearBy && h.hearBy >= dayOf(h.updatedAt) ? h.hearBy : null;
+    if (promised && promised >= today) continue;
+    if (!promised && !(quietDays >= first)) continue;
     if (h.stage === "applied" && quietDays >= staleDays) continue;
     const sent = followUpsSent(h);
     let kind: NudgeKind;
     if (sent >= ENOUGH_FOLLOW_UPS) {
       kind = "close";
+    } else if (promised) {
+      kind = "promised";
     } else if (h.stage === "applied") {
       kind = sent || quietDays >= SECOND_NUDGE_AFTER ? "second" : "first";
     } else if (quietDays >= staleDays) {
@@ -73,14 +80,15 @@ export function nudges(histories: AppHistory[], opts: { now?: number; staleDays?
     } else {
       kind = h.stage === "screening" ? "status" : "timeline";
     }
-    out.push({ history: h, quietDays, kind, sent, advice: ADVICE[kind] });
+    const advice = kind === "promised" ? `They said you would hear by ${promised}, which has passed. Ask where things stand.` : ADVICE[kind];
+    out.push({ history: h, quietDays, kind, sent, advice });
   }
   return out.sort((a, b) => b.quietDays - a.quietDays || a.history.jobId - b.history.jobId);
 }
 
 /** A short follow-up to copy into an email; nothing is sent by the app. */
 export function followUpDraft(
-  h: Pick<AppHistory, "stage" | "title" | "company" | "appliedAt">,
+  h: Pick<AppHistory, "stage" | "title" | "company" | "appliedAt" | "contactName">,
   senderName?: string,
 ): string {
   const role = `the ${h.title} role at ${h.company}`;
@@ -91,5 +99,5 @@ export function followUpDraft(
       : h.stage === "screening"
         ? `Thank you for the conversation about ${role}. Could you tell me what the next step is and when to expect it? I'm still very interested.`
         : `I applied for ${role}${on} and wanted to check in. I'm still very interested, and I'm happy to send anything else that would help.`;
-  return [`Subject: Following up: ${h.title}`, "", "Hello,", "", body, "", "Thank you,", senderName?.trim() || ""].join("\n").trimEnd();
+  return [`Subject: Following up: ${h.title}`, "", h.contactName ? `Hello ${firstName(h.contactName)},` : "Hello,", "", body, "", "Thank you,", senderName?.trim() || ""].join("\n").trimEnd();
 }

@@ -49,6 +49,7 @@ import { MAX_STORIES, missingThemes, STORY_BODY_LIMIT, STORY_TITLE_LIMIT, storie
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
 import { dayOf, localDay } from "../core/day.ts";
 import { rangeText, type PayAdvice, type StatedPay } from "../core/salary.ts";
+import type { EmployerSaid } from "../core/recruiter.ts";
 import { CALL_NOTE_LIMIT, CALL_NOTE_PREFIX, type CallCandidate, type CallQuestion } from "../core/callsheet.ts";
 import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, type CounterPlan } from "../core/offers.ts";
 
@@ -435,6 +436,7 @@ export interface JobData {
   counter: CounterPlan | undefined;
   payAdvice: PayAdvice;
   statedPay: StatedPay | undefined;
+  said: EmployerSaid | undefined;
   history: CompanyHistory;
   /** What to look at before applying. */
   checks: Check[];
@@ -474,6 +476,40 @@ function endingSection(ctx: PageContext, d: JobData): Raw | string {
       <p class="muted small">Only the sentence that gives the reason is kept.</p>
       <button>Save reason</button>
     </form></details>`;
+}
+
+/** One line of what they told you, for a summary. */
+function saidSummary(s: EmployerSaid): string {
+  return [
+    s.name,
+    s.payLow ? `pays ${rangeText(s.payLow, s.payHigh)}` : "",
+    s.sponsorship ? (s.sponsorship === "yes" ? "sponsors" : "does not sponsor") : "",
+    s.officeDays === null ? "" : s.officeDays ? `${s.officeDays} office day${s.officeDays === 1 ? "" : "s"} a week` : "remote",
+    s.hearBy ? `hear by ${s.hearBy}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The form for who is in touch and what they answered; saving it empty clears it. */
+function saidForm(ctx: PageContext, jobId: number, s: EmployerSaid | undefined, back: "job" | "call"): Raw {
+  const pay = s?.payLow ? (s.payHigh === null ? String(s.payLow) : `${s.payLow}-${s.payHigh}`) : "";
+  const option = (value: string, label: string) => html`<option value="${value}" ${raw((s?.sponsorship ?? "") === value ? "selected" : "")}>${label}</option>`;
+  return html`<form method="post" action="/job/${jobId}/told" class="stack">${csrfField(ctx)}<input type="hidden" name="back" value="${back}">
+      <label>Who is in touch <input name="name" maxlength="80" value="${s?.name ?? ""}"></label>
+      <label>Their email or phone <input name="contact" maxlength="200" value="${s?.contact ?? ""}"></label>
+      <label>Base pay they said is budgeted, a year <input name="pay" value="${pay}" placeholder="150k or 150k-165k"></label>
+      <label>Do they sponsor this role? <select name="sponsorship">${option("", "Not said")}${option("yes", "Yes")}${option("no", "No")}</select></label>
+      <label>Office days a week (0 is remote) <input name="officeDays" type="number" min="0" max="5" value="${s?.officeDays ?? ""}"></label>
+      <label>You should hear by <input name="hearBy" type="date" value="${s?.hearBy ?? ""}"></label>
+      <div><button>Save</button>${s ? html` <span class="muted small">Recorded ${new Date(s.updatedAt).toLocaleDateString()}.</span>` : ""}</div></form>`;
+}
+
+function saidSection(ctx: PageContext, d: JobData): Raw {
+  return html`<details id="told"><summary class="small">What they told you${d.said ? html`: <b>${saidSummary(d.said)}</b>` : ""}</summary>
+    ${d.said?.contact ? html`<p class="muted small">Reach them at ${d.said.contact}.</p>` : ""}
+    ${saidForm(ctx, d.job.id, d.said, "job")}
+  </details>`;
 }
 
 /** What to say about pay, until there is an offer to judge instead; what was said stays visible. */
@@ -1193,6 +1229,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
         <button>Save notes</button>
       </form>
       ${interviewsSection(ctx, d)}
+      ${d.application || d.said ? saidSection(ctx, d) : ""}
       ${payAskSection(ctx, d)}
       ${offerSection(ctx, d)}
       ${refereeSection(ctx, d)}
@@ -1288,6 +1325,7 @@ export interface CallData {
   questions: CallQuestion[];
   advice: PayAdvice;
   statedPay: StatedPay | undefined;
+  said: EmployerSaid | undefined;
   freeTimes: string;
   interviews: Interview[];
   people: Connection[];
@@ -1318,6 +1356,9 @@ export function callPage(ctx: PageContext, d: CallData): string {
       ${a.cautions.map((c) => html`<p class="small warn">${c}</p>`)}
       <h2>Ask them</h2>
       <ul>${d.questions.map((q) => html`<li>${q.question}<div class="muted small">${q.why}</div></li>`)}</ul>
+      <h2>What they tell you</h2>
+      ${d.said ? html`<p class="small"><b>${saidSummary(d.said)}</b>${d.said.contact ? html`<br><span class="muted">${d.said.contact}</span>` : ""}</p>` : ""}
+      <details><summary class="small">${d.said ? "Change it" : "Record their answers"}</summary>${saidForm(ctx, j.id, d.said, "call")}</details>
       <h2>Times you can offer</h2>
       ${d.freeTimes ? html`<textarea readonly rows="${d.freeTimes.split("\n").length + 1}">${d.freeTimes}</textarea>` : html`<p class="muted small">No free time found on the next weekdays.</p>`}
       <p class="muted small">From the interviews recorded here only. <a href="/job/${j.id}#availability">Change the days or time zone</a>.</p>

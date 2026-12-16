@@ -23,6 +23,10 @@ export interface AppHistory {
   listedAt?: string | null | undefined;
   /** The resume version first recorded as sent for this job, if any. */
   resumeVersion?: string | null | undefined;
+  /** The day the employer said you would hear by, if recorded. */
+  hearBy?: string | null | undefined;
+  /** Who you are dealing with there, if recorded. */
+  contactName?: string | undefined;
 }
 
 /** Stages that mean the employer answered (a human screen, an interview, an offer or a rejection). */

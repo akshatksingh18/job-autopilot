@@ -1035,3 +1035,29 @@ test("references can be added, given for an application, shown on the call sheet
   assert.equal(store.referees().length, 0);
   assert.equal((await post("/references", { name: "No token" })).status, 403);
 });
+
+test("what a recruiter says is kept from the call sheet and used on the job page and Today", async () => {
+  store.upsertListing({ listingKey: "greenhouse:brassfinch", complete: true, jobs: [raw({ externalId: "told-1", company: "Brassfinch Labs", title: "Controls Engineer", descriptionText: "We build controllers." })] });
+  const job = store.jobByExternal("greenhouse", "told-1")!;
+  store.setStage(job.id, "screening");
+  const before = store.application(job.id)!;
+
+  const saved = await post(`/job/${job.id}/told`, { csrf, back: "call", name: "Jordan <Sample>", contact: "jordan@example.com", pay: "151k-163k", officeDays: "2" });
+  assert.equal(saved.headers.get("location"), `/call/${job.id}`);
+  const call = await (await fetch(`${base}/call/${job.id}`)).text();
+  assert.ok(call.includes("Jordan &lt;Sample&gt;"));
+  assert.match(call, /looking for \$157,000–\$163,000/);
+  assert.doesNotMatch(call, /What base salary range is budgeted for this role\?<div/);
+  const page = await (await fetch(`${base}/job/${job.id}`)).text();
+  assert.match(page, /What they told you: <b>/);
+  assert.match(page, /2 office days a week/);
+  assert.match(page, /they gave you/);
+  assert.equal(store.applicationHistories().find((h) => h.jobId === job.id)?.contactName, "Jordan <Sample>");
+  assert.deepEqual(store.application(job.id), before);
+
+  await post(`/job/${job.id}/told`, { csrf, pay: "a lot" });
+  assert.equal(store.said(job.id)?.payLow, 151_000);
+  assert.equal((await post(`/job/${job.id}/told`, { name: "no token" })).status, 403);
+  await post(`/job/${job.id}/told`, { csrf });
+  assert.equal(store.said(job.id), undefined);
+});

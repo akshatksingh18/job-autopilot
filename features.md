@@ -100,7 +100,7 @@ signing in to job sites for the user, and solving captchas.
   untriaged matches whose stated deadline is within 7 days (whatever the window, with the same
   buttons), open jobs
   saved for 3+ days or started 1+ day and not yet applied to (below), saved or
-  in-progress jobs whose posting closed, quiet applications that merit a nudge (applied 7+ days,
+  in-progress jobs whose posting closed, quiet applications that merit a nudge (or sooner or later by a [hear-by day](interviews-offers.md) they gave; applied 7+ days,
   screening 7+, interviewing 5+ days unchanged, with a one-line suggestion each: first or second
   check-in, ask for status or timeline, or a last ask when quiet for `staleDays`; hidden while a
   follow-up date is ahead), applications that look ghosted, and boards that need a look (below). Follow-up and quiet rows can be
@@ -163,7 +163,7 @@ signing in to job sites for the user, and solving captchas.
   applications until marked "Seen". Reformatting is ignored. An application already sent when
   its posting was first kept is compared from that day, which the page states.
 - **Calls, interviews, references, offers and rejections:** a one-screen call sheet for when an
-  employer phones, updates read from a pasted employer email, online assessments and rounds with
+  employer phones, a record of who is in touch and what they answered, updates read from a pasted employer email, online assessments and rounds with
   outcomes and the questions asked, stories to answer them with, free times to offer and overlap
   warnings, a reference list, offer comparison, a reasoned counter and why applications end; see
   [interviews-offers.md](interviews-offers.md).

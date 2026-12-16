@@ -39,7 +39,7 @@ const REASON_ADVICE: Partial<Record<RejectionReason, [cited: string, check: stri
 const dayCount = (from: string, now: number) => Math.floor((now - Date.parse(from)) / 86_400_000);
 
 /** Other applications at the employer, newest activity first, with deterministic cautions. */
-export function companyHistory(rows: CompanyApplication[], now = Date.now(), roles = "other roles"): CompanyHistory {
+export function companyHistory(rows: CompanyApplication[], now = Date.now(), roles = "other roles", refused: readonly string[] = []): CompanyHistory {
   const sorted = [...rows].sort((a, b) => (b.appliedAt ?? "").localeCompare(a.appliedAt ?? "") || a.jobId - b.jobId);
   const notes: string[] = [];
   const recent = sorted.filter((r) => r.appliedAt && dayCount(r.appliedAt, now) <= FOCUS_DAYS && r.stage !== "withdrawn");
@@ -51,6 +51,9 @@ export function companyHistory(rows: CompanyApplication[], now = Date.now(), rol
     .sort((a, b) => (b.rejectedAt ?? "").localeCompare(a.rejectedAt ?? ""))[0];
   if (rejected?.rejectedAt) {
     notes.push(`You were rejected for "${rejected.title}" ${dayCount(rejected.rejectedAt, now)} days ago. Some employers ask candidates to wait before reapplying, so check their policy first.`);
+  }
+  if (refused[0] !== undefined) {
+    notes.push(`You were told they do not sponsor "${refused[0]}". Confirm this role is different before spending time on it.`);
   }
   // The latest rejection for each reason.
   const cited = new Set<RejectionReason>();

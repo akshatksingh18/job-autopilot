@@ -67,7 +67,7 @@ export function postingPattern(jobs: JobRecord[], boardSince: ReadonlyMap<string
   };
 }
 
-export function companyView(rows: EmployerJob[], boardSince: ReadonlyMap<string, string>, now = Date.now()): CompanyView {
+export function companyView(rows: EmployerJob[], boardSince: ReadonlyMap<string, string>, now = Date.now(), refused: readonly string[] = []): CompanyView {
   const open = rows
     .map((r) => r.job)
     .filter((j) => j.closedAt === null && j.duplicateOf === null && j.source !== "import" && j.stage !== "dismissed")
@@ -80,6 +80,7 @@ export function companyView(rows: EmployerJob[], boardSince: ReadonlyMap<string,
     sent.map((r) => ({ jobId: r.job.id, title: r.job.title, stage: r.job.stage!, appliedAt: r.appliedAt, rejectedAt: r.rejectedAt, closed: r.job.closedAt !== null, rejection: r.rejection })),
     now,
     "roles",
+    refused,
   );
   return {
     open,

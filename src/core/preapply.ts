@@ -30,6 +30,8 @@ export interface PreApplyInput {
   application?: Tracked | undefined;
   /** Applications recorded on other postings of this role (duplicates and earlier reposts). */
   earlier?: Tracked[] | undefined;
+  /** They told you this role is not sponsored, and you need sponsorship. */
+  refused?: boolean | undefined;
   /** Cautions from the history with this employer. */
   historyNotes?: string[] | undefined;
   /** Contacts at the employer. */
@@ -80,6 +82,7 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     const quote = job.visa.evidence[0];
     add("stop", `Marked blocked for your work authorisation${quote ? `: the posting says “${quote}”` : "."}`);
   }
+  if (input.refused) add("stop", "You recorded that they do not sponsor this role.");
   const deadline = jobDeadline(job);
   if (deadline) {
     const days = daysUntil(deadline.date, localDay(new Date(now)));

@@ -12,6 +12,8 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
 - `posting_snapshots`: one per sent application: title, location, description, source workplace
   and pay as they read when kept, when, and the signature last marked seen; removed if the job goes
   back to before applying.
+- `employer_said`: one per job: who is in touch and their email or phone, the budget, sponsorship
+  answer, office days and hear-by day they gave, and updated time.
 - `rejections`: one per rejected job: the reason key, the sentence of the message that gave it
   (never the whole message) and updated time; dropped when the stage changes.
 - `searches`: saved searches (spec as JSON).
