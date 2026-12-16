@@ -9,6 +9,10 @@ unusual phrasing is missed rather than guessed.
   14 days or once past, as an inbox badge and a before-you-apply check. A saved or started job
   closing within 14 days is listed on Today at once, ahead of the rest, and the calendar export adds
   an "Apply by" day for saved and started jobs. Dates without such words are ignored.
+- **Start date:** a month, season or day with its year that follows "start date", "able to start"
+  or a role that starts then, shown on the job page with its words; with several choices the
+  earliest counts, and "start by" or "no later than" wording is left alone. One after the Profile's
+  latest start date is an inbox badge and a before-you-apply warning. It does not change the score.
 - **Degree, office days and relocation:** shown on the job page with the posting's words. The degree
   is the lowest one named where a requirement is stated, marked preferred when the posting only
   prefers it (by its wording or heading) and noted when experience is accepted instead. Office days

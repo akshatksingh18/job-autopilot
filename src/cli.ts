@@ -231,7 +231,7 @@ async function main(argv: string[]): Promise<number> {
       const now = new Date();
       const days = values.days ? Number(values.days) : NaN;
       const since = Number.isFinite(days) && days > 0 ? new Date(now.getTime() - Math.min(days, 30) * 86_400_000).toISOString() : digestSince(store.meta("digest_last_at"), now.getTime());
-      const d = digestFrom(store, config, since, now.getTime());
+      const d = digestFrom(store, config, since, now.getTime(), loadProfile().startBy);
       console.log(digestText(d));
       if (values.notify) {
         store.setMeta("digest_last_day", localDay(now));

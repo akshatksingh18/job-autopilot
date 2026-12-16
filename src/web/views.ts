@@ -55,6 +55,7 @@ import { rangeText, type PayAdvice, type StatedPay } from "../core/salary.ts";
 import type { EmployerSaid } from "../core/recruiter.ts";
 import { CALL_NOTE_LIMIT, CALL_NOTE_PREFIX, type CallCandidate, type CallQuestion } from "../core/callsheet.ts";
 import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, type CounterPlan } from "../core/offers.ts";
+import { findStartDate, startLines, startsTooLate } from "../core/startby.ts";
 
 export interface PageContext {
   csrf: string;
@@ -180,6 +181,7 @@ function stageButtons(ctx: PageContext, job: JobRecord, back: string): Raw {
 
 export interface InboxData {
   needsSponsorship: boolean;
+  startBy?: string | undefined;
   /** Jobs left out of this view because their company is hidden. */
   hiddenByCompany?: number | undefined;
   jobs: JobRecord[];
@@ -215,6 +217,19 @@ function deadlineFact(job: JobRecord): Raw | string {
   if (!d) return "";
   const days = daysUntil(d.date, localDay());
   return html`<dt>Apply by</dt><dd>${d.date} (${days < 0 ? "passed" : deadlineLabel(days).toLowerCase()})<div class="muted small">“${d.quote}”</div></dd>`;
+}
+
+function startBadge(job: JobRecord, startBy: string | undefined): Raw | string {
+  const s = startsTooLate(job, startBy);
+  return s ? html` · <span class="badge bad" title="${s.quote}">Starts after ${startBy}</span>` : "";
+}
+
+/** The start date the posting states, flagged when it is after the latest day you can start. */
+function startFact(job: JobRecord, startBy: string | undefined): Raw | string {
+  const s = findStartDate(job.description);
+  if (!s) return "";
+  const late = startBy && s.from > startBy;
+  return html`<dt>Starts</dt><dd>${late ? html`<span class="warn">After the latest date you can (${startBy})</span>` : "As the posting says"}<div class="muted small">“${s.quote}”</div></dd>`;
 }
 
 function capBadge(job: Parameters<typeof capExempt>[0]): Raw | string {
@@ -350,7 +365,7 @@ ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a
   ${d.jobs.map(
     (j) => html`<tr class="${j.score?.blocked ? "dim" : ""}">
       <td>${scoreBar(j.score)}</td>
-      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${openingBadge(j)}${typeBadge(j)}${deadlineBadge(j)}${d.needsSponsorship ? capBadge(j) : ""}${knowsBadge(d.knows(j.company))}</div>
+      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${openingBadge(j)}${typeBadge(j)}${deadlineBadge(j)}${startBadge(j, d.startBy)}${d.needsSponsorship ? capBadge(j) : ""}${knowsBadge(d.knows(j.company))}</div>
         ${j.score?.flags.length ? html`<div class="flags">${j.score.flags.map((f) => html`<span class="flag">${f}</span>`)}</div>` : ""}</td>
       <td>${j.remote ? html`<span class="badge">Remote</span> ` : j.workplace === "hybrid" ? html`<span class="badge">Hybrid</span> ` : ""}<span class="muted">${j.locationText}</span>${officeNote(j)}</td>
       <td class="nowrap">${age(j)}</td>
@@ -408,6 +423,8 @@ ${w.goal ? html`<div class="goal"><progress max="${w.goal}" value="${Math.min(w.
 ${digestEmpty(d) ? html`<p class="empty">Nothing needs you. New matches show up here after a refresh.</p>` : ""}
 ${d.closeout ? html`<section class="panel"><h2>Close out your other applications <span class="count">${d.closeout.others.length}</span></h2>
   <p>You accepted ${jobLink(d.closeout.accepted.jobId, d.closeout.accepted.title, d.closeout.accepted.company)}. <a href="/pipeline#closeout">Withdraw from the rest on Pipeline</a>.</p></section>` : ""}
+${d.start ? html`<section class="panel"><h2>Your start date</h2>
+  ${startLines(d.start, localDay()).map((line) => html`<p class="small">${line}</p>`)}</section>` : ""}
 ${d.offerDeadlines.length ? html`<section class="panel"><h2>Offer deadlines <span class="count">${d.offerDeadlines.length}</span></h2>
   <table class="list compact">${d.offerDeadlines.map((o) => html`<tr><td class="nowrap">${o.deadline}</td><td>${jobLink(o.jobId, o.title, o.company)}</td><td class="muted nowrap">${usd(o.base)} base</td></tr>`)}</table>
   ${d.racing ? html`<p class="small">${racingText(d.racing)} <a href="/pipeline#decide">Ask for more time or tell them</a>.</p>` : ""}
@@ -449,6 +466,7 @@ ${d.boards.length ? html`<section class="panel"><h2>Boards to check <span class=
 
 export interface JobData {
   needsSponsorship: boolean;
+  startBy?: string | undefined;
   muted?: boolean | undefined;
   job: JobRecord;
   application: { stage: Stage; appliedAt: string | null; nextActionAt: string | null; notes: string } | undefined;
@@ -582,7 +600,7 @@ function offerSection(ctx: PageContext, d: JobData): Raw | string {
           ${o.deadline ? html`<dt>Decide by</dt><dd>${o.deadline}</dd>` : ""}
         </dl>
         ${d.application?.stage === "offer" && o.deadline && daysUntil(o.deadline, localDay()) >= 0 ? html`<p class="small"><a href="/pipeline#decide">Ask for more time, or tell others you are waiting on</a></p>` : ""}
-        ${offerChecks(o, d.pay).map((c) => html`<p class="small ${c.tone === "warn" ? "warn" : "muted"}">${c.text}</p>`)}
+        ${offerChecks(o, d.pay, d.startBy).map((c) => html`<p class="small ${c.tone === "warn" ? "warn" : "muted"}">${c.text}</p>`)}
         ${o.notes ? html`<p class="muted small">${o.notes}</p>` : ""}
         ${negotiateBlock(ctx, d)}
         <details><summary class="small">Edit the offer</summary>${offerForm(ctx, d.job.id, o)}
@@ -1236,6 +1254,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
         <dt>Workplace</dt><dd>${j.remote ? "Remote" : j.workplace ?? "Not stated"}</dd>
         <dt>Pay</dt><dd>${j.salary ? `${j.salary.currency ?? ""} ${j.salary.min ?? "?"} – ${j.salary.max ?? "?"} per ${j.salary.interval ?? "year"} (${j.salary.origin})` : "Not stated"}</dd>
         ${deadlineFact(j)}
+        ${startFact(j, d.startBy)}
         ${applyingFacts(j)}
         ${typeFacts(j)}
         ${requirementFacts(j)}
@@ -1425,7 +1444,7 @@ export function callPage(ctx: PageContext, d: CallData): string {
   return layout(ctx, `Call: ${j.company}`, body);
 }
 
-function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undefined }[]): Raw | string {
+function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undefined }[], startBy?: string): Raw | string {
   if (!offers.length) return "";
   const today = localDay();
   const best = Math.max(...offers.map((x) => yearly(x.offer)));
@@ -1433,7 +1452,7 @@ function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undef
   <table class="list compact">
     <tr><th>Job</th><th>Base</th><th>Bonus</th><th>Equity/yr</th><th>One-time</th><th>First year</th><th>Usual year</th><th>Filed wages</th><th>Decide by</th></tr>
     ${offers.map(({ offer: o, pay }) => {
-      const checks = offerChecks(o, pay);
+      const checks = offerChecks(o, pay, startBy);
       const left = o.deadline ? daysUntil(o.deadline, today) : null;
       return html`<tr>
         <td><a href="/job/${o.jobId}#offer">${o.title}</a> <span class="muted">· ${o.company}</span>${o.stage && o.stage !== "offer" ? html` <span class="badge">${STAGE_LABELS[o.stage]}</span>` : ""}</td>
@@ -1583,12 +1602,13 @@ export function pipelinePage(
   closing?: Closeout,
   senderName?: string,
   deciding?: { decision: Decision | undefined; contacts: Map<number, string> },
+  startBy?: string,
 ): string {
   const closedStages: Stage[] = ["accepted", "rejected", "withdrawn", "ghosted"];
   const body = html`
 ${closeoutPanel(ctx, closing, senderName)}
 ${decisionPanel(ctx, deciding?.decision, deciding?.contacts ?? new Map(), senderName)}
-${offersPanel(offers)}
+${offersPanel(offers, startBy)}
 <p class="muted small">Export: <a href="/export/follow-ups.ics">follow-up dates (.ics)</a> · <a href="/export/applications.csv">applications (.csv)</a> · <a href="/references">References</a></p>
 ${mailPanel(ctx)}
 ${importPanel(ctx)}
@@ -2043,6 +2063,7 @@ export function profilePage(ctx: PageContext, p: Profile): string {
       <label>Years of experience <input type="number" min="0" max="50" step="any" name="yearsExperience" value="${p.yearsExperience ?? ""}"></label>
       <label>Minimum salary (USD/yr) <input type="number" min="0" step="any" name="minSalary" value="${p.minSalary ?? ""}"></label>
     </div>
+    <label>Latest date you can start work <input type="date" name="startBy" value="${p.startBy ?? ""}"></label>
     <label class="check"><input type="checkbox" name="needsSponsorship" ${raw(p.needsSponsorship ? "checked" : "")}> I need visa sponsorship (now or later)</label>
     <label class="check"><input type="checkbox" name="prefersEVerify" ${raw(p.prefersEVerify ? "checked" : "")}> Prefer E-Verify employers (STEM OPT)</label>
     <label>Authorised to work in the target country today <select name="authorizedToWork">

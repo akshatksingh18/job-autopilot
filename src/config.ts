@@ -159,6 +159,13 @@ export function normalizeConfig(input: unknown): Config {
   };
 }
 
+/** A real calendar day written YYYY-MM-DD, else undefined. */
+function isoDay(v: unknown): string | undefined {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === v ? v : undefined;
+}
+
 export function normalizeProfile(input: unknown): Profile {
   const p = isObj(input) ? input : {};
   const remote = p.remote === "only" || p.remote === "no" ? p.remote : "ok";
@@ -178,6 +185,7 @@ export function normalizeProfile(input: unknown): Profile {
     needsSponsorship: p.needsSponsorship === true,
     prefersEVerify: p.prefersEVerify === true,
     minSalary: typeof p.minSalary === "number" ? p.minSalary : undefined,
+    startBy: isoDay(p.startBy),
     authorizedToWork: typeof p.authorizedToWork === "boolean" ? p.authorizedToWork : undefined,
     contact: normalizeContact(p.contact),
   };

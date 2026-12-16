@@ -1,0 +1,23 @@
+# Sources and their terms
+
+Every outside source and program the app calls, and the terms kept. Why each was chosen is in
+[architecture.md](architecture.md).
+
+| Source | Endpoint | Terms kept |
+|---|---|---|
+| Greenhouse | `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true` | Public job-board API; read only. |
+| Lever | `api.lever.co/v0/postings/{site}?mode=json` | Public postings API; read only. |
+| Ashby | `api.ashbyhq.com/posting-api/job-board/{name}?includeCompensation=true` | Public posting API; board names are case-sensitive. |
+| SmartRecruiters | `api.smartrecruiters.com/v1/companies/{id}/postings?limit=100&offset=n`, then `/postings/{id}` for descriptions | Public Posting API; read only; at most 20 list pages and 40 detail calls (4 at a time) per fetch. |
+| Recruitee | `{company}.recruitee.com/api/offers/` | Public careers-site API; read only; tokens must be DNS labels. |
+| Workable | `apply.workable.com/api/v1/widget/accounts/{account}?details=true` | Public widget API; read only. |
+| USCIS | `www.uscis.gov/sites/default/files/document/data/h1b_datahubexport-{year}.csv` (FY2009–FY2023) | Public government data; downloaded only on request, 120-second timeout; newer years come from a manual hub download. |
+| DOL OFLC | LCA disclosure workbooks from `www.dol.gov/agencies/eta/foreign-labor/performance` | Public government data; never fetched by the app (the site blocks scripted access); the user saves files to `data/lca/`. |
+| Claude (Anthropic) | Local `claude` CLI, print mode, subscription login | Opt-in (`ai.enabled`); sends the posting, master resume and answer bank per draft, plus interview notes (thank-you) or recorded questions (prep); on demand only. |
+| LaTeX (`pdflatex`) | Local command, `resume.latexCommand` | Optional; compiles tailored `.tex` resumes offline, shell escape off. |
+| Remotive | `remotive.com/api/remote-jobs` | At most a few calls a day (6-hour minimum here); credit and link back to Remotive. |
+| Arbeitnow | `arbeitnow.com/api/job-board-api?page=n` | Free and keyless; first pages only. |
+| Hacker News | `hn.algolia.com/api/v1` (search the `whoishiring` story, then read the item) | Public API; hourly minimum here. |
+
+Every request carries the `job-autopilot/0.1` user agent, a timeout and bounded retries, and is
+sent with bounded concurrency (6 by default).

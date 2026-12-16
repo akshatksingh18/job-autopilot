@@ -144,6 +144,8 @@ export interface Profile {
   prefersEVerify?: boolean | undefined;
   /** Annual minimum in USD. */
   minSalary?: number | undefined;
+  /** The latest day you can start work, YYYY-MM-DD. */
+  startBy?: string | undefined;
   /** Legally authorised to work in the target country today; undefined leaves the question to the user. */
   authorizedToWork?: boolean | undefined;
   contact?: Contact | undefined;

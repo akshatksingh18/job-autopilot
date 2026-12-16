@@ -107,10 +107,14 @@ export interface OfferCheck {
  * wages, and a warning when it is under their median prevailing wage, which an H-1B petition for
  * the same level and area has to meet.
  */
-export function offerChecks(o: OfferInput, pay: PayBenchmark | null | undefined): OfferCheck[] {
-  if (!pay || pay.n === 0) return [];
+export function offerChecks(o: OfferInput, pay: PayBenchmark | null | undefined, startBy?: string): OfferCheck[] {
+  const late: OfferCheck[] =
+    startBy && o.startDate && o.startDate > startBy
+      ? [{ tone: "warn", text: `Starts ${o.startDate}, ${daysUntil(o.startDate, startBy)} days after the latest date you can start (${startBy}).` }]
+      : [];
+  if (!pay || pay.n === 0) return late;
   const k = (n: number) => `$${Math.round(n / 1000)}k`;
-  const out: OfferCheck[] = [];
+  const out: OfferCheck[] = [...late];
   if (pay.pw !== null && o.base < pay.pw) {
     out.push({
       tone: "warn",

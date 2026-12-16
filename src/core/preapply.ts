@@ -11,6 +11,7 @@ import { findShifts, findTravel } from "./conditions.ts";
 import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "./jobtype.ts";
 import { openingStatus, OPENING_NAMES } from "./opening.ts";
 import { applicationAsks, type Ask } from "./asks.ts";
+import { startsTooLate } from "./startby.ts";
 import type { JobRecord, Stage } from "./types.ts";
 
 /** "stop": do not apply without looking; "warn": a reason to think twice; "tip": something to do first. */
@@ -40,6 +41,8 @@ export interface PreApplyInput {
   unsaid?: string[] | undefined;
   /** A referral was already asked for on this job. */
   asked?: boolean | undefined;
+  /** The latest day you can start work. */
+  startBy?: string | undefined;
   now?: number | undefined;
 }
 
@@ -94,6 +97,8 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     const level = opening.kind === "closed" ? "stop" : opening.kind === "pool" ? "warn" : "tip";
     add(level, `${OPENING_NAMES[opening.kind]}: the posting says “${opening.quote}”`);
   }
+  const late = startsTooLate(job, input.startBy);
+  if (late) add("warn", `Starts after the latest date you can (${input.startBy}): the posting says “${late.quote}”`);
   if (input.application?.stage === "dismissed") add("warn", "You dismissed this job earlier.");
   const unwaged = payWarnings(job);
   for (const w of unwaged) add("warn", `${PAY_WARNING_NAMES[w.kind]}: the posting says “${w.quote}”`);

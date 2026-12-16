@@ -187,22 +187,14 @@ signing in to job sites for the user, and solving captchas.
   optional note. The first "applied" date is kept, and the job keeps notes and a follow-up date.
   The Pipeline page shows a board per stage and the follow-ups that are due. Moving a job to
   "applied" sets a follow-up date `followUpDays` later (default 7) unless one is already ahead.
-- **Insights page:** the funnel (applied, heard back, screened, interviewed, offer) with rates,
-  median days to the first response, applications per week, and heard-back and interview rates
-  by score band, sponsorship signal, source and, once sent records name one, resume version, and
-  by how long after the source's posting date you applied (within 2, 3–7, 8–30 or over 30 days;
-  shown once any application has a posting date). It
-  also lists likely-ghosted applications
-  (applied, unchanged for `staleDays`, default 21, with no follow-up ahead), each with a
-  one-click "Mark no response". `insights` prints the pipeline figures in the CLI.
-- **Unsaid skills (Insights page):** across the open roles saved, started or untriaged at
-  `alertScore` or above (blocked ones left out, one role once), the profile skills that two or
-  more postings name and the master resume never states, or states only under another name, with
-  how many roles and linked examples. No Claude; it needs a master resume.
-- **Skill gaps (Insights page):** skills that two or more roles Claude has read ask for and neither
-  the profile nor the master resume mentions, must-haves first, with how many roles ask and linked
-  examples. Dismissed jobs are left out and the same role from two sources counts once; nothing new
-  is sent to Claude.
+- **Latest start date:** an optional Profile day you must be able to start work by. Today and the
+  digest show the days left, the last day to apply and be on time, and applications in progress,
+  until an accepted offer starts in time. The last day to apply allows the median time from
+  applying to an offer and from an offer to starting in your own history (two cases or more each),
+  else an assumed 8 and 3 weeks, and says which. Offers that start later are flagged there and
+  beside the offer, and postings that do in [posting-facts.md](posting-facts.md).
+- **Insights:** funnel, response rates, ghosted applications and skill gaps; see
+  [insights.md](insights.md).
 - **Exports:** follow-up dates, interviews, application deadlines and offer decision dates as an `.ics` calendar file (stable event ids, so
   re-importing updates events; interviews are timed events in local time, and a cancelled one is
   exported as cancelled so calendars drop it) and applications as CSV, with cells that start like a formula neutralised.

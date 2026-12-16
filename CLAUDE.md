@@ -25,15 +25,16 @@ open goal in `todo.md`.
   negotiation and why applications end; read before changing them.
 - `companies.md` — the same for employer pages, referral contacts, the Sources page and how boards
   and feeds are judged; read before changing them.
-- `architecture.md` — modules, source choices with their terms and the decisions with their
-  reasons; read before changing structure or a connector.
+- `insights.md` — the same for the Insights page's figures and skill lists.
+- `architecture.md` — modules and the decisions with their reasons; read before changing structure.
+- `sources.md` — each source's endpoint and terms; read before changing a connector.
 - `security.md` — protections of the local server, fill API and extension; read before changing
   routes, forms or the extension.
 - `data-model.md` — the SQLite tables; read before changing storage.
 - `todo.md` — the iteration roadmap and open work, highest priority first.
 - `package.json`, `package-lock.json`, `tsconfig.json`, `.nvmrc` — Node 24 TypeScript toolchain
   (type stripping, no build step, no runtime dependencies).
-- `src/` — the app: `core/` (types, text, visa, enrichment, calendar days, deadlines, scoring, search, digest, apply queue, cadence, interview questions and stories, availability times, time zones, rejection outcomes, employer emails, fake-job signs, contacts, history, application import, tuning, board health, boards to watch, source yield, skill gaps, posting snapshot, company view, resume keywords, H-1B cap exemption, pay to name, call sheet, posting requirements, graduation and language eligibility, places to live, working conditions, job type, live openings, what to send, references, what the employer told you, closing out after acceptance, offer deadline against other processes, hidden companies), `sources/`
+- `src/` — the app: `core/` (types, text, visa, enrichment, calendar days, deadlines, scoring, search, digest, apply queue, cadence, interview questions and stories, availability times, time zones, rejection outcomes, employer emails, fake-job signs, contacts, history, application import, tuning, board health, boards to watch, source yield, skill gaps, posting snapshot, company view, resume keywords, H-1B cap exemption, pay to name, call sheet, posting requirements, graduation and language eligibility, places to live, working conditions, job type, live openings, what to send, references, what the employer told you, closing out after acceptance, offer deadline against other processes, latest start date, hidden companies), `sources/`
   (HTTP, ATS boards, feeds, USCIS H-1B files, xlsx reader, DOL LCA rows), `db/store.ts`
   (SQLite), `core/apply.ts` (fill pack), `core/formquestions.ts` (unanswered form questions), `core/preapply.ts` (checks before applying), `refresh.ts`, `employers.ts` (H-1B and LCA import), `backup.ts`, `notify.ts`, `ai/` (Claude Code
   runner, evidence checks, kit), `config.ts`, `web/` (server, views, static assets) and `cli.ts`.
@@ -55,7 +56,7 @@ open goal in `todo.md`.
   in code, fixtures, examples, docs, commit messages, logs or screenshots. Tests use made-up data.
 - Read sources only through official public APIs, keep within each provider's stated limits and
   attribution terms, and never scrape LinkedIn or Indeed or sign in on the user's behalf. Any new
-  source or network request is recorded in `architecture.md` with its terms.
+  source or network request is recorded in `sources.md` with its terms.
 - Applying stays human-in-the-loop: the app and its extension prepare and fill forms only on the
   user's click, the user reviews and presses submit, and captchas and self-identification
   questions are left to them.

@@ -157,7 +157,7 @@ export function watchedSources(config: Config): WatchedSource[] {
 }
 
 /** The digest from the store since a moment. */
-export function digestFrom(store: Store, config: Config, since: string, now = Date.now()): Digest {
+export function digestFrom(store: Store, config: Config, since: string, now = Date.now(), startBy?: string): Digest {
   const midnight = new Date(now);
   midnight.setHours(0, 0, 0, 0);
   return buildDigest(
@@ -177,6 +177,7 @@ export function digestFrom(store: Store, config: Config, since: string, now = Da
       changed: changedPostings(store.keptPostings()),
       peopleAt: (company) => store.contactsAt(company, config.employerAliases).length,
       today: localDay(midnight),
+      startBy,
     },
     since,
     now,
@@ -356,6 +357,7 @@ export function createApp(state: AppState): App {
       people: state.store.contactsAt(job.company, aliases).length,
       asked: state.store.stageEvents(job.id).some((e) => isReferralAsk(e.note)),
       unsaid: keywordsFor(job)?.missing,
+      startBy: state.profile.startBy,
     });
   };
   /** Names that count as watched: each board's company (or token) and the companies its jobs name. */
@@ -540,6 +542,7 @@ export function createApp(state: AppState): App {
             knows: knowsFn(),
             appliedHere: appliedFn(),
             needsSponsorship: state.profile.needsSponsorship,
+            startBy: state.profile.startBy,
           }),
         );
       },
@@ -555,6 +558,7 @@ export function createApp(state: AppState): App {
           200,
           jobPage(page("job"), {
             needsSponsorship: state.profile.needsSponsorship,
+            startBy: state.profile.startBy,
             job,
             muted: muteChecker(state.config)(job.company),
             application: state.store.application(job.id),
@@ -1152,7 +1156,7 @@ export function createApp(state: AppState): App {
       fn: ({ res, url }) => {
         const days = [1, 3, 7].includes(Number(url.searchParams.get("days"))) ? Number(url.searchParams.get("days")) : 1;
         const since = new Date(Date.now() - days * 86_400_000).toISOString();
-        const digest = digestFrom(state.store, state.config, since);
+        const digest = digestFrom(state.store, state.config, since, Date.now(), state.profile.startBy);
         send(res, 200, todayPage(page("today"), digest, days, senderName(), storiesAhead(digest)));
       },
     },
@@ -1265,7 +1269,7 @@ export function createApp(state: AppState): App {
         const histories = state.store.applicationHistories();
         const closing = closeout(histories);
         const deciding = { decision: currentDecision(histories), contacts: new Map(histories.flatMap((h) => (h.contactName ? [[h.jobId, h.contactName] as const] : []))) };
-        send(res, 200, pipelinePage(page("pipeline"), byStage, due, offers, closing, senderName(), deciding));
+        send(res, 200, pipelinePage(page("pipeline"), byStage, due, offers, closing, senderName(), deciding, state.profile.startBy));
       },
     },
     {
@@ -1706,6 +1710,7 @@ export function createApp(state: AppState): App {
           seniority: form.getAll("seniority").filter((l) => (LEVELS as readonly string[]).includes(l)),
           yearsExperience: num("yearsExperience"),
           minSalary: num("minSalary"),
+          startBy: form.get("startBy"),
           needsSponsorship: form.has("needsSponsorship"),
           prefersEVerify: form.has("prefersEVerify"),
           authorizedToWork: form.get("authorizedToWork") === "yes" ? true : form.get("authorizedToWork") === "no" ? false : undefined,
@@ -1786,7 +1791,7 @@ export function createApp(state: AppState): App {
 
   const digestTick = async (now = new Date()): Promise<boolean> => {
     if (!digestDue({ hour: state.config.digestHour, notify: state.config.notify, lastDay: state.store.meta("digest_last_day"), now })) return false;
-    const d = digestFrom(state.store, state.config, digestSince(state.store.meta("digest_last_at"), now.getTime()), now.getTime());
+    const d = digestFrom(state.store, state.config, digestSince(state.store.meta("digest_last_at"), now.getTime()), now.getTime(), state.profile.startBy);
     state.store.setMeta("digest_last_day", localDay(now));
     state.store.setMeta("digest_last_at", now.toISOString());
     const notice = digestNotice(d, state.baseUrl ? `${state.baseUrl}today` : undefined);

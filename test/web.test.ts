@@ -1149,3 +1149,21 @@ test("a one-click change can be undone from the message that reports it, once", 
   assert.match(await (await fetch(`${base}/`)).text(), /Nothing was undone/);
   assert.match(await (await fetch(`${base}/static/app.js`)).text(), /data-keys/);
 });
+
+test("a latest start date flags postings that start later, on the job, the inbox and Today", async () => {
+  store.upsertListing({ listingKey: "greenhouse:initech", complete: true, jobs: [raw({ externalId: "990", company: "Initech", title: "Platform Engineer", descriptionText: "Python. Anticipated start date: September 2099." })] }, new Date().toISOString());
+  const id = store.jobByExternal("greenhouse", "990")!.id;
+  const page = async (path: string) => (await fetch(base + path)).text();
+  assert.match(await page(`/job/${id}`), /<dt>Starts<\/dt><dd>As the posting says/);
+  const form = { csrf, targetTitles: "Data Scientist", skills: "Python\nSQL", countries: "US", startBy: "2099-06-01" };
+  assert.equal((await post("/profile", form, { origin: base })).status, 303);
+  assert.match(await page("/profile"), /name="startBy" value="2099-06-01"/);
+  const job = await page(`/job/${id}`);
+  assert.match(job, /After the latest date you can \(2099-06-01\)/);
+  assert.match(job, /Before you apply[\s\S]*Starts after the latest date you can/);
+  assert.match(await page("/?view=all&q=Platform+Engineer"), /Starts after 2099-06-01/);
+  // Earlier tests leave an accepted offer with no start date; the plan sentences have their own tests.
+  assert.match(await page("/today"), /Your start date/);
+  assert.equal((await post("/profile", { ...form, startBy: "" }, { origin: base })).status, 303);
+  assert.doesNotMatch(await page("/today"), /Your start date/);
+});

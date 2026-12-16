@@ -1,0 +1,23 @@
+# Insights page
+
+What the app says about the search as a whole. The rest of the feature set is in
+[features.md](features.md). All of it is computed on each view, with no Claude.
+
+- **Pipeline figures:** the funnel (applied, heard back, screened, interviewed, offer) with rates,
+  median days to the first response, applications per week, and heard-back and interview rates
+  by score band, sponsorship signal, source and, once sent records name one, resume version, and
+  by how long after the source's posting date you applied (within 2, 3–7, 8–30 or over 30 days;
+  shown once any application has a posting date). It also lists likely-ghosted applications
+  (applied, unchanged for `staleDays`, default 21, with no follow-up ahead), each with a
+  one-click "Mark no response". `insights` prints the pipeline figures in the CLI.
+- **Unsaid skills:** across the open roles saved, started or untriaged at `alertScore` or above
+  (blocked ones left out, one role once), the profile skills that two or more postings name and the
+  master resume never states, or states only under another name, with how many roles and linked
+  examples. It needs a master resume.
+- **Skill gaps:** skills that two or more roles Claude has read ask for and neither the profile nor
+  the master resume mentions, must-haves first, with how many roles ask and linked examples.
+  Dismissed jobs are left out and the same role from two sources counts once; nothing new is sent
+  to Claude.
+
+Other blocks on the page are owned by [companies.md](companies.md) (what each board and feed has
+led to) and [interviews-offers.md](interviews-offers.md) (questions asked, where applications end).
