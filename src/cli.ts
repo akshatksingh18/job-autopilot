@@ -12,10 +12,11 @@ import { Store } from "./db/store.ts";
 import { refresh, seedSearches } from "./refresh.ts";
 import { discoverBoards, listingKey, validToken } from "./sources/ats.ts";
 import { computeInsights } from "./core/insights.ts";
+import { sourceYields } from "./core/sourceyield.ts";
 import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
 import { LCA_PAGE } from "./sources/lca.ts";
 import { desktopNotifier, matchNotice } from "./notify.ts";
-import { createApp, digestFrom } from "./web/server.ts";
+import { createApp, digestFrom, watchedSources } from "./web/server.ts";
 import { digestNotice, digestSince, digestText, localDay } from "./core/digest.ts";
 import { parseContactsAny } from "./core/contacts.ts";
 import { parseApplications } from "./core/applications.ts";
@@ -239,7 +240,9 @@ async function main(argv: string[]): Promise<number> {
     case "insights": {
       const store = openStore();
       const config = loadConfig();
-      const ins = computeInsights(store.applicationHistories(), { staleDays: config.staleDays });
+      const histories = store.applicationHistories();
+      const ins = computeInsights(histories, { staleDays: config.staleDays });
+      const yields = sourceYields(watchedSources(config), store.listingJobs(), histories, { alertScore: config.alertScore });
       store.close();
       const applied = ins.funnel[0]?.count ?? 0;
       console.log(ins.funnel.map((f) => `${f.label}: ${f.count}${f.key === "applied" || !applied ? "" : ` (${Math.round(f.rate * 100)}%)`}`).join("  ·  "));
@@ -252,6 +255,13 @@ async function main(argv: string[]): Promise<number> {
       if (ins.stale.length) {
         console.log(`\nLikely ghosted (${config.staleDays}+ days unchanged):`);
         for (const h of ins.stale) console.log(`  #${h.jobId} ${h.title} — ${h.company} (since ${h.updatedAt.slice(0, 10)})`);
+      }
+      if (yields.length) {
+        console.log("\nBoards and feeds:");
+        for (const y of yields) {
+          console.log(`  ${y.name.padEnd(26)} seen ${String(y.listed).padStart(4)}  scored ${config.alertScore}+ ${String(y.matches).padStart(3)}  saved ${String(y.saved).padStart(3)}  applied ${String(y.applied).padStart(3)}  heard back ${String(y.responded).padStart(3)}`);
+          if (y.note) console.log(`    ${y.note}`);
+        }
       }
       return 0;
     }

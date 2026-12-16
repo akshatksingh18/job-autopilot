@@ -169,6 +169,12 @@ signing in to job sites for the user, and solving captchas.
   also lists likely-ghosted applications
   (applied, unchanged for `staleDays`, default 21, with no follow-up ahead), each with a
   one-click "Mark no response". `insights` prints the pipeline figures in the CLI.
+- **Source yield (Insights page and `insights`):** for each watched board and enabled feed, the
+  jobs ever seen (closed ones too), those no other source is showing instead, how many of those
+  score at least `alertScore`, and how many were saved, dismissed, applied to, answered and
+  interviewed for. Once a source has been seen for 21 days with nothing saved or applied to, it
+  says why it may not be worth watching: everything repeats another source, five or more of its
+  jobs were dismissed, or none scored high enough. Removing it stays the user's choice.
 - **Skill gaps (Insights page):** skills that two or more roles Claude has read ask for and neither
   the profile nor the master resume mentions, must-haves first, with how many roles ask and linked
   examples. Dismissed jobs are left out and the same role from two sources counts once; nothing new

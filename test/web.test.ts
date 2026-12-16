@@ -188,6 +188,13 @@ test("insights page, exports and employer alias form", async () => {
   assert.match(await (await fetch(`${base}/job/${job.id}`)).text(), /ACME ROBOTICS INC/);
 });
 
+test("insights shows what each watched board has led to", async () => {
+  assert.equal((await post("/boards/add", { csrf, ats: "greenhouse", token: "acme", company: "Acme Robotics" }, { origin: base })).status, 303);
+  const ins = await (await fetch(`${base}/insights`)).text();
+  assert.match(ins, /What each board and feed has led to[\s\S]*Acme Robotics/);
+  assert.equal((await post("/boards/remove", { csrf, key: "greenhouse:acme" }, { origin: base })).status, 303);
+});
+
 test("materials page, answer bank and Claude settings", async () => {
   const page = await (await fetch(`${base}/materials`)).text();
   assert.match(page, /Claude drafts/);

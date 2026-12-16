@@ -76,6 +76,13 @@ export function wasApplied(h: AppHistory): boolean {
   return h.appliedAt !== null || FUNNEL[0]!.stages.some((s) => r.has(s));
 }
 
+/** How far one application got. */
+export function outcome(h: AppHistory): { applied: boolean; responded: boolean; interviewed: boolean } {
+  const applied = wasApplied(h);
+  const r = reached(h);
+  return { applied, responded: applied && [...r].some((s) => RESPONSE_STAGES.has(s)), interviewed: applied && [...r].some((s) => INTERVIEW_STAGES.has(s)) };
+}
+
 function firstAppliedAt(h: AppHistory): string | null {
   return h.appliedAt ?? h.events.find((e) => e.stage === "applied")?.at ?? null;
 }

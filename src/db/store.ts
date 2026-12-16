@@ -26,6 +26,7 @@ import { enrich, ENRICH_VERSION } from "../core/enrich.ts";
 import { dedupeKey, withDefaults } from "../core/search.ts";
 import { scoreJob } from "../core/score.ts";
 import type { SponsorHistory } from "../core/types.ts";
+import type { ListingJob } from "../core/sourceyield.ts";
 import type { AppHistory } from "../core/insights.ts";
 import type { FollowUp } from "../core/export.ts";
 import { canFollowUp, FOLLOW_UP_NOTE } from "../core/cadence.ts";
@@ -1596,6 +1597,24 @@ export class Store {
       emptyRuns: Number(empty.c),
       emptySince: s(empty.since),
     };
+  }
+
+  /** Every fetched job with the listing it came from, for the per-source yield view. */
+  listingJobs(): ListingJob[] {
+    const rows = this.db
+      .prepare(
+        `select j.id, j.listing_key, j.duplicate_of, j.first_seen, j.score, a.stage
+         from jobs j left join applications a on a.job_id = j.id where j.listing_key is not null and j.source != 'import'`,
+      )
+      .all() as Row[];
+    return rows.map((r) => ({
+      id: Number(r.id),
+      listingKey: String(r.listing_key),
+      duplicate: r.duplicate_of !== null,
+      firstSeen: String(r.first_seen),
+      score: n(r.score),
+      stage: s(r.stage) as Stage | null,
+    }));
   }
 
   openCountByListing(): Map<string, number> {

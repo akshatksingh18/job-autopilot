@@ -16,6 +16,7 @@ import { html, raw, safeUrl, type Raw } from "./html.ts";
 import type { Board, DiscoveredBoard } from "../sources/ats.ts";
 import type { FetchRun, SponsorLeader } from "../db/store.ts";
 import type { Insights, Segment } from "../core/insights.ts";
+import type { SourceYield } from "../core/sourceyield.ts";
 import type { Config } from "../config.ts";
 import type { AnswerBankEntry, AnswersDraft, BulletsDraft, CoverDraft, KitKind, NegotiateDraft, PrepBrief, Requirements, ThanksDraft } from "../ai/kit.ts";
 import type { ResumeVersion, SentRecord, StoredKit } from "../db/store.ts";
@@ -993,7 +994,16 @@ function gapsPanel(g: SkillGaps): Raw {
   </section>`;
 }
 
-export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps): string {
+function yieldPanel(rows: SourceYield[], alertScore: number) {
+  if (!rows.length) return "";
+  return html`<section class="panel"><h2>What each board and feed has led to</h2>
+  <p class="muted small">Every job seen from the sources you watch now, closed ones included. "Only here" leaves out roles shown from another source. Change what is watched on <a href="/sources">Sources</a>.</p>
+  <table class="list compact"><tr><th>Source</th><th>Seen</th><th>Only here</th><th>Scored ${alertScore}+</th><th>Saved</th><th>Dismissed</th><th>Applied</th><th>Heard back</th><th>Interviewed</th></tr>
+  ${rows.map((r) => html`<tr><td class="full">${r.name}${r.note ? html`<div class="muted small">${r.note}</div>` : ""}</td><td>${r.listed}</td><td>${r.onlyHere}</td><td>${r.matches}</td><td>${r.saved}</td><td>${r.dismissed}</td><td>${r.applied}</td><td>${r.responded}</td><td>${r.interviewed}</td></tr>`)}</table>
+</section>`;
+}
+
+export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps, yields: { rows: SourceYield[]; alertScore: number }): string {
   const applied = d.funnel[0]?.count ?? 0;
   const maxWeek = Math.max(1, ...d.weekly.map((w) => w.count));
   const body = html`
@@ -1013,6 +1023,7 @@ export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, g
     <table class="list compact">${d.weekly.map((w) => html`<tr><td class="nowrap">${w.week}</td><td class="full"><span class="bar wide"><span style="width:${Math.round((w.count / maxWeek) * 100)}%"></span></span></td><td>${w.count}</td></tr>`)}</table>
   </section>
 </div>
+${yieldPanel(yields.rows, yields.alertScore)}
 ${gapsPanel(gaps)}
 <section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
   <p class="muted small">Applied, unchanged for ${staleDays}+ days and no follow-up date ahead. Send a follow-up or close them out.</p>

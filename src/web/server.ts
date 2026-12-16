@@ -11,7 +11,7 @@ import type { Config } from "../config.ts";
 import { PROJECT_ROOT, normalizeProfile, saveConfig, saveProfile, saveResume } from "../config.ts";
 import { cliRunner, type AiRunner } from "../ai/claude.ts";
 import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, readRequirements, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements } from "../ai/kit.ts";
-import type { AtsKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
+import type { AtsKind, FeedKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
 import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { DEFAULT_SPEC, matches } from "../core/search.ts";
 import { splitList } from "../core/text.ts";
@@ -30,6 +30,7 @@ import { fillAnswers, jobRefFromUrl, workAuth, type FillPack } from "../core/app
 import { buildDigest, digestDue, digestNotice, digestSince, localDay, type Digest } from "../core/digest.ts";
 import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
 import { computeInsights } from "../core/insights.ts";
+import { sourceYields, type WatchedSource } from "../core/sourceyield.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
 import { aliasFor } from "../db/store.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
@@ -103,6 +104,16 @@ function boardProblems(store: Store, config: Config, now: number): BoardProblem[
     const key = listingKey(b);
     return boardProblem(key, b.company ?? b.token, store.runStreak(key), now) ?? [];
   });
+}
+
+const FEED_NAMES: Record<FeedKind, string> = { remotive: "Remotive", arbeitnow: "Arbeitnow", hn: "Hacker News hiring thread" };
+
+/** The boards and feeds a refresh currently fetches. */
+export function watchedSources(config: Config): WatchedSource[] {
+  return [
+    ...config.boards.map((b) => ({ key: listingKey(b), name: b.company ?? b.token })),
+    ...FEED_KINDS.filter((kind) => config.feeds[kind]?.enabled).map((kind) => ({ key: kind, name: FEED_NAMES[kind] })),
+  ];
 }
 
 /** The digest from the store since a moment. */
@@ -834,9 +845,11 @@ export function createApp(state: AppState): App {
       method: "GET",
       re: /^\/insights$/,
       fn: ({ res }) => {
-        const insights = computeInsights(state.store.applicationHistories(), { staleDays: state.config.staleDays });
+        const histories = state.store.applicationHistories();
+        const insights = computeInsights(histories, { staleDays: state.config.staleDays });
+        const yields = sourceYields(watchedSources(state.config), state.store.listingJobs(), histories, { alertScore: state.config.alertScore });
         const reads = state.store.requirementReads().map((r) => ({ ...r, requirements: readRequirements(r.output) }));
-        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, state.resume)));
+        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, state.resume), { rows: yields, alertScore: state.config.alertScore }));
       },
     },
     {
