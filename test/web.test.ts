@@ -840,6 +840,11 @@ test("an employer's email is read, confirmed and recorded on the right applicati
   assert.ok(html.includes(`name="job" value="${id}" checked`));
   assert.ok(html.includes(`value="2099-03-09"`));
   assert.ok(!html.includes("<b>Good luck"));
+  assert.ok(!html.includes("Check before you reply"));
+  const fake = await (await post("/mail/read", { csrf, message: "Umbrella here. Please pay a training fee of $50 <now>." }, origin)).text();
+  assert.ok(fake.includes("Check before you reply"));
+  assert.ok(fake.includes("Asks you to pay."));
+  assert.ok(!fake.includes("<now>."));
   assert.equal(store.interviews(id).length, 0);
   const record = { csrf, job: String(id), record: "assessment", date: "2099-03-09", time: "23:59", message: invite };
   assert.equal((await post("/mail/apply", record, origin)).status, 303);

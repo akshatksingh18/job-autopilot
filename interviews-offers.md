@@ -31,6 +31,11 @@ What the app does once an application gets a reply. The rest of the feature set 
   editable; a stated date in a named zone is converted to the computer's time, and an invitation
   that names a zone preselects it in the add form. Sentences about what may happen ("if we decide
   not to move forward") are passed over. The message itself is not kept.
+- **Fake-job warnings (no Claude):** the same preview flags, with the words that raised each: a fee,
+  gift cards or other payment; money or a cheque around equipment; hiring moved to a chat app; identity
+  or bank details asked for; a free mail address as sender or reply address; work offered without an
+  interview. Anti-fraud notes and "we will never ask" sentences are passed over. It only warns:
+  recording still works, and no warning does not mean the message is genuine.
 - **Interviews:** each job keeps its rounds (local date and time, length, kind: online assessment,
   recruiter screen, hiring manager, technical, onsite, final or other; who, where, prep notes)
   with an outcome of done and waiting, passed, not moving on or cancelled. Adding one notes it on

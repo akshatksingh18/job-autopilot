@@ -163,7 +163,7 @@ signing in to job sites for the user, and solving captchas.
   applications until marked "Seen". Reformatting is ignored. An application already sent when
   its posting was first kept is compared from that day, which the page states.
 - **Calls, interviews, references, offers and rejections:** a one-screen call sheet for when an
-  employer phones, a record of who is in touch and what they answered, updates read from a pasted employer email, online assessments and rounds with
+  employer phones, a record of who is in touch and what they answered, updates read from a pasted employer email with fake-job warnings, online assessments and rounds with
   outcomes and the questions asked, stories to answer them with, free times to offer and overlap
   warnings, a reference list, offer comparison, a reasoned counter and why applications end; see
   [interviews-offers.md](interviews-offers.md).

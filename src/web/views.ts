@@ -44,6 +44,7 @@ import { BUFFER_MINUTES, clockValue, type AvailabilityOptions } from "../core/av
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, theirTime, whenLabel, type Interview, type UpcomingInterview } from "../core/interviews.ts";
 import { localZone, ZONES, type Zone } from "../core/zones.ts";
 import { MAIL_KINDS, type MailCandidate, type MailKind, type MailMatches, type MailReading } from "../core/mail.ts";
+import { SCAM_SIGNS, scamWarnings } from "../core/scam.ts";
 import type { AskedBefore, AskedQuestion } from "../core/debrief.ts";
 import { MAX_STORIES, missingThemes, STORY_BODY_LIMIT, STORY_TITLE_LIMIT, storiesForQuestion, storySkills, THEME_KEYS, THEMES, type JobStories, type Story } from "../core/stories.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
@@ -1431,9 +1432,15 @@ export function mailPreviewPage(ctx: PageContext, message: string, r: MailReadin
   const label = (a: MailCandidate) => `${a.company}: ${a.title} (${STAGE_LABELS[a.stage]})`;
   const suggested = m.named[0];
   const job = (anchor: string) => (suggested ? html`<a href="/job/${suggested.jobId}#${anchor}">${suggested.company}: ${suggested.title}</a>` : "the job's page");
+  const warnings = scamWarnings(message);
   const body = html`<section class="panel">
   <h1>From their email</h1>
   <p>Read as: <b>${MAIL_KINDS[r.kind]}</b>${r.quote ? html` <span class="muted">“${r.quote}”</span>` : ""}</p>
+  ${warnings.length
+    ? html`<div class="warn"><p><b>Check before you reply.</b> Confirm the sender on the company's own site before paying, replying or sending documents.</p>
+      <ul>${warnings.map((w) => html`<li>${SCAM_SIGNS[w.sign]} <span class="muted">“${w.quote}”</span></li>`)}</ul>
+      <p class="muted small">Found by fixed phrases: no warning on an email does not mean it is genuine.</p></div>`
+    : ""}
   ${r.kind === "interview" ? html`<p>Add the round with its date and time on ${r.zone && suggested ? html`<a href="/job/${suggested.jobId}?zone=${r.zone}#interviews">${suggested.company}: ${suggested.title}</a>` : job("interviews")}. ${r.zone ? `The email uses ${ZONES[r.zone]} time: pick it as the time zone there.` : "Check the time zone the email uses."} If they ask when you are free, ${suggested ? html`the same page lists <a href="/job/${suggested.jobId}#availability">times you can offer</a>` : "the same section lists times you can offer"}.</p>` : ""}
   ${r.kind === "offer" ? html`<p>Record the offer on ${job("offer")}.</p>` : ""}
   ${r.kind === "assessment" ? html`<p class="muted small">${r.due ? html`Due time taken from: “${r.due.quote}”. Check it${r.due.zone ? `; it was converted from ${ZONES[r.due.zone]} time to yours` : ", and the time zone the email uses"}.` : "No due date was found; enter it from the email."}</p>` : ""}

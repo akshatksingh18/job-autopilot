@@ -23,7 +23,7 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Ar
 - puts one application on one screen when an employer phones: what to say about pay, what to ask
   and times to offer;
 - reads a pasted employer email (rejection, online assessment and its due date, confirmation) and
-  updates the right application once you confirm;
+  updates the right application once you confirm, warning when the message looks like a fake job;
 - imports applications you tracked in a spreadsheet, with a preview before anything is saved;
 - shows people you know at each company from your own contacts export, strongest first, with a
   referral note to copy, and exchanges files with a local networking dashboard;
