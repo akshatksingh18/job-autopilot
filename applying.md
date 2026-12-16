@@ -50,8 +50,9 @@ form filler. Everything else it does is in [features.md](features.md).
   subscription login, never an API key.
 - **Profile page:** edits the targeting profile and re-scores every open job on save. It also
   holds the contact details (name, email, phone, location, country, LinkedIn, GitHub, website),
-  education (school, degree, field of study), current company and title, and the
-  "authorised to work today" answer, all used only for form filling.
+  education (school, degree, field of study), current company and title, earliest start date,
+  notice period and the "authorised to work today" answer, all used only for form filling (years of
+  experience also feeds the score).
 - **Form filler (browser extension, review before submit):** an unpacked Chrome or Edge extension
   in `extension/` adds a **Fill from Job Autopilot** button to Greenhouse, Lever and Ashby
   application pages. Pressing it fills empty fields only, highlights each one, and lists the
@@ -59,7 +60,14 @@ form filler. Everything else it does is in [features.md](features.md).
   work-authorisation questions, and questions that match the answer bank or this job's checked
   Claude answers. Country, education and current-role fields are filled only under a plain label
   ("Country", "School", "Current company"), so "country of citizenship" is not; country lists accept
-  other spellings of the US and names followed by a dialling code. It handles text fields, native selects, yes/no radios, toggle-button yes/no
+  other spellings of the US and names followed by a dialling code.
+  Start date is filled only under qualified wording ("earliest start date", "when can you start"),
+  never a bare "Start date" from a school or job row; a date already past is left out, and a date
+  box gets only a YYYY-MM-DD value. Total years of experience picks the one range that holds it
+  (none when two do). "How did you hear about us?" takes a saved answer first; otherwise, on a
+  known job's page, "Company careers page" or the one careers-page or company-website option,
+  unless you asked someone for a referral on that job, which leaves it to you.
+  The filler handles text fields, native selects, yes/no radios, toggle-button yes/no
   questions (Ashby) and searchable dropdowns (React Select on Greenhouse's job boards), where it
   opens the menu, picks the one matching option and types the city to search location
   suggestions, including Ashby's location and country autocomplete (typed text that was never

@@ -1547,6 +1547,10 @@ export function profilePage(ctx: PageContext, p: Profile): string {
         <label>Degree <input name="c_degree" value="${p.contact?.degree ?? ""}" maxlength="200" placeholder="Master's" autocomplete="off"></label>
         <label>Field of study <input name="c_major" value="${p.contact?.major ?? ""}" maxlength="200" autocomplete="off"></label>
       </div>
+      <div class="row">
+        <label>Earliest start date <input name="c_startDate" value="${p.contact?.startDate ?? ""}" maxlength="200" placeholder="YYYY-MM-DD, or in words" autocomplete="off"></label>
+        <label>Notice period <input name="c_noticePeriod" value="${p.contact?.noticePeriod ?? ""}" maxlength="200" placeholder="Two weeks" autocomplete="off"></label>
+      </div>
     </fieldset>
     <button class="primary">Save profile</button>
   </form>

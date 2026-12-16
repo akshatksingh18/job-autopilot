@@ -20,6 +20,26 @@
   ];
 
   const RULES = [
+    // First, since these labels often list "LinkedIn, website..." as examples.
+    ["howHeard", [
+      /\bhow did you (first )?hear (about|of)\b/,
+      /\b(how|where) did you (first )?(learn|find out|hear) (about|of) (us\b|(this|the|our) (job|role|position|opportunity|opening|posting|company)\b)/,
+      /\bhow did you (first )?find (us\b|(this|the|our) (job|role|position|opportunity|opening|posting)\b)/,
+    ]],
+    // Only qualified wording: a bare "Start date" is usually a school or job history row.
+    ["startDate", [
+      /\b(earliest|soonest|available|desired|preferred|expected|potential|target|ideal) (possible |available )?(start|starting) date\b/,
+      /\b(earliest|soonest)\b.*\b(start|starting) date\b/,
+      /^when (can|could|would|will) you (be (able|available) to )?start\b/,
+      /\bwhen (are|would) you (be )?(able|available) to start\b/,
+      /\b(start date availability|availability to start)\b/,
+    ]],
+    ["noticePeriod", [/\bnotice period\b/]],
+    // Anchored: "years of experience with Python" is a different question.
+    ["yearsExperience", [
+      /^(how many )?(total )?years of (total )?(professional |full time )?(work )?experience( do you have)?( required)?$/,
+      /^total (professional |work )?experience( in)? years( required)?$/,
+    ]],
     ["preferredName", [/\bpreferred (first )?name\b/, /\bnickname\b/, /\bgoes by\b/]],
     ["firstName", [/\bfirst name\b/, /\bgiven name\b/, /\bforename\b/]],
     ["lastName", [/\blast name\b/, /\bfamily name\b/, /\bsurname\b/]],
@@ -71,6 +91,10 @@
         return pack.workAuth ? (pack.workAuth.needsSponsorship ? "Yes" : "No") : undefined;
       case "authorized":
         return pack.workAuth && pack.workAuth.authorizedToWork !== null ? (pack.workAuth.authorizedToWork ? "Yes" : "No") : undefined;
+      case "howHeard":
+        return pack.heard || undefined;
+      case "yearsExperience":
+        return typeof pack.yearsExperience === "number" ? String(pack.yearsExperience) : undefined;
       default:
         return c[key] || undefined;
     }
@@ -89,6 +113,41 @@
     const starts = texts.map((t, i) => (t && t.startsWith(want) ? i : -1)).filter((i) => i >= 0);
     return starts.length === 1 ? starts[0] : -1;
   }
+
+  /** Like chooseOption for "how did you hear about us": any one careers-page or company-website option. */
+  function chooseSource(options, value) {
+    const exact = chooseOption(options, value);
+    if (exact >= 0 || value !== "Company careers page") return exact;
+    const hits = options
+      .map((o, i) => [norm(o), i])
+      .filter(([t]) => /\b(careers?|company|company's) (web ?)?(page|site|website)\b|^(our )?website$/.test(t) && !/\b(linked ?in|facebook|twitter|instagram|glassdoor|indeed)\b/.test(t));
+    return hits.length === 1 ? hits[0][1] : -1;
+  }
+
+  /** Whether a number of years falls in an option such as "1-3 years", "5+" or "Less than 1 year". */
+  function inRange(option, n) {
+    const t = String(option ?? "").toLowerCase().replace(/\b(years?|yrs?)( of experience)?\b/g, " ").replace(/\s+/g, " ").trim();
+    let m;
+    if ((m = /^(\d+(?:\.\d+)?) ?(?:-|\u2013|\u2014|to) ?(\d+(?:\.\d+)?)$/.exec(t))) return n >= +m[1] && n <= +m[2];
+    if ((m = /^(\d+(?:\.\d+)?) ?(?:\+|or more|and above)$/.exec(t))) return n >= +m[1];
+    if ((m = /^(?:more than|over|greater than|>) ?(\d+(?:\.\d+)?)$/.exec(t))) return n > +m[1];
+    if ((m = /^(?:less than|fewer than|under|<) ?(\d+(?:\.\d+)?)$/.exec(t))) return n < +m[1];
+    return /^\d+(\.\d+)?$/.test(t) && n === +t;
+  }
+
+  /** The one range holding the years; -1 when none or two do (3 in both "1-3" and "3-5"). */
+  function chooseYears(options, value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return chooseOption(options, value);
+    const hits = options.map((o, i) => (inRange(o, n) ? i : -1)).filter((i) => i >= 0);
+    return hits.length === 1 ? hits[0] : -1;
+  }
+
+  /** How to pick from a list for a classified field. */
+  const pickerFor = (kind) => ({ country: chooseCountry, howHeard: chooseSource, yearsExperience: chooseYears })[kind] ?? chooseOption;
+
+  /** Whether a date or number input would keep this text rather than silently empty itself. */
+  const fitsInput = (type, value) => (type === "date" ? /^\d{4}-\d{2}-\d{2}$/.test(value) : type === "number" ? /^-?\d+(\.\d+)?$/.test(value) : true);
 
   const US_NAMES = ["united states", "united states of america", "usa", "us", "u s", "u s a"];
 
@@ -168,5 +227,15 @@
     return best;
   }
 
-  globalThis.JapFill = { norm, classifyField, valueFor, chooseOption, chooseCountry, chooseLocation, locationQuery, matchAnswer };
+  /** The value for a field: a profile fact first, then a stored answer; {skip} for fields never filled. */
+  function answerFor(label, hints, pack) {
+    const kind = classifyField(label, hints);
+    if (kind === "skip") return { skip: true };
+    const stored = () => matchAnswer(label, pack.answers)?.answer;
+    // An answer the user saved says more about where they heard of a job than the app can.
+    const value = kind === "howHeard" ? (stored() ?? valueFor(kind, pack)) : ((kind ? valueFor(kind, pack) : undefined) ?? stored());
+    return value === undefined ? {} : { value };
+  }
+
+  globalThis.JapFill = { norm, classifyField, valueFor, answerFor, chooseOption, chooseCountry, chooseSource, chooseYears, pickerFor, fitsInput, chooseLocation, locationQuery, matchAnswer };
 })();

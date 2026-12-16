@@ -56,9 +56,25 @@ export interface FillPack {
   contact: Contact;
   workAuth: { needsSponsorship: boolean; authorizedToWork: boolean | null };
   answers: FillAnswer[];
+  yearsExperience: number | null;
+  /** The answer to "how did you hear about us"; null leaves it to the user. */
+  heard: string | null;
   /** Worth reading before submitting; empty when the page is not a known job. */
   checks: Check[];
 }
+
+/** Contact facts as sent to the filler: a start date already past is left out rather than typed. */
+export function fillContact(contact: Contact | undefined, today: string): Contact {
+  const { startDate, ...rest } = contact ?? {};
+  const past = !!startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate) && startDate < today;
+  return startDate && !past ? { ...rest, startDate } : rest;
+}
+
+/**
+ * A known job's application page is on the employer's own board, so that is where it was seen,
+ * unless the user asked someone for a referral: then they choose the answer themselves.
+ */
+export const heardFrom = (knownJob: boolean, askedReferral: boolean): string | null => (knownJob && !askedReferral ? "Company careers page" : null);
 
 /** Draft answers go in only when every check passed and they rest on the user's own text. */
 export function fillAnswers(bank: { question: string; answer: string }[], drafts: DraftAnswer[] | undefined): FillAnswer[] {

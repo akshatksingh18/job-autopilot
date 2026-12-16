@@ -33,7 +33,7 @@ import { companyHistory } from "../core/history.ts";
 import { keywordCheck, wordingGaps } from "../core/keywords.ts";
 import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
-import { fillAnswers, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
+import { fillAnswers, fillContact, heardFrom, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
 import { buildDigest, digestDue, digestNotice, digestSince, type Digest } from "../core/digest.ts";
 import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
 import { computeInsights } from "../core/insights.ts";
@@ -672,7 +672,9 @@ export function createApp(state: AppState): App {
         const drafts = job ? (state.store.kitOutputs(job.id).answers?.output as AnswersDraft | undefined)?.answers : undefined;
         const pack: FillPack = {
           job: job ? { id: job.id, title: job.title, company: job.company, link: `http://${req.headers.host}/job/${job.id}` } : null,
-          contact: state.profile.contact ?? {},
+          contact: fillContact(state.profile.contact, localDay()),
+          yearsExperience: state.profile.yearsExperience ?? null,
+          heard: heardFrom(!!job, !!job && [job, ...state.store.relatedJobs(job)].some((j) => state.store.stageEvents(j.id).some((e) => isReferralAsk(e.note)))),
           workAuth: workAuth(state.profile),
           answers: fillAnswers(state.store.answerBank(), drafts),
           checks: job ? checksFor(job) : [],

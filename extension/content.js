@@ -67,18 +67,6 @@
     el.dataset.japFilled = "1";
   }
 
-  /** The value for a field: a profile fact first, then a stored answer. */
-  function answerFor(label, hints, pack) {
-    const kind = F.classifyField(label, hints);
-    if (kind === "skip") return { skip: true };
-    if (kind) {
-      const v = F.valueFor(kind, pack);
-      if (v !== undefined) return { value: v };
-    }
-    const a = F.matchAnswer(label, pack.answers);
-    return a ? { value: a.answer } : {};
-  }
-
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // Searchable dropdowns (React Select on Greenhouse and others): an <input role="combobox"> whose
@@ -125,7 +113,7 @@
   /** Opens the dropdown, picks the matching option (typing to search when needed) and closes it. */
   async function fillCombo(el, value, kind) {
     const location = kind === "location";
-    const pick = kind === "country" ? F.chooseCountry : F.chooseOption;
+    const pick = F.pickerFor(kind);
     const choose = (texts) => (location ? F.chooseLocation(texts, value) : pick(texts, value));
     if (isAutocomplete(el)) el.focus();
     pointer(comboControl(el), ["mousedown", "mouseup", "click"]);
@@ -198,15 +186,15 @@
       const label = labelOf(el);
       const required = el.required || el.getAttribute("aria-required") === "true" || /\*\s*$/.test(label);
       if (el instanceof HTMLSelectElement ? el.selectedIndex > 0 && el.value : el.value.trim()) continue;
-      const got = answerFor(label, hintsOf(el), pack);
+      const got = F.answerFor(label, hintsOf(el), pack);
       unanswered(label, hintsOf(el), got);
-      if (got.skip || got.value === undefined) {
+      if (got.skip || got.value === undefined || !F.fitsInput(type, got.value)) {
         note(label, required);
         continue;
       }
       if (el instanceof HTMLSelectElement) {
         const opts = [...el.options];
-        const pick = F.classifyField(label, hintsOf(el)) === "country" ? F.chooseCountry : F.chooseOption;
+        const pick = F.pickerFor(F.classifyField(label, hintsOf(el)));
         const i = pick(opts.map((o) => o.textContent), got.value);
         if (i < 0) {
           note(label, required);
@@ -231,13 +219,14 @@
       const box = radios[0].closest("fieldset") || radios[0].parentElement?.parentElement?.parentElement;
       const question = text(box?.querySelector("legend, label, [class*='label']")) || "";
       const required = radios.some((r) => r.required);
-      const got = answerFor(question, "", pack);
+      const got = F.answerFor(question, "", pack);
       unanswered(question, "", got);
       if (got.skip || got.value === undefined) {
         note(question, required);
         continue;
       }
-      const i = F.chooseOption(radios.map((r) => text(r.closest("label")) || labelOf(r) || r.value), got.value);
+      const pick = F.pickerFor(F.classifyField(question, ""));
+      const i = pick(radios.map((r) => text(r.closest("label")) || labelOf(r) || r.value), got.value);
       if (i < 0) {
         note(question, required);
         continue;
@@ -252,13 +241,13 @@
       const question = questionFor(buttons[0]);
       if (!question) continue;
       const required = /\*\s*$/.test(question);
-      const got = answerFor(question, "", pack);
+      const got = F.answerFor(question, "", pack);
       unanswered(question, "", got);
       if (got.skip || got.value === undefined) {
         note(question, required);
         continue;
       }
-      const i = F.chooseOption(buttons.map(text), got.value);
+      const i = F.pickerFor(F.classifyField(question, ""))(buttons.map(text), got.value);
       const b = buttons[i];
       if (!b || (b.form && b.type !== "button")) {
         note(question, required);
@@ -275,7 +264,7 @@
       const label = labelOf(el);
       const required = el.getAttribute("aria-required") === "true" || /\*\s*$/.test(label);
       const kind = F.classifyField(label, "");
-      const got = answerFor(label, "", pack);
+      const got = F.answerFor(label, "", pack);
       unanswered(label, "", got);
       if (got.skip || got.value === undefined || !(await fillCombo(el, got.value, kind))) {
         note(label, required);

@@ -309,18 +309,22 @@ test("fill API needs the pairing token and returns the job's checked answers", a
   assert.equal(pack.job?.title, "Data Scientist");
   assert.deepEqual(pack.answers.filter((a) => a.from === "job").map((a) => a.question), ["Why us?"], "unchecked drafts are left out");
   assert.equal(pack.workAuth.needsSponsorship, PROFILE.needsSponsorship);
+  assert.equal((pack as unknown as { heard: string }).heard, "Company careers page");
   const other = (await (await fetch(`${base}/api/fill?url=${encodeURIComponent("https://example.com/")}`, { headers: { authorization: `Bearer ${token}` } })).json()) as { job: unknown };
   assert.equal(other.job, null);
+  assert.equal((other as { heard?: unknown }).heard, null);
   assert.equal((await post("/materials/fill-token", { csrf }, { origin: base })).status, 303);
   assert.equal((await api(token)).status, 401, "a new token disconnects the old one");
 });
 
 test("profile form saves contact details and work authorisation", async () => {
-  const form: Record<string, string> = { csrf, targetTitles: "ML Engineer", remote: "ok", countries: "US", authorizedToWork: "yes", c_firstName: "Sam", c_email: "sam@example.com" };
+  const form: Record<string, string> = { csrf, targetTitles: "ML Engineer", remote: "ok", countries: "US", authorizedToWork: "yes", c_firstName: "Sam", c_email: "sam@example.com", c_noticePeriod: "Two weeks", c_startDate: "2999-01-15" };
   assert.equal((await post("/profile", form, { origin: base })).status, 303);
   const body = await (await fetch(`${base}/profile`)).text();
   assert.match(body, /name="c_firstName" value="Sam"/);
   assert.match(body, /<option value="yes" selected>/);
+  assert.match(body, /name="c_noticePeriod" value="Two weeks"/);
+  assert.match(body, /name="c_startDate" value="2999-01-15"/);
 });
 
 test("Today page, daily digest notification and its settings", async () => {
@@ -413,7 +417,7 @@ test("questions a form asked without a saved answer are listed until answered or
     const res = await fetch(`${base}/api/fill/log`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json", origin: "chrome-extension://abc" },
-      body: JSON.stringify({ url, filled: 0, questions: ["How did you hear about <us>? *", "Are you willing to relocate?", "Gender"] }),
+      body: JSON.stringify({ url, filled: 0, questions: ["What draws you to <us>? *", "Are you willing to relocate?", "Gender"] }),
     });
     return (await res.json()) as unknown;
   };
@@ -422,12 +426,12 @@ test("questions a form asked without a saved answer are listed until answered or
   await report("https://jobs.example.com/b");
   const listed = await materials();
   assert.match(listed, /Asked by forms, no saved answer <span class="count">2<\/span>/);
-  assert.match(listed, /How did you hear about &lt;us&gt;\?/);
+  assert.match(listed, /What draws you to &lt;us&gt;\?/);
   assert.match(listed, /Asked on 2 application pages/);
 
   assert.equal((await post("/materials/answer", { csrf, question: "Are you willing to relocate?", answer: "Yes" }, { origin: base })).status, 303);
   assert.match(await materials(), /no saved answer <span class="count">1<\/span>/);
-  assert.equal((await post("/materials/question", { csrf, key: "how did you hear about us" }, { origin: base })).status, 303);
+  assert.equal((await post("/materials/question", { csrf, key: "what draws you to us" }, { origin: base })).status, 303);
   const after = await materials();
   assert.doesNotMatch(after, /Asked by forms/);
   assert.match(after, /Show 1 turned down again/);

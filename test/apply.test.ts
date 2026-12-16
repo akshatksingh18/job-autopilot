@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../extension/classify.js";
-import { fillAnswers, jobRefFromUrl } from "../src/core/apply.ts";
+import { fillAnswers, fillContact, heardFrom, jobRefFromUrl } from "../src/core/apply.ts";
 import { cleanQuestions, openQuestions, pageKey } from "../src/core/formquestions.ts";
 import { normalizeProfile } from "../src/config.ts";
 
@@ -15,6 +15,10 @@ const F = (globalThis as unknown as { JapFill: {
   chooseOption(options: string[], value: string): number;
   chooseCountry(options: string[], value: string): number;
   chooseLocation(options: string[], value: string): number;
+  chooseSource(options: string[], value: string): number;
+  chooseYears(options: string[], value: string): number;
+  fitsInput(type: string, value: string): boolean;
+  answerFor(label: string, hints: string, pack: unknown): { value?: string; skip?: boolean };
   locationQuery(value: string): string;
   matchAnswer(label: string, answers: Answer[]): Answer | undefined;
 } }).JapFill;
@@ -85,8 +89,8 @@ test("a location suggestion must be in the state the profile names", () => {
 
 test("only reusable questions are kept from a form, and answered ones drop off the list", () => {
   const list = cleanQuestions([
-    "How did you hear about us? *",
-    "how did you hear about us",
+    "What draws you to this team? *",
+    "what draws you to this team",
     "Are you willing to relocate?",
     "First name",
     "Gender identity",
@@ -96,11 +100,11 @@ test("only reusable questions are kept from a form, and answered ones drop off t
     "Why?",
     42,
   ]);
-  assert.deepEqual(list.map((q) => q.question), ["How did you hear about us?", "Are you willing to relocate?"]);
+  assert.deepEqual(list.map((q) => q.question), ["What draws you to this team?", "Are you willing to relocate?"]);
   assert.deepEqual(cleanQuestions("nope"), []);
   const stored = list.map((q, i) => ({ ...q, pages: Array.from({ length: i + 1 }, (_, n) => ({ page: `p${n}`, company: null })), lastSeen: "2026-01-01T00:00:00Z", dismissed: false }));
-  assert.deepEqual(openQuestions(stored, []).map((q) => q.question), ["Are you willing to relocate?", "How did you hear about us?"]);
-  assert.deepEqual(openQuestions(stored, [{ question: "Are you willing to relocate", answer: "Yes" }]).map((q) => q.question), ["How did you hear about us?"]);
+  assert.deepEqual(openQuestions(stored, []).map((q) => q.question), ["Are you willing to relocate?", "What draws you to this team?"]);
+  assert.deepEqual(openQuestions(stored, [{ question: "Are you willing to relocate", answer: "Yes" }]).map((q) => q.question), ["What draws you to this team?"]);
   assert.equal(openQuestions(stored, [{ question: "Are you willing to relocate", answer: " " }]).length, 2);
   assert.equal(pageKey("https://job-boards.greenhouse.io/acme/jobs/7?src=x"), "greenhouse:7");
   assert.equal(pageKey("https://careers.example.com/apply?token=abc"), "careers.example.com/apply");
@@ -158,4 +162,57 @@ test("location dropdowns: search by city, then pick the suggestion that matches 
   // Sponsorship dropdowns with several "Yes, <visa>" options are left for the person.
   assert.equal(F.chooseOption(["No", "Yes, EU Blue Card", "Yes, but not one of the visas listed here"], "Yes"), -1);
   assert.equal(F.chooseOption(["No", "Yes, EU Blue Card"], "No"), 0);
+});
+
+test("start date, notice period, years and how-you-heard questions are recognised narrowly", () => {
+  const kinds: [string, string][] = [
+    ["How did you hear about us? *", "howHeard"], ["How did you hear about this job (LinkedIn, company website, other)?", "howHeard"],
+    ["How did you find this role?", "howHeard"], ["Where did you learn about this opportunity?", "howHeard"],
+    ["Earliest start date", "startDate"], ["What is your earliest possible start date?", "startDate"], ["When can you start?", "startDate"],
+    ["When would you be able to start?", "startDate"], ["What is your notice period?", "noticePeriod"],
+    ["Years of experience", "yearsExperience"], ["How many years of professional experience do you have?", "yearsExperience"],
+    ["Total work experience (years)", "yearsExperience"],
+  ];
+  for (const [label, kind] of kinds) assert.equal(F.classifyField(label), kind, label);
+  for (const label of ["Start date", "Start date year", "How did you learn about distributed systems?", "Years of experience with Python", "How many years of experience do you have in sales?"])
+    assert.equal(F.classifyField(label), null, label);
+});
+
+test("answers for those come from the profile and the job, and a saved source answer wins", () => {
+  const pack = { contact: { startDate: "2030-01-15", noticePeriod: "Two weeks" }, yearsExperience: 2, heard: "Company careers page", answers: [] as Answer[] };
+  assert.equal(F.answerFor("When can you start?", "", pack).value, "2030-01-15");
+  assert.equal(F.answerFor("Notice period", "", pack).value, "Two weeks");
+  assert.equal(F.answerFor("Years of experience", "", pack).value, "2");
+  assert.equal(F.answerFor("How did you hear about us?", "", pack).value, "Company careers page");
+  assert.equal(F.answerFor("How did you hear about us?", "", { ...pack, answers: [{ question: "How did you hear about us", answer: "A friend" }] }).value, "A friend");
+  assert.equal(F.answerFor("How did you hear about us?", "", { ...pack, heard: null }).value, undefined);
+  assert.equal(F.answerFor("Gender", "", pack).skip, true);
+});
+
+test("source and years lists are picked only when one option clearly fits", () => {
+  const heard = "Company careers page";
+  assert.equal(F.chooseSource(["LinkedIn", "Referral", "Company Website", "Other"], heard), 2);
+  assert.equal(F.chooseSource(["Job board", "Our careers page"], heard), 1);
+  assert.equal(F.chooseSource(["LinkedIn company page", "Indeed", "Other"], heard), -1);
+  assert.equal(F.chooseSource(["Company website", "Careers site"], heard), -1);
+  assert.equal(F.chooseSource(["Company website"], "A friend"), -1);
+  assert.equal(F.chooseYears(["Less than 1 year", "1-3 years", "4-6 years", "7+ years"], "2"), 1);
+  assert.equal(F.chooseYears(["0 - 1", "2 to 4", "10+"], "1"), 0);
+  assert.equal(F.chooseYears(["1-3 years", "3-5 years"], "3"), -1);
+  assert.equal(F.chooseYears(["10+ years", "20 or more"], "1"), -1);
+  assert.equal(F.chooseYears(["More than 5 years", "5 years or more"], "5"), 1);
+  assert.equal(F.fitsInput("date", "Two weeks after an offer"), false);
+  assert.equal(F.fitsInput("date", "2030-01-15"), true);
+  assert.equal(F.fitsInput("number", "2.5"), true);
+  assert.equal(F.fitsInput("text", "anything"), true);
+});
+
+test("a past start date is not filled, and a referral leaves the source to the user", () => {
+  assert.equal(fillContact({ startDate: "2026-01-01", firstName: "Sam" }, "2026-06-01").startDate, undefined);
+  assert.equal(fillContact({ startDate: "2026-06-01" }, "2026-06-01").startDate, "2026-06-01");
+  assert.equal(fillContact({ startDate: "After notice" }, "2026-06-01").startDate, "After notice");
+  assert.deepEqual(fillContact(undefined, "2026-06-01"), {});
+  assert.equal(heardFrom(true, false), "Company careers page");
+  assert.equal(heardFrom(true, true), null);
+  assert.equal(heardFrom(false, false), null);
 });

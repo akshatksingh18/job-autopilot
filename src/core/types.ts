@@ -117,9 +117,12 @@ export interface Contact {
   major?: string | undefined;
   currentCompany?: string | undefined;
   currentTitle?: string | undefined;
+  /** When they could start: a date (YYYY-MM-DD) or words such as "Two weeks after an offer". */
+  startDate?: string | undefined;
+  noticePeriod?: string | undefined;
 }
 
-export const CONTACT_FIELDS = ["firstName", "lastName", "preferredName", "email", "phone", "location", "linkedin", "github", "website", "country", "school", "degree", "major", "currentCompany", "currentTitle"] as const;
+export const CONTACT_FIELDS = ["firstName", "lastName", "preferredName", "email", "phone", "location", "linkedin", "github", "website", "country", "school", "degree", "major", "currentCompany", "currentTitle", "startDate", "noticePeriod"] as const;
 
 export interface Profile {
   targetTitles: string[];
