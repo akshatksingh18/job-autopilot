@@ -9,6 +9,8 @@ import type { CompanyHistory } from "../core/history.ts";
 import type { KeywordCheck, Wording } from "../core/keywords.ts";
 import { capExempt } from "../core/capexempt.ts";
 import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "../core/jobtype.ts";
+import { openingStatus, OPENING_NAMES } from "../core/opening.ts";
+import { applicationAsks, askLabel } from "../core/asks.ts";
 import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
@@ -202,6 +204,22 @@ function typeBadge(job: JobRecord): Raw | string {
   return html` · <span class="badge" title="${t!.quote}">${kinds.map((k) => KIND_NAMES[k]).join(", ")}${t!.toHire ? " to hire" : ""}</span>`;
 }
 
+/** A talent pool, evergreen listing or closed posting, on an inbox row. */
+function openingBadge(job: JobRecord): Raw | string {
+  const o = openingStatus(job);
+  if (!o) return "";
+  const short = o.kind === "pool" ? "Talent pool" : OPENING_NAMES[o.kind];
+  return html` · <span class="badge" title="${o.quote}">${short}</span>`;
+}
+
+/** Whether this is a live opening and what it asks you to send, each with the posting's words. */
+function applyingFacts(job: JobRecord): Raw {
+  const o = openingStatus(job);
+  const quote = (text: string) => html`<div class="muted small">“${text}”</div>`;
+  return html`${o ? html`<dt>Opening</dt><dd>${OPENING_NAMES[o.kind]}${quote(o.quote)}</dd>` : ""}
+    ${applicationAsks(job).map((a) => html`<dt>To send</dt><dd>${askLabel(a)}${quote(a.quote)}</dd>`)}`;
+}
+
 /** The kind of job and any sign it pays no wage, each with the posting's words. */
 function typeFacts(job: JobRecord): Raw {
   const t = jobType(job);
@@ -298,7 +316,7 @@ ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a
   ${d.jobs.map(
     (j) => html`<tr class="${j.score?.blocked ? "dim" : ""}">
       <td>${scoreBar(j.score)}</td>
-      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${typeBadge(j)}${deadlineBadge(j)}${d.needsSponsorship ? capBadge(j) : ""}${knowsBadge(d.knows(j.company))}</div>
+      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${openingBadge(j)}${typeBadge(j)}${deadlineBadge(j)}${d.needsSponsorship ? capBadge(j) : ""}${knowsBadge(d.knows(j.company))}</div>
         ${j.score?.flags.length ? html`<div class="flags">${j.score.flags.map((f) => html`<span class="flag">${f}</span>`)}</div>` : ""}</td>
       <td>${j.remote ? html`<span class="badge">Remote</span> ` : j.workplace === "hybrid" ? html`<span class="badge">Hybrid</span> ` : ""}<span class="muted">${j.locationText}</span>${officeNote(j)}</td>
       <td class="nowrap">${age(j)}</td>
@@ -1130,6 +1148,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
         <dt>Workplace</dt><dd>${j.remote ? "Remote" : j.workplace ?? "Not stated"}</dd>
         <dt>Pay</dt><dd>${j.salary ? `${j.salary.currency ?? ""} ${j.salary.min ?? "?"} – ${j.salary.max ?? "?"} per ${j.salary.interval ?? "year"} (${j.salary.origin})` : "Not stated"}</dd>
         ${deadlineFact(j)}
+        ${applyingFacts(j)}
         ${typeFacts(j)}
         ${requirementFacts(j)}
         ${d.needsSponsorship ? capFact(j) : ""}
@@ -1317,7 +1336,7 @@ function specFields(spec: SearchSpec): Raw {
     <label>Most office days a week <input type="number" min="0" max="5" name="maxOfficeDays" value="${spec.maxOfficeDays ?? ""}" placeholder="any"></label>
     <label>Most travel (% of time) <input type="number" min="0" max="100" name="maxTravel" value="${spec.maxTravel ?? ""}" placeholder="any"></label>
   </div>
-  <label class="check"><input type="checkbox" name="hideMismatch" ${raw(spec.hideMismatch ? "checked" : "")}> Hide hard mismatches (level, years, degree, graduation, language, country, where you live or remote)</label>
+  <label class="check"><input type="checkbox" name="hideMismatch" ${raw(spec.hideMismatch ? "checked" : "")}> Hide hard mismatches (level, years, degree, graduation, language, country, where you live, remote, talent pools and closed applications)</label>
   <label class="check"><input type="checkbox" name="hideOnCall" ${raw(spec.hideOnCall ? "checked" : "")}> Hide jobs that state on-call, night, weekend or shift work</label>
   <label class="check"><input type="checkbox" name="remoteOnly" ${raw(spec.remoteOnly ? "checked" : "")}> Remote only</label>
   <label class="check"><input type="checkbox" name="hideBlocked" ${raw(spec.hideBlocked ? "checked" : "")}> Hide jobs blocked by work authorisation</label>

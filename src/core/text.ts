@@ -127,6 +127,16 @@ export function excerpt(text: string, re: RegExp, radius = 70): string | undefin
   return `${start > 0 ? "…" : ""}${body}${end < text.length ? "…" : ""}`;
 }
 
+/** The sentence or bullet around a match, on one line and short enough to quote. */
+export function sentenceAt(text: string, index: number, length: number): string {
+  const before = text.slice(0, index);
+  const start = Math.max(before.lastIndexOf("\n"), before.lastIndexOf(". "), before.lastIndexOf("! "), before.lastIndexOf("? "));
+  const rest = text.slice(index + length);
+  const end = /[.!?](?=\s|$)|\n/.exec(rest);
+  const found = text.slice(start + 1, index + length + (end ? end.index + 1 : rest.length));
+  return found.replace(/\s+/g, " ").replace(/^[\s•*–—-]+/, "").trim().slice(0, 220);
+}
+
 /** Splits a comma or newline separated list typed by the user. */
 export function splitList(input: string | null | undefined): string[] {
   if (!input) return [];

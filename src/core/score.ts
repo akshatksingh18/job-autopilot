@@ -6,6 +6,7 @@ import { containsTerm, expandTitle, normalizeText } from "./text.ts";
 import { DEGREE_NAMES, DEGREE_RANK, degreeLevel, findDegree } from "./requirements.ts";
 import { PAY_WARNING_NAMES, payWarnings } from "./jobtype.ts";
 import { residencyShortfall } from "./residency.ts";
+import { openingStatus, OPENING_NAMES } from "./opening.ts";
 import { findGraduationWindow, findLanguages, languageLabel, missingLanguages, outsideWindow, windowLabel } from "./eligibility.ts";
 
 const STOPWORDS = new Set(["and", "or", "the", "of", "for", "a", "an", "to", "in", "with", "&", "-"]);
@@ -312,8 +313,8 @@ function languageShortfall(job: Scorable, profile: Profile): string | undefined 
 }
 
 /** Mismatches that no amount of keyword overlap should outweigh. */
-function hardCap(job: Scorable, profile: Profile, read?: RequirementRead, degree?: string, noWage?: string, residency?: string, eligibility: string[] = []): { limit: number; reason: string } | undefined {
-  const caps: { limit: number; reason: string }[] = [];
+function hardCap(job: Scorable, profile: Profile, read?: RequirementRead, degree?: string, noWage?: string, residency?: string, eligibility: string[] = [], closedTo?: { limit: number; reason: string }): { limit: number; reason: string } | undefined {
+  const caps: { limit: number; reason: string }[] = closedTo ? [closedTo] : [];
   // Someone who names a minimum salary is looking for a job that pays one.
   if (noWage && profile.minSalary) caps.push({ limit: 40, reason: noWage });
   if (degree) caps.push({ limit: 45, reason: degree });
@@ -371,7 +372,11 @@ export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), spon
   if (residency) flags.push(residency);
   const eligibility = [graduationShortfall(job, profile, now), languageShortfall(job, profile)].filter((r): r is string => !!r);
   flags.push(...eligibility);
-  const cap = hardCap(job, profile, read, degree, unwaged[0], residency, eligibility);
+  // An evergreen listing does hire, so only the other two hold a job back.
+  const opening = openingStatus(job);
+  const closedTo = opening && opening.kind !== "evergreen" ? { limit: opening.kind === "closed" ? 40 : 50, reason: OPENING_NAMES[opening.kind] } : undefined;
+  if (closedTo) flags.push(closedTo.reason);
+  const cap = hardCap(job, profile, read, degree, unwaged[0], residency, eligibility, closedTo);
   if (cap && sum > cap.limit) {
     if (!flags.includes(cap.reason)) flags.push(cap.reason);
     parts.push({ key: "cap", label: "Hard mismatch", points: cap.limit - sum, max: 0, detail: `${cap.reason}: total capped at ${cap.limit}` });

@@ -937,6 +937,20 @@ test("contract work and pay warnings show on the inbox and job page, and a searc
   assert.match(await (await fetch(`${base}/searches?edit=${saved.id}`)).text(), /name="permanentOnly" checked/);
 });
 
+test("a talent pool and what a posting asks for show on the inbox and job page", async () => {
+  store.upsertListing({
+    listingKey: "greenhouse:tyrell",
+    complete: true,
+    jobs: [raw({ externalId: "pool", company: "Tyrell", title: "General Application", descriptionText: "Python. Please include a cover letter." })],
+  });
+  store.rescoreAll(PROFILE);
+  const job = store.listJobs({ includeInactive: true }).find((j) => j.company === "Tyrell")!;
+  const page = await (await fetch(`${base}/job/${job.id}`)).text();
+  assert.match(page, /<dt>Opening<\/dt><dd>Talent pool, not a live opening/);
+  assert.match(page, /<dt>To send<\/dt><dd>Cover letter/);
+  assert.match(await (await fetch(`${base}/?view=all&q=Tyrell`)).text(), /class="badge" title="General Application">Talent pool</);
+});
+
 test("interview stories are kept on Materials and matched on the job page and Insights", async () => {
   assert.equal((await post("/materials/story", { csrf, title: "", body: "x" }, { origin: base })).status, 400);
   assert.equal((await post("/materials/story", { csrf, title: "Settled a disagreement", body: "Disagreed about a design and ran a Python benchmark.", theme: "conflict" }, { origin: base })).status, 303);

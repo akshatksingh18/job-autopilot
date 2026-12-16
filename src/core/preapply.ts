@@ -9,6 +9,8 @@ import { OLD_POSTING_DAYS } from "./queue.ts";
 import { findRelocation } from "./requirements.ts";
 import { findShifts, findTravel } from "./conditions.ts";
 import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "./jobtype.ts";
+import { openingStatus, OPENING_NAMES } from "./opening.ts";
+import { applicationAsks, type Ask } from "./asks.ts";
 import type { JobRecord, Stage } from "./types.ts";
 
 /** "stop": do not apply without looking; "warn": a reason to think twice; "tip": something to do first. */
@@ -52,6 +54,15 @@ const CAUTION_FLAG = /^(Asks \d|Avoid: |Pay below your minimum|Filed wages below
 /** Travel below this is ordinary enough to leave to the job page. */
 const TRAVEL_TIP_PERCENT = 25;
 
+/** What to get ready for something the posting asks for; nothing for what is merely allowed. */
+function askCheck(a: Ask): [CheckLevel, string] | undefined {
+  if (a.kind === "wording") return ["warn", `The posting asks for particular wording, and may discard applications without it: “${a.quote}”`];
+  if (a.kind === "email") return ["tip", `The posting asks for applications by email to ${a.address}: “${a.quote}”`];
+  if (a.level !== "asked") return undefined;
+  const thing = a.kind === "cover" ? "a cover letter" : a.kind === "samples" ? "work samples or links" : "a transcript";
+  return ["tip", `The posting asks for ${thing}: “${a.quote}”`];
+}
+
 const ORDER: Record<CheckLevel, number> = { stop: 0, warn: 1, tip: 2 };
 
 /** Checks for one job, most serious first. An application already sent is the only thing reported. */
@@ -75,6 +86,11 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     if (days < 0) add("stop", `The posting's deadline passed on ${deadline.date}: “${deadline.quote}”`);
     else if (days <= CLOSING_SOON_DAYS) add("warn", `${deadlineLabel(days)} (${deadline.date}).`);
   }
+  const opening = openingStatus(job);
+  if (opening) {
+    const level = opening.kind === "closed" ? "stop" : opening.kind === "pool" ? "warn" : "tip";
+    add(level, `${OPENING_NAMES[opening.kind]}: the posting says “${opening.quote}”`);
+  }
   if (input.application?.stage === "dismissed") add("warn", "You dismissed this job earlier.");
   const unwaged = payWarnings(job);
   for (const w of unwaged) add("warn", `${PAY_WARNING_NAMES[w.kind]}: the posting says “${w.quote}”`);
@@ -86,8 +102,9 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     add("warn", `Not a permanent full-time job (${name}${type!.toHire ? ", to hire" : ""}): “${type!.quote}”`);
   }
   const cap = job.score?.parts.find((p) => p.key === "cap");
-  // A pay warning above already says why it is capped.
-  if (cap && !unwaged.some((w) => cap.detail.startsWith(PAY_WARNING_NAMES[w.kind]))) add("warn", `Hard mismatch: ${cap.detail}.`);
+  // A pay or opening warning above already says why it is capped.
+  const said = [...unwaged.map((w) => PAY_WARNING_NAMES[w.kind]), ...(opening ? [OPENING_NAMES[opening.kind]] : [])];
+  if (cap && !said.some((reason) => cap.detail.startsWith(reason))) add("warn", `Hard mismatch: ${cap.detail}.`);
   for (const flag of job.score?.flags ?? []) {
     // The cap's reason is already listed above.
     if (CAUTION_FLAG.test(flag) && !cap?.detail.startsWith(flag)) add("warn", `${flag}.`);
@@ -106,6 +123,10 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
   if ((travel?.percent ?? 0) >= TRAVEL_TIP_PERCENT) add("tip", `Expects travel up to ${travel!.percent}% of the time: “${travel!.quote}”`);
   const shifts = findShifts(job.description);
   if (shifts) add("tip", `Mentions night, weekend or shift work: “${shifts.quote}”`);
+  for (const ask of applicationAsks(job)) {
+    const check = askCheck(ask);
+    if (check) add(...check);
+  }
   const unsaid = input.unsaid ?? [];
   if (unsaid.length) {
     add("tip", `Your resume never says ${unsaid.slice(0, 6).join(", ")}, which the posting names and your profile lists. Add what is true before sending.`);

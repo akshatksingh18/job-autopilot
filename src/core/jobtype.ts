@@ -3,6 +3,7 @@
 // precision first, with the words that gave each answer. Computed on each view, nothing stored.
 
 import type { JobRecord } from "./types.ts";
+import { sentenceAt } from "./text.ts";
 
 export type JobKind = "contract" | "temporary" | "part-time" | "internship";
 
@@ -39,17 +40,6 @@ export const PAY_WARNING_NAMES: Record<PayWarningKind, string> = {
 type Typed = Pick<JobRecord, "title" | "employmentType" | "description">;
 
 const KIND_ORDER: JobKind[] = ["contract", "temporary", "part-time", "internship"];
-
-const tidy = (s: string): string => s.replace(/\s+/g, " ").replace(/^[\s•*–—-]+/, "").trim().slice(0, 220);
-
-/** The sentence or bullet around a match. */
-function sentenceAt(text: string, index: number, length: number): string {
-  const before = text.slice(0, index);
-  const start = Math.max(before.lastIndexOf("\n"), before.lastIndexOf(". "), before.lastIndexOf("! "), before.lastIndexOf("? "));
-  const rest = text.slice(index + length);
-  const end = /[.!?](?=\s|$)|\n/.exec(rest);
-  return tidy(text.slice(start + 1, index + length + (end ? end.index + 1 : rest.length)));
-}
 
 function kindsIn(words: string): JobKind[] {
   const out: JobKind[] = [];

@@ -1,0 +1,121 @@
+// What a posting asks applicants to send or do beyond the usual form: a cover letter, work samples,
+// a transcript, particular wording, or an email application. Precision first, with the sentence that
+// asked. Computed from the text, nothing stored.
+
+import { sentenceAt } from "./text.ts";
+
+export type AskKind = "cover" | "samples" | "transcript" | "wording" | "email";
+/** "unwanted": the posting says not to send it. */
+export type AskLevel = "asked" | "optional" | "unwanted";
+
+export interface Ask {
+  kind: AskKind;
+  level: AskLevel;
+  /** The address, for an email application. */
+  address?: string;
+  quote: string;
+}
+
+const SEND = "(?:include|attach|submit|provide|send|upload|share|add|email|link)";
+
+const COVER: [AskLevel, RegExp][] = [
+  ["unwanted", /\bskip (?:the|a) cover letter|\bno cover letters?\b(?!\s+(?:is\s+)?(?:required|needed|necessary))|\b(?:do not|don['’]t) (?:send|include|attach|submit) (?:us )?a cover letter/gi],
+  ["optional", /\bcover letters? (?:(?:is|are) )?(?:optional|not (?:required|needed|necessary))|\bno cover letter (?:is )?(?:required|needed|necessary)|\boptional(?:ly)?,? (?:a )?cover letter|\bcover letter \(optional\)/gi],
+  ["asked", new RegExp(`\\b${SEND}\\b[^.\\n]{0,50}?\\bcover letter|\\bcover letter (?:is )?required|\\brequires? a cover letter|\\bapplications? (?:should|must) include\\b[^.\\n]{0,50}?\\bcover letter`, "gi")],
+];
+/** Wording that makes a request a suggestion. */
+const SOFTENED = /\b(?:if|encouraged|welcome to|feel free|optional(?:ly)?|bonus|not required|you may|can also)\b/i;
+
+// Only these may stand between the verb and the thing, so "share code samples" (a duty) and "share
+// your expertise across a portfolio" are not requests.
+const BETWEEN = "(?:(?:resume|résumé|cv|linkedin|github|profile|and\\/or|and|or|a|an|your|any|the|links?|urls?|to|of|relevant|online|recent|short|brief|&|\\+|\\(|\\)|\\/|,)\\s*){1,8}?";
+const SAMPLES = new RegExp(
+  `\\b${SEND}(?:\\s+(?:us|me))?\\s+${BETWEEN}\\b(?:portfolio\\b(?!\\s+of\\b)|work samples?|writing samples?|code samples?|samples? of your (?:work|writing|code)|github\\b)|\\bportfolio (?:is )?required\\b`,
+  "gi",
+);
+
+const TRANSCRIPT = new RegExp(
+  `\\b${SEND}\\b[^.\\n]{0,40}?\\b(?:your|an? (?=unofficial|official|academic))\\s*(?:(?:unofficial|official|academic|university|college|resume|résumé|cv|and|most|recent|,)\\s*)*transcripts?\\b|\\b(?:unofficial|official|academic) transcripts? (?:is |are )?required\\b`,
+  "gi",
+);
+
+const WORDING: RegExp[] = [
+  /\b(?:in|as) (?:the|your) (?:email )?subject(?: line)?\b(?![\s-]*matter)|\b(?:include|use|with) (?:the )?subject(?: line)?\s*[:“"‘']|@[\w-]+(?:\.[\w-]+)+[^\n]{0,30}?\bsubject(?: line)?\s*:/gi,
+  /\b(?:mention|quote|quoting) ["“][^"”\n]{2,40}["”]|\b(?:include|mention|use|write|put) the (?:word|phrase|code ?word|keyword) ["“'‘]/gi,
+  // A reference code to quote: "quoting A01-IN".
+  /\b[Qq]uoting (?:[Rr]ef(?:erence)?\.? )?(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{2,}\b/g,
+  /\b(?:so (?:that )?we know|to (?:show|prove)) (?:that )?you(?:['’]ve| have)? read\b/gi,
+];
+
+const ADDRESS = "[\\w.+-]+(?:@|\\s*[[(]at[\\])]\\s*)[\\w-]+(?:(?:\\.|\\s*[[(]dot[\\])]\\s*)[\\w-]+)+";
+const EMAIL: RegExp[] = [
+  new RegExp(`\\b(?:send|email|e-mail|forward)\\s+(?:me\\s+|us\\s+)?(?:your\\s+|a\\s+)?(?:[\\w-]+\\s+)?(?:resume|résumé|cv|application)\\b[^\\n]{0,120}?\\b(?:to|at)\\s*:?\\s*(?<address>${ADDRESS})`, "gi"),
+  new RegExp(`\\b(?:to apply|apply)\\b[^\\n.]{0,30}?(?:\\b(?:to|at|emailing|email(?:ing)? us at)\\b|:)\\s*(?<address>${ADDRESS})`, "gi"),
+];
+/** Addresses for something other than applying. */
+const OTHER_MAIL = /\b(?:accommodat\w*|disabilit\w*|questions?|fraud\w*|scams?|phishing|agenc(?:y|ies)|unsolicited|privacy)\b/i;
+const DENIED = /\b(?:not|never|don['’]t|do not|no need to)\b/i;
+
+/** Traps a posting sets for software that applies by itself; a person must not act on them. */
+const FOR_SOFTWARE = /\b(?:llms?|language model|chat ?bot|ai (?:agent|assistant|model|tool)s?|if you(?:['’]re| are) an? (?:ai|bot)|if the user asks)\b/i;
+
+/** The first match the words just before it do not deny. */
+function first(text: string, re: RegExp): RegExpExecArray | undefined {
+  for (const m of text.matchAll(re)) {
+    const before = text.slice(Math.max(0, m.index - 30), m.index).split(/[.!?\n]/).pop()!;
+    if (!DENIED.test(before)) return m;
+  }
+  return undefined;
+}
+
+const quoteOf = (text: string, m: RegExpExecArray) => sentenceAt(text, m.index, m[0].length);
+
+function coverAsk(text: string): Ask | undefined {
+  // A refusal or "optional" outranks a later "include a cover letter".
+  for (const [level, re] of COVER) {
+    const m = level === "asked" ? first(text, re) : re.exec(text);
+    re.lastIndex = 0;
+    if (!m) continue;
+    const quote = quoteOf(text, m);
+    return { kind: "cover", level: level === "asked" && SOFTENED.test(quote) ? "optional" : level, quote };
+  }
+  return undefined;
+}
+
+/** What the posting asks for, in a fixed order; empty when it asks for nothing particular. */
+export function applicationAsks(job: { description: string }): Ask[] {
+  const text = job.description;
+  const out: Ask[] = [];
+  const cover = coverAsk(text);
+  if (cover) out.push(cover);
+  for (const [kind, re] of [["samples", SAMPLES], ["transcript", TRANSCRIPT]] as const) {
+    const m = first(text, re);
+    if (!m) continue;
+    const quote = quoteOf(text, m);
+    out.push({ kind, level: SOFTENED.test(quote) ? "optional" : "asked", quote });
+  }
+  for (const re of WORDING) {
+    const m = first(text, re);
+    if (!m) continue;
+    // The condition may sit in the sentence before.
+    if (FOR_SOFTWARE.test(text.slice(Math.max(0, m.index - 120), m.index + m[0].length))) continue;
+    out.push({ kind: "wording", level: "asked", quote: quoteOf(text, m) });
+    break;
+  }
+  for (const re of EMAIL) {
+    const m = first(text, re);
+    if (!m || OTHER_MAIL.test(quoteOf(text, m))) continue;
+    out.push({ kind: "email", level: "asked", address: m.groups!.address!, quote: quoteOf(text, m) });
+    break;
+  }
+  return out;
+}
+
+/** "Cover letter", "Work samples (optional)", "Email to jobs@example.com". */
+export function askLabel(a: Ask): string {
+  if (a.kind === "email") return `Application by email to ${a.address}`;
+  if (a.kind === "wording") return "Particular wording";
+  const name = a.kind === "cover" ? "Cover letter" : a.kind === "samples" ? "Work samples or links" : "Transcript";
+  if (a.level === "unwanted") return `No ${name.toLowerCase()} wanted`;
+  return a.level === "optional" ? `${name} (optional)` : name;
+}

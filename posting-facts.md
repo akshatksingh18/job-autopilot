@@ -48,3 +48,14 @@ unusual phrasing is missed rather than guessed.
   temporary and part-time work is badged in the inbox and is a before-you-apply caution. Unpaid,
   commission-only, equity-only and candidate-pays-a-fee wording is flagged, quoted on the job page
   and before applying, and caps the score when the profile names a minimum salary.
+- **Not a live opening:** closed applications, a talent pool or expression of interest, and an
+  evergreen listing, from the title or the posting's own sentence, shown as an inbox badge and a job
+  page fact. Closed applications cap the score and are a before-you-apply stop; a talent pool caps
+  it and is a caution; an evergreen listing does hire, so it is only a tip. Jobs about talent pools
+  or evergreen content, and "once applications are closed" wording, are ignored.
+- **What to send:** a cover letter (asked, optional or not wanted), work samples or links, a
+  transcript, particular wording (a subject line, a phrase or reference code to quote) and an email
+  application address, each on the job page with its sentence. Asked items are before-you-apply
+  tips and particular wording a caution; optional and unwanted ones are not listed there. Duties
+  ("share code samples"), accommodation and question addresses, and traps written for software that
+  applies by itself are ignored. These do not change the score.

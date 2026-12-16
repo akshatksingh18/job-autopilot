@@ -43,8 +43,8 @@ signing in to job sites for the user, and solving captchas.
   well as "years of experience".
 - **Stated conditions:** application deadlines, degree, graduation window, spoken languages, office days, relocation, where you may or
   may not live, travel, on-call and shift work, job type (contract, temporary, part-time,
-  internship) and unpaid or commission-only wording are read from
-  the posting and shown with its words; see [posting-facts.md](posting-facts.md).
+  internship), unpaid or commission-only wording, whether it is a live opening and what it asks you
+  to send are read from the posting and shown with its words; see [posting-facts.md](posting-facts.md).
 - **Work-authorisation signals:** quoted evidence for "no sponsorship" (including OPT, CPT and
   F-1 exclusions and "without current or future sponsorship"), "sponsors visas", "citizenship
   required" (including ITAR and US-person rules) and "clearance required", plus E-Verify
@@ -74,7 +74,7 @@ signing in to job sites for the user, and solving captchas.
   half its weight, since a posting names only a handful of tools. Hard mismatches cap the total
   and show as a "Hard mismatch" line: two or more levels off target, a years ask three or more
   above the profile's, a required degree above the profile's, a graduation window or language the profile misses, a remote job limited to places you do not
-  live, no wage (above), onsite outside the chosen countries, or not remote when remote-only. Jobs that
+  live, no wage (above), closed applications or a talent pool, onsite outside the chosen countries, or not remote when remote-only. Jobs that
   need sponsorship the posting rules out are marked blocked and hidden by default. Once Claude
   has read a job's requirements, the skills part counts the posting's own must-have skills (75%)
   and nice-to-have skills (25%) that the profile or master resume covers, and names the missing
@@ -150,7 +150,8 @@ signing in to job sites for the user, and solving captchas.
   interviews, your history with the company, people you know there, and the description as plain text.
 - **Before you apply:** until an application is sent, the job page and the form filler list what to
   look at first, most serious first: already applied through another posting, posting closed,
-  work authorisation blocked (with the quote), dismissed earlier, pay warnings, contract,
+  work authorisation blocked (with the quote), a posting that is not a live opening, what it asks
+  you to send, dismissed earlier, pay warnings, contract,
   temporary or part-time work, hard mismatch and score cautions,
   the company-history cautions, reposts, a posting 30+ days old, travel of 25% or more, night, weekend or shift work, profile skills the posting names
   that the resume never says, and contacts not yet asked for a referral. Advice only; nothing is
