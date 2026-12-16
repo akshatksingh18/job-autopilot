@@ -72,6 +72,8 @@ table.jobs th { text-align: left; font-weight: 500; color: var(--muted); font-si
 table.jobs td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.jobs tr:last-child td { border-bottom: none; }
 tr.dim td { opacity: .55; }
+tr.selected td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+tr.selected td:first-child { box-shadow: inset 3px 0 var(--accent); }
 a.title { font-weight: 500; }
 table.list td, table.list th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; font-weight: normal; }
 table.list th { color: var(--muted); font-size: 12px; }

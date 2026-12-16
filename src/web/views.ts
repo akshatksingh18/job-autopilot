@@ -61,6 +61,8 @@ export interface PageContext {
   nav: "today" | "inbox" | "pipeline" | "call" | "insights" | "companies" | "searches" | "sources" | "materials" | "profile" | "job";
   refreshing: boolean;
   flash?: string | undefined;
+  /** The move an Undo button beside the message would take back. */
+  undo?: number | undefined;
 }
 
 const NAV: [PageContext["nav"], string, string][] = [
@@ -111,7 +113,7 @@ export function layout(ctx: PageContext, title: string, body: Raw): string {
     <button ${raw(ctx.refreshing ? "disabled" : "")}>${ctx.refreshing ? "Refreshing…" : "Refresh now"}</button>
   </form>
 </header>
-${ctx.flash ? html`<p class="flash">${ctx.flash}</p>` : ""}
+${ctx.flash ? html`<div class="flash">${ctx.flash}${ctx.undo ? html` <form method="post" action="/undo" class="inline" id="undo">${csrfField(ctx)}<input type="hidden" name="move" value="${ctx.undo}"><button class="small">Undo</button></form>` : ""}</div>` : ""}
 <main>${body}</main>
 </body>
 </html>`.value;
@@ -342,7 +344,7 @@ export function inboxPage(ctx: PageContext, d: InboxData): string {
 </form>
 ${d.hiddenByCompany ? html`<p class="muted small">${d.hiddenByCompany} job${d.hiddenByCompany === 1 ? "" : "s"} from <a href="/searches#hidden">hidden companies</a> not shown.</p>` : ""}
 ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a href="/sources">Sources</a>, set your <a href="/profile">Profile</a>, then press Refresh now.</p>` : ""}
-<table class="jobs">
+<table class="jobs" data-keys>
   <thead><tr><th>Fit</th><th>Role</th><th>Location</th><th>Posted</th><th>Work authorisation</th><th></th></tr></thead>
   <tbody>
   ${d.jobs.map(
@@ -358,7 +360,8 @@ ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a
   )}
   </tbody>
 </table>
-${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${d.total}. Narrow with a search or filter.</p>` : ""}`;
+${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${d.total}. Narrow with a search or filter.</p>` : ""}
+${d.jobs.length ? html`<p class="muted small">Keys: <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>o</kbd> open · <kbd>s</kbd> save · <kbd>d</kbd> dismiss · <kbd>u</kbd> undo</p>` : ""}`;
   return layout(ctx, "Inbox", body);
 }
 

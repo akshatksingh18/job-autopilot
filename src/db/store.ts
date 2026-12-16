@@ -545,6 +545,9 @@ export function aliasFor(company: string, aliases?: Record<string, string>): str
   return aliases[company] ?? Object.entries(aliases).find(([k]) => k.toLowerCase() === company.toLowerCase())?.[1];
 }
 
+/** What a stage change, snooze or follow-up writes to, besides the timeline. */
+const MOVE_TABLES = ["applications", "rejections", "posting_snapshots"] as const;
+
 export class Store {
   readonly db: DatabaseSync;
   /** True after enrichment rules changed, until the next full re-score. */
@@ -1713,6 +1716,32 @@ export class Store {
           .run(due, jobId, today);
       }
     });
+  }
+
+  // ---------- Taking a move back ----------
+
+  /** Everything a one-click move can change for a job, as text: compared to refuse a stale undo and read to restore. */
+  moveCheckpoint(jobId: number): string {
+    const row = (table: (typeof MOVE_TABLES)[number]) => this.db.prepare(`select * from ${table} where job_id = ?`).get(jobId) ?? null;
+    const last = this.db.prepare("select max(id) as id from stage_events where job_id = ?").get(jobId) as Row;
+    return JSON.stringify({ rows: MOVE_TABLES.map(row), lastEvent: Number(last.id ?? 0) });
+  }
+
+  /** Puts a job back to `before`, only while it still is exactly as `after` left it. */
+  restoreCheckpoint(jobId: number, before: string, after: string): boolean {
+    if (this.moveCheckpoint(jobId) !== after) return false;
+    const { rows, lastEvent } = JSON.parse(before) as { rows: (Record<string, string | number | null> | null)[]; lastEvent: number };
+    this.tx(() => {
+      this.db.prepare("delete from stage_events where job_id = ? and id > ?").run(jobId, lastEvent);
+      MOVE_TABLES.forEach((table, i) => {
+        this.db.prepare(`delete from ${table} where job_id = ?`).run(jobId);
+        const kept = rows[i];
+        if (!kept) return;
+        const columns = Object.keys(kept);
+        this.db.prepare(`insert into ${table} (${columns.join(", ")}) values (${columns.map(() => "?").join(", ")})`).run(...Object.values(kept));
+      });
+    });
+    return true;
   }
 
   // ---------- Why applications ended ----------

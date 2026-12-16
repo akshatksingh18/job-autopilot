@@ -125,7 +125,12 @@ signing in to job sites for the user, and solving captchas.
   the last "Mark all seen", and an "Applied here ×n" badge on untracked jobs at an employer where
   you already track n other applications (reposts of the same job excluded). Rows sort by fit,
   newest posting or highest posted USD pay (unstated last), and note the office days a week a
-  posting states.
+  posting states. Keys triage it: `j` / `k` move, `o` opens, `s` saves, `d` dismisses, `u` undoes,
+  and the selected place is kept across the reload.
+- **Undo:** the message after a stage change, snooze or "I followed up" has an Undo button that
+  puts the application back exactly as it was, timeline, follow-up date, rejection reason and kept
+  posting included. Only the latest such change can be undone, and not once the job has changed
+  again or the app has restarted.
 - **Saved searches:** standing filters (keywords, title keywords, exclusions, remote-only, maximum
   age, minimum score, minimum posted pay, most office days, most travel, hide on-call or shift work, hide blocked, hide hard mismatches,
   sponsorship evidence, closing soon, possibly cap-exempt, permanent paid jobs only, sources), seeded from `config.json` and
@@ -222,7 +227,7 @@ signing in to job sites for the user, and solving captchas.
   three; clicking the Windows toast opens the inbox.
 - **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `add-board`,
   `h1b-download`, `h1b-import`, `lca-import`, `contacts-import`, `applications-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
-  matches, one at a time), `list` and `stats`.
+  matches, one at a time), `list`, `stats` and `backup`.
 
 ## Privacy and safety
 

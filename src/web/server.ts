@@ -193,6 +193,9 @@ export function createApp(state: AppState): App {
   const csrf = randomBytes(18).toString("base64url");
   let refreshing: Promise<RefreshSummary> | undefined;
   let flash: string | undefined;
+  /** The last one-click change to a job, kept until it is undone or another takes its place. */
+  let lastMove: { id: number; jobId: number; before: string; after: string; back: string; message: string } | undefined;
+  let moves = 0;
   let h1bBusy = false;
   const kitBusy = new Set<number>();
   const staticCache = new Map<string, string>();
@@ -226,7 +229,8 @@ export function createApp(state: AppState): App {
   };
 
   const page = (nav: PageContext["nav"]): PageContext => {
-    const ctx: PageContext = { csrf, nav, refreshing: !!refreshing, flash };
+    // Undo is offered only beside the message about that very change.
+    const ctx: PageContext = { csrf, nav, refreshing: !!refreshing, flash, undo: lastMove && lastMove.message === flash ? lastMove.id : undefined };
     flash = undefined;
     return ctx;
   };
@@ -253,6 +257,15 @@ export function createApp(state: AppState): App {
   };
 
   const persistConfig = () => state.persist && saveConfig(state.config);
+  /** Makes a one-click change to a job, says what happened and remembers how to take it back. */
+  const undoable = (jobId: number, back: string, message: string, change: () => unknown): boolean => {
+    const before = state.store.moveCheckpoint(jobId);
+    if (change() === false) return false;
+    const job = state.store.getJob(jobId);
+    flash = job ? `${message}: ${job.title} at ${job.company}.` : `${message}.`;
+    lastMove = { id: ++moves, jobId, before, after: state.store.moveCheckpoint(jobId), back, message: flash };
+    return true;
+  };
   /** The master resume, read fresh from its file (when one is set) whenever the file changes. */
   let resumeCache: { file: string; mtime: number; doc: ResumeDoc } | undefined;
   const resumeDoc = (): ResumeDoc => {
@@ -898,8 +911,11 @@ export function createApp(state: AppState): App {
         const stage = form.get("stage") ?? "";
         if (!state.store.getJob(id)) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
         if (stage !== "new" && !(STAGES as readonly string[]).includes(stage)) return send(res, 400, errorPage(page("job"), 400, "Unknown stage."));
-        state.store.setStage(id, stage as Stage | "new", form.get("note")?.trim() || undefined, undefined, { followUpDays: state.config.followUpDays });
-        redirect(res, form.get("back") ?? `/job/${id}`);
+        const back = form.get("back") ?? `/job/${id}`;
+        undoable(id, back, stage === "new" ? "Removed from the pipeline" : STAGE_LABELS[stage as Stage], () =>
+          state.store.setStage(id, stage as Stage | "new", form.get("note")?.trim() || undefined, undefined, { followUpDays: state.config.followUpDays }),
+        );
+        redirect(res, back);
       },
     },
     {
@@ -1084,9 +1100,9 @@ export function createApp(state: AppState): App {
       re: /^\/job\/(\d+)\/followed-up$/,
       fn: ({ res }, m) => {
         const days = state.config.followUpDays || 7;
-        flash = state.store.recordFollowUp(Number(m[1]), days)
-          ? `Follow-up recorded; this application comes back in ${days} day${days === 1 ? "" : "s"}.`
-          : "That job is not at a stage to follow up on.";
+        const id = Number(m[1]);
+        const message = `Follow-up recorded, back in ${days} day${days === 1 ? "" : "s"}`;
+        if (!undoable(id, "/today", message, () => !!state.store.recordFollowUp(id, days))) flash = "That job is not at a stage to follow up on.";
         redirect(res, "/today");
       },
     },
@@ -1096,8 +1112,23 @@ export function createApp(state: AppState): App {
       fn: ({ res, form }, m) => {
         const days = Number(form.get("days"));
         if (![3, 7, 14].includes(days)) return send(res, 400, errorPage(page("today"), 400, "Snooze for 3, 7 or 14 days."));
-        flash = state.store.snooze(Number(m[1]), days) ? `Snoozed for ${days} days.` : "That job is not in the pipeline.";
+        const id = Number(m[1]);
+        if (!undoable(id, "/today", `Snoozed for ${days} days`, () => !!state.store.snooze(id, days))) flash = "That job is not in the pipeline.";
         redirect(res, "/today");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/undo$/,
+      fn: ({ res, form }) => {
+        const move = lastMove;
+        if (!move || form.get("move") !== String(move.id)) {
+          flash = "Nothing was undone: only the latest one-click change can be taken back.";
+          return redirect(res, "/");
+        }
+        lastMove = undefined;
+        flash = state.store.restoreCheckpoint(move.jobId, move.before, move.after) ? `Undone. ${move.message}` : "That job has changed since, so nothing was undone.";
+        redirect(res, move.back);
       },
     },
     {

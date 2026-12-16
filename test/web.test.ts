@@ -1131,3 +1131,21 @@ test("number fields accept decimals and odd amounts, and input patterns compile"
     assert.ok(!re.test("acme co"), p);
   }
 });
+
+test("a one-click change can be undone from the message that reports it, once", async () => {
+  const id = store.listJobs({}).find((j) => j.title === "Data Scientist")!.id;
+  const before = store.application(id);
+  const events = store.stageEvents(id).length;
+  assert.equal((await post(`/job/${id}/stage`, { csrf, stage: "dismissed", back: "/?view=all" })).status, 303);
+  const page = await (await fetch(`${base}/?view=all`)).text();
+  assert.match(page, /Dismissed: Data Scientist at /);
+  const moveId = /name="move" value="(\d+)"/.exec(page)?.[1];
+  assert.ok(moveId);
+  const undone = await post("/undo", { csrf, move: moveId });
+  assert.equal(undone.headers.get("location"), "/?view=all");
+  assert.deepEqual(store.application(id), before);
+  assert.equal(store.stageEvents(id).length, events);
+  await post("/undo", { csrf, move: moveId });
+  assert.match(await (await fetch(`${base}/`)).text(), /Nothing was undone/);
+  assert.match(await (await fetch(`${base}/static/app.js`)).text(), /data-keys/);
+});

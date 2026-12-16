@@ -3,7 +3,8 @@
 
 import { withoutMuted } from "./core/muted.ts";
 import { parseArgs } from "node:util";
-import { initDataDir, loadConfig, loadProfile, loadResume, loadStoredResume, paths, saveConfig, dataDir } from "./config.ts";
+import { initDataDir, loadConfig, loadProfile, loadResume, loadStoredResume, paths, saveConfig, dataDir, PROJECT_ROOT } from "./config.ts";
+import { backupData, backupName } from "./backup.ts";
 import { cliRunner } from "./ai/claude.ts";
 import { kitInputHash, runKit, type Requirements } from "./ai/kit.ts";
 import { ATS_KINDS, type AtsKind } from "./core/types.ts";
@@ -25,6 +26,7 @@ import { parseApplications } from "./core/applications.ts";
 import { jobsExchange } from "./core/export.ts";
 import { employerKey } from "./sources/h1b.ts";
 import { readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 const HELP = `Job Autopilot: a local job-search radar.
 
@@ -71,6 +73,8 @@ Commands
                                Print the best open matches (--all keeps jobs
                                blocked by work authorisation)
   stats                        Counts of stored jobs and the last fetches
+  backup [folder]              Copy the database, settings, profile and tailored resumes to
+                               a new folder (default: data/backups/<time>), app running or not
 
 Data lives in data/ (or the folder in JAP_DATA_DIR); Git ignores it.`;
 
@@ -369,6 +373,14 @@ async function main(argv: string[]): Promise<number> {
         console.log(`  ${listingKey(b)}: ${r ? `${r.ok ? "ok" : `failed (${r.error})`} ${r.startedAt}` : "never fetched"}`);
       }
       store.close();
+      return 0;
+    }
+    case "backup": {
+      const dest = rest[0] ?? join(dataDir(), "backups", backupName(new Date()));
+      const copied = backupData({ dataDir: dataDir(), dest, projectRoot: PROJECT_ROOT });
+      console.log(`Backed up ${copied.join(", ")} to ${resolve(dest)}`);
+      const outside = loadConfig().resume.file;
+      if (outside) console.log(`Not copied: your resume file at ${outside}`);
       return 0;
     }
     case undefined:

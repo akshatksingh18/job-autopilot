@@ -74,7 +74,7 @@ commands: `fetch [--only greenhouse:acme] [--force]` (prints new matches at or a
 `alertScore`), `list [--search name] [--all]`, `stats`, `add-board <ats> <token> [company]`,
 `h1b-download [year...]`, `h1b-import [file...]`, `lca-import [file...]`, `contacts-import
 <file> [--replace]`, `applications-import <file> [--dry-run]`, `jobs-export <file> [--min-score n] [--all]`, `digest [--days n]
-[--notify]` and `insights`. Keep exported contacts files and `jobs-export` output outside the
+[--notify]`, `insights` and `backup [folder]` (see Recovery). Keep exported contacts files and `jobs-export` output outside the
 repository; delete a contacts file once it is imported. Set `notify` to `true` in `data/config.json` (or tick it on Sources)
 for a desktop notification when a refresh finds new matches; **Send a test** there checks that
 the system shows it. **Daily digest** on Sources (`digestHour`, 0–23, `null` = off) adds one
@@ -125,6 +125,16 @@ GitHub Actions runs both on every push to `main` and on pull requests
 
 ## Recovery
 
-Code comes back from GitHub. `data/` is never in Git, so back it up separately (copying the folder
-is enough while the app is stopped). Without it, run `init` and re-enter the profile. Jobs refill on
-the next fetch, and only pipeline notes and stages are lost.
+Code comes back from GitHub. `data/` is never in Git, so back it up separately:
+
+```powershell
+node src/cli.ts backup
+```
+
+This copies the database (consistent even while the app runs), `config.json`, `profile.json`,
+`resume.md` and `tailored/` into a new folder under `data/backups/`, or into the new or empty folder
+you name; name one on another disk to survive losing this one. It never overwrites or deletes, so
+old backups are yours to clear. A resume file kept elsewhere and the H-1B and LCA downloads are not
+copied. To restore, stop the app, delete `data/jobs.db-wal` and `data/jobs.db-shm` if present, and
+copy the backup's contents into `data/`. Without a backup, run `init` and re-enter the profile; jobs
+refill on the next fetch, but everything you recorded is lost.
