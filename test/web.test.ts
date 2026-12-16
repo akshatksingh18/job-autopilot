@@ -941,13 +941,14 @@ test("a talent pool and what a posting asks for show on the inbox and job page",
   store.upsertListing({
     listingKey: "greenhouse:tyrell",
     complete: true,
-    jobs: [raw({ externalId: "pool", company: "Tyrell", title: "General Application", descriptionText: "Python. Please include a cover letter." })],
+    jobs: [raw({ externalId: "pool", company: "Tyrell", title: "General Application", descriptionText: "Python. Please include a cover letter. Include subject line \"HN\"." })],
   });
   store.rescoreAll(PROFILE);
   const job = store.listJobs({ includeInactive: true }).find((j) => j.company === "Tyrell")!;
   const page = await (await fetch(`${base}/job/${job.id}`)).text();
   assert.match(page, /<dt>Opening<\/dt><dd>Talent pool, not a live opening/);
   assert.match(page, /<dt>To send<\/dt><dd>Cover letter/);
+  assert.match(page, /Put “HN” in the email subject line\./);
   assert.match(await (await fetch(`${base}/?view=all&q=Tyrell`)).text(), /class="badge" title="General Application">Talent pool</);
 });
 

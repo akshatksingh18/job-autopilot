@@ -18,7 +18,8 @@ const F = (globalThis as unknown as { JapFill: {
   chooseSource(options: string[], value: string): number;
   chooseYears(options: string[], value: string): number;
   fitsInput(type: string, value: string): boolean;
-  answerFor(label: string, hints: string, pack: unknown): { value?: string; skip?: boolean };
+  answerFor(label: string, hints: string, pack: unknown, type?: string): { value?: string; skip?: boolean };
+  pickerFor(kind: string | null): (options: string[], value: string) => number;
   locationQuery(value: string): string;
   matchAnswer(label: string, answers: Answer[]): Answer | undefined;
 } }).JapFill;
@@ -215,4 +216,31 @@ test("a past start date is not filled, and a referral leaves the source to the u
   assert.equal(heardFrom(true, false), "Company careers page");
   assert.equal(heardFrom(true, true), null);
   assert.equal(heardFrom(false, false), null);
+});
+
+test("graduation is filled only under graduation wording, in the form the field asks", () => {
+  const kinds: [string, string][] = [
+    ["Expected graduation date", "gradDate"], ["Graduation date (MM/YYYY) *", "gradDate"], ["When do you expect to graduate?", "gradDate"],
+    ["Expected graduation month and year", "gradDate"], ["Graduation month", "gradMonth"], ["Expected graduation year *", "gradYear"],
+    ["What year will you graduate?", "gradYear"],
+  ];
+  for (const [label, kind] of kinds) assert.equal(F.classifyField(label), kind, label);
+  for (const label of ["End date year", "High school graduation year", "Bachelor's graduation date", "Did you graduate?"])
+    assert.equal(F.classifyField(label), null, label);
+  const pack = { contact: { graduationDate: "May 2026" }, answers: [] as Answer[] };
+  const value = (label: string, type = "text", own = "May 2026") => F.answerFor(label, "", { ...pack, contact: { graduationDate: own } }, type).value;
+  assert.equal(value("Expected graduation date"), "May 2026");
+  assert.equal(value("Graduation date (MM/YYYY)"), "05/2026");
+  assert.equal(value("Graduation date", "month"), "2026-05");
+  assert.equal(value("Graduation month"), "May");
+  assert.equal(value("Graduation year", "number", "2026-05"), "2026");
+  assert.equal(value("Graduation month", "text", "2026"), undefined);
+  assert.equal(value("Graduation date (MM/YYYY)", "text", "2026"), undefined);
+  assert.equal(value("Graduation date", "text", "Spring 2026"), "Spring 2026");
+  assert.ok(!F.fitsInput("date", "May 2026"), "the day is not known");
+  assert.equal(F.pickerFor("gradMonth")(["January", "May"], "May"), 1);
+  assert.equal(F.pickerFor("gradMonth")(["01", "05"], "May"), 1);
+  assert.equal(F.pickerFor("gradDate")(["Dec 2025", "May 2026"], "May 2026"), 1);
+  assert.equal(F.pickerFor("gradDate")(["2025", "2026"], "May 2026"), 1);
+  assert.equal(F.pickerFor("gradDate")(["Spring 2026", "Fall 2026"], "May 2026"), -1);
 });

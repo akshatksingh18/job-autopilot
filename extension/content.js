@@ -186,7 +186,7 @@
       const label = labelOf(el);
       const required = el.required || el.getAttribute("aria-required") === "true" || /\*\s*$/.test(label);
       if (el instanceof HTMLSelectElement ? el.selectedIndex > 0 && el.value : el.value.trim()) continue;
-      const got = F.answerFor(label, hintsOf(el), pack);
+      const got = F.answerFor(label, hintsOf(el), pack, type);
       unanswered(label, hintsOf(el), got);
       if (got.skip || got.value === undefined || !F.fitsInput(type, got.value)) {
         note(label, required);

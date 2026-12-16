@@ -58,4 +58,6 @@ unusual phrasing is missed rather than guessed.
   application address, each on the job page with its sentence. Asked items are before-you-apply
   tips and particular wording a caution; optional and unwanted ones are not listed there. Duties
   ("share code samples"), accommodation and question addresses, and traps written for software that
-  applies by itself are ignored. These do not change the score.
+  applies by itself are ignored. These do not change the score. A short plain word or code that the
+  wording names is also read on its own, with whether it belongs in a subject line, for the
+  [cover note](applying.md).

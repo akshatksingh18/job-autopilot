@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applicationAsks, askLabel } from "../src/core/asks.ts";
+import { applicationAsks, askLabel, coverTips } from "../src/core/asks.ts";
 import { openingStatus } from "../src/core/opening.ts";
 import { preApplyChecks } from "../src/core/preapply.ts";
 import { scoreJob } from "../src/core/score.ts";
@@ -88,4 +88,17 @@ test("requests show as checks, with optional ones left to the job page", () => {
   assert.ok(texts.some((t) => t.startsWith("The posting asks for a cover letter")));
   const optional = record({ descriptionText: "Python. A cover letter is optional." });
   assert.equal(preApplyChecks(optional, { now: NOW }).some((c) => c.text.includes("cover letter")), false);
+});
+
+test("wording to include is read as a short token, with where it goes", () => {
+  const read = (description: string) => applicationAsks({ description }).find((a) => a.kind === "wording");
+  assert.deepEqual([read('Include subject line "HN".')?.token, read('Include subject line "HN".')?.subject], ["HN", true]);
+  assert.deepEqual([read("Mention “Globex” so we know.")?.token, read("Mention “Globex” so we know.")?.subject], ["Globex", false]);
+  assert.equal(read("Apply by post, quoting A01-IN.")?.token, "A01-IN");
+  assert.equal(read("Start with 'blue kite' to show you have read this.")?.token, "blue kite");
+  assert.equal(read("Please use the subject line: your name and the role.")?.token, undefined);
+  assert.deepEqual(coverTips(applicationAsks({ description: "Skip the cover letter. Mention “Globex” so we know." })), [
+    "The posting says not to send a cover letter.",
+    "The posting asks you to include “Globex”.",
+  ]);
 });

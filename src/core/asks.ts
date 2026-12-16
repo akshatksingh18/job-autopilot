@@ -13,6 +13,10 @@ export interface Ask {
   level: AskLevel;
   /** The address, for an email application. */
   address?: string;
+  /** The exact word, phrase or code to use, for particular wording that states one. */
+  token?: string;
+  /** The token belongs in an email subject line rather than in the text. */
+  subject?: boolean;
   quote: string;
 }
 
@@ -59,6 +63,16 @@ const DENIED = /\b(?:not|never|don['’]t|do not|no need to)\b/i;
 /** Traps a posting sets for software that applies by itself; a person must not act on them. */
 const FOR_SOFTWARE = /\b(?:llms?|language model|chat ?bot|ai (?:agent|assistant|model|tool)s?|if you(?:['’]re| are) an? (?:ai|bot)|if the user asks)\b/i;
 
+/** Quoted wording a posting asks only of AI software, which no note should repeat. */
+export function softwareWording(description: string): string[] {
+  const found = new Set<string>();
+  for (const m of description.matchAll(new RegExp(FOR_SOFTWARE.source, "gi"))) {
+    const after = description.slice(m.index, m.index + 160);
+    for (const q of after.matchAll(new RegExp(QUOTED.source, "g"))) found.add((q[1] ?? q[2])!.trim());
+  }
+  return [...found];
+}
+
 /** The first match the words just before it do not deny. */
 function first(text: string, re: RegExp): RegExpExecArray | undefined {
   for (const m of text.matchAll(re)) {
@@ -69,6 +83,18 @@ function first(text: string, re: RegExp): RegExpExecArray | undefined {
 }
 
 const quoteOf = (text: string, m: RegExpExecArray) => sentenceAt(text, m.index, m[0].length);
+
+const QUOTED = /["“]([^"“”\n]{2,40})["”]|(?<!\w)['‘]([^'‘’\n]{2,40})['’](?!\w)/;
+const REF_CODE = /\b[Qq]uoting (?:[Rr]ef(?:erence)?\.? )?([A-Z0-9-]{3,})/;
+/** Short plain words only, since this is the one piece of a posting a draft is told to repeat. */
+const PLAIN_TOKEN = /^(?!(?:\S+\s+){6})[\p{L}\p{N}][\p{L}\p{N} .,&#+_/-]{1,39}$/u;
+
+function tokenOf(text: string, m: RegExpExecArray, quote: string): string | undefined {
+  const near = text.slice(m.index, m.index + m[0].length + 60);
+  const found = REF_CODE.exec(near) ?? QUOTED.exec(near) ?? QUOTED.exec(quote);
+  const token = (found?.[1] ?? found?.[2])?.trim().replace(/[.,]$/, "");
+  return token && PLAIN_TOKEN.test(token) ? token : undefined;
+}
 
 function coverAsk(text: string): Ask | undefined {
   // A refusal or "optional" outranks a later "include a cover letter".
@@ -99,7 +125,9 @@ export function applicationAsks(job: { description: string }): Ask[] {
     if (!m) continue;
     // The condition may sit in the sentence before.
     if (FOR_SOFTWARE.test(text.slice(Math.max(0, m.index - 120), m.index + m[0].length))) continue;
-    out.push({ kind: "wording", level: "asked", quote: quoteOf(text, m) });
+    const quote = quoteOf(text, m);
+    const token = tokenOf(text, m, quote);
+    out.push({ kind: "wording", level: "asked", quote, ...(token ? { token, subject: /\bsubject\b/i.test(quote) } : {}) });
     break;
   }
   for (const re of EMAIL) {
@@ -118,4 +146,14 @@ export function askLabel(a: Ask): string {
   const name = a.kind === "cover" ? "Cover letter" : a.kind === "samples" ? "Work samples or links" : "Transcript";
   if (a.level === "unwanted") return `No ${name.toLowerCase()} wanted`;
   return a.level === "optional" ? `${name} (optional)` : name;
+}
+
+/** What to mind when writing the cover note or email for this posting. */
+export function coverTips(asks: Ask[]): string[] {
+  return asks.flatMap((a) => {
+    if (a.kind === "cover" && a.level === "unwanted") return ["The posting says not to send a cover letter."];
+    if (a.kind === "email") return [`This application goes by email to ${a.address}; the note can be the email's text.`];
+    if (a.kind !== "wording" || !a.token) return [];
+    return [a.subject ? `Put “${a.token}” in the email subject line.` : `The posting asks you to include “${a.token}”.`];
+  });
 }

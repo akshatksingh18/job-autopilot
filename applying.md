@@ -11,6 +11,12 @@ form filler. Everything else it does is in [features.md](features.md).
   and numbers that are not in the quote. Salary, demographic and criminal-history
   questions are always left blank for the user. Drafts note when the resume, answer bank or
   posting changed since they were made.
+- **Cover note and what the posting asks:** the cover-note heading says when the posting wants no
+  letter, takes applications by email, or wants a word or code in the subject line or the text
+  ([what to send](posting-facts.md)). The draft is asked to use a text word once, to point to work
+  links the resume or answer bank gives, and to address what the posting says a letter should
+  cover. A local check flags a missing word, a link found in none of the resume, bank and posting,
+  and wording the posting aims at AI software.
 - **Tailored resume (Claude):** **Tailor my resume** reorders the master resume's bullets within
   each role toward the posting, may leave out up to a quarter of them (at most three), rewords
   bullets toward the posting's language and moves the posting's skills to the front of each skill
@@ -52,7 +58,7 @@ form filler. Everything else it does is in [features.md](features.md).
   subscription login, never an API key.
 - **Profile page:** edits the targeting profile and re-scores every open job on save. It also
   holds the contact details (name, email, phone, location, country, LinkedIn, GitHub, website),
-  education (school, degree, field of study), current company and title, earliest start date,
+  education (school, degree, field of study, graduation month), current company and title, earliest start date,
   notice period and the "authorised to work today" answer, all used only for form filling (years of
   experience, degree and the location's US state also feed the score).
 - **Form filler (browser extension, review before submit):** an unpacked Chrome or Edge extension
@@ -65,7 +71,10 @@ form filler. Everything else it does is in [features.md](features.md).
   other spellings of the US and names followed by a dialling code.
   Start date is filled only under qualified wording ("earliest start date", "when can you start"),
   never a bare "Start date" from a school or job row; a date already past is left out, and a date
-  box gets only a YYYY-MM-DD value. Total years of experience picks the one range that holds it
+  box gets only a YYYY-MM-DD value. Graduation is filled only under graduation wording (date,
+  month or year), never an education row's "End date" or a high-school or per-degree question,
+  as "May 2026", "05/2026" or what a month box takes; a saved year alone fills only the year.
+  Total years of experience picks the one range that holds it
   (none when two do). "How did you hear about us?" takes a saved answer first; otherwise, on a
   known job's page, "Company careers page" or the one careers-page or company-website option,
   unless you asked someone for a referral on that job, which leaves it to you.

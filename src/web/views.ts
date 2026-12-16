@@ -10,7 +10,7 @@ import type { KeywordCheck, Wording } from "../core/keywords.ts";
 import { capExempt } from "../core/capexempt.ts";
 import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "../core/jobtype.ts";
 import { openingStatus, OPENING_NAMES } from "../core/opening.ts";
-import { applicationAsks, askLabel } from "../core/asks.ts";
+import { applicationAsks, askLabel, coverTips } from "../core/asks.ts";
 import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
@@ -745,7 +745,7 @@ function jobQuestions(ctx: PageContext, jobId: number, asked: FormQuestion[]): R
     <div class="row"><button class="small">Add to answer bank</button><button class="link" formaction="/materials/question" formnovalidate>Not this one</button></div></form>`)}</div>`;
 }
 
-function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolean, asked: FormQuestion[]): Raw {
+function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolean, asked: FormQuestion[], tips: string[]): Raw {
   const can = k.aiEnabled;
   const canDraft = can && k.hasResume;
   const req = k.outputs.requirements?.output as Requirements | undefined;
@@ -786,6 +786,7 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
     ? tailoredSection(ctx, jobId, k, tailor, isStale("tailor"), applied)
     : html`<p class="muted small">${k.hasResume && !k.canTailor ? "No bullet points were found in your master resume, so there is nothing to tailor." : "Reorders and rewords your master resume's bullets toward this job and puts its skills first. A rewording is used only if it adds no number, skill or tool its bullet lacks; gaps stay gaps. LaTeX resumes come back as a PDF in your own template."}</p>`}
   <h3>Cover note ${kitButton(ctx, jobId, "cover", cover ? "Draft again" : "Draft cover note", canDraft)}</h3>
+  ${tips.map((t) => html`<p class="small">${t}</p>`)}
   ${cover
     ? html`${madeWith(k.outputs.cover, isStale("cover"))}
       ${cover.problems.map((p) => html`<p class="small warn">${p}</p>`)}
@@ -1185,7 +1186,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
       ${d.related.length ? html`<h3>Same role elsewhere</h3><ul class="related">${d.related.map((r) => html`<li><a href="/job/${r.id}">${r.source}</a> <span class="muted">${r.closedAt ? `closed ${new Date(r.closedAt).toLocaleDateString()}` : r.duplicateOf ? "duplicate" : "open"} · first seen ${new Date(r.firstSeen).toLocaleDateString()}</span></li>`)}</ul>` : ""}
     </section>
   </div>
-  ${kitSection(ctx, j.id, d.kit, !!d.application && !["saved", "applying"].includes(d.application.stage), d.formAsked)}
+  ${kitSection(ctx, j.id, d.kit, !!d.application && !["saved", "applying"].includes(d.application.stage), d.formAsked, coverTips(applicationAsks(j)))}
   ${changesPanel(ctx, j.id, d.changes, d.keptDescription)}
   ${j.description ? html`<section class="panel">
     <h2>Description</h2>

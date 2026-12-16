@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import type { JobRecord, Profile, RequirementRead } from "../core/types.ts";
 import { containsTerm } from "../core/text.ts";
+import { applicationAsks, softwareWording } from "../core/asks.ts";
 import type { AiRunner } from "./claude.ts";
 import { INTERVIEW_KINDS, type Interview } from "../core/interviews.ts";
 import { offerFacts, type CounterPlan, type OfferInput } from "../core/offers.ts";
@@ -264,6 +265,20 @@ Tailor the bullets in <resume_bullets> to this job. Only bullets change; everyth
 - gaps: requirements no bullet gives evidence for. List them; do not paper over them.`;
 }
 
+/** Extra cover-note instructions for what the posting asks applicants to send, read locally. */
+function coverAskLines(job: JobRecord): string {
+  return applicationAsks(job)
+    .flatMap((a) => {
+      if (a.level === "unwanted") return [];
+      if (a.kind === "cover") return ["- If <posting> says what a cover letter should address, address it, using only facts from <resume> or <answer_bank>."];
+      if (a.kind === "samples") return ["- The posting asks for work samples or links: where <resume> or <answer_bank> gives one that fits, point to it. Never make up a link or a project."];
+      if (a.kind === "wording" && a.token && !a.subject) return [`- The posting asks applicants to include “${a.token}”: use it once, exactly as written, where it reads naturally.`];
+      return [];
+    })
+    .map((line) => `\n${line}`)
+    .join("");
+}
+
 export function coverPrompt(job: JobRecord, resume: string, bank: AnswerBankEntry[]): string {
   return `<resume>\n${cdata(resume, RESUME_LIMIT)}\n</resume>
 
@@ -274,7 +289,7 @@ ${postingBlock(job)}
 Write a short cover note (three paragraphs, under 220 words) to the hiring team at ${job.company} for this job.
 - paragraphs: the note, one string per paragraph, with no greeting or sign-off lines.
 - Every statement about the candidate must come from <resume> or <answer_bank>; what the note says about the company or role must come from <posting>.
-- claims: each statement about the candidate, with the exact quote from <resume> or <answer_bank> that supports it.`;
+- claims: each statement about the candidate, with the exact quote from <resume> or <answer_bank> that supports it.${coverAskLines(job)}`;
 }
 
 export function answersPrompt(job: JobRecord, questions: string[], resume: string, bank: AnswerBankEntry[]): string {
@@ -454,6 +469,15 @@ export function tailorPlan(d: TailorDraft): TailorPlan {
   return { groups: d.groups.map((g) => g.lines.map((l) => ({ id: l.id, text: l.text }))), skillsFirst: d.skillsFirst };
 }
 
+const LINK = /\b(?:https?:\/\/|www\.)[^\s<>()"']+|\b(?:github|gitlab|linkedin)\.com\/[^\s<>()"']+/gi;
+const bareLink = (s: string) => s.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[.,;:!?\/\]]+$/, "");
+
+/** Links in `text` that `source` never gives. */
+export function unsupportedLinks(text: string, source: string): string[] {
+  const known = new Set((source.match(LINK) ?? []).map(bareLink));
+  return [...new Set((text.match(LINK) ?? []).map(bareLink))].filter((l) => !known.has(l));
+}
+
 export function readCover(v: unknown, job: JobRecord, resume: string, bank: AnswerBankEntry[]): CoverDraft {
   const o = isObj(v) ? v : {};
   const text = asStrings(o.paragraphs).join("\n\n");
@@ -466,6 +490,14 @@ export function readCover(v: unknown, job: JobRecord, resume: string, bank: Answ
   if (extra.length) problems.push(`The note uses ${extra.join(", ")}, which appear${extra.length > 1 ? "" : "s"} in neither your resume, your answer bank nor the posting.`);
   const bad = claims.filter((c) => !c.ok).length;
   if (bad) problems.push(`${bad} claim${bad > 1 ? "s" : ""} could not be matched to your own text; check them before sending.`);
+  const links = unsupportedLinks(text, `${source}\n${job.description}`);
+  if (links.length) problems.push(`The note links to ${links.join(", ")}, which is in neither your resume, your answer bank nor the posting.`);
+  for (const a of applicationAsks(job)) {
+    if (a.kind === "wording" && a.token && !a.subject && !text.toLowerCase().includes(a.token.toLowerCase())) problems.push(`The posting asks you to include “${a.token}”, and the note does not.`);
+  }
+  for (const words of softwareWording(job.description)) {
+    if (text.toLowerCase().includes(words.toLowerCase())) problems.push(`The note repeats “${words}”, wording the posting aims at AI software; remove it.`);
+  }
   return { text, claims, problems };
 }
 

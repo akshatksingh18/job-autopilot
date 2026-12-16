@@ -35,6 +35,17 @@
       /\b(start date availability|availability to start)\b/,
     ]],
     ["noticePeriod", [/\bnotice period\b/]],
+    // Anchored to graduation wording: a bare "End date year" belongs to any school or job row.
+    ["gradMonth", [/^((expected|anticipated) )?graduation month( required)?$/, /^month of (expected |anticipated )?graduation( required)?$/]],
+    ["gradYear", [
+      /^((expected|anticipated) )?graduation year( required)?$/,
+      /^year of (expected |anticipated )?graduation( required)?$/,
+      /^(what|which) year (did|will|do) you (expect(ed)? to )?graduate( required)?$/,
+    ]],
+    ["gradDate", [
+      /^((expected|anticipated) )?(graduation date|date of graduation|graduation)( month( and |  ?)year)?( mm ?y{2,4}| y{4} ?mm| month year)?( required)?$/,
+      /^when (did|will|do) you (expect(ed)? to )?graduate( month( and |  ?)year)?( required)?$/,
+    ]],
     // Anchored: "years of experience with Python" is a different question.
     ["yearsExperience", [
       /^(how many )?(total )?years of (total )?(professional |full time )?(work )?experience( do you have)?( required)?$/,
@@ -79,8 +90,57 @@
     return null;
   }
 
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+  /** Month (1-12, or 0 when not said) and year of "May 2026", "2026-05" or "2026"; undefined for anything else. */
+  function graduationParts(own) {
+    const text = String(own ?? "").trim().toLowerCase();
+    let m;
+    if ((m = /^(20\d\d)-(0[1-9]|1[0-2])(-\d\d)?$/.exec(text))) return { month: +m[2], year: m[1] };
+    if ((m = /^(20\d\d)$/.exec(text))) return { month: 0, year: m[1] };
+    if (!(m = /^([a-z]+)\.?,? +(20\d\d)$/.exec(text))) return undefined;
+    const word = m[1];
+    const i = MONTHS.findIndex((name) => word.length >= 3 && name.toLowerCase().startsWith(word));
+    return i < 0 ? { month: 0, year: m[2] } : { month: i + 1, year: m[2] };
+  }
+
+  /** The graduation date as the field words it: a month and year box, "MM/YYYY", or as saved. */
+  function graduationValue(own, label, type) {
+    const g = graduationParts(own);
+    const mm = g?.month ? String(g.month).padStart(2, "0") : "";
+    if (type === "month") return mm ? `${g.year}-${mm}` : undefined;
+    const text = norm(label);
+    if (/\bmm ?y{2,4}\b/.test(text)) return mm ? `${mm}/${g.year}` : undefined;
+    if (/\by{4} ?mm\b/.test(text)) return mm ? `${g.year}-${mm}` : undefined;
+    return mm ? `${MONTHS[g.month - 1]} ${g.year}` : String(own ?? "").trim() || undefined;
+  }
+
+  /** Index of the month in a list naming months in words or numbers; -1 when none does. */
+  function chooseMonth(options, value) {
+    const i = MONTHS.indexOf(value);
+    if (i < 0) return -1;
+    const full = value.toLowerCase();
+    const wanted = [full, full.slice(0, 3), String(i + 1), String(i + 1).padStart(2, "0")];
+    return options.findIndex((o) => wanted.includes(norm(o)));
+  }
+
+  /** A graduation date list of months and years, or of years only. */
+  function chooseGraduation(options, value) {
+    const exact = chooseOption(options, value);
+    const g = graduationParts(value);
+    if (exact >= 0 || !g) return exact;
+    const texts = options.map(norm);
+    if (g.month) {
+      const full = MONTHS[g.month - 1].toLowerCase();
+      const short = `${full.slice(0, 3)} ${g.year}`;
+      const hit = texts.findIndex((t) => t === `${full} ${g.year}` || t === short);
+      if (hit >= 0) return hit;
+    }
+    return texts.indexOf(g.year);
+  }
+
   /** The value for a classified field, or undefined when the profile does not say. */
-  function valueFor(key, pack) {
+  function valueFor(key, pack, label, type) {
     const c = pack.contact ?? {};
     switch (key) {
       case "fullName":
@@ -93,6 +153,12 @@
         return pack.workAuth && pack.workAuth.authorizedToWork !== null ? (pack.workAuth.authorizedToWork ? "Yes" : "No") : undefined;
       case "howHeard":
         return pack.heard || undefined;
+      case "gradMonth":
+        return MONTHS[(graduationParts(c.graduationDate)?.month ?? 0) - 1];
+      case "gradYear":
+        return graduationParts(c.graduationDate)?.year;
+      case "gradDate":
+        return graduationValue(c.graduationDate, label, type);
       case "yearsExperience":
         return typeof pack.yearsExperience === "number" ? String(pack.yearsExperience) : undefined;
       default:
@@ -144,10 +210,11 @@
   }
 
   /** How to pick from a list for a classified field. */
-  const pickerFor = (kind) => ({ country: chooseCountry, howHeard: chooseSource, yearsExperience: chooseYears })[kind] ?? chooseOption;
+  const pickerFor = (kind) =>
+    ({ country: chooseCountry, howHeard: chooseSource, yearsExperience: chooseYears, gradMonth: chooseMonth, gradDate: chooseGraduation })[kind] ?? chooseOption;
 
   /** Whether a date or number input would keep this text rather than silently empty itself. */
-  const fitsInput = (type, value) => (type === "date" ? /^\d{4}-\d{2}-\d{2}$/.test(value) : type === "number" ? /^-?\d+(\.\d+)?$/.test(value) : true);
+  const fitsInput = (type, value) => (type === "date" ? /^\d{4}-\d{2}-\d{2}$/.test(value) : type === "number" ? /^-?\d+(\.\d+)?$/.test(value) : type === "month" ? /^\d{4}-\d{2}$/.test(value) : true);
 
   const US_NAMES = ["united states", "united states of america", "usa", "us", "u s", "u s a"];
 
@@ -228,12 +295,12 @@
   }
 
   /** The value for a field: a profile fact first, then a stored answer; {skip} for fields never filled. */
-  function answerFor(label, hints, pack) {
+  function answerFor(label, hints, pack, type) {
     const kind = classifyField(label, hints);
     if (kind === "skip") return { skip: true };
     const stored = () => matchAnswer(label, pack.answers)?.answer;
     // An answer the user saved says more about where they heard of a job than the app can.
-    const value = kind === "howHeard" ? (stored() ?? valueFor(kind, pack)) : ((kind ? valueFor(kind, pack) : undefined) ?? stored());
+    const value = kind === "howHeard" ? (stored() ?? valueFor(kind, pack)) : ((kind ? valueFor(kind, pack, label, type) : undefined) ?? stored());
     return value === undefined ? {} : { value };
   }
 

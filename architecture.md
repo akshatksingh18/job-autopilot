@@ -31,7 +31,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/conditions.ts` | Share of travel, on-call duty and night, weekend or shift work a posting states, with the sentence; computed on each view and search, nothing stored. |
 | `core/jobtype.ts` | Job type (source field, title, sentences about this job) and unpaid or unusual-pay wording, precision first with quotes; computed on each view and score, nothing stored. |
 | `core/opening.ts` | Whether a posting is closed, a talent pool or evergreen, from its title and sentences, precision first; computed on each view and score, nothing stored. |
-| `core/asks.ts` | What a posting asks applicants to send (cover letter, samples, transcript, wording, email address), precision first with the sentence; computed on each view, nothing stored. |
+| `core/asks.ts` | What a posting asks applicants to send (cover letter, samples, transcript, wording and its short token, email address), precision first with the sentence, and the wording it aims at AI software; computed on each view, nothing stored. |
 | `core/sourceyield.ts` | What each watched board and enabled feed has led to (jobs seen, matches, tracked, replies) and when to question one; computed on each view of Insights, nothing stored. |
 | `core/watch.ts` | Employers with no watched board that are worth watching (pipeline, contacts, strong feed matches), the watched-name matching and the ranking; only turned-down employers are stored (meta `watch_ignored`). |
 | `core/skillgaps.ts` | Skills that stored requirement reads keep asking for and the profile and resume do not show, computed on each view of Insights. |
