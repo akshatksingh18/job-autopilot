@@ -1,0 +1,24 @@
+# Posting facts
+
+What the app reads from a posting's own words beyond skills, pay and work authorisation. The rest
+of the feature set is in [features.md](features.md). All of it is deterministic and precision first:
+unusual phrasing is missed rather than guessed.
+
+- **Application deadlines:** a date the posting states right after words like "apply by" or
+  "applications close" (the latest, if several) is shown on the job page with its quote and, within
+  14 days or once past, as an inbox badge and a before-you-apply check. A saved or started job
+  closing within 14 days is listed on Today at once, ahead of the rest, and the calendar export adds
+  an "Apply by" day for saved and started jobs. Dates without such words are ignored.
+- **Degree, office days and relocation:** shown on the job page with the posting's words. The degree
+  is the lowest one named where a requirement is stated, marked preferred when the posting only
+  prefers it (by its wording or heading) and noted when experience is accepted instead. Office days
+  are the fewest days a week the posting states at the workplace. Relocation is offered or not
+  offered; a refusal is a before-you-apply tip for a job that is not remote and not in a preferred
+  city. A required degree above the profile's, with no experience alternative, caps the score.
+  Sentences about colleagues, recruiting students or needing no degree are ignored.
+- **Job type and pay warnings:** contract (including freelance), temporary or fixed-term, part-time
+  and internship are read from the source's employment field, the title and sentences describing
+  this job, with contract-to-hire noted and "Contract Manager"-style titles ignored. Contract,
+  temporary and part-time work is badged in the inbox and is a before-you-apply caution. Unpaid,
+  commission-only, equity-only and candidate-pays-a-fee wording is flagged, quoted on the job page
+  and before applying, and caps the score when the profile names a minimum salary.

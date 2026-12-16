@@ -248,6 +248,8 @@ export interface SearchSpec {
   minPay: number | null;
   /** Hide jobs the score caps as a hard mismatch. */
   hideMismatch: boolean;
+  /** Hide contract, temporary, part-time, internship, unpaid and commission-only jobs (unstated passes). */
+  permanentOnly: boolean;
   sources: SourceKind[];
 }
 

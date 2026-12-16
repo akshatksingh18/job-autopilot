@@ -906,3 +906,22 @@ test("the inbox sorts, notes office days and saved searches keep the triage filt
   assert.equal(saved().spec.minPay, null);
   assert.equal(saved().spec.maxOfficeDays, null);
 });
+
+test("contract work and pay warnings show on the inbox and job page, and a search can hide them", async () => {
+  store.upsertListing({
+    listingKey: "greenhouse:hooli",
+    complete: true,
+    jobs: [raw({ externalId: "gig", company: "Hooli", title: "Data Engineer (Contract)", descriptionText: "This is a 6-month contract. This role is 100% commission-based." })],
+  });
+  store.rescoreAll(PROFILE);
+  const job = store.listJobs({ includeInactive: true }).find((j) => j.company === "Hooli")!;
+  const page = await (await fetch(`${base}/job/${job.id}`)).text();
+  assert.match(page, /<dt>Job type<\/dt><dd>Contract/);
+  assert.match(page, /<dt>Pay warning<\/dt><dd>Commission only/);
+  assert.match(await (await fetch(`${base}/?view=all&q=Hooli`)).text(), /class="badge" title="This is a 6-month contract\.">Contract</);
+
+  assert.equal((await post("/searches/save", { csrf, name: "Permanent", enabled: "on", permanentOnly: "on" })).status, 303);
+  const saved = store.listSearches().find((x) => x.name === "Permanent")!;
+  assert.equal(saved.spec.permanentOnly, true);
+  assert.match(await (await fetch(`${base}/searches?edit=${saved.id}`)).text(), /name="permanentOnly" checked/);
+});

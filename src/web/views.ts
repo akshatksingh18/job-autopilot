@@ -8,6 +8,7 @@ import type { ImportOutcome } from "../db/store.ts";
 import type { CompanyHistory } from "../core/history.ts";
 import type { KeywordCheck, Wording } from "../core/keywords.ts";
 import { capExempt } from "../core/capexempt.ts";
+import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "../core/jobtype.ts";
 import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
@@ -189,6 +190,23 @@ function capFact(job: JobRecord): Raw | string {
   return html`<dt>H-1B cap</dt><dd>May be exempt: such an employer can file at any time of year, without the lottery.<div class="muted small">${c.reason}${c.quote ? `: “${c.quote}”` : ""}. Confirm with the employer.</div></dd>`;
 }
 
+/** Contract, temporary or part-time work, on an inbox row; internships show in the title and level. */
+function typeBadge(job: JobRecord): Raw | string {
+  const t = jobType(job);
+  const kinds = t?.kinds.filter((k) => k !== "internship") ?? [];
+  if (!kinds.length) return "";
+  return html` · <span class="badge" title="${t!.quote}">${kinds.map((k) => KIND_NAMES[k]).join(", ")}${t!.toHire ? " to hire" : ""}</span>`;
+}
+
+/** The kind of job and any sign it pays no wage, each with the posting's words. */
+function typeFacts(job: JobRecord): Raw {
+  const t = jobType(job);
+  const quote = (text: string) => html`<div class="muted small">“${text}”</div>`;
+  const kind = t && (t.kinds.length ? `${t.kinds.map((k) => KIND_NAMES[k]).join(", ")}${t.toHire ? " to hire" : ""}` : "Full-time");
+  return html`${t ? html`<dt>Job type</dt><dd>${kind}${quote(t.quote)}</dd>` : ""}
+    ${payWarnings(job).map((w) => html`<dt>Pay warning</dt><dd>${PAY_WARNING_NAMES[w.kind]}${quote(w.quote)}</dd>`)}`;
+}
+
 /** The degree, office days and relocation the posting states, each with its words. */
 function requirementFacts(job: JobRecord): Raw {
   const degree = findDegree(job.description);
@@ -262,7 +280,7 @@ ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a
   ${d.jobs.map(
     (j) => html`<tr class="${j.score?.blocked ? "dim" : ""}">
       <td>${scoreBar(j.score)}</td>
-      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${deadlineBadge(j)}${d.needsSponsorship ? capBadge(j) : ""}${knowsBadge(d.knows(j.company))}</div>
+      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${typeBadge(j)}${deadlineBadge(j)}${d.needsSponsorship ? capBadge(j) : ""}${knowsBadge(d.knows(j.company))}</div>
         ${j.score?.flags.length ? html`<div class="flags">${j.score.flags.map((f) => html`<span class="flag">${f}</span>`)}</div>` : ""}</td>
       <td>${j.remote ? html`<span class="badge">Remote</span> ` : j.workplace === "hybrid" ? html`<span class="badge">Hybrid</span> ` : ""}<span class="muted">${j.locationText}</span>${officeNote(j)}</td>
       <td class="nowrap">${age(j)}</td>
@@ -1037,6 +1055,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
         <dt>Workplace</dt><dd>${j.remote ? "Remote" : j.workplace ?? "Not stated"}</dd>
         <dt>Pay</dt><dd>${j.salary ? `${j.salary.currency ?? ""} ${j.salary.min ?? "?"} – ${j.salary.max ?? "?"} per ${j.salary.interval ?? "year"} (${j.salary.origin})` : "Not stated"}</dd>
         ${deadlineFact(j)}
+        ${typeFacts(j)}
         ${requirementFacts(j)}
         ${d.needsSponsorship ? capFact(j) : ""}
         <dt>Reposts</dt><dd>${j.repostCount ? `Reposted ${j.repostCount} time(s) after closing` : "None seen"}</dd>
@@ -1227,6 +1246,7 @@ function specFields(spec: SearchSpec): Raw {
   <label class="check"><input type="checkbox" name="hideBlocked" ${raw(spec.hideBlocked ? "checked" : "")}> Hide jobs blocked by work authorisation</label>
   <label class="check"><input type="checkbox" name="sponsorEvidence" ${raw(spec.sponsorEvidence ? "checked" : "")}> Only jobs with sponsorship evidence (posting says so, or recent H-1B approvals for new hires)</label>
   <label class="check"><input type="checkbox" name="closingSoon" ${raw(spec.closingSoon ? "checked" : "")}> Only jobs whose stated deadline is within ${CLOSING_SOON_DAYS} days</label>
+  <label class="check"><input type="checkbox" name="permanentOnly" ${raw(spec.permanentOnly ? "checked" : "")}> Only permanent paid jobs (hide contract, temporary, part-time, internship, unpaid and commission-only; unstated jobs stay)</label>
   <label class="check"><input type="checkbox" name="capExempt" ${raw(spec.capExempt ? "checked" : "")}> Only employers that may be exempt from the H-1B cap (universities, research bodies, or the posting says so)</label>
   <fieldset><legend>Sources (none = all)</legend>
     ${[...ATS_KINDS, ...FEED_KINDS].map((src) => html`<label class="check"><input type="checkbox" name="sources" value="${src}" ${raw(spec.sources.includes(src as never) ? "checked" : "")}> ${src}</label>`)}

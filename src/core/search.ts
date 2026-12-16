@@ -9,6 +9,7 @@ import { daysUntil } from "./offers.ts";
 import { capExempt } from "./capexempt.ts";
 import { annualTop } from "./enrich.ts";
 import { officeDaysNeeded } from "./requirements.ts";
+import { notPermanent } from "./jobtype.ts";
 
 export const DEFAULT_SPEC: SearchSpec = {
   keywords: [],
@@ -24,6 +25,7 @@ export const DEFAULT_SPEC: SearchSpec = {
   maxOfficeDays: null,
   minPay: null,
   hideMismatch: false,
+  permanentOnly: false,
   sources: [],
 };
 
@@ -33,7 +35,7 @@ export function withDefaults(spec: Partial<SearchSpec>): SearchSpec {
 
 export type MatchableJob = Pick<
   JobRecord,
-  "company" | "title" | "description" | "remote" | "source" | "postedAt" | "firstSeen" | "score" | "closedAt" | "duplicateOf" | "visa" | "salary" | "workplace"
+  "company" | "title" | "description" | "remote" | "source" | "postedAt" | "firstSeen" | "score" | "closedAt" | "duplicateOf" | "visa" | "salary" | "workplace" | "employmentType"
 >;
 
 /** The posting says it sponsors, or the employer had H-1B approvals for new hires recently. */
@@ -74,6 +76,7 @@ export function rejectReason(job: MatchableJob, spec: SearchSpec, now = Date.now
   }
   // Last, as they read the whole posting.
   if (spec.maxOfficeDays !== null && (officeDaysNeeded(job) ?? 0) > spec.maxOfficeDays) return "office days";
+  if (spec.permanentOnly && notPermanent(job)) return "not a permanent paid job";
   if (spec.capExempt && !capExempt(job)) return "no cap-exempt sign";
   if (spec.closingSoon && !closingSoon(job, now)) return "no close deadline";
   return undefined;

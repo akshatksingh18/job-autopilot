@@ -4,6 +4,7 @@ import type { JobRecord, Level, PayBenchmark, Profile, RequirementRead, ScorePar
 import { annualMid } from "./enrich.ts";
 import { containsTerm, expandTitle, normalizeText } from "./text.ts";
 import { DEGREE_NAMES, DEGREE_RANK, degreeLevel, findDegree } from "./requirements.ts";
+import { PAY_WARNING_NAMES, payWarnings } from "./jobtype.ts";
 
 const STOPWORDS = new Set(["and", "or", "the", "of", "for", "a", "an", "to", "in", "with", "&", "-"]);
 /** Title words that say nothing about the kind of work: "Docs Engineer" shares only these with "Backend Engineer". */
@@ -293,8 +294,10 @@ function degreeShortfall(job: Scorable, profile: Profile): string | undefined {
 }
 
 /** Mismatches that no amount of keyword overlap should outweigh. */
-function hardCap(job: Scorable, profile: Profile, read?: RequirementRead, degree?: string): { limit: number; reason: string } | undefined {
+function hardCap(job: Scorable, profile: Profile, read?: RequirementRead, degree?: string, noWage?: string): { limit: number; reason: string } | undefined {
   const caps: { limit: number; reason: string }[] = [];
+  // Someone who names a minimum salary is looking for a job that pays one.
+  if (noWage && profile.minSalary) caps.push({ limit: 40, reason: noWage });
   if (degree) caps.push({ limit: 45, reason: degree });
   if (read && profile.needsSponsorship && read.sponsorship === "not offered" && job.visa.status === "unknown") {
     caps.push({ limit: 40, reason: "No sponsorship (Claude read)" });
@@ -342,9 +345,11 @@ export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), spon
   const sum = Math.round(parts.reduce((acc, p) => acc + p.points, 0));
   const degree = degreeShortfall(job, profile);
   if (degree) flags.push(degree);
-  const cap = hardCap(job, profile, read, degree);
+  const unwaged = payWarnings(job).map((w) => PAY_WARNING_NAMES[w.kind]);
+  flags.push(...unwaged);
+  const cap = hardCap(job, profile, read, degree, unwaged[0]);
   if (cap && sum > cap.limit) {
-    if (cap.reason !== degree) flags.push(cap.reason);
+    if (!flags.includes(cap.reason)) flags.push(cap.reason);
     parts.push({ key: "cap", label: "Hard mismatch", points: cap.limit - sum, max: 0, detail: `${cap.reason}: total capped at ${cap.limit}` });
   }
   const total = cap ? Math.min(sum, cap.limit) : sum;

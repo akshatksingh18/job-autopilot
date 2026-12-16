@@ -1115,6 +1115,7 @@ export function createApp(state: AppState): App {
           maxOfficeDays: optionalNumber(form.get("maxOfficeDays"), 5),
           minPay: optionalNumber(form.get("minPay"), 10_000_000) || null,
           hideMismatch: form.has("hideMismatch"),
+          permanentOnly: form.has("permanentOnly"),
           sources,
         };
         const id = Number(form.get("id")) || undefined;

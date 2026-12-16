@@ -7,6 +7,7 @@ import { dayOf, localDay } from "./day.ts";
 import { daysUntil } from "./offers.ts";
 import { OLD_POSTING_DAYS } from "./queue.ts";
 import { findRelocation } from "./requirements.ts";
+import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "./jobtype.ts";
 import type { JobRecord, Stage } from "./types.ts";
 
 /** "stop": do not apply without looking; "warn": a reason to think twice; "tip": something to do first. */
@@ -71,8 +72,18 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     else if (days <= CLOSING_SOON_DAYS) add("warn", `${deadlineLabel(days)} (${deadline.date}).`);
   }
   if (input.application?.stage === "dismissed") add("warn", "You dismissed this job earlier.");
+  const unwaged = payWarnings(job);
+  for (const w of unwaged) add("warn", `${PAY_WARNING_NAMES[w.kind]}: the posting says “${w.quote}”`);
+  const type = jobType(job);
+  // An internship is already judged by its level.
+  const kinds = type?.kinds.filter((k) => k !== "internship") ?? [];
+  if (kinds.length) {
+    const name = kinds.map((k) => KIND_NAMES[k].toLowerCase()).join(", ");
+    add("warn", `Not a permanent full-time job (${name}${type!.toHire ? ", to hire" : ""}): “${type!.quote}”`);
+  }
   const cap = job.score?.parts.find((p) => p.key === "cap");
-  if (cap) add("warn", `Hard mismatch: ${cap.detail}.`);
+  // A pay warning above already says why it is capped.
+  if (cap && !unwaged.some((w) => cap.detail.startsWith(PAY_WARNING_NAMES[w.kind]))) add("warn", `Hard mismatch: ${cap.detail}.`);
   for (const flag of job.score?.flags ?? []) {
     // The cap's reason is already listed above.
     if (CAUTION_FLAG.test(flag) && !cap?.detail.startsWith(flag)) add("warn", `${flag}.`);

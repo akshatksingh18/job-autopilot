@@ -41,19 +41,9 @@ signing in to job sites for the user, and solving captchas.
   or from the text (ranges, k-suffixes, hourly, monthly). A number after the job noun ("Engineer 2",
   "SDE 3") reads like I, II and III, and years are read from "N+ years of software development" as
   well as "years of experience".
-- **Application deadlines:** a date the posting states right after words like "apply by" or
-  "applications close" (the latest, if several) is shown on the job page with its quote and, within
-  14 days or once past, as an inbox badge and a before-you-apply check. A saved or started job
-  closing within 14 days is listed on Today at once, ahead of the rest, and the calendar export adds
-  an "Apply by" day for saved and started jobs. Dates without such words are ignored.
-- **Degree, office days and relocation:** read from the posting and shown on the job page with
-  their words. The degree is the lowest one named where a requirement is stated, marked preferred
-  when the posting only prefers it (by its wording or heading) and noted when experience is
-  accepted instead. Office days are the fewest days a week the posting states at the workplace.
-  Relocation is offered or not offered; a refusal is a before-you-apply tip for a job that is not
-  remote and not in a preferred city. A required degree above the profile's, with no experience
-  alternative, caps the score. Sentences about colleagues, recruiting students or needing no degree
-  are ignored; unusual phrasing is missed.
+- **Stated conditions:** application deadlines, degree, office days, relocation, job type
+  (contract, temporary, part-time, internship) and unpaid or commission-only wording are read from
+  the posting and shown with its words; see [posting-facts.md](posting-facts.md).
 - **Work-authorisation signals:** quoted evidence for "no sponsorship" (including OPT, CPT and
   F-1 exclusions and "without current or future sponsorship"), "sponsors visas", "citizenship
   required" (including ITAR and US-person rules) and "clearance required", plus E-Verify
@@ -82,7 +72,7 @@ signing in to job sites for the user, and solving captchas.
   earns at most 5 unless a target title names it. A long skill list reaches full skill points at
   half its weight, since a posting names only a handful of tools. Hard mismatches cap the total
   and show as a "Hard mismatch" line: two or more levels off target, a years ask three or more
-  above the profile's, a required degree above the profile's, onsite outside the chosen countries, or not remote when remote-only. Jobs that
+  above the profile's, a required degree above the profile's, no wage (above), onsite outside the chosen countries, or not remote when remote-only. Jobs that
   need sponsorship the posting rules out are marked blocked and hidden by default. Once Claude
   has read a job's requirements, the skills part counts the posting's own must-have skills (75%)
   and nice-to-have skills (25%) that the profile or master resume covers, and names the missing
@@ -135,13 +125,14 @@ signing in to job sites for the user, and solving captchas.
   posting states.
 - **Saved searches:** standing filters (keywords, title keywords, exclusions, remote-only, maximum
   age, minimum score, minimum posted pay, most office days, hide blocked, hide hard mismatches,
-  sponsorship evidence, closing soon, possibly cap-exempt, sources), seeded from `config.json` and
+  sponsorship evidence, closing soon, possibly cap-exempt, permanent paid jobs only, sources), seeded from `config.json` and
   edited in the UI. "Sponsorship evidence" keeps jobs whose posting says it
   sponsors or whose employer had new-employment H-1B approvals; "closing soon" keeps jobs whose
   stated application deadline is within 14 days and not past. "Minimum pay" compares the top of a
   posted USD range, per year; "office days" counts the posting's figure, or five for a plainly
   onsite job, and none when remote. Both keep jobs that do not say. "Hard mismatches" are those the
-  score caps, whether or not the cap lowered the total.
+  score caps, whether or not the cap lowered the total. "Permanent paid jobs only" hides every job
+  type and pay warning above, and keeps jobs that say neither.
 - **Days and weeks** are the computer's local calendar: follow-up dates, snoozes, "today", the
   weekly count (from Monday) and shown or exported dates do not move a day early in the evening.
 - **Suggested exclusions (Searches page):** a title word or two-word phrase found in three or more
@@ -155,7 +146,8 @@ signing in to job sites for the user, and solving captchas.
   interviews, your history with the company, people you know there, and the description as plain text.
 - **Before you apply:** until an application is sent, the job page and the form filler list what to
   look at first, most serious first: already applied through another posting, posting closed,
-  work authorisation blocked (with the quote), dismissed earlier, hard mismatch and score cautions,
+  work authorisation blocked (with the quote), dismissed earlier, pay warnings, contract,
+  temporary or part-time work, hard mismatch and score cautions,
   the company-history cautions, reposts, a posting 30+ days old, profile skills the posting names
   that the resume never says, and contacts not yet asked for a referral. Advice only; nothing is
   blocked.
