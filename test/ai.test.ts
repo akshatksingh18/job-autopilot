@@ -100,7 +100,7 @@ test("drafting needs a resume", async () => {
 
 test("prep briefs and thank-you notes are re-checked locally", () => {
   const job = { ...record(), description: "You will own model serving and mentor engineers." };
-  const iv = { id: 3, jobId: job.id, at: "2026-01-06T10:00", minutes: 60, kind: "technical" as const, withWhom: "Sam Example", location: "", notes: "Discussed ranking", outcome: null };
+  const iv = { id: 3, jobId: job.id, at: "2026-01-06T10:00", minutes: 60, kind: "technical" as const, withWhom: "Sam Example", location: "", notes: "Discussed ranking", outcome: null, asked: [] };
   assert.match(prepPrompt(job, undefined, RESUME, iv), /The next round is a technical interview of 60 minutes\./);
   assert.match(prepPrompt(job, undefined, RESUME, undefined), /No round is scheduled yet/);
   const p = readPrep(

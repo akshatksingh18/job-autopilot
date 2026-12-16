@@ -28,7 +28,9 @@ form filler. Everything else it does is in [features.md](features.md).
 - **Interview prep and thank-you notes (Claude):** a prep brief tuned to the next scheduled round
   (topics they will probe; likely questions, each with the posting phrase behind it and flagged
   when that phrase is not in the posting; talking points that must quote the resume; honest
-  handling of gaps; questions to ask). After an interview, a short thank-you note from that
+  handling of gaps; questions to ask). Up to 15 [recorded questions](interviews-offers.md) that
+  bear on the round are sent with it to weigh the brief, and a change to them marks it out of date.
+  After an interview, a short thank-you note from that
   interview's own notes and the resume, with invented numbers and unmatched claims flagged; it is
   shown for copying, and the app never sends it. Today links each interview awaiting an outcome
   to it.

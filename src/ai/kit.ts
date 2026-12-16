@@ -293,11 +293,12 @@ function roundLine(next: Interview | undefined): string {
   return next ? `The next round is a ${INTERVIEW_KINDS[next.kind].toLowerCase()} interview of ${next.minutes} minutes.` : "No round is scheduled yet; prepare for a first conversation.";
 }
 
-export function prepPrompt(job: JobRecord, req: Requirements | undefined, resume: string, next: Interview | undefined): string {
+/** `asked`: questions written down after earlier interviews, to weigh the brief. */
+export function prepPrompt(job: JobRecord, req: Requirements | undefined, resume: string, next: Interview | undefined, asked: string[] = []): string {
   return `<resume>\n${cdata(resume, RESUME_LIMIT)}\n</resume>
 
 ${postingBlock(job)}
-${req ? `\n<requirements>\nMust have: ${req.mustHave.join("; ") || "none listed"}\nNice to have: ${req.niceToHave.join("; ") || "none listed"}\n</requirements>\n` : ""}
+${req ? `\n<requirements>\nMust have: ${req.mustHave.join("; ") || "none listed"}\nNice to have: ${req.niceToHave.join("; ") || "none listed"}\n</requirements>\n` : ""}${asked.length ? `\n<asked_before>\n${cdata(asked.join("\n"), 3000)}\n</asked_before>\n<asked_before> holds questions the candidate was asked in earlier interviews. Use it to weigh focus and stories; list one under questions only when a posting phrase also makes it likely.\n` : ""}
 Write an interview prep brief for this job. ${roundLine(next)}
 - focus: three to six topics the interviewers are most likely to probe, as short phrases.
 - questions: up to ten likely questions, weighted toward the round above. kind is behavioral, technical, role (about this team's work) or motivation. basis is the exact phrase from <posting> that makes the question likely, copied verbatim.
@@ -613,7 +614,7 @@ export async function runKit(
   kind: KitKind,
   job: JobRecord,
   k: KitContext,
-  opts: { req?: Requirements | undefined; questions?: string[]; next?: Interview | undefined; interview?: Interview | undefined; negotiate?: NegotiateInput | undefined } = {},
+  opts: { req?: Requirements | undefined; questions?: string[]; next?: Interview | undefined; interview?: Interview | undefined; negotiate?: NegotiateInput | undefined; asked?: string[] } = {},
 ): Promise<KitResult> {
   if (kind !== "requirements" && kind !== "negotiate" && !k.resume.trim()) throw new Error("Add your master resume on the Materials page first.");
   const questions = opts.questions ?? [];
@@ -638,8 +639,8 @@ export async function runKit(
       return { kind, inputHash: kitInputHash(kind, job, k, questions.join("\n")), output: readAnswers(v, questions, k.resume, k.bank) };
     }
     case "prep": {
-      const v = await k.run({ system: SYSTEM, prompt: prepPrompt(job, opts.req, k.resume, opts.next), schema: SCHEMAS.prep });
-      return { kind, inputHash: kitInputHash(kind, job, k), output: readPrep(v, job, k.resume, opts.next) };
+      const v = await k.run({ system: SYSTEM, prompt: prepPrompt(job, opts.req, k.resume, opts.next, opts.asked), schema: SCHEMAS.prep });
+      return { kind, inputHash: kitInputHash(kind, job, k, (opts.asked ?? []).join("\n")), output: readPrep(v, job, k.resume, opts.next) };
     }
     case "thanks": {
       const iv = opts.interview;

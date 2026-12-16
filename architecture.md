@@ -40,6 +40,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `notify.ts` | Desktop notifications per platform, with text passed as data. |
 | `core/history.ts` | Other applications at the same employer (read by `Store.companyApplications`, matched like contacts) and the focus and reapply cautions with their thresholds. |
 | `core/company.ts` | One employer's view: open roles, tracked applications, cautions and the posting pattern (from `Store.employerJobs`, keyed like company history), computed per request. |
+| `core/debrief.ts` | Questions recorded on interviews: reading the lines, the ranked list and what to read before the next round; computed on each view. |
 | `core/contacts.ts` | Contacts from a CSV (RFC 4180 reader; LinkedIn's export has notes above the header) or the `job-autopilot-contacts/1` JSON, validated and clamped, and the referral-note text. |
 | `core/applications.ts` | Applications tracked elsewhere from a CSV: column, status and date reading (unclear rows are skipped, never guessed), link and role matching keys. `Store.importApplications` matches and writes them; a dry run is the same work rolled back, so the preview cannot differ. Records without a stored posting use source `import`, which is never scored, listed as open or alerted, and `upsertListing` turns one into the real posting when a listing returns it, keeping its id and history. |
 | `core/preapply.ts` | The checks shown before applying (job page and fill pack), from the job, its own and related applications, company history and contacts; computed on request, nothing stored. |
@@ -200,7 +201,7 @@ The tables are described in [data-model.md](data-model.md).
 | Workable | `apply.workable.com/api/v1/widget/accounts/{account}?details=true` | Public widget API; read only. |
 | USCIS | `www.uscis.gov/sites/default/files/document/data/h1b_datahubexport-{year}.csv` (FY2009–FY2023) | Public government data; downloaded only on request, 120-second timeout; newer years come from a manual hub download. |
 | DOL OFLC | LCA disclosure workbooks from `www.dol.gov/agencies/eta/foreign-labor/performance` | Public government data; never fetched by the app (the site blocks scripted access); the user saves files to `data/lca/`. |
-| Claude (Anthropic) | Local `claude` CLI, print mode, subscription login | Opt-in (`ai.enabled`); sends the posting, master resume and answer bank per draft; on demand only. |
+| Claude (Anthropic) | Local `claude` CLI, print mode, subscription login | Opt-in (`ai.enabled`); sends the posting, master resume and answer bank per draft, plus interview notes (thank-you) or recorded questions (prep); on demand only. |
 | LaTeX (`pdflatex`) | Local command, `resume.latexCommand` | Optional; compiles tailored `.tex` resumes offline, shell escape off. |
 | Remotive | `remotive.com/api/remote-jobs` | At most a few calls a day (6-hour minimum here); credit and link back to Remotive. |
 | Arbeitnow | `arbeitnow.com/api/job-board-api?page=n` | Free and keyless; first pages only. |

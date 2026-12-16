@@ -17,7 +17,7 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Ar
 - merges duplicates across sources, marks closed jobs and spots reposted roles;
 - keeps each posting as it read when you applied, and shows what the employer has changed since;
 - tracks your applications through a pipeline with notes and follow-ups, shows which kinds of
-  applications get answers, keeps each interview round with its outcome, compares offers, suggests a reasoned counter
+  applications get answers, keeps each interview round with its outcome and the questions asked, compares offers, suggests a reasoned counter
   (with the employer's filed H-1B wages when loaded), and exports follow-ups
   and interviews to your calendar;
 - imports applications you tracked in a spreadsheet, with a preview before anything is saved;

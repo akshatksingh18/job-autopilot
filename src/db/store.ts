@@ -290,6 +290,8 @@ const MIGRATIONS: string[] = [
     from jobs j join applications a on a.job_id = j.id
     where a.stage in ('applied', 'screening', 'interviewing', 'offer', 'accepted') and j.description != '';
   `,
+  // Questions asked in a round, one a line.
+  `alter table interviews add column asked text not null default '';`,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -405,6 +407,7 @@ function interviewRow(r: Row): Interview {
     location: String(r.location ?? ""),
     notes: String(r.notes ?? ""),
     outcome: (s(r.outcome) as InterviewOutcome | null) ?? null,
+    asked: String(r.asked ?? "").split("\n").filter(Boolean),
   };
 }
 const n = (v: SQLInputValue | undefined): number | null => (v === null || v === undefined ? null : Number(v));
@@ -1190,6 +1193,11 @@ export class Store {
   /** Sets or clears an interview's outcome; false when the interview is not on that job. */
   setInterviewOutcome(jobId: number, id: number, outcome: InterviewOutcome | null): boolean {
     return Number(this.db.prepare("update interviews set outcome = ? where id = ? and job_id = ?").run(outcome, id, jobId).changes) === 1;
+  }
+
+  /** Replaces the questions written down for an interview; false when the interview is not on that job. */
+  setInterviewQuestions(jobId: number, id: number, questions: string[]): boolean {
+    return Number(this.db.prepare("update interviews set asked = ? where id = ? and job_id = ?").run(questions.join("\n"), id, jobId).changes) === 1;
   }
 
   removeInterview(jobId: number, id: number): boolean {

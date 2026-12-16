@@ -27,7 +27,8 @@ import { LCA_PAGE } from "../sources/lca.ts";
 import type { AiConfig } from "../ai/claude.ts";
 import { digestEmpty, type Digest } from "../core/digest.ts";
 import { problemText, type BoardProblem } from "../core/boardhealth.ts";
-import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, type Interview } from "../core/interviews.ts";
+import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, type Interview } from "../core/interviews.ts";
+import type { AskedBefore, AskedQuestion } from "../core/debrief.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
 import { dayOf, localDay } from "../core/day.ts";
 import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, type CounterPlan } from "../core/offers.ts";
@@ -306,6 +307,7 @@ export interface JobData {
   /** undefined: no LCA data loaded; null: loaded, no employer match. */
   pay: PayBenchmark | null | undefined;
   interviews: Interview[];
+  asked: AskedBefore;
   offer: Offer | undefined;
   /** The reasoned counter for the offer, when there is one. */
   counter: CounterPlan | undefined;
@@ -384,6 +386,27 @@ function offerForm(ctx: PageContext, jobId: number, o: Offer | undefined): Raw {
   </form>`;
 }
 
+function askedForm(ctx: PageContext, i: Interview): Raw | string {
+  if (i.outcome === "cancelled" || (i.at > localStamp(new Date()) && !i.asked.length)) return "";
+  return html`<details><summary class="small">${i.asked.length ? `Questions they asked (${i.asked.length})` : "Write down what they asked"}</summary>
+    <form method="post" action="/job/${i.jobId}/interviews/${i.id}" class="stack">${csrfField(ctx)}<input type="hidden" name="action" value="questions">
+      <label>One question a line <textarea name="asked" rows="${Math.min(12, Math.max(4, i.asked.length + 1))}">${i.asked.join("\n")}</textarea></label>
+      <div><button class="small">Save questions</button></div></form></details>`;
+}
+
+function askedList(title: string, items: AskedQuestion[]): Raw | string {
+  if (!items.length) return "";
+  return html`<p class="small"><b>${title}</b></p><ul class="small">${items.map((q) => html`<li>${q.question} <span class="muted">· ${q.times > 1 ? `${q.times} times, last ` : ""}${q.last.company}, ${q.last.at.slice(0, 10)}</span></li>`)}</ul>`;
+}
+
+function askedBlock(d: JobData): Raw | string {
+  const { here, sameKind, kind } = d.asked;
+  if (!here.length && !sameKind.length) return "";
+  return html`<details id="asked"><summary class="small">Asked in earlier interviews (${here.length + sameKind.length})</summary>
+    ${askedList(`At ${d.job.company}`, here)}
+    ${kind ? askedList(`In other ${INTERVIEW_KINDS[kind].toLowerCase()} rounds`, sameKind) : ""}</details>`;
+}
+
 function interviewsSection(ctx: PageContext, d: JobData): Raw {
   const j = d.job;
   const place = (loc: string) => (/^https?:\/\//i.test(loc) ? html`<a href="${safeUrl(loc)}" target="_blank" rel="noopener noreferrer">join link</a>` : loc);
@@ -395,9 +418,11 @@ function interviewsSection(ctx: PageContext, d: JobData): Raw {
             <form method="post" action="/job/${j.id}/interviews/${i.id}" class="inline">${csrfField(ctx)}
               <select name="outcome" data-autosubmit><option value="">Outcome pending</option>${Object.entries(INTERVIEW_OUTCOMES).map(([v, l]) => html`<option value="${v}" ${raw(i.outcome === v ? "selected" : "")}>${l}</option>`)}</select>
               <noscript><button class="small">Save</button></noscript></form>
-            <form method="post" action="/job/${j.id}/interviews/${i.id}" class="inline">${csrfField(ctx)}<input type="hidden" name="action" value="remove"><button class="small ghost">Remove</button></form></li>`,
+            <form method="post" action="/job/${j.id}/interviews/${i.id}" class="inline">${csrfField(ctx)}<input type="hidden" name="action" value="remove"><button class="small ghost">Remove</button></form>
+            ${askedForm(ctx, i)}</li>`,
         )}</ul>`
       : ""}
+    ${askedBlock(d)}
     <details><summary class="small">Add an interview</summary>
       <form method="post" action="/job/${j.id}/interviews" class="stack">${csrfField(ctx)}
         <div class="row"><label>Date <input type="date" name="date" required></label><label>Time <input type="time" name="time" required></label><label>Minutes <input type="number" name="minutes" value="45" min="5" max="600" class="narrow"></label></div>
@@ -502,8 +527,8 @@ function sentForm(ctx: PageContext, jobId: number, kind: (typeof SENT_KINDS)[num
   </form>`;
 }
 
-const madeWith = (o: StoredKit | undefined, stale: boolean) =>
-  o ? html`<span class="muted small">Drafted ${new Date(o.createdAt).toLocaleString()} with ${o.model}${stale ? html` · <b>your resume, answer bank or the posting changed since</b>` : ""}</span>` : "";
+const madeWith = (o: StoredKit | undefined, stale: boolean, inputs = "your resume, answer bank or the posting") =>
+  o ? html`<span class="muted small">Drafted ${new Date(o.createdAt).toLocaleString()} with ${o.model}${stale ? html` · <b>${inputs} changed since</b>` : ""}</span>` : "";
 
 function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolean): Raw {
   const can = k.aiEnabled;
@@ -631,7 +656,7 @@ function prepSection(ctx: PageContext, jobId: number, k: KitData, canDraft: bool
   const thanksFor = thanks ? k.pastInterviews.find((i) => i.id === thanks.interviewId) : undefined;
   return html`<h3 id="prep">Interview prep ${kitButton(ctx, jobId, "prep", prep ? "Draft again" : "Draft a prep brief", canDraft)}</h3>
   ${prep
-    ? html`${madeWith(k.outputs.prep, k.stale.includes("prep"))}${prep.round ? html` <span class="badge">for the ${prep.round.toLowerCase()}</span>` : ""}
+    ? html`${madeWith(k.outputs.prep, k.stale.includes("prep"), "your resume, the posting or your recorded questions")}${prep.round ? html` <span class="badge">for the ${prep.round.toLowerCase()}</span>` : ""}
       ${prep.focus.length ? html`<p><b>They will probe:</b> ${prep.focus.join(" · ")}</p>` : ""}
       <details open><summary class="small">Likely questions (${prep.questions.length})</summary>
         <ul class="claims">${prep.questions.map((q) => html`<li>${q.question} <span class="badge">${q.kind}</span>
@@ -1159,7 +1184,16 @@ function yieldPanel(rows: SourceYield[], alertScore: number) {
 </section>`;
 }
 
-export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps, yields: { rows: SourceYield[]; alertScore: number }): string {
+function questionsPanel(rows: AskedQuestion[]): Raw | string {
+  if (!rows.length) return "";
+  return html`<section class="panel" id="questions"><h2>Questions you have been asked <span class="count">${rows.length}</span></h2>
+  <p class="muted small">Written down on a job's interviews, the most often asked first${rows.length > 30 ? "; the top 30 are shown" : ""}.</p>
+  <table class="list compact"><tr><th>Question</th><th>Times</th><th>Rounds</th><th>Last asked</th></tr>
+  ${rows.slice(0, 30).map((q) => html`<tr><td class="full">${q.question}</td><td>${q.times}</td><td class="small">${q.kinds.map((k) => INTERVIEW_KINDS[k]).join(", ")}</td><td class="small"><a href="/job/${q.last.jobId}#interviews">${q.last.company}</a></td></tr>`)}</table>
+</section>`;
+}
+
+export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps, yields: { rows: SourceYield[]; alertScore: number }, questions: AskedQuestion[]): string {
   const applied = d.funnel[0]?.count ?? 0;
   const maxWeek = Math.max(1, ...d.weekly.map((w) => w.count));
   const body = html`
@@ -1181,6 +1215,7 @@ export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, g
 </div>
 ${yieldPanel(yields.rows, yields.alertScore)}
 ${gapsPanel(gaps)}
+${questionsPanel(questions)}
 <section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
   <p class="muted small">Applied, unchanged for ${staleDays}+ days and no follow-up date ahead. Send a follow-up or close them out.</p>
   ${d.stale.length

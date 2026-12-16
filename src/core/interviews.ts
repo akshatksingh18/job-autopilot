@@ -30,6 +30,8 @@ export interface Interview extends InterviewInput {
   id: number;
   jobId: number;
   outcome: InterviewOutcome | null;
+  /** Questions the interviewers asked, written down afterwards. */
+  asked: string[];
 }
 
 export interface UpcomingInterview extends Interview {

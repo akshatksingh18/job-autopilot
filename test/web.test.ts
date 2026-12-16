@@ -663,3 +663,25 @@ test("an edited posting is compared with the copy kept when applying, and can be
   // The page still shows the difference, without asking again.
   assert.doesNotMatch(await page(`/job/${id}`), /name="signature"/);
 });
+
+test("questions asked in an interview are kept, shown before the next round and on Insights", async () => {
+  const [job] = store.listJobs({ text: "Data Scientist", includeInactive: true });
+  const id = job!.id;
+  const iv = store.addInterview(id, { at: "2020-02-03T10:00", minutes: 30, kind: "technical", withWhom: "", location: "", notes: "" });
+  assert.match(await (await fetch(`${base}/job/${id}`)).text(), /Write down what they asked/);
+  assert.equal((await post(`/job/${id}/interviews/${iv}`, { csrf, action: "questions", asked: "- How would you rank <items>?\nWhy us?" }, { origin: base })).status, 303);
+  assert.deepEqual(store.interviews(id)[0]?.asked, ["How would you rank <items>?", "Why us?"]);
+  assert.equal(store.interviews(id)[0]?.outcome, null, "saving questions leaves the outcome alone");
+  const page = await (await fetch(`${base}/job/${id}`)).text();
+  assert.match(page, /Questions they asked \(2\)/);
+  assert.match(page, /Asked in earlier interviews \(2\)/);
+  assert.match(page, /How would you rank &lt;items&gt;\?/);
+  assert.match(await (await fetch(`${base}/insights`)).text(), /Questions you have been asked <span class="count">2<\/span>/);
+  assert.equal((await post(`/job/${id}/kit/prep`, { csrf }, { origin: base })).status, 303);
+  assert.ok(aiCalls.at(-1)!.prompt.includes("How would you rank"), "earlier questions reach the prep prompt");
+  assert.doesNotMatch(await (await fetch(`${base}/job/${id}`)).text(), /recorded questions changed since/);
+  await post(`/job/${id}/interviews/${iv}`, { csrf, action: "questions", asked: "Why this team?" }, { origin: base });
+  assert.match(await (await fetch(`${base}/job/${id}`)).text(), /recorded questions changed since/);
+  assert.equal((await post(`/job/${id + 999}/interviews/${iv}`, { csrf, action: "questions", asked: "x" }, { origin: base })).status, 404);
+  store.removeInterview(id, iv);
+});

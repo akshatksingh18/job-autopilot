@@ -8,6 +8,10 @@ What the app does once an application gets a reply. The rest of the feature set 
   passed, not moving on or cancelled. Adding one notes it on the timeline and moves the job
   forward (a screen to Screening, any other round to Interviewing), never backwards. A video link
   shows as "join link".
+- **Questions asked:** after a round (not a cancelled one) the job page takes the questions the
+  interviewers asked, one a line. A job's page then lists those asked earlier at the same employer
+  (name or alias), and those asked elsewhere in the same kind of round as the next one scheduled.
+  Insights ranks all of them by how many interviews each came up in, ignoring case and punctuation.
 - **Offers:** a job's offer (base, target bonus, equity a year, sign-on, relocation, paid days off,
   start date, decision deadline, notes; amounts like `150k` or `$150,000`). Recording one moves the
   job to Offer from any earlier stage. The job page shows first-year and usual-year pay, and, with

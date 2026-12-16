@@ -38,6 +38,7 @@ import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
 import { computeInsights } from "../core/insights.ts";
 import { sourceYields, type WatchedSource } from "../core/sourceyield.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
+import { askedBefore, parseQuestions, questionBank } from "../core/debrief.ts";
 import { aliasFor } from "../db/store.ts";
 import { companyKeys, companyView } from "../core/company.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
@@ -330,11 +331,23 @@ export function createApp(state: AppState): App {
     return { offer, plan: counterPlan(offer, payFor(job), others) };
   };
 
+  /** Questions recorded from earlier interviews that bear on this job's next one. */
+  const askedFor = (job: JobRecord) => {
+    const aliases = state.config.employerAliases;
+    const keys = companyKeys(job.company, aliasFor(job.company, aliases));
+    const same = (name: string) => [...companyKeys(name, aliasFor(name, aliases))].some((k) => keys.has(k));
+    return askedBefore(state.store.allInterviews(), same, nextInterview(state.store.interviews(job.id), localStamp(new Date()))?.kind);
+  };
+  const askedLines = (job: JobRecord) => {
+    const a = askedFor(job);
+    return [...a.here, ...a.sameKind].slice(0, 15).map((q) => q.question);
+  };
+
   const kitData = (job: JobRecord) => {
     const outputs = state.store.kitOutputs(job.id);
     const doc = resumeDoc();
     const k = { model: state.config.ai.model, resume: doc.text, bank: state.store.answerBank() };
-    const stale = KIT_KINDS.filter((kind) => !ONE_OFF_KINDS.includes(kind) && outputs[kind] && outputs[kind].inputHash !== kitInputHash(kind, job, { ...k, model: outputs[kind].model }));
+    const stale = KIT_KINDS.filter((kind) => !ONE_OFF_KINDS.includes(kind) && outputs[kind] && outputs[kind].inputHash !== kitInputHash(kind, job, { ...k, model: outputs[kind].model }, kind === "prep" ? askedLines(job).join("\n") : ""));
     const req = outputs.requirements?.output as Requirements | undefined;
     return {
       aiEnabled: state.config.ai.enabled,
@@ -420,6 +433,7 @@ export function createApp(state: AppState): App {
             alias: aliasFor(job.company, state.config.employerAliases),
             kit: kitData(job),
             interviews: state.store.interviews(job.id),
+            asked: askedFor(job),
             offer: state.store.offer(job.id),
             counter: counterFor(job)?.plan,
             history: companyHistory(state.store.companyApplications(job, state.config.employerAliases)),
@@ -473,6 +487,7 @@ export function createApp(state: AppState): App {
             req,
             questions: splitQuestions(form.get("questions") ?? ""),
             next: nextInterview(interviews, localStamp(new Date())),
+            asked: kind === "prep" ? askedLines(job) : [],
             interview: interviews.find((i) => i.id === Number(form.get("interview"))),
             negotiate: kind === "negotiate" ? (() => {
               const c = counterFor(job);
@@ -740,6 +755,10 @@ export function createApp(state: AppState): App {
         if (form.get("action") === "remove") {
           if (!state.store.removeInterview(jobId, id)) return send(res, 404, errorPage(page("job"), 404, "Interview not found."));
           flash = "Interview removed.";
+        } else if (form.get("action") === "questions") {
+          const questions = parseQuestions(form.get("asked") ?? "");
+          if (!state.store.setInterviewQuestions(jobId, id, questions)) return send(res, 404, errorPage(page("job"), 404, "Interview not found."));
+          flash = questions.length ? `Saved ${questions.length} question${questions.length === 1 ? "" : "s"}.` : "Questions cleared.";
         } else {
           const outcome = form.get("outcome") ?? "";
           if (outcome !== "" && !(outcome in INTERVIEW_OUTCOMES)) return send(res, 400, errorPage(page("job"), 400, "Unknown outcome."));
@@ -989,7 +1008,7 @@ export function createApp(state: AppState): App {
         const insights = computeInsights(histories, { staleDays: state.config.staleDays });
         const yields = sourceYields(watchedSources(state.config), state.store.listingJobs(), histories, { alertScore: state.config.alertScore });
         const reads = state.store.requirementReads().map((r) => ({ ...r, requirements: readRequirements(r.output) }));
-        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, resumeText()), { rows: yields, alertScore: state.config.alertScore }));
+        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, resumeText()), { rows: yields, alertScore: state.config.alertScore }, questionBank(state.store.allInterviews())));
       },
     },
     {
@@ -1001,7 +1020,8 @@ export function createApp(state: AppState): App {
           const d = jobDeadline(j);
           return d ? [{ jobId: j.id, title: j.title, company: j.company, date: d.date, url: j.url }] : [];
         });
-        res.end(followUpsIcs(state.store.followUps(), Date.now(), state.store.allInterviews(), applyBy));
+        const decideBy = state.store.offers().flatMap((o) => (o.deadline && o.stage === "offer" ? [{ jobId: o.jobId, title: o.title, company: o.company, date: o.deadline, url: state.store.getJob(o.jobId)?.url ?? "" }] : []));
+        res.end(followUpsIcs(state.store.followUps(), Date.now(), state.store.allInterviews(), applyBy, decideBy));
       },
     },
     {
