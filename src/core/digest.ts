@@ -1,6 +1,7 @@
 // The daily digest: what needs attention today, from data the app already has. Pure functions;
 // the server and CLI pass in the store's lists.
 
+import { closeout, type Closeout } from "./closeout.ts";
 import type { AppHistory } from "./insights.ts";
 import { computeInsights } from "./insights.ts";
 import type { JobRecord } from "./types.ts";
@@ -54,6 +55,8 @@ export interface Digest {
   boards: BoardProblem[];
   /** Applications whose posting was edited or listed again since it was last looked at. */
   changed: ChangedPosting[];
+  /** Live applications left to withdraw after accepting an offer; they are not chased elsewhere. */
+  closeout: Closeout | undefined;
 }
 
 export interface DigestInput {
@@ -93,6 +96,8 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
   const today = localDay(new Date(now));
   const toApply = waitingToApply(input.tracked, input.histories, { now, today, peopleAt: input.peopleAt });
   const queued = new Set(toApply.map((w) => w.job.id));
+  const leftover = closeout(input.histories, now);
+  const leaving = new Set(leftover?.others.map((h) => h.jobId));
   const matches = input.open.filter((j) => !j.stage && !j.score?.blocked && (j.score?.total ?? -1) >= input.alertScore);
   const newMatches = matches.filter((j) => j.firstSeen >= since).sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0));
   const fresh = new Set(newMatches.map((j) => j.id));
@@ -108,9 +113,10 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
     toApply,
     newMatches,
     closing,
-    followUpsDue: input.followUps.filter((f) => f.date <= today && !queued.has(f.jobId)),
-    quiet: nudges(input.histories, { now, staleDays: input.staleDays }),
-    stale: computeInsights(input.histories, { now, staleDays: input.staleDays }).stale,
+    followUpsDue: input.followUps.filter((f) => f.date <= today && !queued.has(f.jobId) && !leaving.has(f.jobId)),
+    quiet: nudges(input.histories, { now, staleDays: input.staleDays }).filter((n) => !leaving.has(n.history.jobId)),
+    stale: computeInsights(input.histories, { now, staleDays: input.staleDays }).stale.filter((h) => !leaving.has(h.jobId)),
+    closeout: leftover,
     closedTracked: input.tracked.filter((j) => j.closedAt !== null && j.closedAt >= since && j.duplicateOf === null),
     // A finished assessment is no longer ahead, even before its due time.
     interviewsSoon: input.interviews.filter((i) => !(i.kind === "assessment" && i.outcome)),
@@ -127,12 +133,13 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
 
 export const digestEmpty = (d: Digest) =>
   !d.newMatches.length && !d.followUpsDue.length && !d.quiet.length && !d.stale.length && !d.closedTracked.length && !d.interviewsSoon.length &&
-  !d.offerDeadlines.length && !d.awaitingOutcome.length && !d.boards.length && !d.toApply.length && !d.changed.length && !d.closing.length;
+  !d.offerDeadlines.length && !d.awaitingOutcome.length && !d.boards.length && !d.toApply.length && !d.changed.length && !d.closing.length && !d.closeout;
 
 /** A desktop notification for the digest; undefined when there is nothing to say. */
 export function digestNotice(d: Digest, url?: string): Notice | undefined {
   if (digestEmpty(d)) return undefined;
   const parts = [
+    d.closeout ? `${d.closeout.others.length} application${d.closeout.others.length === 1 ? "" : "s"} to withdraw` : "",
     d.offerDeadlines.length ? `${d.offerDeadlines.length} offer deadline${d.offerDeadlines.length === 1 ? "" : "s"}` : "",
     d.interviewsSoon.length ? `${d.interviewsSoon.length} interview${d.interviewsSoon.length === 1 ? "" : "s"} this week` : "",
     d.newMatches.length ? `${d.newMatches.length} new match${d.newMatches.length === 1 ? "" : "es"}` : "",
@@ -164,6 +171,7 @@ export function digestText(d: Digest): string {
   if (digestEmpty(d)) return `Nothing needs you since ${localStamp(new Date(d.since)).replace("T", " ")}.${d.week.goal ? ` This week: ${d.week.applied} of ${d.week.goal} applications.` : ""}`;
   const out: string[] = [];
   const section = (title: string, rows: string[]) => rows.length && out.push(`${title} (${rows.length})`, ...rows.slice(0, 15).map((r) => `  ${r}`), "");
+  section("To withdraw after accepting an offer", (d.closeout?.others ?? []).map((h) => `${h.title} — ${h.company}  #${h.jobId}`));
   section("Offer deadlines", d.offerDeadlines.map((o) => `${o.deadline}  ${o.title} — ${o.company}  #${o.jobId}`));
   section("Interviews this week", d.interviewsSoon.map((i) => `${whenLabel(i)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}${d.overlapping.has(i.id) ? "  (overlaps another)" : ""}`));
   section("Changed since you applied", d.changed.map((c) => `${c.title} — ${c.company}  #${c.jobId}: ${c.summary}`));

@@ -2,6 +2,7 @@
 
 import { END_STAGES, REJECTION_REASONS, daysToRejection, reachedBeforeEnd, type Endings, type Rejection } from "../core/outcomes.ts";
 import { canFollowUp, followUpDraft } from "../core/cadence.ts";
+import { WITHDRAWN_NOTE, withdrawalDraft, type Closeout } from "../core/closeout.ts";
 import { referralNote, type Connection } from "../core/contacts.ts";
 import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applications.ts";
 import type { ImportOutcome } from "../db/store.ts";
@@ -370,12 +371,15 @@ export function todayPage(ctx: PageContext, d: Digest, days: number, senderName?
   <div><b>${d.closedTracked.length}</b><span>saved jobs closed</span></div>
   <div><b>${d.quiet.length}</b><span>quiet applications</span></div>
   <div><b>${d.stale.length}</b><span>likely ghosted</span></div>
+  ${d.closeout ? html`<div><b>${d.closeout.others.length}</b><span>to withdraw</span></div>` : ""}
 </section>
 <div class="tabs">${choices.map(([n, label]) => html`<a class="tab ${n === days ? "on" : ""}" href="/today?days=${n}">${label}</a>`)}</div>
 ${w.goal ? html`<div class="goal"><progress max="${w.goal}" value="${Math.min(w.applied, w.goal)}"></progress> <span class="muted small">${w.applied >= w.goal ? "Weekly goal reached." : `${w.goal - w.applied} more application${w.goal - w.applied === 1 ? "" : "s"} to reach this week's goal.`}</span></div>` : ""}
 <form method="post" action="/goal" class="inline small">${csrfField(ctx)}<label class="small">Weekly goal <input type="number" name="weeklyGoal" min="0" max="200" value="${w.goal}" class="narrow"></label> <button class="small ghost">Save</button> <span class="muted small">applications from Monday; 0 hides it</span></form>
 <p class="muted small">Heard back from an employer? <a href="/pipeline#mail">Update from their email</a>.</p>
 ${digestEmpty(d) ? html`<p class="empty">Nothing needs you. New matches show up here after a refresh.</p>` : ""}
+${d.closeout ? html`<section class="panel"><h2>Close out your other applications <span class="count">${d.closeout.others.length}</span></h2>
+  <p>You accepted ${jobLink(d.closeout.accepted.jobId, d.closeout.accepted.title, d.closeout.accepted.company)}. <a href="/pipeline#closeout">Withdraw from the rest on Pipeline</a>.</p></section>` : ""}
 ${d.offerDeadlines.length ? html`<section class="panel"><h2>Offer deadlines <span class="count">${d.offerDeadlines.length}</span></h2>
   <table class="list compact">${d.offerDeadlines.map((o) => html`<tr><td class="nowrap">${o.deadline}</td><td>${jobLink(o.jobId, o.title, o.company)}</td><td class="muted nowrap">${usd(o.base)} base</td></tr>`)}</table>
   <p class="muted small"><a href="/pipeline">Compare offers on Pipeline</a>.</p></section>` : ""}
@@ -1411,6 +1415,18 @@ function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undef
   <p class="muted small">Usual year is base, bonus and equity; first year adds one-time payments. Filed wages are the employer's certified LCA filings for similar titles.</p></section>`;
 }
 
+/** The applications still live after an acceptance, each with a note to send and a button to record it. */
+function closeoutPanel(ctx: PageContext, c: Closeout | undefined, senderName?: string): Raw | string {
+  if (!c) return "";
+  return html`<section class="panel" id="closeout"><h2>Close out your other applications <span class="count">${c.others.length}</span></h2>
+  <p>You accepted <a href="/job/${c.accepted.jobId}">${c.accepted.title}</a> <span class="muted">· ${c.accepted.company}</span>. These were still open when you did.</p>
+  <table class="list compact">${c.others.map((h) => html`<tr><td><a href="/job/${h.jobId}">${h.title}</a> <span class="muted">· ${h.company}</span>
+    <details><summary class="small">${h.stage === "offer" ? "Note declining the offer" : "Withdrawal note"}</summary><textarea readonly rows="11">${withdrawalDraft(h, senderName)}</textarea></details></td>
+    <td class="muted nowrap">${STAGE_LABELS[h.stage]}</td>
+    <td class="nowrap"><form method="post" action="/job/${h.jobId}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="stage" value="withdrawn"><input type="hidden" name="note" value="${WITHDRAWN_NOTE}"><input type="hidden" name="back" value="/pipeline#closeout"><button class="small">Mark withdrawn</button></form></td></tr>`)}</table>
+  <p class="muted small">Copy each note, send it yourself, then mark it withdrawn. The app never sends anything for you.</p></section>`;
+}
+
 /** Where to paste an employer's email; nothing is saved until the reading is confirmed. */
 function mailPanel(ctx: PageContext): Raw {
   return html`<details class="panel" id="mail"><summary>Update from an employer's email</summary>
@@ -1503,9 +1519,12 @@ export function pipelinePage(
   byStage: Map<Stage, JobRecord[]>,
   due: { job: JobRecord; nextActionAt: string }[],
   offers: { offer: OfferRow; pay: PayBenchmark | null | undefined }[] = [],
+  closing?: Closeout,
+  senderName?: string,
 ): string {
   const closedStages: Stage[] = ["accepted", "rejected", "withdrawn", "ghosted"];
   const body = html`
+${closeoutPanel(ctx, closing, senderName)}
 ${offersPanel(offers)}
 <p class="muted small">Export: <a href="/export/follow-ups.ics">follow-up dates (.ics)</a> · <a href="/export/applications.csv">applications (.csv)</a> · <a href="/references">References</a></p>
 ${mailPanel(ctx)}

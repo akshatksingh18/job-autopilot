@@ -1,6 +1,7 @@
 // Local web UI. Binds to 127.0.0.1 only, checks Host (DNS rebinding) and Origin plus a per-process
 // token on every POST, and renders posting text as escaped text, never as HTML.
 
+import { closeout } from "../core/closeout.ts";
 import { isReferralAsk, parseContactsAny, referralAskNote } from "../core/contacts.ts";
 import { preApplyChecks, type Check } from "../core/preapply.ts";
 import { addDays, dayOf, localDay } from "../core/day.ts";
@@ -1205,7 +1206,8 @@ export function createApp(state: AppState): App {
           return job ? (payBenchmark(job, state.store.lcaGroups(job.company, state.config.employerAliases)) ?? null) : undefined;
         };
         const offers = state.store.offers().map((o) => ({ offer: o, pay: pay(o) }));
-        send(res, 200, pipelinePage(page("pipeline"), byStage, due, offers));
+        const closing = closeout(state.store.applicationHistories());
+        send(res, 200, pipelinePage(page("pipeline"), byStage, due, offers, closing, senderName()));
       },
     },
     {

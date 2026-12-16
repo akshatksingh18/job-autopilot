@@ -1066,3 +1066,17 @@ test("what a recruiter says is kept from the call sheet and used on the job page
   await post(`/job/${job.id}/told`, { csrf });
   assert.equal(store.said(job.id), undefined);
 });
+
+test("after accepting an offer, Pipeline lists the other live applications to withdraw", async () => {
+  const [first, second] = store.listJobs({ includeInactive: true, stages: ["new", "saved", "applying", "applied", "screening", "interviewing", "offer", "accepted", "rejected"] }).map((j) => j.id);
+  store.setStage(second!, "applied");
+  store.setStage(first!, "accepted");
+  const pipeline = await (await fetch(`${base}/pipeline`)).text();
+  assert.match(pipeline, /Close out your other applications/);
+  assert.match(pipeline, /please withdraw my application/);
+  assert.match(await (await fetch(`${base}/today`)).text(), /href="\/pipeline#closeout"/);
+  const res = await post(`/job/${second}/stage`, { csrf, stage: "withdrawn", note: "Withdrawn after accepting another offer", back: "/pipeline#closeout" }, { origin: base });
+  assert.equal(res.headers.get("location"), "/pipeline#closeout");
+  assert.equal(store.application(second!)?.stage, "withdrawn");
+  assert.doesNotMatch(await (await fetch(`${base}/pipeline`)).text(), new RegExp(`action="/job/${second}/stage"`));
+});

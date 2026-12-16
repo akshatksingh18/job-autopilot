@@ -90,6 +90,11 @@ What the app does once an application gets a reply. The rest of the feature set 
   polite counter-offer email that may use only the offer, those figures and the user's stated
   priorities; other numbers, or a draft that leaves out the ask, are flagged. It needs no resume,
   never names another employer and is never sent by the app.
+- **Closing out (no Claude):** once an application is marked accepted, Pipeline lists the others
+  sent before then that are still applied, screening, interviewing or at offer, offers first, each
+  with a note to copy that withdraws or declines without naming the accepted employer, and a
+  button that records it as withdrawn. Today and the digest count what is left and stop nudging
+  those applications. The list ends when it is empty, or 90 days after the acceptance.
 
 ## References
 
