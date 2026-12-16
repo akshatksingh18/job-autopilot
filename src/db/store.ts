@@ -1,5 +1,6 @@
 // SQLite storage (node:sqlite). One file, no server; schema migrations run on open.
 
+import type { Rejection, RejectionReason } from "../core/outcomes.ts";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { addDays, dayOf } from "../core/day.ts";
 import { IMPORT_NOTE, IMPORT_UNDATED_NOTE, linkKey, samePlace, splitDedupeKey, type ApplicationRow } from "../core/applications.ts";
@@ -292,6 +293,15 @@ const MIGRATIONS: string[] = [
   `,
   // Questions asked in a round, one a line.
   `alter table interviews add column asked text not null default '';`,
+  // Why a rejected application ended: the reason and the sentence that gave it.
+  `
+  create table rejections (
+    job_id integer primary key references jobs (id) on delete cascade,
+    reason text not null,
+    quote text not null default '',
+    updated_at text not null
+  );
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -1462,6 +1472,8 @@ export class Store {
           .run(jobId, stage, now, stage === "applied" ? now : null);
       }
       this.db.prepare("insert into stage_events (job_id, stage, at, note) values (?, ?, ?, ?)").run(jobId, stage, now, note ?? null);
+      // A reason belongs to a rejection; moving on from that stage (usually a mistake) drops it.
+      if (stage !== "rejected") this.db.prepare("delete from rejections where job_id = ?").run(jobId);
       if (stage !== "new" && KEEP_STAGES.includes(stage)) this.keepPosting(jobId, now);
       // Back to before applying (a mistake, or a fresh start): the next send takes a new copy.
       if (stage === "new" || stage === "saved" || stage === "applying") this.db.prepare("delete from posting_snapshots where job_id = ?").run(jobId);
@@ -1473,6 +1485,22 @@ export class Store {
           .run(due, jobId, today);
       }
     });
+  }
+
+  // ---------- Why applications ended ----------
+
+  saveRejection(jobId: number, r: Rejection, now = new Date().toISOString()): void {
+    this.db
+      .prepare(
+        `insert into rejections (job_id, reason, quote, updated_at) values (?, ?, ?, ?)
+         on conflict (job_id) do update set reason = excluded.reason, quote = excluded.quote, updated_at = excluded.updated_at`,
+      )
+      .run(jobId, r.reason, r.quote, now);
+  }
+
+  rejections(): Map<number, Rejection> {
+    const rows = this.db.prepare("select job_id, reason, quote from rejections").all() as Row[];
+    return new Map(rows.map((r) => [Number(r.job_id), { reason: String(r.reason) as RejectionReason, quote: String(r.quote) }]));
   }
 
   // ---------- Posting as applied ----------

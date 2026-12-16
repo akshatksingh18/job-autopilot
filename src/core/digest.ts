@@ -9,15 +9,27 @@ import type { Notice } from "../notify.ts";
 import { localStamp, INTERVIEW_KINDS, interviewWhen, weekProgress, type UpcomingInterview } from "./interviews.ts";
 import { nudges, type Nudge } from "./cadence.ts";
 import { daysUntil, type OfferRow } from "./offers.ts";
+import { deadlineLabel, jobDeadline } from "./deadline.ts";
 import { problemText, type BoardProblem } from "./boardhealth.ts";
 import { waitingToApply, type Waiting } from "./queue.ts";
 import { dayOf, localDay } from "./day.ts";
 import type { ChangedPosting } from "./snapshot.ts";
 
+/** Unsaved matches this close to their stated deadline are listed whatever the window. */
+const CLOSING_DAYS = 7;
+
+export interface Closing {
+  job: JobRecord;
+  date: string;
+  days: number;
+}
+
 export interface Digest {
   since: string;
   /** Open, untriaged jobs first seen since `since`, scoring at least the alert score, best first. */
   newMatches: JobRecord[];
+  /** Untriaged matches whose stated deadline is within a week, soonest first, apart from `newMatches`. */
+  closing: Closing[];
   /** Saved or started jobs left unapplied, best first. */
   toApply: Waiting[];
   /** Follow-ups dated today or earlier, apart from jobs already under `toApply`. */
@@ -77,12 +89,21 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
   const today = localDay(new Date(now));
   const toApply = waitingToApply(input.tracked, input.histories, { now, today, peopleAt: input.peopleAt });
   const queued = new Set(toApply.map((w) => w.job.id));
+  const matches = input.open.filter((j) => !j.stage && !j.score?.blocked && (j.score?.total ?? -1) >= input.alertScore);
+  const newMatches = matches.filter((j) => j.firstSeen >= since).sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0));
+  const fresh = new Set(newMatches.map((j) => j.id));
+  const closing = matches
+    .flatMap((job) => {
+      const deadline = fresh.has(job.id) ? undefined : jobDeadline(job);
+      const days = deadline ? daysUntil(deadline.date, input.today) : -1;
+      return deadline && days >= 0 && days <= CLOSING_DAYS ? [{ job, date: deadline.date, days }] : [];
+    })
+    .sort((a, b) => a.days - b.days || (b.job.score?.total ?? 0) - (a.job.score?.total ?? 0));
   return {
     since,
     toApply,
-    newMatches: input.open
-      .filter((j) => !j.stage && j.firstSeen >= since && !j.score?.blocked && (j.score?.total ?? -1) >= input.alertScore)
-      .sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0)),
+    newMatches,
+    closing,
     followUpsDue: input.followUps.filter((f) => f.date <= today && !queued.has(f.jobId)),
     quiet: nudges(input.histories, { now, staleDays: input.staleDays }),
     stale: computeInsights(input.histories, { now, staleDays: input.staleDays }).stale,
@@ -100,7 +121,7 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
 
 export const digestEmpty = (d: Digest) =>
   !d.newMatches.length && !d.followUpsDue.length && !d.quiet.length && !d.stale.length && !d.closedTracked.length && !d.interviewsSoon.length &&
-  !d.offerDeadlines.length && !d.awaitingOutcome.length && !d.boards.length && !d.toApply.length && !d.changed.length;
+  !d.offerDeadlines.length && !d.awaitingOutcome.length && !d.boards.length && !d.toApply.length && !d.changed.length && !d.closing.length;
 
 /** A desktop notification for the digest; undefined when there is nothing to say. */
 export function digestNotice(d: Digest, url?: string): Notice | undefined {
@@ -109,6 +130,7 @@ export function digestNotice(d: Digest, url?: string): Notice | undefined {
     d.offerDeadlines.length ? `${d.offerDeadlines.length} offer deadline${d.offerDeadlines.length === 1 ? "" : "s"}` : "",
     d.interviewsSoon.length ? `${d.interviewsSoon.length} interview${d.interviewsSoon.length === 1 ? "" : "s"} this week` : "",
     d.newMatches.length ? `${d.newMatches.length} new match${d.newMatches.length === 1 ? "" : "es"}` : "",
+    d.closing.length ? `${d.closing.length} match${d.closing.length === 1 ? "" : "es"} closing soon` : "",
     d.followUpsDue.length ? `${d.followUpsDue.length} follow-up${d.followUpsDue.length === 1 ? "" : "s"} due` : "",
     d.toApply.length ? `${d.toApply.length} saved job${d.toApply.length === 1 ? "" : "s"} to apply to` : "",
     d.closedTracked.length ? `${d.closedTracked.length} saved job${d.closedTracked.length === 1 ? "" : "s"} closed` : "",
@@ -122,6 +144,7 @@ export function digestNotice(d: Digest, url?: string): Notice | undefined {
     ...d.offerDeadlines.slice(0, 1).map((o) => `Offer deadline ${o.deadline}: ${o.company}`),
     ...d.interviewsSoon.slice(0, 2).map((i) => `${interviewWhen(i.at)}: ${INTERVIEW_KINDS[i.kind]}, ${i.company}`),
     ...d.changed.slice(0, 1).map((c) => `Posting changed: ${c.title} — ${c.company}`),
+    ...d.closing.slice(0, 1).map((c) => `${deadlineLabel(c.days)}: ${c.job.title} — ${c.job.company}`),
     ...d.followUpsDue.slice(0, 2).map((f) => `Follow up: ${f.title} — ${f.company}`),
     ...d.newMatches.slice(0, 2).map((j) => `${j.score?.total ?? "–"} · ${j.title} — ${j.company}`),
     ...d.toApply.slice(0, 1).map((w) => `Apply: ${w.job.title} — ${w.job.company}`),
@@ -140,6 +163,7 @@ export function digestText(d: Digest): string {
   section("Changed since you applied", d.changed.map((c) => `${c.title} — ${c.company}  #${c.jobId}: ${c.summary}`));
   section("Follow-ups due", d.followUpsDue.map((f) => `${f.date}  ${f.title} — ${f.company}  #${f.jobId}`));
   section("New matches", d.newMatches.map((j) => `${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company}  #${j.id}`));
+  section("Closing soon, not saved", d.closing.map((c) => `${c.date}  ${c.job.title} — ${c.job.company}  #${c.job.id}`));
   section("Saved, not applied yet", d.toApply.map((w) => `${w.days}d waiting  ${w.job.title} — ${w.job.company}  #${w.job.id}`));
   section("Quiet applications", d.quiet.map((n) => `${n.quietDays}d quiet  ${n.history.title} — ${n.history.company}  #${n.history.jobId}`));
   section("Saved jobs that closed", d.closedTracked.map((j) => `${j.title} — ${j.company}  #${j.id}`));

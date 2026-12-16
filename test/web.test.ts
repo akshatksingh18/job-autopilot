@@ -685,3 +685,25 @@ test("questions asked in an interview are kept, shown before the next round and 
   assert.equal((await post(`/job/${id + 999}/interviews/${iv}`, { csrf, action: "questions", asked: "x" }, { origin: base })).status, 404);
   store.removeInterview(id, iv);
 });
+
+test("a rejection's reason is read from the message and shown on the job and Insights", async () => {
+  const [job] = store.listJobs({ text: "Data Scientist", includeInactive: true });
+  const id = job!.id;
+  const send = (body: Record<string, string>) => post(`/job/${id}/rejection`, { csrf, ...body }, { origin: base });
+  store.setStage(id, "applied");
+  assert.equal((await send({ reason: "pay" })).status, 400, "not rejected yet");
+  store.setStage(id, "rejected");
+  const page = async (path: string) => (await fetch(`${base}${path}`)).text();
+  assert.match(await page(`/job/${id}`), /Why it ended[\s\S]*rejected the day you applied/);
+  assert.match(await page("/insights"), /Where applications end[\s\S]*No reason recorded yet/);
+  assert.equal((await send({ reason: "auto" })).status, 400, "nothing to read");
+  assert.equal((await send({ reason: "nope", message: "x" })).status, 400);
+  assert.equal((await send({ reason: "auto", message: "Dear <Sam>. We went with other <b>candidates</b> and other candidates." })).status, 303);
+  assert.equal(store.rejections().get(id)?.reason, "others");
+  assert.doesNotMatch(store.rejections().get(id)!.quote, /Dear/);
+  assert.match(await page(`/job/${id}`), /Went with other candidates/);
+  assert.match(await page("/insights"), /Reasons given for rejections[\s\S]*Went with other candidates/);
+  assert.equal((await send({ reason: "pay", message: "We went with other candidates." })).status, 303);
+  assert.deepEqual(store.rejections().get(id), { reason: "pay", quote: "" });
+  store.setStage(id, "new");
+});

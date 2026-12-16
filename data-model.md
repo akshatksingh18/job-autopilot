@@ -12,6 +12,8 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
 - `posting_snapshots`: one per sent application: title, location, description, source workplace
   and pay as they read when kept, when, and the signature last marked seen; removed if the job goes
   back to before applying.
+- `rejections`: one per rejected job: the reason key, the sentence of the message that gave it
+  (never the whole message) and updated time; dropped when the stage changes.
 - `searches`: saved searches (spec as JSON).
 - `fetch_runs`: one row per listing fetch with its outcome; drives feed rate limits, board health
   and the Sources page. Board health is computed on each view; nothing extra is stored.

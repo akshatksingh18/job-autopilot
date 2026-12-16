@@ -114,3 +114,22 @@ test("a follow-up draft fits the stage and is signed when a name is known", () =
   assert.match(applied, /Thank you,\nSam Example$/);
   assert.match(followUpDraft({ stage: "screening", title: "ML Engineer", company: "Globex", appliedAt: null }), /next step[\s\S]*Thank you,$/);
 });
+
+test("unsaved matches closing within a week are listed, unless already listed as new", () => {
+  const closes = (id: number, date: string, extra: object = {}) =>
+    record({ title: `Role ${id}`, descriptionText: `Apply by ${date}.` }, { id, firstSeen: daysAgo(5), score: score(80), ...extra });
+  const open = [
+    closes(1, "June 20, 2026"),
+    closes(2, "June 15, 2026"),
+    closes(3, "June 30, 2026"),
+    closes(4, "June 14, 2026"),
+    closes(5, "June 17, 2026", { stage: "saved" }),
+    closes(6, "June 17, 2026", { score: score(40) }),
+    closes(7, "June 17, 2026", { firstSeen: daysAgo(0.5) }),
+  ];
+  const d = buildDigest({ ...input, open, tracked: [], followUps: [], histories: [] }, daysAgo(1), NOW);
+  assert.deepEqual(d.closing.map((c) => [c.job.id, c.days]), [[2, 0], [1, 5]]);
+  assert.deepEqual(d.newMatches.map((j) => j.id), [7]);
+  assert.match(digestNotice(d)?.title ?? "", /2 matches closing soon/);
+  assert.match(digestText(d), /Closing soon, not saved \(2\)\n {2}2026-06-15 {2}Role 2/);
+});

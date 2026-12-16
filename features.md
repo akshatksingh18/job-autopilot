@@ -88,7 +88,9 @@ signing in to job sites for the user, and solving captchas.
 - **Today page (daily digest):** what needs attention, for the past day, three days or week:
   offer deadlines in the coming week, interviews from today to a week ahead, past interviews from
   the last two weeks with no outcome yet (with a reminder that a thank-you note is the user's to
-  send), follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), open jobs
+  send), follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), older
+  untriaged matches whose stated deadline is within 7 days (whatever the window, with the same
+  buttons), open jobs
   saved for 3+ days or started 1+ day and not yet applied to (below), saved or
   in-progress jobs whose posting closed, quiet applications that merit a nudge (applied 7+ days,
   screening 7+, interviewing 5+ days unchanged, with a one-line suggestion each: first or second
@@ -141,8 +143,9 @@ signing in to job sites for the user, and solving captchas.
   work authorisation and years asked, the kept text), and Today and the digest list live
   applications until marked "Seen". Reformatting is ignored. An application already sent when
   its posting was first kept is compared from that day, which the page states.
-- **Interviews, offers and negotiation:** rounds with outcomes and the questions asked, offer
-  comparison and a reasoned counter; see [interviews-offers.md](interviews-offers.md).
+- **Interviews, offers, negotiation and rejections:** rounds with outcomes and the questions asked,
+  offer comparison, a reasoned counter and why applications end; see
+  [interviews-offers.md](interviews-offers.md).
 - **Companies and people:** referral contacts, your history with an employer, the Companies and
   company pages and boards worth watching; see [companies.md](companies.md).
 - **Pipeline:** stages saved → applying → applied → screening → interviewing → offer, plus outcomes

@@ -39,6 +39,7 @@ import { computeInsights } from "../core/insights.ts";
 import { sourceYields, type WatchedSource } from "../core/sourceyield.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
 import { askedBefore, parseQuestions, questionBank } from "../core/debrief.ts";
+import { endings, isRejectionReason, readRejection } from "../core/outcomes.ts";
 import { aliasFor } from "../db/store.ts";
 import { companyKeys, companyView } from "../core/company.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
@@ -435,6 +436,7 @@ export function createApp(state: AppState): App {
             interviews: state.store.interviews(job.id),
             asked: askedFor(job),
             offer: state.store.offer(job.id),
+            rejection: state.store.rejections().get(job.id),
             counter: counterFor(job)?.plan,
             history: companyHistory(state.store.companyApplications(job, state.config.employerAliases)),
             checks: checksFor(job),
@@ -446,6 +448,24 @@ export function createApp(state: AppState): App {
             unwatchedFeed: FEED_SOURCES.includes(job.source) && !watchChecker(watchedNames(), state.config.employerAliases)(job.company),
           }),
         );
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/rejection$/,
+      fn: ({ res, form }, m) => {
+        const id = Number(m[1]);
+        if (state.store.application(id)?.stage !== "rejected") return send(res, 400, errorPage(page("job"), 400, "Set the stage to Rejected first."));
+        const chosen = form.get("reason") ?? "";
+        const message = (form.get("message") ?? "").trim();
+        const read = readRejection(message);
+        if (chosen === "auto" ? !message : !isRejectionReason(chosen)) {
+          return send(res, 400, errorPage(page("job"), 400, "Pick a reason, or paste the message to read it from."));
+        }
+        // With a chosen reason the sentence is kept only when it says the same thing.
+        const rejection = isRejectionReason(chosen) ? { reason: chosen, quote: read.reason === chosen ? read.quote : "" } : read;
+        state.store.saveRejection(id, rejection);
+        redirect(res, `/job/${id}#ending`);
       },
     },
     {
@@ -1008,7 +1028,7 @@ export function createApp(state: AppState): App {
         const insights = computeInsights(histories, { staleDays: state.config.staleDays });
         const yields = sourceYields(watchedSources(state.config), state.store.listingJobs(), histories, { alertScore: state.config.alertScore });
         const reads = state.store.requirementReads().map((r) => ({ ...r, requirements: readRequirements(r.output) }));
-        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, resumeText()), { rows: yields, alertScore: state.config.alertScore }, questionBank(state.store.allInterviews())));
+        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, resumeText()), { rows: yields, alertScore: state.config.alertScore }, questionBank(state.store.allInterviews()), endings(histories, state.store.rejections())));
       },
     },
     {

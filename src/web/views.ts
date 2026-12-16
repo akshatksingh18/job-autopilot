@@ -1,5 +1,6 @@
 // Server-rendered pages. Plain layout: neutral surfaces, one accent, data shown as bars and badges.
 
+import { END_STAGES, REJECTION_REASONS, daysToRejection, reachedBeforeEnd, type Endings, type Rejection } from "../core/outcomes.ts";
 import { canFollowUp, followUpDraft } from "../core/cadence.ts";
 import { referralNote, type Connection } from "../core/contacts.ts";
 import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applications.ts";
@@ -250,6 +251,7 @@ export function todayPage(ctx: PageContext, d: Digest, days: number, senderName?
   <div><b>${d.interviewsSoon.length}</b><span>interviews this week</span></div>
   <div><b>${d.followUpsDue.length}</b><span>follow-ups due</span></div>
   <div><b>${d.newMatches.length}</b><span>new matches</span></div>
+  ${d.closing.length ? html`<div><b>${d.closing.length}</b><span>closing soon</span></div>` : ""}
   <div><b>${d.toApply.length}</b><span>saved, to apply</span></div>
   <div><b>${d.closedTracked.length}</b><span>saved jobs closed</span></div>
   <div><b>${d.quiet.length}</b><span>quiet applications</span></div>
@@ -274,6 +276,8 @@ ${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span c
 ${d.newMatches.length ? html`<section class="panel"><h2>New matches <span class="count">${d.newMatches.length}</span></h2>
   <table class="list compact">${d.newMatches.slice(0, 25).map((j) => html`<tr><td>${scoreBar(j.score)}</td><td class="full">${jobLink(j.id, j.title, j.company)}</td><td>${visaBadge(j)}</td><td class="nowrap">${stageButtons(ctx, j, "/today")}</td></tr>`)}</table>
   ${d.newMatches.length > 25 ? html`<p class="muted small">${d.newMatches.length - 25} more in the <a href="/">Inbox</a>.</p>` : ""}</section>` : ""}
+${d.closing.length ? html`<section class="panel"><h2>Closing soon, not saved <span class="count">${d.closing.length}</span></h2>
+  <table class="list compact">${d.closing.slice(0, 25).map((c) => html`<tr><td>${scoreBar(c.job.score)}</td><td class="full">${jobLink(c.job.id, c.job.title, c.job.company)}</td><td class="muted nowrap">${deadlineLabel(c.days)} · ${c.date}</td><td class="nowrap">${stageButtons(ctx, c.job, "/today")}</td></tr>`)}</table></section>` : ""}
 ${d.toApply.length ? html`<section class="panel"><h2>Saved, not applied yet <span class="count">${d.toApply.length}</span></h2>
   <table class="list compact">${d.toApply.slice(0, 25).map((w) => html`<tr><td>${scoreBar(w.job.score)}</td><td>${jobLink(w.job.id, w.job.title, w.job.company)}<div class="muted small">${STAGE_LABELS[w.job.stage ?? "saved"]} ${w.days} day${w.days === 1 ? "" : "s"}${w.listedDays === null ? "" : ` · posted ${w.listedDays === 0 ? "today" : `${w.listedDays} day${w.listedDays === 1 ? "" : "s"} ago`}`}${w.remindedFor ? ` · reminder ${w.remindedFor}` : ""}</div></td><td class="muted small">${w.advice}</td>
     <td class="nowrap"><a href="${safeUrl(w.job.applyUrl ?? w.job.url)}" target="_blank" rel="noopener noreferrer" class="small">Apply page</a>
@@ -309,6 +313,7 @@ export interface JobData {
   interviews: Interview[];
   asked: AskedBefore;
   offer: Offer | undefined;
+  rejection: Rejection | undefined;
   /** The reasoned counter for the offer, when there is one. */
   counter: CounterPlan | undefined;
   history: CompanyHistory;
@@ -326,6 +331,28 @@ export interface JobData {
 }
 
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+
+function endingSection(ctx: PageContext, d: JobData): Raw | string {
+  if (d.application?.stage !== "rejected") return "";
+  const history = { stage: d.application.stage, appliedAt: d.application.appliedAt, events: d.events };
+  const days = daysToRejection(history);
+  const r = d.rejection;
+  return html`<h3 id="ending">Why it ended</h3>
+    <p class="small">${END_STAGES[reachedBeforeEnd(history)]}${days === null ? "" : ` · rejected ${days === 0 ? "the day you applied" : `${days} day${days === 1 ? "" : "s"} after applying`}`}${r ? html` · <b>${REJECTION_REASONS[r.reason]}</b>` : ""}</p>
+    ${r?.quote ? html`<ul class="quotes"><li>“${r.quote}”</li></ul>` : ""}
+    <details ${raw(r ? "" : "open")}><summary class="small">${r ? "Change the reason" : "Record the reason"}</summary>
+    <form method="post" action="/job/${d.job.id}/rejection" class="stack">
+      ${csrfField(ctx)}
+      <label>Reason
+        <select name="reason">
+          <option value="auto">Read it from the message below</option>
+          ${Object.entries(REJECTION_REASONS).map(([key, label]) => html`<option value="${key}" ${raw(r?.reason === key ? "selected" : "")}>${label}</option>`)}
+        </select></label>
+      <label>Their message <textarea name="message" rows="4"></textarea></label>
+      <p class="muted small">Only the sentence that gives the reason is kept.</p>
+      <button>Save reason</button>
+    </form></details>`;
+}
 
 function offerSection(ctx: PageContext, d: JobData): Raw | string {
   const o = d.offer;
@@ -887,6 +914,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
         <label>Note for this change <input name="note" maxlength="500"></label>
         <button>Update stage</button>
       </form>
+      ${endingSection(ctx, d)}
       <form method="post" action="/job/${j.id}/notes" class="stack">
         ${csrfField(ctx)}
         <label>Next follow-up <input type="date" name="nextActionAt" value="${d.application?.nextActionAt?.slice(0, 10) ?? ""}"></label>
@@ -1184,6 +1212,22 @@ function yieldPanel(rows: SourceYield[], alertScore: number) {
 </section>`;
 }
 
+function endingsPanel(e: Endings): Raw | string {
+  if (!e.byStage.some((s) => s.rejected || s.ghosted || s.withdrawn)) return "";
+  return html`<section class="panel" id="endings"><h2>Where applications end</h2>
+  ${e.notes.map((n) => html`<p class="small">${n}</p>`)}
+  <table class="list compact"><tr><th></th><th>Rejected</th><th>No response</th><th>Withdrawn</th></tr>
+  ${e.byStage.map((s) => html`<tr><td>${s.label}</td><td>${s.rejected}</td><td>${s.ghosted}</td><td>${s.withdrawn}</td></tr>`)}</table>
+  ${e.byReason.length
+    ? html`<h3>Reasons given for rejections</h3><table class="list compact"><tr><th>Reason</th><th>Rejections</th><th>Before any screen</th></tr>
+      ${e.byReason.map((r) => html`<tr><td>${r.label}</td><td>${r.count}</td><td>${r.beforeScreen}</td></tr>`)}</table>`
+    : ""}
+  ${e.unrecorded.length
+    ? html`<p class="muted small">No reason recorded yet: ${e.unrecorded.slice(0, 8).map((u, i) => html`${i ? " · " : ""}<a href="/job/${u.jobId}#ending">${u.company}</a>`)}${e.unrecorded.length > 8 ? ` and ${e.unrecorded.length - 8} more` : ""}.</p>`
+    : ""}
+  </section>`;
+}
+
 function questionsPanel(rows: AskedQuestion[]): Raw | string {
   if (!rows.length) return "";
   return html`<section class="panel" id="questions"><h2>Questions you have been asked <span class="count">${rows.length}</span></h2>
@@ -1193,7 +1237,7 @@ function questionsPanel(rows: AskedQuestion[]): Raw | string {
 </section>`;
 }
 
-export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps, yields: { rows: SourceYield[]; alertScore: number }, questions: AskedQuestion[]): string {
+export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps, yields: { rows: SourceYield[]; alertScore: number }, questions: AskedQuestion[], ended: Endings): string {
   const applied = d.funnel[0]?.count ?? 0;
   const maxWeek = Math.max(1, ...d.weekly.map((w) => w.count));
   const body = html`
@@ -1214,6 +1258,7 @@ export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, g
   </section>
 </div>
 ${yieldPanel(yields.rows, yields.alertScore)}
+${endingsPanel(ended)}
 ${gapsPanel(gaps)}
 ${questionsPanel(questions)}
 <section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>

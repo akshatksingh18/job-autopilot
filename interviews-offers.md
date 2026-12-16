@@ -26,3 +26,13 @@ What the app does once an application gets a reply. The rest of the feature set 
   polite counter-offer email that may use only the offer, those figures and the user's stated
   priorities; other numbers, or a draft that leaves out the ask, are flagged. It needs no resume,
   never names another employer and is never sent by the app.
+- **Why it ended:** a rejected job's page shows the furthest round reached and the days from
+  applying, and records a reason: chosen from a list, or read from the pasted message by fixed
+  phrases (work authorisation, role filled or cancelled, experience, qualifications, location, pay,
+  other candidates), otherwise "No reason given". Only the sentence that gives the reason is kept.
+  Moving the job to another stage drops it.
+- **Where applications end (Insights):** rejected, no response and withdrawn counted by the furthest
+  round reached, rejection reasons with how many came before any screen, and rejections still
+  without a reason. From five rejections it says when 70% or more (resume and screening questions)
+  or 30% or fewer (interview preparation) came before a screen, and when three or more came within
+  two days of applying (likely an automatic filter); two citing work authorisation are noted too.
