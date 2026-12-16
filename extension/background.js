@@ -26,7 +26,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         const res = await fetch(`${origin}/api/fill/log`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-          body: JSON.stringify({ url: msg.url, filled: Number(msg.filled) || 0 }),
+          body: JSON.stringify({ url: msg.url, filled: Number(msg.filled) || 0, questions: Array.isArray(msg.questions) ? msg.questions : [] }),
           credentials: "omit",
           cache: "no-store",
         });

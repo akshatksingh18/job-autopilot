@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../extension/classify.js";
 import { fillAnswers, jobRefFromUrl } from "../src/core/apply.ts";
+import { cleanQuestions, openQuestions, pageKey } from "../src/core/formquestions.ts";
 import { normalizeProfile } from "../src/config.ts";
 
 interface Answer {
@@ -69,6 +70,40 @@ test("values come from the profile and answers match loosely but not wildly", ()
   assert.equal(F.matchAnswer("Why do you want to work at Acme?", PACK.answers)?.answer, "Because of the mission.");
   assert.equal(F.matchAnswer("What is your notice period", PACK.answers)?.answer, "Two weeks.");
   assert.equal(F.matchAnswer("Describe a project you are proud of", PACK.answers), undefined);
+});
+
+test("a location suggestion must be in the state the profile names", () => {
+  const austins = ["Austin, Minnesota, United States", "Austin, Texas, United States"];
+  assert.equal(F.chooseLocation(austins, "Austin, TX"), 1);
+  assert.equal(F.chooseLocation(austins, "Austin, Texas, USA"), 1);
+  assert.equal(F.chooseLocation(["Portland, Oregon, United States"], "Portland, ME"), -1, "a different state is worse than empty");
+  assert.equal(F.chooseLocation(["Austin, United States"], "Austin, TX"), 0, "no state to compare");
+  assert.equal(F.chooseLocation(["Washington, District of Columbia, United States"], "Washington, DC"), 0);
+  assert.equal(F.chooseLocation(["Berlin, Germany"], "Berlin, Germany"), 0);
+});
+
+test("only reusable questions are kept from a form, and answered ones drop off the list", () => {
+  const list = cleanQuestions([
+    "How did you hear about us? *",
+    "how did you hear about us",
+    "Are you willing to relocate?",
+    "First name",
+    "Gender identity",
+    "What are your salary expectations?",
+    "Have you been convicted of a felony?",
+    "Cover letter",
+    "Why?",
+    42,
+  ]);
+  assert.deepEqual(list.map((q) => q.question), ["How did you hear about us?", "Are you willing to relocate?"]);
+  assert.deepEqual(cleanQuestions("nope"), []);
+  const stored = list.map((q, i) => ({ ...q, pages: Array.from({ length: i + 1 }, (_, n) => ({ page: `p${n}`, company: null })), lastSeen: "2026-01-01T00:00:00Z", dismissed: false }));
+  assert.deepEqual(openQuestions(stored, []).map((q) => q.question), ["Are you willing to relocate?", "How did you hear about us?"]);
+  assert.deepEqual(openQuestions(stored, [{ question: "Are you willing to relocate", answer: "Yes" }]).map((q) => q.question), ["How did you hear about us?"]);
+  assert.equal(openQuestions(stored, [{ question: "Are you willing to relocate", answer: " " }]).length, 2);
+  assert.equal(pageKey("https://job-boards.greenhouse.io/acme/jobs/7?src=x"), "greenhouse:7");
+  assert.equal(pageKey("https://careers.example.com/apply?token=abc"), "careers.example.com/apply");
+  assert.equal(pageKey("javascript:alert(1)"), undefined);
 });
 
 test("only checked drafts resting on the user's own text are offered for filling", () => {

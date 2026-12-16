@@ -20,6 +20,9 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
 - `meta`: key/value settings such as `enrich_version` and `inbox_seen_at`.
 - `ai_outputs`: the latest draft per (job, kind) with its model, time and input hash.
 - `answers`: the answer bank.
+- `form_questions`: questions application forms asked that no saved answer matched: normalised
+  key, wording, the pages that asked (with the employer when the job is known), last seen and
+  turned down; at most 200.
 - `sent_materials`: what was sent per job, with a SHA-256 and the resume version's name (a name,
   not a key, so deleting a version keeps history); an update trigger makes rows permanent.
 - `resume_versions`: named resume copies for outcome tracking.

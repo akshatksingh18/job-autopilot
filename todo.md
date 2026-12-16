@@ -6,7 +6,7 @@ before the next starts.
 ## Next: form filler, step three
 
 - Workday forms (a new content-script host; account sign-in comes first, so it needs a live check
-  by the owner) and the Ashby location autocomplete.
+  by the owner).
 - Email digest to self: needs a mail endpoint and stored credentials, so it waits for the owner's
   approval of that endpoint.
 

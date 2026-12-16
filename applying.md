@@ -59,8 +59,10 @@ form filler. Everything else it does is in [features.md](features.md).
   Claude answers. It handles text fields, native selects, yes/no radios, toggle-button yes/no
   questions (Ashby) and searchable dropdowns (React Select on Greenhouse's job boards), where it
   opens the menu, picks the one matching option and types the city to search location
-  suggestions. A dropdown whose options do not clearly match (for example several "Yes, <visa>"
-  choices) is left for the user. On multi-step forms the button stays, and each press fills the
+  suggestions, including Ashby's location and country autocomplete (typed text that was never
+  picked is cleared). A city is matched within the profile's US state: if it is offered only in
+  other states, the field is left empty. A dropdown whose options do not clearly match (for example
+  several "Yes, <visa>" choices) is left for the user. On multi-step forms the button stays, and each press fills the
   step on screen. It never presses submit and never touches
   file uploads, captchas, passwords, signatures, consent boxes or voluntary self-identification
   questions (gender, race, veteran, disability and similar). The Materials page shows the pairing
@@ -68,3 +70,8 @@ form filler. Everything else it does is in [features.md](features.md).
   with a timeline note saying the form was filled and not submitted by the app.
   The result panel also shows the job's
   [Before you apply](features.md#working-the-search) checks, including "you already applied".
+- **Questions with no saved answer:** after a fill, the wording of each question nothing stored
+  could answer goes to the app (never anything typed; profile facts, self-identification, salary,
+  criminal-history and upload questions are left out). Materials lists up to 15 under the answer
+  bank, most often asked first, with the pages and employers that asked; an answer saved there
+  fills them next time, and "Not this one" keeps a question off the list (undone for all at once).

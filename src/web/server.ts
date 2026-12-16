@@ -43,6 +43,7 @@ import { askedBefore, parseQuestions, questionBank } from "../core/debrief.ts";
 import { endings, isRejectionReason, readRejection } from "../core/outcomes.ts";
 import { aliasFor } from "../db/store.ts";
 import { companyKeys, companyView } from "../core/company.ts";
+import { cleanQuestions, openQuestions, pageKey, SHOWN_LIMIT } from "../core/formquestions.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, localStamp, parseInterview, stageAfterScheduling, type InterviewOutcome } from "../core/interviews.ts";
 import {
@@ -616,6 +617,8 @@ export function createApp(state: AppState): App {
             resume: state.resume,
             resumeSource: resumeSourceInfo(await (latexOk ??= latexAvailable(state.config.resume.latexCommand))),
             bank: state.store.answerBank(),
+            asked: openQuestions(state.store.formQuestions(), state.store.answerBank()).slice(0, SHOWN_LIMIT),
+            askedDismissed: state.store.formQuestions().filter((q) => q.dismissed).length,
             versions: state.store.resumeVersions(),
           }),
         ),
@@ -636,13 +639,20 @@ export function createApp(state: AppState): App {
         if (!tokenOk(req)) return sendJson(res, 401, { error: "Pairing token missing or wrong; copy it from the Materials page." });
         const body = json && typeof json === "object" ? (json as Record<string, unknown>) : {};
         const filled = typeof body.filled === "number" && Number.isFinite(body.filled) ? Math.max(0, Math.min(500, Math.round(body.filled))) : 0;
-        const ref = jobRefFromUrl(typeof body.url === "string" ? body.url : "");
+        const address = typeof body.url === "string" ? body.url : "";
+        const ref = jobRefFromUrl(address);
         const job = ref ? state.store.jobByExternal(ref.source, ref.externalId) : undefined;
-        if (!job || filled === 0) return sendJson(res, 200, { recorded: false });
+        const from = pageKey(address);
+        const asked = from ? cleanQuestions(body.questions) : [];
+        if (asked.length) state.store.recordFormQuestions(asked, { page: from!, company: job?.company ?? null });
+        const waiting = new Set(openQuestions(state.store.formQuestions(), state.store.answerBank()).map((q) => q.key));
+        const listed = asked.filter((q) => waiting.has(q.key)).length;
+        const reply = (answer: Record<string, unknown>) => sendJson(res, 200, listed ? { ...answer, questions: listed } : answer);
+        if (!job || filled === 0) return reply({ recorded: false });
         // Filling a form means the application is under way; later stages are left alone.
-        if (job.stage && job.stage !== "saved") return sendJson(res, 200, { recorded: false, stage: job.stage });
+        if (job.stage && job.stage !== "saved") return reply({ recorded: false, stage: job.stage });
         state.store.setStage(job.id, "applying", `Form filled with the extension (${filled} field${filled === 1 ? "" : "s"}); not submitted by the app.`);
-        sendJson(res, 200, { recorded: true, stage: "applying" });
+        reply({ recorded: true, stage: "applying" });
       },
     },
     {
@@ -745,6 +755,15 @@ export function createApp(state: AppState): App {
         state.store.saveAnswer({ id, question, answer });
         flash = "Answer bank saved.";
         redirect(res, "/materials");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/materials\/question$/,
+      fn: ({ res, form }) => {
+        if (form.get("restore") === "1") state.store.restoreFormQuestions();
+        else state.store.dismissFormQuestion(form.get("key") ?? "");
+        redirect(res, "/materials#asked");
       },
     },
     {
@@ -1100,6 +1119,7 @@ export function createApp(state: AppState): App {
           companyPage(page("companies"), {
             name,
             view: companyView(rows, state.store.listingSince()),
+            needsSponsorship: state.profile.needsSponsorship,
             contacts,
             interviews: state.store.allInterviews().filter((i) => ids.has(i.jobId)),
             sponsor: state.store.h1bLoaded() ? state.store.sponsorHistory(name, aliases) : undefined,
@@ -1117,7 +1137,7 @@ export function createApp(state: AppState): App {
         const seen = companies.map((c) => employerKey(c.company)).filter((k) => k.length >= 3);
         const watched = (key: string) => seen.some((k) => key === k || key.startsWith(`${k} `));
         const leaders = h1bLoaded ? state.store.topSponsors({ naicsPrefixes: ["51", "54"], limit: 120 }).filter((l) => !watched(l.key)).slice(0, 40) : [];
-        send(res, 200, companiesPage(page("companies"), { companies, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: toWatch().slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length }));
+        send(res, 200, companiesPage(page("companies"), { companies, needsSponsorship: state.profile.needsSponsorship, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: toWatch().slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length }));
       },
     },
     {

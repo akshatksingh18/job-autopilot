@@ -8,6 +8,7 @@ import type { ImportOutcome } from "../db/store.ts";
 import type { CompanyHistory } from "../core/history.ts";
 import type { KeywordCheck, Wording } from "../core/keywords.ts";
 import { capExempt } from "../core/capexempt.ts";
+import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
@@ -170,7 +171,7 @@ function deadlineFact(job: JobRecord): Raw | string {
   return html`<dt>Apply by</dt><dd>${d.date} (${days < 0 ? "passed" : deadlineLabel(days).toLowerCase()})<div class="muted small">“${d.quote}”</div></dd>`;
 }
 
-function capBadge(job: JobRecord): Raw | string {
+function capBadge(job: Parameters<typeof capExempt>[0]): Raw | string {
   const c = capExempt(job);
   return c ? html` · <span class="badge" title="${c.reason}. Confirm with the employer.">May be cap-exempt</span>` : "";
 }
@@ -755,6 +756,9 @@ export interface MaterialsData {
     latex: boolean;
   };
   bank: AnswerBankEntry[];
+  /** Questions forms asked that no saved answer matches. */
+  asked: FormQuestion[];
+  askedDismissed: number;
   versions: ResumeVersion[];
 }
 
@@ -767,6 +771,24 @@ function resumeSourceForm(ctx: PageContext, r: MaterialsData["resumeSource"]): R
     <input name="file" value="${r.file ?? ""}" placeholder="Full path, for example C:\\Users\\you\\resume\\resume.tex">
     <button>Save</button>
   </form>`;
+}
+
+/** Under the answer bank: what forms asked that it could not answer. */
+function askedQuestions(ctx: PageContext, d: MaterialsData): Raw | string {
+  const restore = d.askedDismissed
+    ? html`<form method="post" action="/materials/question" class="inline">${csrfField(ctx)}<input type="hidden" name="restore" value="1"><button class="small link">Show ${d.askedDismissed} turned down again</button></form>`
+    : "";
+  if (!d.asked.length) return restore;
+  return html`<h3 id="asked">Asked by forms, no saved answer <span class="count">${d.asked.length}</span></h3>
+  <p class="muted small">Questions the extension could not fill. An answer saved here fills them next time.</p>
+  ${d.asked.map((q) => {
+    const names = [...new Set(q.pages.map((p) => p.company).filter((c): c is string => !!c))];
+    return html`<form method="post" action="/materials/answer" class="stack bank">${csrfField(ctx)}<input type="hidden" name="question" value="${q.question}"><input type="hidden" name="key" value="${q.key}">
+      <label>${q.question}<textarea name="answer" rows="2" maxlength="5000" required></textarea></label>
+      <p class="muted small">Asked on ${q.pages.length} application page${q.pages.length === 1 ? "" : "s"}${names.length ? ` (${names.slice(0, 4).join(", ")}${names.length > 4 ? ", …" : ""})` : ""}</p>
+      <div class="row"><button>Add to answer bank</button><button class="link" formaction="/materials/question" formnovalidate>Not this one</button></div></form>`;
+  })}
+  ${restore}`;
 }
 
 export function materialsPage(ctx: PageContext, d: MaterialsData): string {
@@ -829,10 +851,11 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
     <textarea name="answer" rows="3" placeholder="Your answer" maxlength="5000"></textarea>
     <button>Add to answer bank</button>
   </form>
+  ${askedQuestions(ctx, d)}
 </section>
 <section class="panel narrow">
   <h2>Browser extension</h2>
-  <p class="small">Fills empty fields on Greenhouse, Lever and Ashby application pages from your profile's contact details, work-authorisation answers, this answer bank and checked Claude answers for that job. It never presses submit, and it leaves voluntary self-identification questions, file uploads and captchas to you.</p>
+  <p class="small">Fills empty fields on Greenhouse, Lever and Ashby application pages from your profile's contact details, work-authorisation answers, this answer bank and checked Claude answers for that job. It never presses submit, and it leaves voluntary self-identification questions, file uploads and captchas to you. The wording of questions it could not answer is listed under the answer bank above.</p>
   <ol class="small">
     <li>In Chrome or Edge, open <code>chrome://extensions</code>, turn on Developer mode, choose <b>Load unpacked</b> and pick the <code>extension</code> folder of this app.</li>
     <li>In the extension's options, enter the app address <code>${d.appUrl}</code> and the pairing token below.</li>
@@ -1313,6 +1336,7 @@ ${questionsPanel(questions)}
 }
 
 export interface CompaniesData {
+  needsSponsorship: boolean;
   companies: { company: string; open: number; best: number; tracked: number; sponsor: { year: number; initial: number; continuing: number } | null; sponsorName: string | null }[];
   leaders: SponsorLeader[];
   h1bLoaded: boolean;
@@ -1344,7 +1368,7 @@ ${watchPanel(ctx, d.watch, d.watchIgnored)}
     <table class="list">
       <thead><tr><th>Company</th><th>Open</th><th>Best fit</th><th>In pipeline</th><th>People</th><th>H-1B (latest year)</th></tr></thead>
       ${d.companies.slice(0, 400).map(
-        (c) => html`<tr><td>${companyLink(c.company)}</td><td>${c.open}</td><td>${c.best}</td><td>${c.tracked || ""}</td><td>${d.knows(c.company) || ""}</td>
+        (c) => html`<tr><td>${companyLink(c.company)}${d.needsSponsorship ? capBadge({ company: c.company, title: "", description: "", visa: { status: "unknown", evidence: [], everify: false } }) : ""}</td><td>${c.open}</td><td>${c.best}</td><td>${c.tracked || ""}</td><td>${d.knows(c.company) || ""}</td>
           <td>${c.sponsor ? html`<span title="${c.sponsorName ?? ""}">FY${c.sponsor.year}: ${c.sponsor.initial} new · ${c.sponsor.continuing} cont.</span>` : html`<span class="muted">${d.h1bLoaded ? "no match" : "–"}</span>`}</td></tr>`,
       )}
     </table>
@@ -1384,6 +1408,7 @@ export interface CompanyData {
   interviews: (Interview & { jobId: number; title: string })[];
   /** undefined: no employer data loaded; null: loaded, no match. */
   sponsor: SponsorHistory | null | undefined;
+  needsSponsorship: boolean;
   /** The company's own job board is one of the watched ones. */
   watched: boolean;
 }
@@ -1401,12 +1426,23 @@ function patternPanel(v: CompanyView): Raw {
   <p class="muted small">From watched company boards, counting only roles that appeared after a board was first read.</p>`;
 }
 
+/** The first cap-exempt sign among the employer's stored roles, else what its name alone says. */
+function companyCapLine(name: string, v: CompanyView): Raw | string {
+  const jobs = [...v.open, ...v.tracked.map((r) => r.job)];
+  const sign = jobs.length
+    ? jobs.map((j) => capExempt(j)).find((c) => c !== null)
+    : capExempt({ company: name, title: "", description: "", visa: { status: "unknown", evidence: [], everify: false } });
+  if (!sign) return "";
+  return html`<p class="small"><span class="badge">May be cap-exempt</span> Such an employer can file H-1B at any time of year, without the lottery. ${sign.reason}${sign.quote ? `: “${sign.quote}”` : ""}. Confirm with the employer.</p>`;
+}
+
 export function companyPage(ctx: PageContext, d: CompanyData): string {
   const v = d.view;
   const body = html`
 <header>
   <h1>${d.name}</h1>
   <p class="muted">${v.open.length} open role${v.open.length === 1 ? "" : "s"} · ${v.tracked.length} in your pipeline${v.dismissed ? ` · ${v.dismissed} dismissed` : ""} · <a href="/?${new URLSearchParams({ view: "all", q: d.name }).toString()}">Search the inbox</a></p>
+  ${d.needsSponsorship ? companyCapLine(d.name, v) : ""}
   ${d.watched ? "" : html`<p class="muted small">You don't watch this company's own job board. ${findBoard(d.name)}</p>`}
 </header>
 <div class="cols">

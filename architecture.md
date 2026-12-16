@@ -64,6 +64,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/tailor-build.ts` | Writes a tailored resume to `data/tailored/<job id>/`, compiles a `.tex` one with `-no-shell-escape` (build folder first on `TEXINPUTS`, then the master's folder) and trims bullets until it has no more pages than the master. |
 | `ai/kit.ts` | Kit prompts, JSON schemas, reply validation (tailored resume, cover note, answers, interview prep brief, thank-you note, counter-offer email), requirement coverage and input hashes (`KIT_VERSION`). |
 | `core/apply.ts` | The fill pack for the extension: application-page URL to stored job, the answers allowed into forms. |
+| `core/formquestions.ts` | Questions forms asked without a saved answer: which wordings are kept and which still lack one (matched by the extension's own classifier). |
 | `web/` | HTTP server, escaped HTML templates (`html.ts`), page views and static CSS/JS. |
 | `extension/` (outside `src/`) | Manifest V3 browser extension: `classify.js` (pure field classifier, also loaded by the tests), `content.js` (button, filling, panel in a closed shadow root), `background.js` (the only part that calls the app), `options.*`. |
 
@@ -218,7 +219,8 @@ sent with bounded concurrency (6 by default).
 - `/api/` routes are the only ones that skip the CSRF token and Origin check: they need the bearer
   token (no cookies are involved), and POSTs there accept only `application/json`, which a web
   page cannot send cross-origin without a preflight the server never answers. `POST
-  /api/fill/log` can only move a known new or saved job to "Applying".
+  /api/fill/log` can only move a known new or saved job to "Applying" and add form question
+  wordings (length-checked, at most 40 a report and 200 kept).
 - The fill API (`GET /api/fill?url=`) answers only with `Authorization: Bearer <pairing token>`,
   compared in constant time. The token is random, stored in the database's meta table, shown on
   Materials and replaceable there. The API sends no CORS headers, so web pages cannot read it;

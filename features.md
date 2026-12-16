@@ -58,8 +58,8 @@ signing in to job sites for the user, and solving captchas.
   The job page says how the employer was matched and, for prefix matches or no match, offers a
   field to set the company's USCIS name, which is saved to `employerAliases` and re-scores.
 - **H-1B cap exemption (a lead to confirm):** for a profile that needs sponsorship, a job is
-  badged "May be cap-exempt" in the inbox, with the reason on its page, when the posting says so or
-  the employer's name is plainly a university, college, institute of technology or national
+  badged "May be cap-exempt" in the inbox, with the reason on its page and on the company page, when
+  the posting says so or the employer's name (which alone also badges the Companies list) is plainly a university, college, institute of technology or national
   laboratory (such employers can file at any time of year, without the lottery). A posting that
   says it is not, or that rules sponsorship out, is never badged. It does not change the score.
   Affiliated non-profits and research institutes that do not show this in their name or posting

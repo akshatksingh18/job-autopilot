@@ -406,6 +406,36 @@ test("the extension's fill report moves a new job to Applying, with a token and 
   assert.equal(store.application(job!.id)?.stage, "applying", "later stages are left alone");
 });
 
+test("questions a form asked without a saved answer are listed until answered or turned down", async () => {
+  const materials = async () => (await fetch(`${base}/materials`)).text();
+  const token = /Pairing token <input value="([^"]+)"/.exec(await materials())?.[1] ?? "";
+  const report = async (url: string) => {
+    const res = await fetch(`${base}/api/fill/log`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", origin: "chrome-extension://abc" },
+      body: JSON.stringify({ url, filled: 0, questions: ["How did you hear about <us>? *", "Are you willing to relocate?", "Gender"] }),
+    });
+    return (await res.json()) as unknown;
+  };
+  assert.deepEqual(await report("https://jobs.example.com/a"), { recorded: false, questions: 2 });
+  await report("https://jobs.example.com/a");
+  await report("https://jobs.example.com/b");
+  const listed = await materials();
+  assert.match(listed, /Asked by forms, no saved answer <span class="count">2<\/span>/);
+  assert.match(listed, /How did you hear about &lt;us&gt;\?/);
+  assert.match(listed, /Asked on 2 application pages/);
+
+  assert.equal((await post("/materials/answer", { csrf, question: "Are you willing to relocate?", answer: "Yes" }, { origin: base })).status, 303);
+  assert.match(await materials(), /no saved answer <span class="count">1<\/span>/);
+  assert.equal((await post("/materials/question", { csrf, key: "how did you hear about us" }, { origin: base })).status, 303);
+  const after = await materials();
+  assert.doesNotMatch(after, /Asked by forms/);
+  assert.match(after, /Show 1 turned down again/);
+  assert.deepEqual(await report("https://jobs.example.com/c"), { recorded: false }, "a turned-down question does not come back");
+  assert.equal((await post("/materials/question", { csrf, restore: "1" }, { origin: base })).status, 303);
+  assert.match(await materials(), /Asked by forms/);
+});
+
 test("contacts import, show on jobs and companies, record a referral ask, and can be removed", async () => {
   const csv = "First Name,Last Name,URL,Company,Position\nSam,Example,https://profiles.example.com/sam-example,Acme Robotics Inc,Engineer <b>\n";
   assert.equal((await post("/contacts/import", { csrf, csv: "nothing useful" }, { origin: base })).status, 303);
@@ -739,6 +769,9 @@ test("cap-exempt signs and resume wording gaps show on the inbox, job page and I
     assert.equal((await get("/?view=all")).split("May be cap-exempt<").length, 2);
     const id = own.listJobs({}).find((j) => j.company === "Example University")!.id;
     assert.match(await get(`/job/${id}`), /H-1B cap[\s\S]*reads as a university/);
+    assert.match(await get("/company?name=Example%20University"), /May be cap-exempt[\s\S]*reads as a university/);
+    assert.doesNotMatch(await get("/company?name=Globex"), /May be cap-exempt/);
+    assert.equal((await get("/companies")).split("May be cap-exempt<").length, 2);
     const insights = await get("/insights");
     assert.match(insights, /Skills your resume leaves unsaid/);
     assert.match(insights, /<strong>PyTorch<\/strong><\/td><td><span class="muted">nothing/);

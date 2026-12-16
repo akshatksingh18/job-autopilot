@@ -86,9 +86,24 @@
   /** The text to type into a location search box: the city, before the first comma. */
   const locationQuery = (value) => String(value ?? "").split(",")[0].trim();
 
+  const US_STATES = (
+    "al:alabama ak:alaska az:arizona ar:arkansas ca:california co:colorado ct:connecticut de:delaware dc:district of columbia " +
+    "fl:florida ga:georgia hi:hawaii id:idaho il:illinois in:indiana ia:iowa ks:kansas ky:kentucky la:louisiana me:maine " +
+    "md:maryland ma:massachusetts mi:michigan mn:minnesota ms:mississippi mo:missouri mt:montana ne:nebraska nv:nevada " +
+    "nh:new hampshire nj:new jersey nm:new mexico ny:new york nc:north carolina nd:north dakota oh:ohio ok:oklahoma " +
+    "or:oregon pa:pennsylvania ri:rhode island sc:south carolina sd:south dakota tn:tennessee tx:texas ut:utah vt:vermont " +
+    "va:virginia wa:washington wv:west virginia wi:wisconsin wy:wyoming"
+  )
+    .split(/ (?=[a-z]{2}:)/)
+    .map((pair) => pair.split(":"));
+
+  /** The full state name for "TX" or "Texas"; undefined for anything else. */
+  const usState = (s) => US_STATES.find(([short, full]) => s === short || s === full)?.[1];
+
   /**
    * Index of the suggestion for a location like "Austin, TX": the options whose first part is the
-   * same city, preferring one that also holds the rest of the value; -1 when no option has the city.
+   * same city, preferring one that also holds the rest of the value; -1 when no option has the city,
+   * or when the value names a US state and the city is only offered in other states.
    */
   function chooseLocation(options, value) {
     const city = norm(locationQuery(value));
@@ -96,6 +111,13 @@
     const parts = options.map((o) => String(o ?? "").split(",").map(norm));
     const same = parts.map((p, i) => (p[0] === city ? i : -1)).filter((i) => i >= 0);
     if (!same.length) return -1;
+    const state = usState(norm(String(value).split(",")[1] ?? ""));
+    if (state) {
+      // The part after the city is the state or region; a later part may repeat the name.
+      const inState = same.find((i) => parts[i].slice(1).some((p) => usState(p) === state));
+      if (inState !== undefined) return inState;
+      return same.some((i) => parts[i].slice(1).some((p) => usState(p))) ? -1 : same[0];
+    }
     const rest = norm(String(value).split(",").slice(1).join(" ")).split(" ").filter(Boolean);
     const full = same.find((i) => rest.length && rest.every((t) => parts[i].slice(1).some((p) => p.split(" ").includes(t))));
     return full ?? same[0];

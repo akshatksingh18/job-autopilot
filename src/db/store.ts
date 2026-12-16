@@ -1,6 +1,7 @@
 // SQLite storage (node:sqlite). One file, no server; schema migrations run on open.
 
 import type { Rejection, RejectionReason } from "../core/outcomes.ts";
+import { STORED_LIMIT, type FormQuestion } from "../core/formquestions.ts";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { addDays, dayOf } from "../core/day.ts";
 import { IMPORT_NOTE, IMPORT_UNDATED_NOTE, linkKey, samePlace, splitDedupeKey, type ApplicationRow } from "../core/applications.ts";
@@ -302,6 +303,16 @@ const MIGRATIONS: string[] = [
     updated_at text not null
   );
   `,
+  // Questions application forms asked that no saved answer matched; wording only.
+  `
+  create table form_questions (
+    key text primary key,
+    question text not null,
+    pages text not null,
+    last_seen text not null,
+    dismissed integer not null default 0
+  );
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -587,6 +598,40 @@ export class Store {
 
   deleteAnswer(id: number): void {
     this.db.prepare("delete from answers where id = ?").run(id);
+  }
+
+  formQuestions(): FormQuestion[] {
+    return (this.db.prepare("select * from form_questions order by key").all() as Row[]).map((r) => ({
+      key: String(r.key),
+      question: String(r.question),
+      pages: parseJson<FormQuestion["pages"]>(r.pages, []),
+      lastSeen: String(r.last_seen),
+      dismissed: Number(r.dismissed) === 1,
+    }));
+  }
+
+  /** Notes that an application page asked these questions; the same page counts once. */
+  recordFormQuestions(list: { key: string; question: string }[], from: { page: string; company: string | null }, now = new Date().toISOString()): void {
+    this.tx(() => {
+      for (const q of list) {
+        const row = this.db.prepare("select pages from form_questions where key = ?").get(q.key) as Row | undefined;
+        const pages = row ? parseJson<FormQuestion["pages"]>(row.pages, []) : [];
+        const next = [...pages.filter((p) => p.page !== from.page), from].slice(-20);
+        this.db
+          .prepare("insert into form_questions (key, question, pages, last_seen) values (?, ?, ?, ?) on conflict (key) do update set pages = excluded.pages, last_seen = excluded.last_seen")
+          .run(q.key, q.question, JSON.stringify(next), now);
+      }
+      // The list stays bounded; turned-down questions are kept so they do not come back.
+      this.db.prepare("delete from form_questions where key not in (select key from form_questions order by dismissed desc, last_seen desc limit ?)").run(STORED_LIMIT);
+    });
+  }
+
+  dismissFormQuestion(key: string): void {
+    this.db.prepare("update form_questions set dismissed = 1 where key = ?").run(key);
+  }
+
+  restoreFormQuestions(): void {
+    this.db.prepare("update form_questions set dismissed = 0").run();
   }
 
   /** Adds to the permanent record of what was sent for a job. Records cannot be edited. */

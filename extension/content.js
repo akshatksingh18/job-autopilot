@@ -85,7 +85,10 @@
   // options appear in a listbox only after the control is opened.
   const isCombo = (el) => el instanceof HTMLInputElement && el.getAttribute("role") === "combobox" && !el.closest(".iti");
   const comboControl = (el) => el.closest("[class*='control']") || el.parentElement;
-  const comboHasValue = (el) => !!comboControl(el).querySelector("[class*='single-value'], [class*='singleValue'], [class*='multi-value'], [class*='multiValue']");
+  // Ashby's location and country boxes keep the chosen suggestion as the input's own text.
+  const isAutocomplete = (el) => el.classList.contains("ashby-application-form-input-autocomplete");
+  const comboHasValue = (el) =>
+    isAutocomplete(el) ? !!el.value.trim() : !!comboControl(el).querySelector("[class*='single-value'], [class*='singleValue'], [class*='multi-value'], [class*='multiValue']");
 
   function listboxOf(el) {
     const id = el.getAttribute("aria-controls") || el.getAttribute("aria-owns");
@@ -123,6 +126,7 @@
   async function fillCombo(el, value, kind) {
     const location = kind === "location";
     const choose = (texts) => (location ? F.chooseLocation(texts, value) : F.chooseOption(texts, value));
+    if (isAutocomplete(el)) el.focus();
     pointer(comboControl(el), ["mousedown", "mouseup", "click"]);
     let opt = await awaitOption(el, choose, 600);
     let typed = false;
@@ -136,10 +140,15 @@
       closeCombo(el);
       return false;
     }
+    const chosen = text(opt);
     pointer(opt, ["mousemove", "mouseover", "click"]);
     await wait(80);
     if (el.getAttribute("aria-expanded") === "true") closeCombo(el);
-    if (!comboHasValue(el)) return false;
+    // Typed text that was never picked would look like an answer, so it is cleared.
+    if (isAutocomplete(el) ? el.value.replace(/\s+/g, " ").trim() !== chosen : !comboHasValue(el)) {
+      if (isAutocomplete(el)) typeInto(el, "");
+      return false;
+    }
     mark(comboControl(el));
     el.dataset.japFilled = "1";
     return true;
@@ -169,6 +178,9 @@
     const filled = [];
     const left = [];
     const note = (label, required) => required && left.push(label || "Unlabelled field");
+    // Questions nothing stored could answer; the app lists them so an answer can be saved once.
+    const asked = new Set();
+    const unanswered = (label, hints, got) => label && !got.skip && got.value === undefined && F.classifyField(label, hints) === null && asked.add(label);
     const combos = [];
 
     for (const el of document.querySelectorAll("input, textarea, select")) {
@@ -186,6 +198,7 @@
       const required = el.required || el.getAttribute("aria-required") === "true" || /\*\s*$/.test(label);
       if (el instanceof HTMLSelectElement ? el.selectedIndex > 0 && el.value : el.value.trim()) continue;
       const got = answerFor(label, hintsOf(el), pack);
+      unanswered(label, hintsOf(el), got);
       if (got.skip || got.value === undefined) {
         note(label, required);
         continue;
@@ -217,6 +230,7 @@
       const question = text(box?.querySelector("legend, label, [class*='label']")) || "";
       const required = radios.some((r) => r.required);
       const got = answerFor(question, "", pack);
+      unanswered(question, "", got);
       if (got.skip || got.value === undefined) {
         note(question, required);
         continue;
@@ -237,6 +251,7 @@
       if (!question) continue;
       const required = /\*\s*$/.test(question);
       const got = answerFor(question, "", pack);
+      unanswered(question, "", got);
       if (got.skip || got.value === undefined) {
         note(question, required);
         continue;
@@ -259,13 +274,14 @@
       const required = el.getAttribute("aria-required") === "true" || /\*\s*$/.test(label);
       const kind = F.classifyField(label, "");
       const got = answerFor(label, "", pack);
+      unanswered(label, "", got);
       if (got.skip || got.value === undefined || !(await fillCombo(el, got.value, kind))) {
         note(label, required);
         continue;
       }
       filled.push(label);
     }
-    return { filled, left };
+    return { filled, left, asked: [...asked].slice(0, 40) };
   }
 
   // The panel lives in a shadow root so the page's styles cannot change it.
@@ -302,7 +318,7 @@
         return;
       }
       msg.textContent = "Filling\u2026";
-      const { filled, left } = await fill(res.pack);
+      const { filled, left, asked } = await fill(res.pack);
       msg.replaceChildren();
       const head = document.createElement("div");
       const job = res.pack.job;
@@ -333,14 +349,19 @@
         }
         msg.append(sub, ul);
       }
-      if (job && filled.length) {
-        // Puts the job in the app's pipeline as "Applying" (only if it was new or saved).
-        chrome.runtime.sendMessage({ type: "jap-log", url: location.href, filled: filled.length }, (r) => {
-          if (chrome.runtime.lastError || !r || !r.recorded) return;
-          const done = document.createElement("div");
-          done.className = "muted";
-          done.textContent = "Marked as Applying in Job Autopilot.";
-          msg.append(done);
+      if ((job && filled.length) || asked.length) {
+        // Puts the job in the app's pipeline as "Applying" (only if it was new or saved) and hands
+        // over the wording of the questions left without an answer.
+        chrome.runtime.sendMessage({ type: "jap-log", url: location.href, filled: filled.length, questions: asked }, (r) => {
+          if (chrome.runtime.lastError || !r) return;
+          const say = (words) => {
+            const line = document.createElement("div");
+            line.className = "muted";
+            line.textContent = words;
+            msg.append(line);
+          };
+          if (r.recorded) say("Marked as Applying in Job Autopilot.");
+          if (r.questions) say(`${r.questions} question${r.questions === 1 ? "" : "s"} without a saved answer ${r.questions === 1 ? "is" : "are"} listed under Materials in the app.`);
         });
       }
     });
