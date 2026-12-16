@@ -27,7 +27,7 @@ open goal in `todo.md`.
 - `todo.md` — the iteration roadmap and open work, highest priority first.
 - `package.json`, `package-lock.json`, `tsconfig.json`, `.nvmrc` — Node 24 TypeScript toolchain
   (type stripping, no build step, no runtime dependencies).
-- `src/` — the app: `core/` (types, text, visa, enrichment, calendar days, deadlines, scoring, search, digest, apply queue, cadence, interview questions, rejection outcomes, contacts, history, application import, tuning, board health, boards to watch, source yield, skill gaps, posting snapshot, company view), `sources/`
+- `src/` — the app: `core/` (types, text, visa, enrichment, calendar days, deadlines, scoring, search, digest, apply queue, cadence, interview questions, rejection outcomes, contacts, history, application import, tuning, board health, boards to watch, source yield, skill gaps, posting snapshot, company view, resume keywords), `sources/`
   (HTTP, ATS boards, feeds, USCIS H-1B files, xlsx reader, DOL LCA rows), `db/store.ts`
   (SQLite), `core/apply.ts` (fill pack), `core/preapply.ts` (checks before applying), `refresh.ts`, `employers.ts` (H-1B and LCA import), `notify.ts`, `ai/` (Claude Code
   runner, evidence checks, kit), `config.ts`, `web/` (server, views, static assets) and `cli.ts`.

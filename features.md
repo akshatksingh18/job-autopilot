@@ -135,8 +135,9 @@ signing in to job sites for the user, and solving captchas.
 - **Before you apply:** until an application is sent, the job page and the form filler list what to
   look at first, most serious first: already applied through another posting, posting closed,
   work authorisation blocked (with the quote), dismissed earlier, hard mismatch and score cautions,
-  the company-history cautions, reposts, a posting 30+ days old, and contacts not yet asked for a
-  referral. Advice only; nothing is blocked.
+  the company-history cautions, reposts, a posting 30+ days old, profile skills the posting names
+  that the resume never says, and contacts not yet asked for a referral. Advice only; nothing is
+  blocked.
 - **Changed since you applied:** the posting's text is kept when an application is marked applied
   or later. If the employer then edits the title, location, workplace, pay or description, or lists
   the role again as a new posting, the job page shows what differs (sentences added and removed,

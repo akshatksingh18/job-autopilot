@@ -1391,9 +1391,11 @@ export class Store {
          where j.id != ? and j.dedupe_key != ? and a.stage not in ('dismissed', 'saved')`,
       )
       .all(job.id, job.dedupeKey) as Row[];
+    const reasons = this.rejections();
     return rows
       .filter((r) => keys.has(employerKey(String(r.company))))
       .map((r) => ({
+        rejection: reasons.get(Number(r.id)),
         jobId: Number(r.id),
         title: String(r.title),
         stage: String(r.stage) as Stage,
@@ -1414,7 +1416,8 @@ export class Store {
          from jobs j left join applications a on a.job_id = j.id where j.company in (${names.map(() => "?").join(", ")})`,
       )
       .all(...names) as Row[];
-    return rows.map((r) => ({ job: toRecord(r), appliedAt: (r.applied_at as string | null) ?? null, rejectedAt: (r.rejected_at as string | null) ?? null }));
+    const reasons = this.rejections();
+    return rows.map((r) => ({ job: toRecord(r), appliedAt: (r.applied_at as string | null) ?? null, rejectedAt: (r.rejected_at as string | null) ?? null, rejection: reasons.get(Number(r.id)) }));
   }
 
   /** When each listing was first read: the earliest first-seen time among its jobs. */

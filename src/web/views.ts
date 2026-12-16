@@ -6,6 +6,7 @@ import { referralNote, type Connection } from "../core/contacts.ts";
 import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applications.ts";
 import type { ImportOutcome } from "../db/store.ts";
 import type { CompanyHistory } from "../core/history.ts";
+import type { KeywordCheck } from "../core/keywords.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
@@ -534,6 +535,8 @@ export interface KitData {
   /** Kinds whose stored draft was made from different inputs than the current ones. */
   stale: KitKind[];
   coverage: { item: string; must: boolean; covered: boolean }[];
+  /** Posting skills against the resume that would be sent; null without a resume. */
+  keywords: (KeywordCheck & { tailored: boolean }) | null;
   sent: SentRecord[];
   /** Names of saved resume versions, for tagging what was sent. */
   versions: string[];
@@ -590,6 +593,7 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
       <p class="muted small">"have" means a profile skill or your resume mentions it.${(req.mustSkills ?? []).length + (req.niceSkills ?? []).length ? " The fit score's skills part uses this list." : " Read again to get the skill list the fit score uses."}</p>`
     : html`<p class="muted small">Splits the posting into must-haves and nice-to-haves and marks which ones you already cover.</p>`}
   <h3>Tailored resume ${kitButton(ctx, jobId, "tailor", tailor ? "Tailor again" : "Tailor my resume", canDraft && k.canTailor)}</h3>
+  ${keywordLines(k.keywords)}
   ${tailor
     ? tailoredSection(ctx, jobId, k, tailor, isStale("tailor"), applied)
     : html`<p class="muted small">${k.hasResume && !k.canTailor ? "No bullet points were found in your master resume, so there is nothing to tailor." : "Reorders and rewords your master resume's bullets toward this job and puts its skills first. A rewording is used only if it adds no number, skill or tool its bullet lacks; gaps stay gaps. LaTeX resumes come back as a PDF in your own template."}</p>`}
@@ -619,6 +623,14 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
     : html`<p class="muted small">Nothing recorded yet. Records are permanent, so you can see later exactly what each company received.</p>`}
   <details><summary class="small">Record something else</summary>${sentForm(ctx, jobId, "other", "", applied, k.versions)}</details>
 </section>`;
+}
+
+function keywordLines(k: KitData["keywords"]): Raw | string {
+  if (!k?.named) return "";
+  const said = k.named - k.missing.length - k.reworded.length;
+  return html`<p class="small">Of the ${k.named} skill${k.named === 1 ? "" : "s"} of yours this posting names, your ${k.tailored ? "tailored" : "master"} resume says <b>${said}</b> in the posting's words.</p>
+    ${k.missing.length ? html`<p class="small">${k.missing.map((m) => html`<span class="badge bad">not said</span> ${m} `)}<span class="muted">Add to your master resume what is true.</span></p>` : ""}
+    ${k.reworded.length ? html`<p class="small muted">Worded differently: ${k.reworded.map((r, i) => html`${i ? "; " : ""}the posting says “${r.posting}”, your resume says “${r.resume}”`)}.</p>` : ""}`;
 }
 
 function tailoredSection(ctx: PageContext, jobId: number, k: KitData, t: TailorDraft, stale: boolean, applied: boolean): Raw {

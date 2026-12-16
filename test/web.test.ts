@@ -643,6 +643,16 @@ test("the job page and the fill pack say what to look at before applying", async
   assert.doesNotMatch(await page(), /Before you apply/);
 });
 
+test("the job page says which of your posting skills the resume never states", async () => {
+  assert.equal((await post("/profile", { csrf, targetTitles: "Data Scientist", skills: "Python\nSQL", countries: "US" }, { origin: base })).status, 303);
+  store.upsertListing({ listingKey: "greenhouse:initech", complete: true, jobs: [raw({ externalId: "902", company: "Initech", title: "Model Engineer", descriptionText: "Python and SQL." })] }, new Date().toISOString());
+  const id = store.jobByExternal("greenhouse", "902")!.id;
+  const page = await (await fetch(`${base}/job/${id}`)).text();
+  assert.match(page, /Of the 2 skills of yours this posting names, your master resume says <b>1<\/b>/);
+  assert.match(page, /not said<\/span> SQL/);
+  assert.match(page, /Before you apply[\s\S]*never says SQL/);
+});
+
 test("an edited posting is compared with the copy kept when applying, and can be marked seen", async () => {
   const listing = (description: string) => ({ listingKey: "greenhouse:initech", complete: true, jobs: [raw({ externalId: "950", company: "Initech", title: "Data Engineer", descriptionText: description })] });
   store.upsertListing(listing("Build pipelines in Python.\nWe offer visa sponsorship."), new Date().toISOString());

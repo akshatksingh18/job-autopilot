@@ -29,6 +29,8 @@ export interface PreApplyInput {
   historyNotes?: string[] | undefined;
   /** Contacts at the employer. */
   people?: number | undefined;
+  /** Profile skills the posting names that the resume never says. */
+  unsaid?: string[] | undefined;
   /** A referral was already asked for on this job. */
   asked?: boolean | undefined;
   now?: number | undefined;
@@ -79,6 +81,10 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
   const posted = job.postedAt ? Date.parse(job.postedAt) : NaN;
   const age = Math.floor((now - posted) / 86_400_000);
   if (age >= OLD_POSTING_DAYS) add("tip", `Posted ${age} days ago, so apply soon if you are going to.`);
+  const unsaid = input.unsaid ?? [];
+  if (unsaid.length) {
+    add("tip", `Your resume never says ${unsaid.slice(0, 6).join(", ")}, which the posting names and your profile lists. Add what is true before sending.`);
+  }
   const people = input.people ?? 0;
   if (people > 0 && !input.asked) {
     add("tip", `You know ${people === 1 ? "someone" : `${people} people`} at ${job.company}: a referral is worth asking for first.`);

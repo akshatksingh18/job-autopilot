@@ -38,12 +38,13 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/pay.ts` | Pay benchmark for a job from an employer's LCA groups. |
 | `employers.ts` | Downloading and importing H-1B files, and importing LCA workbooks, shared by the CLI and web UI. |
 | `notify.ts` | Desktop notifications per platform, with text passed as data. |
-| `core/history.ts` | Other applications at the same employer (read by `Store.companyApplications`, matched like contacts) and the focus and reapply cautions with their thresholds. |
+| `core/history.ts` | Other applications at the same employer (read by `Store.companyApplications`, matched like contacts) and the focus, reapply and rejection-reason cautions with their thresholds. |
 | `core/company.ts` | One employer's view: open roles, tracked applications, cautions and the posting pattern (from `Store.employerJobs`, keyed like company history), computed per request. |
 | `core/debrief.ts` | Questions recorded on interviews: reading the lines, the ranked list and what to read before the next round; computed on each view. |
 | `core/outcomes.ts` | Rejection reasons read from a message by ordered precision-first phrases, and where applications end (by round reached and reason) with the pattern notes and their thresholds; only the reason and its sentence are stored. |
 | `core/contacts.ts` | Contacts from a CSV (RFC 4180 reader; LinkedIn's export has notes above the header) or the `job-autopilot-contacts/1` JSON, validated and clamped, and the referral-note text. |
 | `core/applications.ts` | Applications tracked elsewhere from a CSV: column, status and date reading (unclear rows are skipped, never guessed), link and role matching keys. `Store.importApplications` matches and writes them; a dry run is the same work rolled back, so the preview cannot differ. Records without a stored posting use source `import`, which is never scored, listed as open or alerted, and `upsertListing` turns one into the real posting when a listing returns it, keeping its id and history. |
+| `core/keywords.ts` | Profile skills a posting names against the resume text: not said at all, or only under another alias; computed per request. |
 | `core/preapply.ts` | The checks shown before applying (job page and fill pack), from the job, its own and related applications, company history and contacts; computed on request, nothing stored. |
 | `core/cadence.ts` | Quiet-application nudges by stage, days unchanged and follow-ups already recorded (applied jobs past `staleDays` are left to the ghosted list), and the follow-up note text. |
 | `core/queue.ts` | Saved and started jobs still unapplied: waiting threshold, next step and order (a follow-up date ahead hides one). |

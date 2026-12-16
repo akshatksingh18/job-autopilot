@@ -16,7 +16,9 @@ set is in [features.md](features.md).
   alias; saved and dismissed jobs and duplicates of this role left out) with stage and applied date.
   It warns when two or more other roles were applied to in the last 30 days (pick the best fit) and
   when one was rejected in the last 90 days (some employers ask candidates to wait before
-  reapplying). Deterministic; nothing is sent anywhere.
+  reapplying). A recorded [rejection reason](interviews-offers.md) that carries over adds what to
+  check, with its sentence: work authorisation at any age; experience, qualifications, location or
+  pay for a year; the latest one per reason. Deterministic; nothing is sent anywhere.
 - **Companies page:** every company with open jobs, its best score, pipeline count and latest
   H-1B year; and the busiest tech and professional-services sponsors (NAICS 51 and 54) not yet
   seen in the jobs, each with a "Find board" link into discovery.

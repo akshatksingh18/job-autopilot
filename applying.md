@@ -25,6 +25,10 @@ form filler. Everything else it does is in [features.md](features.md).
   role are left out ("to fit the page") until it fits. A text master comes back as Markdown.
   Files are kept per job in `data/tailored/<job id>/` and can be downloaded, saved as a resume
   version named after the job, or recorded as sent.
+- **Resume keywords (no Claude):** the job page counts the profile skills the posting names and
+  says which the resume never states (under any of their names) and which it states only in other
+  words ("k8s" for "Kubernetes"). It reads this job's tailored resume while that is current,
+  otherwise the master, and suggests no skill the profile does not list.
 - **Interview prep and thank-you notes (Claude):** a prep brief tuned to the next scheduled round
   (topics they will probe; likely questions, each with the posting phrase behind it and flagged
   when that phrase is not in the posting; talking points that must quote the resume; honest

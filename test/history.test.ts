@@ -27,6 +27,16 @@ test("a recent rejection warns about waiting before reapplying; an old one does 
   assert.deepEqual(companyHistory([app({ stage: "rejected", appliedAt: daysAgo(300), rejectedAt: daysAgo(200) })], NOW).notes, []);
 });
 
+test("a recorded rejection reason says what to check; sponsorship does not age", () => {
+  const rejected = (jobId: number, days: number, reason: "experience" | "sponsorship" | "others", quote = "") =>
+    app({ jobId, title: `Role ${jobId}`, stage: "rejected", appliedAt: daysAgo(days + 5), rejectedAt: daysAgo(days), rejection: { reason, quote } });
+  const notes = companyHistory([rejected(1, 120, "experience"), rejected(2, 200, "experience"), rejected(3, 500, "sponsorship", "We cannot sponsor visas."), rejected(4, 100, "others")], NOW).notes;
+  assert.equal(notes.length, 2, "one note per reason, and none for a stock rejection");
+  assert.match(notes[0]!, /"Role 1" cited experience or level\. Compare/);
+  assert.match(notes[1]!, /"Role 3" cited work authorisation: “We cannot sponsor visas\.” Make sure/);
+  assert.deepEqual(companyHistory([rejected(1, 400, "experience")], NOW).notes, []);
+});
+
 test("the store lists other applications at the employer, by name or alias, without duplicates of this job", () => {
   const st = new Store(":memory:");
   st.upsertListing({ listingKey: "greenhouse:acme", complete: true, jobs: [

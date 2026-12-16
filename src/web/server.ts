@@ -30,6 +30,7 @@ import { refresh, type RefreshSummary } from "../refresh.ts";
 import { discoverBoards, listingKey, validToken, type DiscoveredBoard } from "../sources/ats.ts";
 import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "../core/history.ts";
+import { keywordCheck } from "../core/keywords.ts";
 import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
 import { fillAnswers, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
@@ -265,6 +266,16 @@ export function createApp(state: AppState): App {
     return snapshot ? postingChanges(snapshot, job, state.store.repostOf(job.id)) : undefined;
   };
 
+  /** The posting's skills against the resume that would be sent: this job's tailored one while it is current. */
+  const keywordsFor = (job: JobRecord) => {
+    const doc = resumeDoc();
+    const made = state.store.kitOutputs(job.id).tailor;
+    const draft = made?.output as TailorDraft | undefined;
+    const tailored = !!made && !!draft?.text && made.inputHash === kitInputHash("tailor", job, { model: made.model, resume: doc.text, bank: state.store.answerBank() });
+    const resume = tailored ? draft!.text : doc.text;
+    return resume.trim() ? { ...keywordCheck(job, state.profile, resume), tailored } : null;
+  };
+
   const checksFor = (job: JobRecord): Check[] => {
     const aliases = state.config.employerAliases;
     return preApplyChecks(job, {
@@ -273,6 +284,7 @@ export function createApp(state: AppState): App {
       historyNotes: companyHistory(state.store.companyApplications(job, aliases)).notes,
       people: state.store.contactsAt(job.company, aliases).length,
       asked: state.store.stageEvents(job.id).some((e) => isReferralAsk(e.note)),
+      unsaid: keywordsFor(job)?.missing,
     });
   };
   /** Names that count as watched: each board's company (or token) and the companies its jobs name. */
@@ -361,6 +373,7 @@ export function createApp(state: AppState): App {
       outputs,
       stale,
       coverage: req ? coverage(req, state.profile, doc.text) : [],
+      keywords: keywordsFor(job),
       sent: state.store.sentMaterials(job.id),
       versions: state.store.resumeVersions().map((v) => v.name),
       pastInterviews: state.store.interviews(job.id).filter((i) => i.at <= localStamp(new Date()) && i.outcome !== "cancelled"),

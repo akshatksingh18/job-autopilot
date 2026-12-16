@@ -3,6 +3,7 @@
 
 import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "./history.ts";
+import type { Rejection } from "./outcomes.ts";
 import { FEED_SOURCES } from "./watch.ts";
 import type { JobRecord } from "./types.ts";
 
@@ -15,6 +16,7 @@ export interface EmployerJob {
   job: JobRecord;
   appliedAt: string | null;
   rejectedAt: string | null;
+  rejection?: Rejection | undefined;
 }
 
 export interface PostingPattern {
@@ -75,7 +77,7 @@ export function companyView(rows: EmployerJob[], boardSince: ReadonlyMap<string,
     .sort((a, b) => (b.appliedAt ?? "").localeCompare(a.appliedAt ?? "") || a.job.id - b.job.id);
   const sent = tracked.filter((r) => r.job.stage !== "saved");
   const history = companyHistory(
-    sent.map((r) => ({ jobId: r.job.id, title: r.job.title, stage: r.job.stage!, appliedAt: r.appliedAt, rejectedAt: r.rejectedAt, closed: r.job.closedAt !== null })),
+    sent.map((r) => ({ jobId: r.job.id, title: r.job.title, stage: r.job.stage!, appliedAt: r.appliedAt, rejectedAt: r.rejectedAt, closed: r.job.closedAt !== null, rejection: r.rejection })),
     now,
     "roles",
   );
