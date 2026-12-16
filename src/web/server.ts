@@ -694,8 +694,9 @@ export function createApp(state: AppState): App {
         const versionName = form.get("version") ?? "";
         const version = state.store.resumeVersions().some((v) => v.name === versionName) ? versionName : null;
         state.store.recordSent(id, kind, content, undefined, version);
-        if (form.has("markApplied")) state.store.setStage(id, "applied", `Recorded ${kind} as sent`, undefined, { followUpDays: state.config.followUpDays });
-        flash = `Recorded the ${kind} as sent.`;
+        const what = kind === "other" ? "material" : kind;
+        if (form.has("markApplied")) state.store.setStage(id, "applied", `Recorded ${what} as sent`, undefined, { followUpDays: state.config.followUpDays });
+        flash = `Recorded the ${what} as sent.`;
         redirect(res, `/job/${id}#kit`);
       },
     },

@@ -1577,7 +1577,7 @@ function specFields(spec: SearchSpec): Raw {
     <label>Min score <input type="number" min="0" max="100" name="minScore" value="${spec.minScore}"></label>
   </div>
   <div class="row">
-    <label>Min posted pay (USD a year) <input type="number" min="0" step="1000" name="minPay" value="${spec.minPay ?? ""}" placeholder="unstated pay still shows"></label>
+    <label>Min posted pay (USD a year) <input type="number" min="0" step="any" name="minPay" value="${spec.minPay ?? ""}" placeholder="unstated pay still shows"></label>
     <label>Most office days a week <input type="number" min="0" max="5" name="maxOfficeDays" value="${spec.maxOfficeDays ?? ""}" placeholder="any"></label>
     <label>Most travel (% of time) <input type="number" min="0" max="100" name="maxTravel" value="${spec.maxTravel ?? ""}" placeholder="any"></label>
   </div>
@@ -1688,7 +1688,7 @@ export function sourcesPage(ctx: PageContext, d: SourcesData): string {
     <form method="post" action="/boards/add" class="row">
       ${csrfField(ctx)}
       <select name="ats">${ATS_KINDS.map((a) => html`<option>${a}</option>`)}</select>
-      <input name="token" required placeholder="board token, e.g. acme" pattern="[A-Za-z0-9._-]+">
+      <input name="token" required placeholder="board token, e.g. acme" pattern="[A-Za-z0-9._\\-]+">
       <input name="company" placeholder="Company name">
       <button>Add</button>
     </form>
@@ -2003,8 +2003,8 @@ export function profilePage(ctx: PageContext, p: Profile): string {
     </div>
     <fieldset><legend>Levels</legend>${LEVELS.filter((l) => l !== "unknown").map((l: Level) => html`<label class="check"><input type="checkbox" name="seniority" value="${l}" ${raw(p.seniority.includes(l) ? "checked" : "")}> ${l}</label>`)}</fieldset>
     <div class="row">
-      <label>Years of experience <input type="number" min="0" max="50" name="yearsExperience" value="${p.yearsExperience ?? ""}"></label>
-      <label>Minimum salary (USD/yr) <input type="number" min="0" step="1000" name="minSalary" value="${p.minSalary ?? ""}"></label>
+      <label>Years of experience <input type="number" min="0" max="50" step="any" name="yearsExperience" value="${p.yearsExperience ?? ""}"></label>
+      <label>Minimum salary (USD/yr) <input type="number" min="0" step="any" name="minSalary" value="${p.minSalary ?? ""}"></label>
     </div>
     <label class="check"><input type="checkbox" name="needsSponsorship" ${raw(p.needsSponsorship ? "checked" : "")}> I need visa sponsorship (now or later)</label>
     <label class="check"><input type="checkbox" name="prefersEVerify" ${raw(p.prefersEVerify ? "checked" : "")}> Prefer E-Verify employers (STEM OPT)</label>

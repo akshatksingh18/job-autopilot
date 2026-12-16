@@ -1104,3 +1104,23 @@ test("after accepting an offer, Pipeline lists the other live applications to wi
   assert.equal(store.application(second!)?.stage, "withdrawn");
   assert.doesNotMatch(await (await fetch(`${base}/pipeline`)).text(), new RegExp(`action="/job/${second}/stage"`));
 });
+
+// What a browser checks before it lets a form be sent; a fetch in a test skips all of it.
+test("number fields accept decimals and odd amounts, and input patterns compile", async () => {
+  for (const [path, names] of [["/profile", ["yearsExperience", "minSalary"]], ["/searches", ["minPay"]]] as const) {
+    const page = await (await fetch(base + path)).text();
+    for (const name of names) {
+      const input = page.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0];
+      assert.ok(input, `${path} ${name}`);
+      assert.match(input, /step="any"/, `${path} ${name}`);
+    }
+  }
+  const sources = await (await fetch(base + "/sources")).text();
+  const patterns = [...sources.matchAll(/ pattern="([^"]*)"/g)].map((m) => m[1]!);
+  assert.ok(patterns.length);
+  for (const p of patterns) {
+    const re = new RegExp(`^(?:${p})$`, "v");
+    assert.ok(re.test("acme-co_1.x"), p);
+    assert.ok(!re.test("acme co"), p);
+  }
+});
