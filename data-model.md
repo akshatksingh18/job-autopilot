@@ -8,7 +8,7 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
   last seen, closed, `score` and `score_detail`.
 - `applications`: pipeline stage, applied and updated times, notes, next action date; one per job.
 - `stage_events`: the timeline of stage changes with notes. A follow-up is an event at the current
-  stage with a fixed note, so it leaves `applications.updated_at` (the quiet clock) alone.
+  stage with a fixed note, and a call note one starting "Call: ", so each leaves `applications.updated_at` (the quiet clock) alone.
 - `posting_snapshots`: one per sent application: title, location, description, source workplace
   and pay as they read when kept, when, and the signature last marked seen; removed if the job goes
   back to before applying.

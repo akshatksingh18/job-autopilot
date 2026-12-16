@@ -20,6 +20,8 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Ar
   applications get answers, suggests what pay to name and remembers what you said, keeps each interview round with its outcome and the questions asked, matches your own stories to postings and questions, compares offers, suggests a reasoned counter
   (with the employer's filed H-1B wages when loaded), and exports follow-ups
   and interviews to your calendar;
+- puts one application on one screen when an employer phones: what to say about pay, what to ask
+  and times to offer;
 - reads a pasted employer email (rejection, online assessment and its due date, confirmation) and
   updates the right application once you confirm;
 - imports applications you tracked in a spreadsheet, with a preview before anything is saved;

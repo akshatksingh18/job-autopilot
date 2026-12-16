@@ -48,11 +48,12 @@ import { MAX_STORIES, missingThemes, STORY_BODY_LIMIT, STORY_TITLE_LIMIT, storie
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
 import { dayOf, localDay } from "../core/day.ts";
 import { rangeText, type PayAdvice, type StatedPay } from "../core/salary.ts";
+import { CALL_NOTE_LIMIT, CALL_NOTE_PREFIX, type CallCandidate, type CallQuestion } from "../core/callsheet.ts";
 import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, type CounterPlan } from "../core/offers.ts";
 
 export interface PageContext {
   csrf: string;
-  nav: "today" | "inbox" | "pipeline" | "insights" | "companies" | "searches" | "sources" | "materials" | "profile" | "job";
+  nav: "today" | "inbox" | "pipeline" | "call" | "insights" | "companies" | "searches" | "sources" | "materials" | "profile" | "job";
   refreshing: boolean;
   flash?: string | undefined;
 }
@@ -61,6 +62,7 @@ const NAV: [PageContext["nav"], string, string][] = [
   ["today", "Today", "/today"],
   ["inbox", "Inbox", "/"],
   ["pipeline", "Pipeline", "/pipeline"],
+  ["call", "Call", "/call"],
   ["insights", "Insights", "/insights"],
   ["companies", "Companies", "/companies"],
   ["searches", "Searches", "/searches"],
@@ -1168,6 +1170,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
     </section>
     <section class="panel">
       <h2>Pipeline</h2>
+      ${d.application ? html`<p class="small"><a href="/call/${j.id}">Call sheet</a></p>` : ""}
       ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href="#changed">changed since you applied</a>.</p>` : ""}
       ${checksSection(d)}
       <form method="post" action="/job/${j.id}/stage" class="stack">
@@ -1204,6 +1207,83 @@ export function jobPage(ctx: PageContext, d: JobData): string {
   </section>` : ""}
 </article>`;
   return layout(ctx, j.title, body);
+}
+
+/** Search box and the applications a phone call could be about. */
+export function callsPage(ctx: PageContext, query: string, rows: CallCandidate[], total: number): string {
+  const body = html`<section class="panel"><h1>Who is calling?</h1>
+  <form method="get" action="/call" class="stack">
+    <label>Company or job title <input type="search" name="q" value="${query}" autofocus></label>
+    <button>Find</button>
+  </form>
+  ${rows.length
+    ? html`<ul class="related">${rows.map((r) => html`<li><a href="/call/${r.jobId}">${r.company}: ${r.title}</a> <span class="muted">${STAGE_LABELS[r.stage]} · ${new Date(r.updatedAt).toLocaleDateString()}</span></li>`)}</ul>
+      ${total > rows.length ? html`<p class="muted small">${total - rows.length} more; type more of the name.</p>` : ""}`
+    : html`<p class="muted">${query ? html`Nothing in your pipeline matches. <a href="/?${new URLSearchParams({ view: "all", q: query }).toString()}">Search all jobs</a>.` : "Nothing in your pipeline yet."}</p>`}
+  </section>`;
+  return layout(ctx, "Call", body);
+}
+
+export interface CallData {
+  job: JobRecord;
+  application: { stage: Stage; appliedAt: string | null; notes: string } | undefined;
+  questions: CallQuestion[];
+  advice: PayAdvice;
+  statedPay: StatedPay | undefined;
+  freeTimes: string;
+  interviews: Interview[];
+  people: Connection[];
+  history: CompanyHistory;
+  stories: Story[];
+  /** Call notes already on the timeline, oldest first. */
+  notes: { at: string; note: string }[];
+}
+
+/** One application on one screen, for while the phone is at your ear. */
+export function callPage(ctx: PageContext, d: CallData): string {
+  const j = d.job;
+  const a = d.advice;
+  const told = d.statedPay;
+  const office = findOfficeDays(j.description);
+  const upcoming = d.interviews.filter((i) => i.at >= localStamp(new Date()) && i.outcome !== "cancelled");
+  const body = html`<article class="job">
+  <header>
+    <h1>${j.company}: ${j.title}</h1>
+    <p class="muted">${d.application ? html`<b>${STAGE_LABELS[d.application.stage]}</b>${d.application.appliedAt ? html` · applied ${new Date(d.application.appliedAt).toLocaleDateString()}` : ""}` : "Not in your pipeline"} · <a href="/job/${j.id}">full job page</a>${j.url ? html` · <a href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">posting</a>` : ""}${j.closedAt ? html` · <b>posting closed</b>` : ""}</p>
+  </header>
+  <div class="cols">
+    <section class="panel">
+      <h2>If they ask about pay</h2>
+      <p>${told ? html`You told them <b>${rangeText(told.low, told.high)}</b>.` : html`“${a.say}”`}</p>
+      ${a.cautions.map((c) => html`<p class="small warn">${c}</p>`)}
+      <h2>Ask them</h2>
+      <ul>${d.questions.map((q) => html`<li>${q.question}<div class="muted small">${q.why}</div></li>`)}</ul>
+      <h2>Times you can offer</h2>
+      ${d.freeTimes ? html`<textarea readonly rows="${d.freeTimes.split("\n").length + 1}">${d.freeTimes}</textarea>` : html`<p class="muted small">No free time found on the next weekdays.</p>`}
+      <p class="muted small">From the interviews recorded here only. <a href="/job/${j.id}#availability">Change the days or time zone</a>.</p>
+      ${d.application ? html`<h2>Note this call</h2>
+      <form method="post" action="/call/${j.id}/note" class="stack">${csrfField(ctx)}
+        <label>Who called and what was said <input name="note" maxlength="${CALL_NOTE_LIMIT}" required></label>
+        <div><button>Add to timeline</button></div></form>
+      ${d.notes.length ? html`<ul class="related">${d.notes.map((n) => html`<li><span class="muted">${new Date(n.at).toLocaleString()}</span> ${n.note.slice(CALL_NOTE_PREFIX.length)}</li>`)}</ul>` : ""}` : ""}
+    </section>
+    <section class="panel">
+      <h2>What the posting says</h2>
+      <dl class="facts">
+        <dt>Pay</dt><dd>${a.range && j.salary ? `${j.salary.currency ?? ""} ${j.salary.min ?? "?"} – ${j.salary.max ?? "?"} per ${j.salary.interval ?? "year"}` : "Not stated"}</dd>
+        <dt>Where</dt><dd>${j.locationText || "Not stated"} · ${j.remote ? "remote" : j.workplace ?? "workplace not stated"}${office ? ` · ${office.days} day${office.days === 1 ? "" : "s"} a week in the office` : ""}</dd>
+        <dt>Work authorisation</dt><dd>${visaBadge(j)}${j.visa.evidence.map((e) => html`<div class="muted small">“${e}”</div>`)}</dd>
+        <dt>Level</dt><dd>${j.seniority}${j.minYears !== null ? ` · asks ${j.minYears}+ years` : ""}</dd>
+      </dl>
+      ${upcoming.length ? html`<h2>Already booked</h2><ul class="related">${upcoming.map((i) => html`<li>${INTERVIEW_KINDS[i.kind]}: ${interviewWhen(i.at)}${i.withWhom ? ` with ${i.withWhom}` : ""}</li>`)}</ul>` : ""}
+      ${d.application?.notes ? html`<h2>Your notes</h2><div class="desc">${d.application.notes}</div>` : ""}
+      ${d.people.length ? html`<h2>People you know there</h2><ul class="related">${d.people.map((p) => html`<li>${p.name}${p.title ? html` <span class="muted">${p.title}</span>` : ""}</li>`)}</ul>` : ""}
+      ${d.history.rows.length ? html`<h2>Your other applications there</h2><ul class="related">${d.history.rows.map((r) => html`<li><a href="/call/${r.jobId}">${r.title}</a> <span class="muted">${STAGE_LABELS[r.stage]}</span></li>`)}</ul>` : ""}
+      ${d.stories.length ? html`<h2>Stories that fit</h2>${d.stories.map((s) => html`<details><summary class="small">${s.title}</summary><div class="desc">${s.body}</div></details>`)}` : ""}
+    </section>
+  </div>
+</article>`;
+  return layout(ctx, `Call: ${j.company}`, body);
 }
 
 function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undefined }[]): Raw | string {

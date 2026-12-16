@@ -47,6 +47,7 @@ import { companyKeys, companyView } from "../core/company.ts";
 import { cleanQuestions, askedBy, openQuestions, pageKey, SHOWN_LIMIT } from "../core/formquestions.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
 import { parseStatedPay, payAdvice, rangeText } from "../core/salary.ts";
+import { CALL_NOTE_LIMIT, CALL_NOTE_PREFIX, callQuestions, findCalls } from "../core/callsheet.ts";
 import { availabilityOptions, availabilityText, clashes, freeTimes, inZone, zoneName } from "../core/availability.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, parseInterview, stageAfterScheduling, type InterviewInput, type InterviewOutcome } from "../core/interviews.ts";
 import { MAIL_STAGES, matchApplications, readMail } from "../core/mail.ts";
@@ -65,6 +66,8 @@ import {
   inboxPage,
   jobPage,
   pipelinePage,
+  callPage,
+  callsPage,
   profilePage,
   searchesPage,
   sourcesPage,
@@ -1067,6 +1070,51 @@ export function createApp(state: AppState): App {
         const since = new Date(Date.now() - days * 86_400_000).toISOString();
         const digest = digestFrom(state.store, state.config, since);
         send(res, 200, todayPage(page("today"), digest, days, senderName(), storiesAhead(digest)));
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/call$/,
+      fn: ({ res, url }) => {
+        const query = (url.searchParams.get("q") ?? "").trim().slice(0, 200);
+        const rows = findCalls(state.store.applicationHistories(), query);
+        send(res, 200, callsPage(page("call"), query, rows.slice(0, 30), rows.length));
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/call\/(\d+)$/,
+      fn: ({ res }, m) => {
+        const job = state.store.getJob(Number(m[1]));
+        if (!job) return send(res, 404, errorPage(page("call"), 404, "Job not found."));
+        const aliases = state.config.employerAliases;
+        send(
+          res,
+          200,
+          callPage(page("call"), {
+            job,
+            application: state.store.application(job.id),
+            questions: callQuestions(job, state.profile),
+            advice: adviceFor(job),
+            statedPay: state.store.statedPay(job.id),
+            freeTimes: scheduleFor(new URLSearchParams()).text,
+            interviews: state.store.interviews(job.id),
+            people: state.store.contactsAt(job.company, aliases),
+            history: companyHistory(state.store.companyApplications(job, aliases)),
+            stories: storiesForJob(state.store.stories(), job, state.profile).matches.slice(0, 3).map((x) => x.story),
+            notes: state.store.stageEvents(job.id).flatMap((e) => (e.note?.startsWith(CALL_NOTE_PREFIX) ? [{ at: e.at, note: e.note }] : [])),
+          }),
+        );
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/call\/(\d+)\/note$/,
+      fn: ({ res, form }, m) => {
+        const id = Number(m[1]);
+        const note = (form.get("note") ?? "").replace(/\s+/g, " ").trim().slice(0, CALL_NOTE_LIMIT);
+        flash = note && state.store.addNote(id, `${CALL_NOTE_PREFIX}${note}`) ? "Call noted on the timeline." : "Nothing was noted.";
+        redirect(res, `/call/${id}`);
       },
     },
     {

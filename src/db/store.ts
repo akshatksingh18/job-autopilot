@@ -1717,6 +1717,14 @@ export class Store {
     });
   }
 
+  /** A line on the timeline at the current stage; the stage and its last change stay as they are. */
+  addNote(jobId: number, note: string, now = new Date().toISOString()): boolean {
+    const app = this.application(jobId);
+    if (!app) return false;
+    this.db.prepare("insert into stage_events (job_id, stage, at, note) values (?, ?, ?, ?)").run(jobId, app.stage, now, note);
+    return true;
+  }
+
   /** Applications with a follow-up date, soonest first, excluding finished ones. */
   followUps(): FollowUp[] {
     const rows = this.db

@@ -988,3 +988,25 @@ test("interview stories are kept on Materials and matched on the job page and In
   assert.equal(store.stories().length, 0);
   store.removeInterview(job!.id, iv);
 });
+
+test("call sheet finds a tracked application, shows what to ask and keeps a call note", async () => {
+  store.upsertListing({ listingKey: "greenhouse:quillon", complete: true, jobs: [raw({ externalId: "call-1", company: "Quillon Cartography", title: "Robotics Engineer", descriptionText: "We build robots." })] });
+  const job = store.jobByExternal("greenhouse", "call-1")!;
+  assert.ok((await (await fetch(`${base}/call?q=quillon`)).text()).includes("Nothing in your pipeline matches"));
+  await post(`/call/${job.id}/note`, { csrf, note: "too early" });
+  assert.equal(store.stageEvents(job.id).length, 0);
+
+  store.setStage(job.id, "applied");
+  const before = store.application(job.id)!;
+  assert.ok((await (await fetch(`${base}/call?q=quillon`)).text()).includes(`href="/call/${job.id}"`));
+  const saved = await post(`/call/${job.id}/note`, { csrf, note: "  Sam Example <b>rang</b>  " });
+  assert.equal(saved.headers.get("location"), `/call/${job.id}`);
+  const page = await (await fetch(`${base}/call/${job.id}`)).text();
+  assert.match(page, /Ask them/);
+  assert.match(page, /salary range/);
+  assert.match(page, /Times you can offer/);
+  assert.ok(page.includes("Sam Example &lt;b&gt;rang&lt;/b&gt;"));
+  assert.deepEqual(store.application(job.id), before);
+  assert.equal((await fetch(`${base}/call/999999`)).status, 404);
+  assert.equal((await post(`/call/${job.id}/note`, { note: "no token" })).status, 403);
+});

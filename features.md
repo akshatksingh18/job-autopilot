@@ -162,6 +162,13 @@ signing in to job sites for the user, and solving captchas.
   work authorisation and years asked, the kept text), and Today and the digest list live
   applications until marked "Seen". Reformatting is ignored. An application already sent when
   its posting was first kept is compared from that day, which the page states.
+- **Call sheet (Call page), for when an employer phones:** find the application by company or
+  title words (live stages first, then the latest changed; also linked from the job page), then
+  read one screen: what you told them about pay or the sentence to say, questions to ask drawn
+  from what the posting leaves out (sponsorship and E-Verify when the profile needs them, pay,
+  where you would work, office days, a closed, relisted or non-live opening), times to offer,
+  booked rounds, your notes, people you know there, your other applications and up to three
+  matching stories. A line about the call goes on the timeline without changing the stage. No Claude.
 - **Interviews, offers, negotiation and rejections:** updates read from a pasted employer email,
   online assessments and rounds with outcomes and the questions asked, stories to answer them with,
   free times to offer and overlap warnings, offer comparison, a
