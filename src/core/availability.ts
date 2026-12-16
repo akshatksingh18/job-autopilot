@@ -3,6 +3,7 @@
 // assessment's time is when it is due, so it never counts as busy.
 import { addDays } from "./day.ts";
 import type { Interview, UpcomingInterview } from "./interviews.ts";
+import { convertStamp, isZone, type Zone } from "./zones.ts";
 
 /** Minutes kept free on each side of a booked interview. */
 export const BUFFER_MINUTES = 15;
@@ -15,6 +16,8 @@ export interface AvailabilityOptions {
   to: number;
   /** The shortest gap worth offering. */
   minutes: number;
+  /** The zone to write the times in; the computer's when absent. The window stays local. */
+  zone?: Zone;
 }
 
 export const DEFAULT_AVAILABILITY: AvailabilityOptions = { days: 5, from: 9 * 60, to: 17 * 60, minutes: 60 };
@@ -41,7 +44,8 @@ export function availabilityOptions(q: { get(name: string): string | null }): Av
   let from = clockMinutes(q.get("from")) ?? DEFAULT_AVAILABILITY.from;
   let to = clockMinutes(q.get("to")) ?? DEFAULT_AVAILABILITY.to;
   if (to <= from) ({ from, to } = DEFAULT_AVAILABILITY);
-  return { days: whole("days", DEFAULT_AVAILABILITY.days, 1, 15), from, to, minutes: whole("minutes", DEFAULT_AVAILABILITY.minutes, 15, 480) };
+  const zone = q.get("tz");
+  return { ...(isZone(zone) ? { zone } : {}), days: whole("days", DEFAULT_AVAILABILITY.days, 1, 15), from, to, minutes: whole("minutes", DEFAULT_AVAILABILITY.minutes, 15, 480) };
 }
 
 type Timed = Pick<Interview, "at" | "minutes" | "kind" | "outcome">;
@@ -79,11 +83,28 @@ export function freeTimes(interviews: Timed[], today: string, o: AvailabilityOpt
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-const spoken = (n: number) => `${Math.floor(n / 60) % 12 || 12}:${String(n % 60).padStart(2, "0")} ${n < 12 * 60 || n >= 24 * 60 ? "AM" : "PM"}`;
+const spoken = (n: number) => `${Math.floor(n / 60) % 12 || 12}:${String(n % 60).padStart(2, "0")} ${n % (24 * 60) < 12 * 60 ? "AM" : "PM"}`;
 
-/** The computer's time zone as people write it ("Eastern Time"), for the day given. */
-export function zoneName(day: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZoneName: "longGeneric" }).formatToParts(new Date(`${day}T12:00:00`));
+/**
+ * The free times as another zone's clock shows them, grouped by the day each range starts there.
+ * A range running past midnight ends above 24 hours.
+ */
+export function inZone(free: FreeDay[], zone: string, from?: string): FreeDay[] {
+  const days = new Map<string, [number, number][]>();
+  for (const d of free) {
+    for (const range of d.ranges) {
+      const [a, b] = range.map((n) => convertStamp(`${d.day}T${clockValue(n)}`, from, zone)) as [string, string];
+      const day = a.slice(0, 10);
+      const start = stamp(a) - stamp(`${day}T00:00`);
+      days.set(day, [...(days.get(day) ?? []), [start, start + stamp(b) - stamp(a)]]);
+    }
+  }
+  return [...days].map(([day, ranges]) => ({ day, ranges }));
+}
+
+/** A time zone (the computer's by default) as people write it ("Eastern Time"), for the day given. */
+export function zoneName(day: string, zone?: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(new Date(`${day}T12:00:00`));
   return parts.find((p) => p.type === "timeZoneName")?.value ?? "";
 }
 
@@ -93,7 +114,7 @@ export function availabilityText(free: FreeDay[], zone: string): string {
     .filter((d) => d.ranges.length)
     .map((d) => {
       const date = new Date(`${d.day}T00:00:00Z`);
-      const times = d.ranges.map(([a, b]) => `${spoken(a)} to ${spoken(b)}`).join(", ");
+      const times = d.ranges.map(([a, b]) => `${spoken(a)} to ${spoken(b)}${b > 24 * 60 ? " (next day)" : ""}`).join(", ");
       return `- ${WEEKDAYS[date.getUTCDay()]}, ${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}: ${times}`;
     });
   return lines.length ? [`I am available at these times${zone ? ` (${zone})` : ""}:`, ...lines].join("\n") : "";

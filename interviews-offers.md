@@ -10,8 +10,9 @@ What the app does once an application gets a reply. The rest of the feature set 
   and what to record: rejected (with the [reason](#why-it-ended) it gives), applied (from saved or
   applying) or an assessment with its due time. Interviews and offers link to the job page. The
   due time comes from a stated date or from "within N days or hours" counted from now, and is
-  editable; time zones are not converted. Sentences about what may happen ("if we decide not to
-  move forward") are passed over. The message itself is not kept.
+  editable; a stated date in a named zone is converted to the computer's time, and an invitation
+  that names a zone preselects it in the add form. Sentences about what may happen ("if we decide
+  not to move forward") are passed over. The message itself is not kept.
 - **Interviews:** each job keeps its rounds (local date and time, length, kind: online assessment,
   recruiter screen, hiring manager, technical, onsite, final or other; who, where, prep notes)
   with an outcome of done and waiting, passed, not moving on or cancelled. Adding one notes it on
@@ -19,11 +20,17 @@ What the app does once an application gets a reply. The rest of the feature set 
   Interviewing), never backwards. A video link shows as "join link". An assessment's time is when
   it is due: it shows as "due", leaves "this week" once given an outcome, and gets no thank-you
   note.
+- **Time zones:** a round's date and time can be entered in another zone (US zones, UTC, UK,
+  Central European, India, Singapore or Sydney). It is kept and shown in the computer's time, so
+  overlaps, Today and the calendar export need no conversion, with "their time" beside it. A zone
+  is read from an email as an abbreviation after a clock time or in brackets, or as a name such as
+  "Pacific Time"; IST is not guessed, since it means three zones.
 - **Times to offer (no Claude):** the job page lists free times on the next weekdays from tomorrow
   (five by default, 09:00 to 17:00, gaps of an hour or more; all editable) around the recorded
-  interviews with 15 minutes to spare on each side, as text to copy with the computer's time zone
-  named. Assessments and cancelled rounds do not block time. Other calendars and holidays are not
-  read, and nothing is saved or sent.
+  interviews with 15 minutes to spare on each side, as text to copy with its time zone named. It
+  can be written in the employer's zone (the working window stays the user's own clock; a range
+  past midnight says "next day"). Assessments and cancelled rounds do not block time. Other
+  calendars and holidays are not read, and nothing is saved or sent.
 - **Overlaps:** two upcoming rounds with no outcome booked over the same time are flagged on their
   job pages, on Today, in the digest and when the second one is added. Back-to-back is fine.
 - **Questions asked:** after a round (not a cancelled one) the job page takes the questions the

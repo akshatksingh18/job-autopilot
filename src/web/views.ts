@@ -40,7 +40,8 @@ import type { AiConfig } from "../ai/claude.ts";
 import { digestEmpty, type Digest } from "../core/digest.ts";
 import { problemText, type BoardProblem } from "../core/boardhealth.ts";
 import { BUFFER_MINUTES, clockValue, type AvailabilityOptions } from "../core/availability.ts";
-import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, whenLabel, type Interview, type UpcomingInterview } from "../core/interviews.ts";
+import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, theirTime, whenLabel, type Interview, type UpcomingInterview } from "../core/interviews.ts";
+import { localZone, ZONES, type Zone } from "../core/zones.ts";
 import { MAIL_KINDS, type MailCandidate, type MailKind, type MailMatches, type MailReading } from "../core/mail.ts";
 import type { AskedBefore, AskedQuestion } from "../core/debrief.ts";
 import { MAX_STORIES, missingThemes, STORY_BODY_LIMIT, STORY_TITLE_LIMIT, storiesForQuestion, storySkills, THEME_KEYS, THEMES, type JobStories, type Story } from "../core/stories.ts";
@@ -595,16 +596,24 @@ export interface Schedule {
   /** The user changed the options, so the block opens. */
   asked: boolean;
   clashes: Map<number, UpcomingInterview[]>;
+  /** Preselected in the add form, when an email named a zone. */
+  zone?: Zone | undefined;
+}
+
+/** The zones other than the computer's, after a first choice that stands for it. */
+function zoneSelect(name: string, selected: Zone | undefined): Raw {
+  const own = localZone();
+  return html`<select name="${name}"><option value="">This computer's</option>${Object.entries(ZONES).filter(([id]) => id !== own).map(([id, l]) => html`<option value="${id}" ${raw(id === selected ? "selected" : "")}>${l}</option>`)}</select>`;
 }
 
 function availabilityBlock(jobId: number, s: Schedule): Raw {
   const o = s.options;
   return html`<details id="availability" ${raw(s.asked ? "open" : "")}><summary class="small">Times you can offer</summary>
     <form method="get" action="/job/${jobId}#availability" class="stack">
-      <div class="row"><label>Weekdays <input type="number" name="days" value="${o.days}" min="1" max="15" class="narrow"></label><label>From <input type="time" name="from" value="${clockValue(o.from)}"></label><label>To <input type="time" name="to" value="${clockValue(o.to)}"></label><label>At least (minutes) <input type="number" name="minutes" value="${o.minutes}" min="15" max="480" class="narrow"></label><button class="small">Update</button></div>
+      <div class="row"><label>Weekdays <input type="number" name="days" value="${o.days}" min="1" max="15" class="narrow"></label><label>From <input type="time" name="from" value="${clockValue(o.from)}"></label><label>To <input type="time" name="to" value="${clockValue(o.to)}"></label><label>At least (minutes) <input type="number" name="minutes" value="${o.minutes}" min="15" max="480" class="narrow"></label><label>Write them in ${zoneSelect("tz", o.zone)}</label><button class="small">Update</button></div>
     </form>
     ${s.text ? html`<textarea readonly rows="${s.text.split("\n").length + 1}">${s.text}</textarea>` : html`<p class="muted small">No gap that long on those days.</p>`}
-    <p class="muted small">From tomorrow, weekends left out, around the interviews recorded here with ${BUFFER_MINUTES} minutes to spare on each side. Your other calendar and holidays are not known, so read it before sending.</p>
+    <p class="muted small">${o.zone ? "From and To are your own clock. " : ""}From tomorrow, weekends left out, around the interviews recorded here with ${BUFFER_MINUTES} minutes to spare on each side. Your other calendar and holidays are not known, so read it before sending.</p>
   </details>`;
 }
 
@@ -615,6 +624,7 @@ function interviewsSection(ctx: PageContext, d: JobData): Raw {
     ${d.interviews.length
       ? html`<ul class="people">${d.interviews.map(
           (i) => html`<li><b>${whenLabel(i)}</b> · ${INTERVIEW_KINDS[i.kind]} <span class="muted">(${i.minutes} min)</span>${i.withWhom ? html` · ${i.withWhom}` : ""}${i.location ? html` · ${place(i.location)}` : ""}
+            ${theirTime(i) ? html`<div class="muted small">Their time: ${theirTime(i)}</div>` : ""}
             ${i.notes ? html`<div class="muted small">${i.notes}</div>` : ""}
             ${(d.schedule.clashes.get(i.id) ?? []).map((o) => html`<div class="warn small">Overlaps with <a href="/job/${o.jobId}#interviews">${o.title}</a> at ${o.company}, ${interviewWhen(o.at)}.</div>`)}
             <form method="post" action="/job/${j.id}/interviews/${i.id}" class="inline">${csrfField(ctx)}
@@ -627,15 +637,15 @@ function interviewsSection(ctx: PageContext, d: JobData): Raw {
     ${availabilityBlock(j.id, d.schedule)}
     ${askedBlock(d)}
     ${storiesBlock(d)}
-    <details><summary class="small">Add an interview</summary>
+    <details ${raw(d.schedule.zone ? "open" : "")}><summary class="small">Add an interview</summary>
       <form method="post" action="/job/${j.id}/interviews" class="stack">${csrfField(ctx)}
-        <div class="row"><label>Date <input type="date" name="date" required></label><label>Time <input type="time" name="time" required></label><label>Minutes <input type="number" name="minutes" value="45" min="5" max="600" class="narrow"></label></div>
+        <div class="row"><label>Date <input type="date" name="date" required></label><label>Time <input type="time" name="time" required></label><label>Minutes <input type="number" name="minutes" value="45" min="5" max="600" class="narrow"></label><label>Time zone ${zoneSelect("zone", d.schedule.zone)}</label></div>
         <label>Kind <select name="kind">${Object.entries(INTERVIEW_KINDS).map(([v, l]) => html`<option value="${v}" ${raw(v === "screen" ? "selected" : "")}>${l}</option>`)}</select></label>
         <label>With <input name="with" maxlength="200" placeholder="Names and roles"></label>
         <label>Where <input name="location" maxlength="500" placeholder="Video link, phone or address"></label>
         <label>Prep notes <textarea name="notes" rows="3"></textarea></label>
         <button>Add interview</button>
-        <p class="muted small">Times are your local time; for an online assessment, enter when it is due. A screen or assessment moves the job to Screening, any other round to Interviewing; it never moves a job backwards.</p>
+        <p class="muted small">The date and time are read in the time zone picked and shown in yours; for an online assessment, enter when it is due. A screen or assessment moves the job to Screening, any other round to Interviewing; it never moves a job backwards.</p>
       </form>
     </details>`;
 }
@@ -1242,9 +1252,9 @@ export function mailPreviewPage(ctx: PageContext, message: string, r: MailReadin
   const body = html`<section class="panel">
   <h1>From their email</h1>
   <p>Read as: <b>${MAIL_KINDS[r.kind]}</b>${r.quote ? html` <span class="muted">“${r.quote}”</span>` : ""}</p>
-  ${r.kind === "interview" ? html`<p>Add the round with its date and time on ${job("interviews")}. Check the time zone the email uses. If they ask when you are free, ${suggested ? html`the same page lists <a href="/job/${suggested.jobId}#availability">times you can offer</a>` : "the same section lists times you can offer"}.</p>` : ""}
+  ${r.kind === "interview" ? html`<p>Add the round with its date and time on ${r.zone && suggested ? html`<a href="/job/${suggested.jobId}?zone=${r.zone}#interviews">${suggested.company}: ${suggested.title}</a>` : job("interviews")}. ${r.zone ? `The email uses ${ZONES[r.zone]} time: pick it as the time zone there.` : "Check the time zone the email uses."} If they ask when you are free, ${suggested ? html`the same page lists <a href="/job/${suggested.jobId}#availability">times you can offer</a>` : "the same section lists times you can offer"}.</p>` : ""}
   ${r.kind === "offer" ? html`<p>Record the offer on ${job("offer")}.</p>` : ""}
-  ${r.kind === "assessment" ? html`<p class="muted small">${r.due ? html`Due time taken from: “${r.due.quote}”. Check it, and the time zone the email uses.` : "No due date was found; enter it from the email."}</p>` : ""}
+  ${r.kind === "assessment" ? html`<p class="muted small">${r.due ? html`Due time taken from: “${r.due.quote}”. Check it${r.due.zone ? `; it was converted from ${ZONES[r.due.zone]} time to yours` : ", and the time zone the email uses"}.` : "No due date was found; enter it from the email."}</p>` : ""}
   ${m.named.length || m.others.length
     ? html`<form method="post" action="/mail/apply" class="stack">${csrfField(ctx)}
       <textarea name="message" hidden>${"\n" + message}</textarea>

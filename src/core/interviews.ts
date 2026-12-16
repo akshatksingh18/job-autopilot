@@ -2,6 +2,7 @@
 // local wall-clock time ("YYYY-MM-DDTHH:MM"), as typed into the form and shown in calendars.
 import type { AppHistory } from "./insights.ts";
 import type { Stage } from "./types.ts";
+import { convertStamp, isZone, localZone, ZONES } from "./zones.ts";
 
 export const INTERVIEW_KINDS = {
   assessment: "Online assessment",
@@ -25,6 +26,8 @@ export interface InterviewInput {
   withWhom: string;
   location: string;
   notes: string;
+  /** The zone the time was given in, when it is not the computer's; `at` is already converted. */
+  zone?: string;
 }
 
 export interface Interview extends InterviewInput {
@@ -49,8 +52,11 @@ export function parseInterview(f: { get(name: string): string | null }): Intervi
   const kind = f.get("kind") ?? "";
   if (!(kind in INTERVIEW_KINDS)) return "Pick the kind of interview.";
   const minutes = Number(f.get("minutes") || 45);
+  const given = f.get("zone");
+  const zone = isZone(given) && given !== localZone() ? given : undefined;
   return {
-    at: `${date}T${time}`,
+    at: zone ? convertStamp(`${date}T${time}`, zone, undefined) : `${date}T${time}`,
+    ...(zone ? { zone } : {}),
     minutes: Number.isFinite(minutes) ? Math.max(5, Math.min(600, Math.round(minutes))) : 45,
     kind: kind as InterviewKind,
     withWhom: (f.get("with") ?? "").trim().slice(0, 200),
@@ -91,6 +97,11 @@ export function weekProgress(histories: AppHistory[], goal: number, now: Date): 
 
 /** An assessment's time is when it is due, not when it starts. */
 export const whenLabel = (i: Pick<Interview, "at" | "kind">): string => `${i.kind === "assessment" ? "due " : ""}${interviewWhen(i.at)}`;
+
+/** The time as the employer gave it, when that was in another zone; otherwise empty. */
+export function theirTime(i: Pick<InterviewInput, "at" | "zone">): string {
+  return isZone(i.zone) ? `${interviewWhen(convertStamp(i.at, undefined, i.zone))} ${ZONES[i.zone]} time` : "";
+}
 
 /** "Tue 6 Jan, 14:00" in the user's locale-neutral short form. */
 export function interviewWhen(at: string): string {

@@ -334,6 +334,8 @@ const MIGRATIONS: string[] = [
     updated_at text not null
   );
   `,
+  // The zone an interview time was given in, when not the computer's.
+  `alter table interviews add column zone text not null default '';`,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -450,6 +452,7 @@ function interviewRow(r: Row): Interview {
     notes: String(r.notes ?? ""),
     outcome: (s(r.outcome) as InterviewOutcome | null) ?? null,
     asked: String(r.asked ?? "").split("\n").filter(Boolean),
+    ...(r.zone ? { zone: String(r.zone) } : {}),
   };
 }
 const n = (v: SQLInputValue | undefined): number | null => (v === null || v === undefined ? null : Number(v));
@@ -1284,8 +1287,8 @@ export class Store {
   addInterview(jobId: number, i: InterviewInput, now = new Date().toISOString()): number {
     return Number(
       this.db
-        .prepare("insert into interviews (job_id, at, minutes, kind, with_whom, location, notes, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(jobId, i.at, i.minutes, i.kind, i.withWhom, i.location, i.notes, now).lastInsertRowid,
+        .prepare("insert into interviews (job_id, at, minutes, kind, with_whom, location, notes, created_at, zone) values (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(jobId, i.at, i.minutes, i.kind, i.withWhom, i.location, i.notes, now, i.zone ?? "").lastInsertRowid,
     );
   }
 

@@ -47,9 +47,10 @@ import { companyKeys, companyView } from "../core/company.ts";
 import { cleanQuestions, askedBy, openQuestions, pageKey, SHOWN_LIMIT } from "../core/formquestions.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
 import { parseStatedPay, payAdvice, rangeText } from "../core/salary.ts";
-import { availabilityOptions, availabilityText, clashes, freeTimes, zoneName } from "../core/availability.ts";
+import { availabilityOptions, availabilityText, clashes, freeTimes, inZone, zoneName } from "../core/availability.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, parseInterview, stageAfterScheduling, type InterviewInput, type InterviewOutcome } from "../core/interviews.ts";
 import { MAIL_STAGES, matchApplications, readMail } from "../core/mail.ts";
+import { isZone } from "../core/zones.ts";
 import {
   companiesPage,
   companyPage,
@@ -419,10 +420,13 @@ export function createApp(state: AppState): App {
   const scheduleFor = (query: URLSearchParams) => {
     const all = state.store.allInterviews();
     const options = availabilityOptions(query);
-    const free = freeTimes(all, localDay(), options);
+    const own = freeTimes(all, localDay(), options);
+    const free = options.zone ? inZone(own, options.zone) : own;
+    const zone = query.get("zone");
     return {
       options,
-      text: availabilityText(free, free[0] ? zoneName(free[0].day) : ""),
+      zone: isZone(zone) ? zone : undefined,
+      text: availabilityText(free, free[0] ? zoneName(free[0].day, options.zone) : ""),
       asked: query.has("days"),
       clashes: clashes(all, localStamp(new Date())),
     };

@@ -63,6 +63,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/offers.ts` | Offer amounts and form validation, first-year and usual-year pay, the forward-only stage move, the check of a base salary against the employer's LCA filings, and the counter plan (anchors, ask, other asks) with the figures a counter-offer draft may use. |
 | `core/availability.ts` | Free times to offer around recorded interviews and overlapping rounds, computed per request. |
 | `core/interviews.ts` | Interview kinds and outcomes, form validation, the forward-only stage move, local time stamps and the Monday-start week. |
+| `core/zones.ts` | The zones offered for interview times, wall-clock conversion through `Intl` (no dependency) and the zone an email states. Times are stored local; the given zone is kept only to show theirs. |
 | `sources/feeds.ts` | Remotive, Arbeitnow and HN parsers, with per-feed minimum intervals. |
 | `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log. |
 | `refresh.ts` | One refresh cycle, the detail-call prefilter, new-match alerts and saved-search seeding. |

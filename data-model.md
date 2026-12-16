@@ -33,8 +33,8 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
   email, connected date, strength (0–100), last contact, tier, referral status, alumni flag,
   source (`csv` or `exchange`) and added time.
 - `interviews`: rounds per job: local start time, minutes, kind, with whom, location, notes,
-  outcome (null, `done`, `passed`, `rejected` or `cancelled`), the questions asked (one a line) and
-  created time; deleted with the job. Kind `assessment` is an online assessment, whose time is when
+  outcome (null, `done`, `passed`, `rejected` or `cancelled`), the questions asked (one a line), the
+  zone the time was given in (empty for the computer's) and created time; deleted with the job. Kind `assessment` is an online assessment, whose time is when
   it is due.
 - `stories`: the user's interview stories: title, body, ticked themes (JSON) and updated time.
 - `offers`: one per job: base, bonus, equity per year, sign-on, relocation, paid days off, start

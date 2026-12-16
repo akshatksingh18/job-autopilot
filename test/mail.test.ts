@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { convertStamp } from "../src/core/zones.ts";
 import assert from "node:assert/strict";
 import { matchApplications, readMail, type MailCandidate } from "../src/core/mail.ts";
 import { followUpsIcs } from "../src/core/export.ts";
@@ -27,7 +28,8 @@ test("an assessment's due time comes from a stated date or a number of days or h
     assert.equal(r.kind, "assessment");
     return r.due && `${r.due.date} ${r.due.time}`;
   };
-  assert.equal(due("Submit it by March 9 at 5pm PT."), "2026-03-09 17:00");
+  assert.equal(due("Submit it by March 9 at 5pm."), "2026-03-09 17:00");
+  assert.equal(due("Submit it by March 9 at 5pm PT."), convertStamp("2026-03-09T17:00", "America/Los_Angeles", undefined).replace("T", " "));
   assert.equal(due("Submit it before 10 March."), "2026-03-10 23:59");
   assert.equal(due("The link expires in 5 days."), "2026-03-09 12:00");
   assert.equal(due("You have 3 business days to finish."), "2026-03-09 12:00");

@@ -514,6 +514,16 @@ test("interviews are added from the job page, move the stage forward, show on To
   const narrow = await (await fetch(`${base}/job/${job.id}?days=2&from=13:00&to=15:00&minutes=30`)).text();
   assert.match(narrow, /<details id="availability" open>/);
   assert.match(narrow, /1:00 PM to 3:00 PM/);
+  // Times written for someone in another zone, and a round given in one.
+  const theirs = new Intl.DateTimeFormat("en-US").resolvedOptions().timeZone === "Asia/Kolkata" ? "Asia/Singapore" : "Asia/Kolkata";
+  const abroad = await (await fetch(`${base}/job/${job.id}?days=1&tz=${theirs}&zone=${theirs}`)).text();
+  assert.match(abroad, /I am available at these times \((India|Singapore)/);
+  assert.match(abroad, new RegExp(`<option value="${theirs}" selected`));
+  await post(`/job/${job.id}/interviews`, { csrf, date, time: "18:00", kind: "final", zone: theirs }, { origin: base });
+  const given = store.interviews(job.id).find((i) => i.kind === "final")!;
+  assert.equal(given.zone, theirs);
+  assert.match(await (await fetch(`${base}/job/${job.id}`)).text(), /Their time: \w{3} [\d-]+, 18:00 (India|Singapore) time/);
+  await post(`/job/${job.id}/interviews/${given.id}`, { csrf, action: "remove" }, { origin: base });
   await post(`/job/${job.id}/interviews/${id}`, { csrf, outcome: "" }, { origin: base });
   await post(`/job/${job.id}/interviews`, { csrf, date, time: "10:15", kind: "technical" }, { origin: base });
   const clash = await (await fetch(`${base}/job/${job.id}`)).text();
@@ -848,6 +858,10 @@ test("an employer's email is read, confirmed and recorded on the right applicati
   // A rejected application is no longer offered.
   assert.equal((await post("/mail/apply", record, origin)).status, 400);
   assert.equal((await post("/mail/read", { csrf, message: " " }, origin)).status, 303);
+  store.setStage(id, "applied");
+  const call = await (await post("/mail/read", { csrf, message: "Umbrella here. We would like to schedule a call; we are on Pacific Time." }, origin)).text();
+  if (new Intl.DateTimeFormat("en-US").resolvedOptions().timeZone !== "America/Los_Angeles")
+    assert.ok(call.includes(`/job/${id}?zone=America/Los_Angeles#interviews`));
 });
 
 test("the job page suggests a pay figure, keeps what you said, and the fill pack repeats it", async () => {

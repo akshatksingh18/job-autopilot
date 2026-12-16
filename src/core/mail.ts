@@ -8,6 +8,7 @@ import { readRejection } from "./outcomes.ts";
 import { normalizeText } from "./text.ts";
 import type { Stage } from "./types.ts";
 import { employerKey } from "../sources/h1b.ts";
+import { convertStamp, findZone, localZone, type Zone } from "./zones.ts";
 
 export const MAIL_KINDS = {
   rejection: "A rejection",
@@ -26,6 +27,8 @@ export interface AssessmentDue {
   time: string;
   /** The words that gave it. */
   quote: string;
+  /** The zone the email gave the time in, when `date` and `time` were converted from it. */
+  zone?: Zone;
 }
 
 export interface MailReading {
@@ -33,6 +36,8 @@ export interface MailReading {
   /** The sentence that says what the message is; empty when unknown. */
   quote: string;
   due?: AssessmentDue | undefined;
+  /** The first time zone the message states. */
+  zone?: Zone | undefined;
 }
 
 const MAX_MESSAGE = 20_000;
@@ -90,7 +95,10 @@ export function assessmentDue(sentences: string[], now: Date): AssessmentDue | u
     const clock = CLOCK.exec(s);
     const hour = clock ? (Number(clock[1]) % 12) + (clock[3]!.toLowerCase() === "p" ? 12 : 0) : 23;
     const time = clock && Number(clock[1]) <= 12 ? `${two(hour)}:${clock[2] ?? "00"}` : "23:59";
-    return { date: dated.date, time, quote: s.slice(0, 300) };
+    const zone = findZone(s);
+    if (!zone || zone === localZone()) return { date: dated.date, time, quote: s.slice(0, 300) };
+    const local = convertStamp(`${dated.date}T${time}`, zone, undefined);
+    return { date: local.slice(0, 10), time: local.slice(11), quote: s.slice(0, 300), zone };
   }
   for (const s of sentences) {
     const m = WITHIN.exec(s);
@@ -118,7 +126,7 @@ export function readMail(message: string, now = new Date()): MailReading {
   const assessment = firstSaying(sentences, ASSESSMENT, ASKED_TO);
   if (assessment) return { kind: "assessment", quote: assessment.slice(0, 300), due: assessmentDue(sentences, now) };
   const interview = firstSaying(sentences, INTERVIEW);
-  if (interview) return { kind: "interview", quote: interview.slice(0, 300) };
+  if (interview) return { kind: "interview", quote: interview.slice(0, 300), zone: findZone(message.slice(0, MAX_MESSAGE)) };
   const received = firstSaying(sentences, RECEIVED);
   if (received) return { kind: "received", quote: received.slice(0, 300) };
   return { kind: "unknown", quote: "" };
