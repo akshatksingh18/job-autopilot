@@ -32,6 +32,13 @@
     // Asked before "authorised" because sponsorship questions often mention authorisation too.
     ["sponsorship", [/\bsponsor/, /\bvisa\b.*\b(require|need)/, /\b(require|need)\b.*\bvisa\b/, /\bh ?1 ?b\b/]],
     ["authorized", [/\b(legally )?(authori[sz]ed|eligible|permitted)\b.*\bwork\b/, /\bwork authori[sz]ation\b/, /\bright to work\b/]],
+    // Anchored, so "City and country" stays a location and "country of citizenship" is left alone.
+    ["country", [/^(current )?country( of (current )?residence)?( required)?$/, /^(what|which) country (do|are) you (currently )?(live|reside|based|located)\b/, /^country (where|in which) you (currently )?(live|reside|are based)$/]],
+    ["school", [/^(most recent )?(school|university|college)( or university)?( name)?( required)?$/]],
+    ["degree", [/^(highest )?degree( obtained| earned| level)?( required)?$/, /^highest level of education( completed)?$/]],
+    ["major", [/^(discipline|major|field of study)( required)?$/]],
+    ["currentCompany", [/^(current|most recent) (company|employer)( name)?( required)?$/]],
+    ["currentTitle", [/^(current|most recent) (job )?(title|position|role)( required)?$/]],
     ["location", [/\b(current )?location\b/, /\bcity\b/, /\bwhere (are you|do you) (based|live|located)\b/, /\baddress\b/]],
   ];
 
@@ -81,6 +88,20 @@
     }
     const starts = texts.map((t, i) => (t && t.startsWith(want) ? i : -1)).filter((i) => i >= 0);
     return starts.length === 1 ? starts[0] : -1;
+  }
+
+  const US_NAMES = ["united states", "united states of america", "usa", "us", "u s", "u s a"];
+
+  /** Like chooseOption for a country list: other spellings of the US, and names followed by a dialling code. */
+  function chooseCountry(options, value) {
+    const want = norm(value);
+    const names = US_NAMES.includes(want) ? US_NAMES : [want];
+    const texts = options.map((o) => norm(o).replace(/ \+[0-9 ]+$/, ""));
+    for (const name of names) {
+      const i = texts.indexOf(name);
+      if (i >= 0) return i;
+    }
+    return -1;
   }
 
   /** The text to type into a location search box: the city, before the first comma. */
@@ -147,5 +168,5 @@
     return best;
   }
 
-  globalThis.JapFill = { norm, classifyField, valueFor, chooseOption, chooseLocation, locationQuery, matchAnswer };
+  globalThis.JapFill = { norm, classifyField, valueFor, chooseOption, chooseCountry, chooseLocation, locationQuery, matchAnswer };
 })();

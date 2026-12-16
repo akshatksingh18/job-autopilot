@@ -341,6 +341,8 @@ export interface JobData {
   keptDescription: string | undefined;
   contacts: Connection[];
   contactTotal: number;
+  /** Questions this job's application form asked that no saved answer matches. */
+  formAsked: FormQuestion[];
   /** The user's name, to sign referral notes. */
   senderName: string;
   /** The job came from a feed and the employer's own board is not watched. */
@@ -576,7 +578,16 @@ function sentForm(ctx: PageContext, jobId: number, kind: (typeof SENT_KINDS)[num
 const madeWith = (o: StoredKit | undefined, stale: boolean, inputs = "your resume, answer bank or the posting") =>
   o ? html`<span class="muted small">Drafted ${new Date(o.createdAt).toLocaleString()} with ${o.model}${stale ? html` · <b>${inputs} changed since</b>` : ""}</span>` : "";
 
-function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolean): Raw {
+/** On the job page: answer what this form asked once, and the filler and drafts have it. */
+function jobQuestions(ctx: PageContext, jobId: number, asked: FormQuestion[]): Raw | string {
+  if (!asked.length) return "";
+  return html`<div id="asked-here"><p class="small">Its form asked ${asked.length === 1 ? "a question" : `${asked.length} questions`} with no saved answer:</p>
+  ${asked.map((q) => html`<form method="post" action="/materials/answer" class="stack bank">${csrfField(ctx)}<input type="hidden" name="question" value="${q.question}"><input type="hidden" name="key" value="${q.key}"><input type="hidden" name="job" value="${jobId}">
+    <label>${q.question}<textarea name="answer" rows="2" maxlength="5000" required></textarea></label>
+    <div class="row"><button class="small">Add to answer bank</button><button class="link" formaction="/materials/question" formnovalidate>Not this one</button></div></form>`)}</div>`;
+}
+
+function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolean, asked: FormQuestion[]): Raw {
   const can = k.aiEnabled;
   const canDraft = can && k.hasResume;
   const req = k.outputs.requirements?.output as Requirements | undefined;
@@ -584,6 +595,9 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
   const cover = k.outputs.cover?.output as CoverDraft | undefined;
   const answers = k.outputs.answers?.output as AnswersDraft | undefined;
   const isStale = (kind: KitKind) => k.stale.includes(kind);
+  // The last draft's questions, then whatever the form asked that is not among them.
+  const drafted = answers?.answers.map((a) => a.question) ?? [];
+  const toDraft = [...drafted, ...asked.map((q) => q.question).filter((q) => !drafted.includes(q))];
   return html`<section class="panel" id="kit">
   <h2>Application kit</h2>
   ${!can
@@ -622,8 +636,9 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
         <ul class="claims">${cover.claims.map((c) => html`<li class="${c.ok ? "" : "unverified"}">${c.text}<div class="muted small">${c.ok ? "" : html`<b>${c.problems.join("; ")}</b> `}“${c.evidence}”</div></li>`)}</ul></details>`
     : ""}
   <h3>Application questions</h3>
+  ${jobQuestions(ctx, jobId, asked)}
   <form method="post" action="/job/${jobId}/kit/answers" class="stack">${csrfField(ctx)}
-    <label>Paste the form's questions, one per line <textarea name="questions" rows="4">${answers ? answers.answers.map((a) => a.question).join("\n") : ""}</textarea></label>
+    <label>Paste the form's questions, one per line <textarea name="questions" rows="4">${toDraft.join("\n")}</textarea></label>
     <button ${raw(canDraft ? "" : "disabled")}>Draft answers</button>
   </form>
   ${answers
@@ -980,7 +995,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
       ${d.related.length ? html`<h3>Same role elsewhere</h3><ul class="related">${d.related.map((r) => html`<li><a href="/job/${r.id}">${r.source}</a> <span class="muted">${r.closedAt ? `closed ${new Date(r.closedAt).toLocaleDateString()}` : r.duplicateOf ? "duplicate" : "open"} · first seen ${new Date(r.firstSeen).toLocaleDateString()}</span></li>`)}</ul>` : ""}
     </section>
   </div>
-  ${kitSection(ctx, j.id, d.kit, !!d.application && !["saved", "applying"].includes(d.application.stage))}
+  ${kitSection(ctx, j.id, d.kit, !!d.application && !["saved", "applying"].includes(d.application.stage), d.formAsked)}
   ${changesPanel(ctx, j.id, d.changes, d.keptDescription)}
   ${j.description ? html`<section class="panel">
     <h2>Description</h2>
@@ -1521,6 +1536,16 @@ export function profilePage(ctx: PageContext, p: Profile): string {
         <label>LinkedIn URL <input name="c_linkedin" value="${p.contact?.linkedin ?? ""}" maxlength="200" autocomplete="off"></label>
         <label>GitHub URL <input name="c_github" value="${p.contact?.github ?? ""}" maxlength="200" autocomplete="off"></label>
         <label>Website <input name="c_website" value="${p.contact?.website ?? ""}" maxlength="200" autocomplete="off"></label>
+      </div>
+      <div class="row">
+        <label>Country <input name="c_country" value="${p.contact?.country ?? ""}" maxlength="200" autocomplete="off"></label>
+        <label>Current company <input name="c_currentCompany" value="${p.contact?.currentCompany ?? ""}" maxlength="200" autocomplete="off"></label>
+        <label>Current title <input name="c_currentTitle" value="${p.contact?.currentTitle ?? ""}" maxlength="200" autocomplete="off"></label>
+      </div>
+      <div class="row">
+        <label>School <input name="c_school" value="${p.contact?.school ?? ""}" maxlength="200" autocomplete="off"></label>
+        <label>Degree <input name="c_degree" value="${p.contact?.degree ?? ""}" maxlength="200" placeholder="Master's" autocomplete="off"></label>
+        <label>Field of study <input name="c_major" value="${p.contact?.major ?? ""}" maxlength="200" autocomplete="off"></label>
       </div>
     </fieldset>
     <button class="primary">Save profile</button>

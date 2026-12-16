@@ -436,6 +436,25 @@ test("questions a form asked without a saved answer are listed until answered or
   assert.match(await materials(), /Asked by forms/);
 });
 
+test("the job page lists what its own form asked, and an answer saved there returns to the job", async () => {
+  const token = /Pairing token <input value="([^"]+)"/.exec(await (await fetch(`${base}/materials`)).text())?.[1] ?? "";
+  const [job] = store.listJobs({ text: "ML Engineer" });
+  const jobHtml = async () => (await fetch(`${base}/job/${job!.id}`)).text();
+  const res = await fetch(`${base}/api/fill/log`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", origin: "chrome-extension://abc" },
+    body: JSON.stringify({ url: `https://job-boards.greenhouse.io/acme/jobs/${job!.externalId}`, filled: 0, questions: ["Which Globex product would you improve?", "Country"] }),
+  });
+  assert.equal(res.status, 200);
+  const before = await jobHtml();
+  assert.match(before, /Its form asked a question with no saved answer/);
+  assert.match(before, /<textarea name="questions" rows="4">[^<]*Which Globex product would you improve\?/);
+  const saved = await post("/materials/answer", { csrf, question: "Which Globex product would you improve?", answer: "The sample one", job: String(job!.id) }, { origin: base });
+  assert.equal(saved.status, 303);
+  assert.equal(saved.headers.get("location"), `/job/${job!.id}#kit`);
+  assert.doesNotMatch(await jobHtml(), /with no saved answer:/);
+});
+
 test("contacts import, show on jobs and companies, record a referral ask, and can be removed", async () => {
   const csv = "First Name,Last Name,URL,Company,Position\nSam,Example,https://profiles.example.com/sam-example,Acme Robotics Inc,Engineer <b>\n";
   assert.equal((await post("/contacts/import", { csrf, csv: "nothing useful" }, { origin: base })).status, 303);

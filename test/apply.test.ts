@@ -13,6 +13,7 @@ const F = (globalThis as unknown as { JapFill: {
   classifyField(label: string, hints?: string): string | null;
   valueFor(key: string, pack: unknown): string | undefined;
   chooseOption(options: string[], value: string): number;
+  chooseCountry(options: string[], value: string): number;
   chooseLocation(options: string[], value: string): number;
   locationQuery(value: string): string;
   matchAnswer(label: string, answers: Answer[]): Answer | undefined;
@@ -122,6 +123,28 @@ test("contact details and work authorisation normalise safely", () => {
   assert.deepEqual(p.contact, { firstName: "Sam" });
   assert.equal(normalizeProfile({ contact: { email: "" } }).contact, undefined);
   assert.equal(normalizeProfile({ authorizedToWork: false }).authorizedToWork, false);
+});
+
+test("country, education and current-role fields are read only from plain labels", () => {
+  const kinds: [string, string][] = [
+    ["Country *", "country"], ["Country of residence", "country"], ["Which country are you currently based in?", "country"],
+    ["School", "school"], ["University name", "school"], ["Degree", "degree"], ["Highest level of education completed", "degree"],
+    ["Discipline", "major"], ["Current company", "currentCompany"], ["Current job title", "currentTitle"],
+    ["City and country", "location"],
+  ];
+  for (const [label, kind] of kinds) assert.equal(F.classifyField(label), kind, label);
+  for (const label of ["Country of citizenship", "Which school of thought do you follow?", "Company name", "Title"]) assert.equal(F.classifyField(label), null, label);
+  assert.equal(F.valueFor("school", { contact: { school: "Example University" } }), "Example University");
+  assert.equal(F.valueFor("school", { contact: {} }), undefined);
+});
+
+test("country lists match other spellings of the US and names with a dialling code", () => {
+  const list = ["Canada +1", "United States +1", "United States Minor Outlying Islands +1", "United States Virgin Islands +1-340"];
+  assert.equal(F.chooseCountry(list, "United States"), 1);
+  assert.equal(F.chooseCountry(list, "USA"), 1);
+  assert.equal(F.chooseCountry(["India", "United States of America"], "US"), 1);
+  assert.equal(F.chooseCountry(["Indiana", "India +91"], "India"), 1);
+  assert.equal(F.chooseCountry(list, "France"), -1);
 });
 
 test("location dropdowns: search by city, then pick the suggestion that matches the rest", () => {

@@ -43,7 +43,7 @@ import { askedBefore, parseQuestions, questionBank } from "../core/debrief.ts";
 import { endings, isRejectionReason, readRejection } from "../core/outcomes.ts";
 import { aliasFor } from "../db/store.ts";
 import { companyKeys, companyView } from "../core/company.ts";
-import { cleanQuestions, openQuestions, pageKey, SHOWN_LIMIT } from "../core/formquestions.ts";
+import { cleanQuestions, askedBy, openQuestions, pageKey, SHOWN_LIMIT } from "../core/formquestions.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, localStamp, parseInterview, stageAfterScheduling, type InterviewOutcome } from "../core/interviews.ts";
 import {
@@ -120,6 +120,12 @@ function boardProblems(store: Store, config: Config, now: number): BoardProblem[
     const key = listingKey(b);
     return boardProblem(key, b.company ?? b.token, store.runStreak(key), now) ?? [];
   });
+}
+
+/** Where an answer-bank form goes back to: the job page it was on, else the Materials page. */
+function backFrom(form: URLSearchParams, fallback: string): string {
+  const job = form.get("job") ?? "";
+  return /^\d+$/.test(job) ? `/job/${job}#kit` : fallback;
 }
 
 const FEED_NAMES: Record<FeedKind, string> = { remotive: "Remotive", arbeitnow: "Arbeitnow", hn: "Hacker News hiring thread" };
@@ -470,6 +476,7 @@ export function createApp(state: AppState): App {
             keptDescription: state.store.postingSnapshot(job.id)?.description,
             contacts: state.store.contactsAt(job.company, state.config.employerAliases),
             contactTotal: state.store.contactTotal(),
+            formAsked: askedBy(openQuestions(state.store.formQuestions(), state.store.answerBank()), [job, ...state.store.relatedJobs(job)]),
             senderName: senderName(),
             unwatchedFeed: FEED_SOURCES.includes(job.source) && !watchChecker(watchedNames(), state.config.employerAliases)(job.company),
           }),
@@ -754,7 +761,7 @@ export function createApp(state: AppState): App {
         if (!question) return send(res, 400, errorPage(page("materials"), 400, "A question is required."));
         state.store.saveAnswer({ id, question, answer });
         flash = "Answer bank saved.";
-        redirect(res, "/materials");
+        redirect(res, backFrom(form, "/materials"));
       },
     },
     {
@@ -763,7 +770,7 @@ export function createApp(state: AppState): App {
       fn: ({ res, form }) => {
         if (form.get("restore") === "1") state.store.restoreFormQuestions();
         else state.store.dismissFormQuestion(form.get("key") ?? "");
-        redirect(res, "/materials#asked");
+        redirect(res, backFrom(form, "/materials#asked"));
       },
     },
     {

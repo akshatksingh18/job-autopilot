@@ -110,9 +110,16 @@ export interface Contact {
   linkedin?: string | undefined;
   github?: string | undefined;
   website?: string | undefined;
+  /** Country of residence. */
+  country?: string | undefined;
+  school?: string | undefined;
+  degree?: string | undefined;
+  major?: string | undefined;
+  currentCompany?: string | undefined;
+  currentTitle?: string | undefined;
 }
 
-export const CONTACT_FIELDS = ["firstName", "lastName", "preferredName", "email", "phone", "location", "linkedin", "github", "website"] as const;
+export const CONTACT_FIELDS = ["firstName", "lastName", "preferredName", "email", "phone", "location", "linkedin", "github", "website", "country", "school", "degree", "major", "currentCompany", "currentTitle"] as const;
 
 export interface Profile {
   targetTitles: string[];

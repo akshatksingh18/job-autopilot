@@ -49,14 +49,17 @@ form filler. Everything else it does is in [features.md](features.md).
   switch and model (Sonnet, Opus or Haiku). Claude runs through the Claude Code CLI on the
   subscription login, never an API key.
 - **Profile page:** edits the targeting profile and re-scores every open job on save. It also
-  holds the contact details (name, email, phone, location, LinkedIn, GitHub, website) and the
-  "authorised to work today" answer used only for form filling.
+  holds the contact details (name, email, phone, location, country, LinkedIn, GitHub, website),
+  education (school, degree, field of study), current company and title, and the
+  "authorised to work today" answer, all used only for form filling.
 - **Form filler (browser extension, review before submit):** an unpacked Chrome or Edge extension
   in `extension/` adds a **Fill from Job Autopilot** button to Greenhouse, Lever and Ashby
   application pages. Pressing it fills empty fields only, highlights each one, and lists the
-  required fields left for the user. It fills contact details, the sponsorship and
+  required fields left for the user. It fills the Profile facts, the sponsorship and
   work-authorisation questions, and questions that match the answer bank or this job's checked
-  Claude answers. It handles text fields, native selects, yes/no radios, toggle-button yes/no
+  Claude answers. Country, education and current-role fields are filled only under a plain label
+  ("Country", "School", "Current company"), so "country of citizenship" is not; country lists accept
+  other spellings of the US and names followed by a dialling code. It handles text fields, native selects, yes/no radios, toggle-button yes/no
   questions (Ashby) and searchable dropdowns (React Select on Greenhouse's job boards), where it
   opens the menu, picks the one matching option and types the city to search location
   suggestions, including Ashby's location and country autocomplete (typed text that was never
@@ -75,3 +78,5 @@ form filler. Everything else it does is in [features.md](features.md).
   criminal-history and upload questions are left out). Materials lists up to 15 under the answer
   bank, most often asked first, with the pages and employers that asked; an answer saved there
   fills them next time, and "Not this one" keeps a question off the list (undone for all at once).
+  A job's page lists the open questions its own form asked (or another posting of the same role),
+  with the same two buttons, and puts them in the box Claude drafts answers from.

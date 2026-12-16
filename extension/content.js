@@ -125,7 +125,8 @@
   /** Opens the dropdown, picks the matching option (typing to search when needed) and closes it. */
   async function fillCombo(el, value, kind) {
     const location = kind === "location";
-    const choose = (texts) => (location ? F.chooseLocation(texts, value) : F.chooseOption(texts, value));
+    const pick = kind === "country" ? F.chooseCountry : F.chooseOption;
+    const choose = (texts) => (location ? F.chooseLocation(texts, value) : pick(texts, value));
     if (isAutocomplete(el)) el.focus();
     pointer(comboControl(el), ["mousedown", "mouseup", "click"]);
     let opt = await awaitOption(el, choose, 600);
@@ -205,7 +206,8 @@
       }
       if (el instanceof HTMLSelectElement) {
         const opts = [...el.options];
-        const i = F.chooseOption(opts.map((o) => o.textContent), got.value);
+        const pick = F.classifyField(label, hintsOf(el)) === "country" ? F.chooseCountry : F.chooseOption;
+        const i = pick(opts.map((o) => o.textContent), got.value);
         if (i < 0) {
           note(label, required);
           continue;

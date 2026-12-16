@@ -46,6 +46,12 @@ export function cleanQuestions(input: unknown): { key: string; question: string 
   return [...out].map(([key, question]) => ({ key, question }));
 }
 
+/** The open questions that one of these postings' application forms asked. */
+export function askedBy(open: FormQuestion[], postings: { source: string; externalId: string }[]): FormQuestion[] {
+  const keys = new Set(postings.map((p) => `${p.source}:${p.externalId}`));
+  return open.filter((q) => q.pages.some((p) => keys.has(p.page)));
+}
+
 /** What tells one application page from another; undefined for something that is not a web page. */
 export function pageKey(url: string): string | undefined {
   const ref = jobRefFromUrl(url);
@@ -62,6 +68,7 @@ export function pageKey(url: string): string | undefined {
 export function openQuestions(stored: FormQuestion[], bank: { question: string; answer: string }[]): FormQuestion[] {
   const answered = bank.filter((b) => b.answer.trim());
   return stored
-    .filter((q) => !q.dismissed && !F.matchAnswer(q.question, answered))
+    // A wording stored before the filler learnt it as a profile fact drops out too.
+    .filter((q) => !q.dismissed && F.classifyField(q.question, "") === null && !F.matchAnswer(q.question, answered))
     .sort((a, b) => b.pages.length - a.pages.length || b.lastSeen.localeCompare(a.lastSeen) || a.question.localeCompare(b.question));
 }
