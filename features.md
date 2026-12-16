@@ -145,6 +145,12 @@ signing in to job sites for the user, and solving captchas.
   examples, and is applied only by its own button: add it to the profile's avoid keywords (lowers
   the score and re-scores), exclude it from one saved search, or mark it not useful (undone for all
   at once). Terms already avoided, or excluded by every enabled search, are not offered.
+- **Hidden companies:** a company can be hidden from its job or company page, or by name on
+  Searches, where it is also shown again. Its untriaged postings are left out of the inbox and tab
+  counts, Today and the digest, new-match alerts, board suggestions, `list`, `jobs-export` and
+  `ai-read`; the inbox says how many it left out. Saved, applied and dismissed jobs stay, and its
+  boards are still fetched. Legal endings and the configured USCIS alias count as the same
+  company; a longer name ("Globex Health" for "Globex") does not.
 - **Job page:** the score breakdown with bars, visa evidence quotes, the employer's H-1B history
   by fiscal year, its pay on file, facts, other postings of the same role, links to the posting and apply page,
   interviews, your history with the company, people you know there, and the description as plain text.

@@ -24,6 +24,7 @@ import { DEFAULT_SPEC, inboxSort, matches, sortJobs } from "../core/search.ts";
 import { splitList } from "../core/text.ts";
 import { suggestExclusions } from "../core/tuning.ts";
 import { FEED_SOURCES, watchChecker, watchSuggestions, WATCH_LIMIT } from "../core/watch.ts";
+import { muteChecker, mutedKeys, setMuted, withoutMuted } from "../core/muted.ts";
 import { skillGaps } from "../core/skillgaps.ts";
 import { boardProblem, type BoardProblem } from "../core/boardhealth.ts";
 import type { Store } from "../db/store.ts";
@@ -116,7 +117,8 @@ const SECURITY_HEADERS = {
   "content-security-policy":
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
-  "referrer-policy": "no-referrer",
+  // Not "no-referrer": under it browsers send `Origin: null` with the app's own form posts.
+  "referrer-policy": "same-origin",
   "cache-control": "no-store",
 };
 
@@ -158,7 +160,7 @@ export function digestFrom(store: Store, config: Config, since: string, now = Da
   midnight.setHours(0, 0, 0, 0);
   return buildDigest(
     {
-      open: store.listJobs(),
+      open: withoutMuted(store.listJobs(), config),
       tracked: store.listJobs({ includeInactive: true, stages: ["saved", "applying"] }),
       followUps: store.followUps(),
       histories: store.applicationHistories(),
@@ -323,8 +325,7 @@ export function createApp(state: AppState): App {
   /** Open roles being gone for (saved, started or untriaged strong matches) against the master resume. */
   const wording = () =>
     wordingGaps(
-      state.store
-        .listJobs({ stages: ["new", "saved", "applying"] })
+      withoutMuted(state.store.listJobs({ stages: ["new", "saved", "applying"] }), state.config)
         .filter((j) => !j.score?.blocked && (j.stage === "saved" || j.stage === "applying" || (j.score?.total ?? 0) >= state.config.alertScore)),
       state.profile,
       resumeText(),
@@ -356,7 +357,7 @@ export function createApp(state: AppState): App {
       feedJobs: state.store.listJobs({ stages: ["new"] }).filter((j) => FEED_SOURCES.includes(j.source)).map((j) => ({ company: j.company, score: j.score?.total ?? 0 })),
       aliases: state.config.employerAliases,
       alertScore: state.config.alertScore,
-      ignored: new Set(watchIgnored()),
+      ignored: new Set([...watchIgnored(), ...mutedKeys(state.config)]),
     });
   const rescore = (ids?: number[]) => state.store.rescoreAll(state.profile, { employerAliases: state.config.employerAliases, resume: resumeText(), ids });
   // Scoring rules changed since the last run: stored scores would otherwise wait for a refresh.
@@ -482,13 +483,16 @@ export function createApp(state: AppState): App {
         const text = url.searchParams.get("q") ?? "";
         const sort = inboxSort(url.searchParams.get("sort"));
         const stages: (Stage | "new")[] | undefined = view === "new" ? ["new"] : view === "dismissed" ? ["dismissed"] : undefined;
-        const all = state.store.listJobs({});
+        const all = withoutMuted(state.store.listJobs({}), state.config);
         let jobs = state.store.listJobs({ stages, text });
         if (view === "all") jobs = jobs.filter((j) => j.stage !== "dismissed");
         const sid = Number(url.searchParams.get("search"));
         const activeSearch = sid ? state.store.getSearch(sid) : undefined;
         if (activeSearch) jobs = jobs.filter((j) => matches(j, activeSearch.spec));
         else jobs = jobs.filter((j) => matches(j, { ...DEFAULT_SPEC, hideBlocked: false }));
+        const shown = withoutMuted(jobs, state.config);
+        const hiddenByCompany = jobs.length - shown.length;
+        jobs = shown;
         const pipelineCounts: Record<string, number> = {};
         for (const j of state.store.listJobs({ includeInactive: true, stages: [...STAGES] })) if (j.stage) pipelineCounts[j.stage] = (pipelineCounts[j.stage] ?? 0) + 1;
         const lastRefresh = state.store.lastRun("")?.startedAt;
@@ -503,6 +507,7 @@ export function createApp(state: AppState): App {
           200,
           inboxPage(page("inbox"), {
             jobs: sortJobs(jobs, sort).slice(0, 300),
+            hiddenByCompany,
             sort,
             total: jobs.length,
             searches: searchCounts(all.filter((j) => !j.stage)),
@@ -533,6 +538,7 @@ export function createApp(state: AppState): App {
           jobPage(page("job"), {
             needsSponsorship: state.profile.needsSponsorship,
             job,
+            muted: muteChecker(state.config)(job.company),
             application: state.store.application(job.id),
             events: state.store.stageEvents(job.id),
             related: state.store.relatedJobs(job),
@@ -1217,7 +1223,7 @@ export function createApp(state: AppState): App {
         const all = state.store.listJobs({ stages: ["new"] });
         const edit = Number(url.searchParams.get("edit"));
         const tuning = { suggestions: exclusions(), ignored: ignoredTerms().length };
-        send(res, 200, searchesPage(page("searches"), searchCounts(all), edit ? state.store.getSearch(edit) : undefined, DEFAULT_SPEC, tuning));
+        send(res, 200, searchesPage(page("searches"), searchCounts(withoutMuted(all, state.config)), edit ? state.store.getSearch(edit) : undefined, DEFAULT_SPEC, tuning, state.config.mutedCompanies));
       },
     },
     {
@@ -1343,6 +1349,17 @@ export function createApp(state: AppState): App {
     },
     {
       method: "POST",
+      re: /^\/company\/mute$/,
+      fn: ({ res, form }) => {
+        const name = (form.get("name") ?? "").replace(/\s+/g, " ").trim();
+        if (!name || name.length > 200) return send(res, 400, errorPage(page("companies"), 400, "Give a company name of up to 200 characters."));
+        state.config = { ...state.config, mutedCompanies: setMuted(state.config, name, form.get("hide") === "1") };
+        persistConfig();
+        redirect(res, form.get("back") ?? "/searches#hidden");
+      },
+    },
+    {
+      method: "POST",
       re: /^\/job\/(\d+)\/alias$/,
       fn: ({ res, form }, match) => {
         const job = state.store.getJob(Number(match[1]));
@@ -1418,6 +1435,7 @@ export function createApp(state: AppState): App {
               rows.filter((r) => state.store.said(r.job.id)?.sponsorship === "no").map((r) => r.job.title),
             ),
             needsSponsorship: state.profile.needsSponsorship,
+            muted: muteChecker(state.config)(name),
             contacts,
             interviews: state.store.allInterviews().filter((i) => ids.has(i.jobId)),
             sponsor: state.store.h1bLoaded() ? state.store.sponsorHistory(name, aliases) : undefined,

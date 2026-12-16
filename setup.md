@@ -29,7 +29,8 @@ node src/cli.ts init
   careers URL), turn feeds on or off, seed saved searches, and set `server.port` (default 4517),
   `server.refreshHours` (0 = manual), `alertScore` (default 70), `followUpDays` (default 7; 0
   turns automatic follow-up dates off), `staleDays` (default 21), `weeklyGoal` (default 10 applications from Monday; 0 hides it) and `employerAliases` (job
-  company name → USCIS employer name; the job page edits it).
+  company name → USCIS employer name; the job page edits it) and `mutedCompanies` (hidden
+  company names; the app edits it).
 
 Find a company's board token with `node src/cli.ts discover "Company Name"`. It probes the usual
 slugs on all six ATSs.

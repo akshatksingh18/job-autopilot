@@ -97,6 +97,12 @@ test("job page neutralises non-http links and shows the score breakdown", async 
   assert.equal((await fetch(`${base}/job/99999`)).status, 404);
 });
 
+test("the referrer policy lets the browser name the app as the origin of its own forms", async () => {
+  // Under "no-referrer" a browser posts a form with "Origin: null", which is refused below.
+  assert.equal((await fetch(`${base}/`)).headers.get("referrer-policy"), "same-origin");
+  assert.equal((await post("/inbox/seen", { csrf, back: "/" }, { origin: "null" })).status, 403);
+});
+
 test("POST requires the CSRF token and a same-origin Origin", async () => {
   const [job] = store.listJobs({ text: "Data Scientist" });
   assert.equal((await post(`/job/${job!.id}/stage`, { stage: "saved" })).status, 403);
@@ -1065,6 +1071,24 @@ test("what a recruiter says is kept from the call sheet and used on the job page
   assert.equal((await post(`/job/${job.id}/told`, { name: "no token" })).status, 403);
   await post(`/job/${job.id}/told`, { csrf });
   assert.equal(store.said(job.id), undefined);
+});
+
+test("a hidden company leaves the inbox until it is shown again", async () => {
+  store.upsertListing({ listingKey: "greenhouse:globex", complete: true, jobs: [raw({ externalId: "g1", company: "Globex", title: "Zeppelin Wrangler" })] });
+  const job = store.listJobs({ stages: ["new"] }).find((j) => j.company === "Globex")!;
+  const inbox = async () => (await fetch(`${base}/?view=all`)).text();
+  assert.match(await inbox(), /Zeppelin Wrangler/);
+  assert.equal((await post("/company/mute", { name: "Globex", hide: "1" })).status, 403);
+  const res = await post("/company/mute", { csrf, name: "Globex", hide: "1", back: `/job/${job.id}` });
+  assert.equal(res.headers.get("location"), `/job/${job.id}`);
+  assert.doesNotMatch(await inbox(), /Zeppelin Wrangler/);
+  assert.match(await inbox(), /2 jobs from <a href="\/searches#hidden">/);
+  assert.match(await (await fetch(`${base}/job/${job.id}`)).text(), /You hid this company/);
+  assert.match(await (await fetch(`${base}/company?name=Globex`)).text(), /Show it again/);
+  assert.match(await (await fetch(`${base}/searches`)).text(), /<li>Globex /);
+  assert.equal((await post("/company/mute", { csrf, name: " ", hide: "1" })).status, 400);
+  await post("/company/mute", { csrf, name: "Globex", hide: "0" });
+  assert.match(await inbox(), /Zeppelin Wrangler/);
 });
 
 test("after accepting an offer, Pipeline lists the other live applications to withdraw", async () => {

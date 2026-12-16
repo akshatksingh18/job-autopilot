@@ -26,7 +26,8 @@ How the local server and the extension are protected. The rest of the design is 
   must be same-site paths.
 - Content-Security-Policy: `default-src 'none'`, scripts and styles from self only (inline style
   attributes are allowed for bar widths), `form-action 'self'`, `frame-ancestors 'none'`; also
-  `nosniff`, `no-referrer` and `no-store`.
+  `nosniff`, `no-store` and `Referrer-Policy: same-origin` (`no-referrer` would make the browser
+  send `Origin: null` with the app's own forms, which the origin check refuses).
 - Every interpolated value is HTML-escaped by the `html` template tag. Posting descriptions are
   stored and shown as plain text. Links render only for http(s) URLs, with
   `rel="noopener noreferrer"`.

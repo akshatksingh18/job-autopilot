@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Command-line entry point: jap <command> [options]
 
+import { withoutMuted } from "./core/muted.ts";
 import { parseArgs } from "node:util";
 import { initDataDir, loadConfig, loadProfile, loadResume, loadStoredResume, paths, saveConfig, dataDir } from "./config.ts";
 import { cliRunner } from "./ai/claude.ts";
@@ -154,8 +155,7 @@ async function main(argv: string[]): Promise<number> {
       const limit = Math.max(1, Number(values.limit ?? 10));
       const have = store.requirementHashes();
       const k = { run: cliRunner(config.ai), model: config.ai.model, profile: loadProfile(), resume: loadResume(config), bank: store.answerBank() };
-      const todo = store
-        .listJobs({})
+      const todo = withoutMuted(store.listJobs({}), config)
         .filter((j) => !j.score?.blocked && (j.score?.total ?? 0) >= minScore && have.get(j.id) !== kitInputHash("requirements", j, k))
         .slice(0, limit);
       console.log(`Reading requirements for ${todo.length} job(s) with ${config.ai.model}.`);
@@ -205,7 +205,7 @@ async function main(argv: string[]): Promise<number> {
       const { values } = parseArgs({ args: rest, options: { search: { type: "string" }, limit: { type: "string" }, all: { type: "boolean" } } });
       const store = openStore();
       let jobs = store.listJobs({ stages: ["new"] });
-      if (!values.all) jobs = jobs.filter((j) => matches(j, DEFAULT_SPEC));
+      if (!values.all) jobs = withoutMuted(jobs, loadConfig()).filter((j) => matches(j, DEFAULT_SPEC));
       if (values.search) {
         const s = store.listSearches().find((x) => x.name.toLowerCase() === values.search?.toLowerCase());
         if (!s) {
@@ -353,7 +353,7 @@ async function main(argv: string[]): Promise<number> {
       const store = openStore();
       const config = loadConfig();
       let jobs = store.listJobs({}).filter((j) => j.stage !== "dismissed" && (j.score?.total ?? 0) >= min);
-      if (!values.all) jobs = jobs.filter((j) => matches(j, DEFAULT_SPEC));
+      if (!values.all) jobs = withoutMuted(jobs, config).filter((j) => matches(j, DEFAULT_SPEC));
       writeFileSync(positionals[0] as string, jobsExchange(jobs, `http://127.0.0.1:${config.server.port}/`, employerKey));
       console.log(`Wrote ${jobs.length} open jobs to ${positionals[0]}.`);
       store.close();

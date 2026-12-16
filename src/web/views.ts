@@ -120,6 +120,27 @@ function csrfField(ctx: PageContext): Raw {
   return html`<input type="hidden" name="csrf" value="${ctx.csrf}">`;
 }
 
+/** Hides a company's untriaged postings, or shows them again. */
+function muteForm(ctx: PageContext, name: string, hide: boolean, back: string, label: string): Raw {
+  return html`<form method="post" action="/company/mute" class="inline">${csrfField(ctx)}<input type="hidden" name="name" value="${name}"><input type="hidden" name="hide" value="${hide ? "1" : "0"}"><input type="hidden" name="back" value="${back}"><button class="small ghost">${label}</button></form>`;
+}
+
+function muteLine(ctx: PageContext, name: string, muted: boolean, back: string): Raw {
+  return muted
+    ? html`<p class="small warn">You hid this company: its new postings stay out of your inbox, Today and alerts. ${muteForm(ctx, name, false, back, "Show it again")}</p>`
+    : html`<p class="small">${muteForm(ctx, name, true, back, "Hide this company")}</p>`;
+}
+
+function hiddenPanel(ctx: PageContext, names: string[]): Raw {
+  return html`<section class="panel" id="hidden">
+  <h2>Hidden companies <span class="count">${names.length}</span></h2>
+  <p class="muted small">Their new postings stay out of the inbox, Today and alerts. Jobs you saved, applied to or dismissed are kept.</p>
+  ${names.length ? html`<ul class="related">${names.map((n) => html`<li>${n} ${muteForm(ctx, n, false, "/searches#hidden", "Show again")}</li>`)}</ul>` : ""}
+  <form method="post" action="/company/mute" class="row">${csrfField(ctx)}<input type="hidden" name="hide" value="1">
+    <label>Company name <input name="name" required maxlength="200"></label><button class="small">Hide</button></form>
+</section>`;
+}
+
 export function scoreBar(score: ScoreResult | null): Raw {
   const total = score?.total ?? 0;
   return html`<span class="score ${score?.blocked ? "blocked" : ""}" title="Fit score ${total}/100">
@@ -156,6 +177,8 @@ function stageButtons(ctx: PageContext, job: JobRecord, back: string): Raw {
 
 export interface InboxData {
   needsSponsorship: boolean;
+  /** Jobs left out of this view because their company is hidden. */
+  hiddenByCompany?: number | undefined;
   jobs: JobRecord[];
   total: number;
   searches: { search: SavedSearch; count: number }[];
@@ -316,6 +339,7 @@ export function inboxPage(ctx: PageContext, d: InboxData): string {
   <select name="sort" data-autosubmit aria-label="Sort by">${SORT_LABELS.map(([v, l]) => html`<option value="${v}" ${raw(v === d.sort ? "selected" : "")}>${l}</option>`)}</select>
   <button>Filter</button>
 </form>
+${d.hiddenByCompany ? html`<p class="muted small">${d.hiddenByCompany} job${d.hiddenByCompany === 1 ? "" : "s"} from <a href="/searches#hidden">hidden companies</a> not shown.</p>` : ""}
 ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a href="/sources">Sources</a>, set your <a href="/profile">Profile</a>, then press Refresh now.</p>` : ""}
 <table class="jobs">
   <thead><tr><th>Fit</th><th>Role</th><th>Location</th><th>Posted</th><th>Work authorisation</th><th></th></tr></thead>
@@ -420,6 +444,7 @@ ${d.boards.length ? html`<section class="panel"><h2>Boards to check <span class=
 
 export interface JobData {
   needsSponsorship: boolean;
+  muted?: boolean | undefined;
   job: JobRecord;
   application: { stage: Stage; appliedAt: string | null; nextActionAt: string | null; notes: string } | undefined;
   events: { stage: string; at: string; note: string | null }[];
@@ -1181,6 +1206,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
       <span class="muted small">Source: ${j.source}${j.source === "remotive" ? " (via Remotive)" : ""} · first seen ${new Date(j.firstSeen).toLocaleDateString()}${j.closedAt ? html` · <b>closed ${new Date(j.closedAt).toLocaleDateString()}</b>` : ""}</span>
     </p>
     ${d.unwatchedFeed ? html`<p class="muted small">Found through a feed, and you don't watch ${j.company}'s own job board. ${findBoard(j.company)}</p>` : ""}
+    ${muteLine(ctx, j.company, d.muted ?? false, `/job/${j.id}`)}
   </header>
   <div class="cols">
     <section class="panel">
@@ -1596,6 +1622,7 @@ export function searchesPage(
   editing: SavedSearch | undefined,
   defaults: SearchSpec,
   tuning: { suggestions: ExclusionSuggestion[]; ignored: number } = { suggestions: [], ignored: 0 },
+  hidden: string[] = [],
 ): string {
   const spec = editing?.spec ?? defaults;
   const body = html`
@@ -1622,7 +1649,8 @@ export function searchesPage(
     </form>
   </section>
 </div>
-${suggestionPanel(ctx, tuning.suggestions, tuning.ignored)}`;
+${suggestionPanel(ctx, tuning.suggestions, tuning.ignored)}
+${hiddenPanel(ctx, hidden)}`;
   return layout(ctx, "Searches", body);
 }
 
@@ -1879,6 +1907,7 @@ ${watchPanel(ctx, d.watch, d.watchIgnored)}
 }
 
 export interface CompanyData {
+  muted?: boolean | undefined;
   name: string;
   view: CompanyView;
   contacts: Connection[];
@@ -1921,6 +1950,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
   <p class="muted">${v.open.length} open role${v.open.length === 1 ? "" : "s"} · ${v.tracked.length} in your pipeline${v.dismissed ? ` · ${v.dismissed} dismissed` : ""} · <a href="/?${new URLSearchParams({ view: "all", q: d.name }).toString()}">Search the inbox</a></p>
   ${d.needsSponsorship ? companyCapLine(d.name, v) : ""}
   ${d.watched ? "" : html`<p class="muted small">You don't watch this company's own job board. ${findBoard(d.name)}</p>`}
+  ${muteLine(ctx, d.name, d.muted ?? false, `/company?${new URLSearchParams({ name: d.name })}`)}
 </header>
 <div class="cols">
   <section class="panel">

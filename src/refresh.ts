@@ -1,5 +1,6 @@
 // One refresh cycle: fetch every watched board and enabled feed, store, close, rescore.
 
+import { withoutMuted } from "./core/muted.ts";
 import type { Config } from "./config.ts";
 import type { FeedKind, JobRecord, ListingResult, Profile, RawJob } from "./core/types.ts";
 import { FEED_KINDS } from "./core/types.ts";
@@ -112,9 +113,7 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
   const rescored = store.rescoreAll(profile, { employerAliases: config.employerAliases, resume: opts.resume });
   const added = new Set(results.flatMap((r) => r.stats?.addedIds ?? []));
   const newMatches = added.size
-    ? store
-        .listJobs({ stages: ["new"] })
-        .filter((j) => added.has(j.id) && !j.score?.blocked && (j.score?.total ?? 0) >= config.alertScore)
+    ? withoutMuted(store.listJobs({ stages: ["new"] }), config).filter((j) => added.has(j.id) && !j.score?.blocked && (j.score?.total ?? 0) >= config.alertScore)
     : [];
   return {
     newMatches,

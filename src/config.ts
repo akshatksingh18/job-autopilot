@@ -22,6 +22,8 @@ export interface Config {
   server: { port: number; refreshHours: number };
   /** Job company name -> USCIS employer name, when automatic matching picks the wrong petitioner. */
   employerAliases: Record<string, string>;
+  /** Companies whose untriaged postings are kept out of the inbox, Today and alerts. */
+  mutedCompanies: string[];
   /** Score at or above which a newly found job is reported after each fetch. */
   alertScore: number;
   /** Show a desktop notification when a refresh finds new jobs at or above `alertScore`. */
@@ -67,6 +69,7 @@ const DEFAULT_CONFIG: Config = {
   fetch: { concurrency: 6, timeoutMs: 20_000 },
   server: { port: 4517, refreshHours: 0 },
   employerAliases: {},
+  mutedCompanies: [],
   alertScore: 70,
   notify: false,
   digestHour: null,
@@ -136,6 +139,7 @@ export function normalizeConfig(input: unknown): Config {
       refreshHours: typeof srv.refreshHours === "number" ? Math.max(0, srv.refreshHours) : 0,
     },
     employerAliases,
+    mutedCompanies: [...new Set(strList(c.mutedCompanies).map((v) => v.trim()).filter((v) => v && v.length <= 200))],
     alertScore: typeof c.alertScore === "number" ? Math.max(0, Math.min(100, c.alertScore)) : DEFAULT_CONFIG.alertScore,
     notify: c.notify === true,
     digestHour: typeof c.digestHour === "number" && Number.isInteger(c.digestHour) && c.digestHour >= 0 && c.digestHour <= 23 ? c.digestHour : null,
