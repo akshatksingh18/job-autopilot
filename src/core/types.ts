@@ -227,6 +227,8 @@ export interface SearchSpec {
   hideBlocked: boolean;
   /** Only jobs whose posting says it sponsors or whose employer has recent H-1B approvals. */
   sponsorEvidence: boolean;
+  /** Only jobs whose stated application deadline is close and not past. */
+  closingSoon: boolean;
   sources: SourceKind[];
 }
 

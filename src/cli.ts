@@ -17,7 +17,8 @@ import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, list
 import { LCA_PAGE } from "./sources/lca.ts";
 import { desktopNotifier, matchNotice } from "./notify.ts";
 import { createApp, digestFrom, watchedSources } from "./web/server.ts";
-import { digestNotice, digestSince, digestText, localDay } from "./core/digest.ts";
+import { digestNotice, digestSince, digestText } from "./core/digest.ts";
+import { dayOf, localDay } from "./core/day.ts";
 import { parseContactsAny } from "./core/contacts.ts";
 import { parseApplications } from "./core/applications.ts";
 import { jobsExchange } from "./core/export.ts";
@@ -254,7 +255,7 @@ async function main(argv: string[]): Promise<number> {
       }
       if (ins.stale.length) {
         console.log(`\nLikely ghosted (${config.staleDays}+ days unchanged):`);
-        for (const h of ins.stale) console.log(`  #${h.jobId} ${h.title} — ${h.company} (since ${h.updatedAt.slice(0, 10)})`);
+        for (const h of ins.stale) console.log(`  #${h.jobId} ${h.title} — ${h.company} (since ${dayOf(h.updatedAt)})`);
       }
       if (yields.length) {
         console.log("\nBoards and feeds:");

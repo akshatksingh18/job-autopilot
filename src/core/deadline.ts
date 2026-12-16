@@ -71,11 +71,6 @@ export function jobDeadline(job: Pick<JobRecord, "description" | "postedAt" | "f
   return findDeadline(job.description, Number.isFinite(ref) ? ref : Date.now());
 }
 
-/** The user's own calendar date, which deadlines are counted from. */
-export function localDay(d: Date = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 export function deadlineLabel(days: number): string {
   if (days < 0) return "Deadline passed";
   if (days === 0) return "Closes today";

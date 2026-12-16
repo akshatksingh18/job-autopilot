@@ -3,6 +3,7 @@
 
 import type { Stage, VisaStatus } from "./types.ts";
 import { IMPORT_UNDATED_NOTE } from "./applications.ts";
+import { addDays, dayOf, localDay, mondayOf } from "./day.ts";
 
 export interface AppHistory {
   jobId: number;
@@ -129,11 +130,9 @@ function segments(apps: AppHistory[], key: (h: AppHistory) => string, order?: st
   return order ? list.sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label)) : list.sort((a, b) => b.applied - a.applied);
 }
 
-/** Monday of the week containing `iso`, as YYYY-MM-DD (UTC). */
+/** Monday of the local week containing `iso`, as YYYY-MM-DD. */
 export function weekOf(iso: string): string {
-  const d = new Date(iso);
-  const day = (d.getUTCDay() + 6) % 7;
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day)).toISOString().slice(0, 10);
+  return mondayOf(dayOf(iso));
 }
 
 export function computeInsights(all: AppHistory[], opts: { now?: number; staleDays?: number; weeks?: number } = {}): Insights {
@@ -160,7 +159,7 @@ export function computeInsights(all: AppHistory[], opts: { now?: number; staleDa
   const thisWeek = weekOf(new Date(now).toISOString());
   const weekly: { week: string; count: number }[] = [];
   for (let i = weeks - 1; i >= 0; i--) {
-    const w = new Date(Date.parse(thisWeek) - i * 7 * 86_400_000).toISOString().slice(0, 10);
+    const w = addDays(thisWeek, -i * 7);
     weekly.push({ week: w, count: 0 });
   }
   for (const h of applied) {
@@ -169,7 +168,7 @@ export function computeInsights(all: AppHistory[], opts: { now?: number; staleDa
     if (slot) slot.count++;
   }
 
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = localDay(new Date(now));
   const stale = all
     .filter((h) => h.stage === "applied" && now - Date.parse(h.updatedAt) >= staleDays * 86_400_000 && !(h.nextActionAt && h.nextActionAt > today))
     .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));

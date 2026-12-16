@@ -3,6 +3,7 @@
 // "likely ghosted" list, so the two never overlap.
 
 import type { AppHistory } from "./insights.ts";
+import { dayOf, localDay } from "./day.ts";
 
 export type NudgeKind = "first" | "second" | "status" | "timeline" | "stalled" | "close";
 
@@ -52,7 +53,7 @@ const ADVICE: Record<NudgeKind, string> = {
 export function nudges(histories: AppHistory[], opts: { now?: number; staleDays?: number } = {}): Nudge[] {
   const now = opts.now ?? Date.now();
   const staleDays = opts.staleDays ?? 21;
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = localDay(new Date(now));
   const out: Nudge[] = [];
   for (const h of histories) {
     const first = FIRST_NUDGE[h.stage];
@@ -83,7 +84,7 @@ export function followUpDraft(
   senderName?: string,
 ): string {
   const role = `the ${h.title} role at ${h.company}`;
-  const on = h.appliedAt ? ` on ${h.appliedAt.slice(0, 10)}` : "";
+  const on = h.appliedAt ? ` on ${dayOf(h.appliedAt)}` : "";
   const body =
     h.stage === "interviewing"
       ? `Thank you again for the time spent interviewing me for ${role}. Do you have a sense of when I might hear back? I'm still very interested.`

@@ -115,9 +115,12 @@ signing in to job sites for the user, and solving captchas.
   the last "Mark all seen", and an "Applied here ×n" badge on untracked jobs at an employer where
   you already track n other applications (reposts of the same job excluded).
 - **Saved searches:** standing filters (keywords, title keywords, exclusions, remote-only, maximum
-  age, minimum score, hide blocked, sponsorship evidence, sources), seeded from `config.json` and
-  edited in the UI. "Sponsorship evidence" keeps jobs whose posting says it sponsors or whose
-  employer had new-employment H-1B approvals.
+  age, minimum score, hide blocked, sponsorship evidence, closing soon, sources), seeded from
+  `config.json` and edited in the UI. "Sponsorship evidence" keeps jobs whose posting says it
+  sponsors or whose employer had new-employment H-1B approvals; "closing soon" keeps jobs whose
+  stated application deadline is within 14 days and not past.
+- **Days and weeks** are the computer's local calendar: follow-up dates, snoozes, "today", the
+  weekly count (from Monday) and shown or exported dates do not move a day early in the evening.
 - **Suggested exclusions (Searches page):** a title word or two-word phrase found in three or more
   distinct dismissed roles (company and title) and in nothing saved or applied to, never one from the
   target titles, skills or preferred cities. Each shows how many untriaged jobs it touches, with

@@ -3,6 +3,7 @@
 
 import { isReferralAsk, parseContactsAny, referralAskNote } from "../core/contacts.ts";
 import { preApplyChecks, type Check } from "../core/preapply.ts";
+import { addDays, dayOf, localDay } from "../core/day.ts";
 import { jobDeadline } from "../core/deadline.ts";
 import { changedPostings, postingChanges } from "../core/snapshot.ts";
 import { parseApplications } from "../core/applications.ts";
@@ -32,7 +33,7 @@ import { companyHistory } from "../core/history.ts";
 import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
 import { fillAnswers, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
-import { buildDigest, digestDue, digestNotice, digestSince, localDay, type Digest } from "../core/digest.ts";
+import { buildDigest, digestDue, digestNotice, digestSince, type Digest } from "../core/digest.ts";
 import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
 import { computeInsights } from "../core/insights.ts";
 import { sourceYields, type WatchedSource } from "../core/sourceyield.ts";
@@ -146,7 +147,7 @@ export function digestFrom(store: Store, config: Config, since: string, now = Da
       boards: boardProblems(store, config, now),
       changed: changedPostings(store.keptPostings()),
       peopleAt: (company) => store.contactsAt(company, config.employerAliases).length,
-      today: localStamp(midnight).slice(0, 10),
+      today: localDay(midnight),
     },
     since,
     now,
@@ -823,7 +824,7 @@ export function createApp(state: AppState): App {
         const jobs = state.store.listJobs({ includeInactive: true, stages: [...STAGES] });
         const byStage = new Map<Stage, JobRecord[]>();
         const due: { job: JobRecord; nextActionAt: string }[] = [];
-        const today = new Date().toISOString().slice(0, 10);
+        const today = localDay();
         for (const j of jobs) {
           if (!j.stage) continue;
           byStage.set(j.stage, [...(byStage.get(j.stage) ?? []), j]);
@@ -896,6 +897,7 @@ export function createApp(state: AppState): App {
           minScore: Math.max(0, Math.min(100, Number(form.get("minScore")) || 0)),
           hideBlocked: form.has("hideBlocked"),
           sponsorEvidence: form.has("sponsorEvidence"),
+          closingSoon: form.has("closingSoon"),
           sources,
         };
         const id = Number(form.get("id")) || undefined;
@@ -1009,7 +1011,7 @@ export function createApp(state: AppState): App {
         const rows = state.store
           .applicationHistories()
           .sort((a, b) => (b.appliedAt ?? b.updatedAt).localeCompare(a.appliedAt ?? a.updatedAt))
-          .map((h) => [h.company, h.title, h.stage, h.appliedAt?.slice(0, 10) ?? "", h.updatedAt.slice(0, 10), h.nextActionAt ?? "", h.score ?? "", h.source, h.visa, h.jobId]);
+          .map((h) => [h.company, h.title, h.stage, h.appliedAt ? dayOf(h.appliedAt) : "", dayOf(h.updatedAt), h.nextActionAt ?? "", h.score ?? "", h.source, h.visa, h.jobId]);
         res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="applications.csv"' });
         res.end(toCsv(["company", "title", "stage", "applied", "updated", "follow_up", "score", "source", "visa_signal", "job_id"], rows));
       },
@@ -1131,7 +1133,7 @@ export function createApp(state: AppState): App {
         if (!contact) return send(res, 400, errorPage(page("job"), 400, "That contact is not listed at this company."));
         const app = state.store.application(job.id);
         state.store.setStage(job.id, app?.stage ?? "saved", referralAskNote(contact.name));
-        const due = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+        const due = addDays(localDay(), 5);
         if (!app?.nextActionAt) state.store.updateApplication(job.id, { nextActionAt: due });
         flash = `Noted on the timeline; follow-up set for ${due} if none was set.`;
         redirect(res, `/job/${job.id}`);

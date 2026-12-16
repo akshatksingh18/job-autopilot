@@ -28,7 +28,8 @@ import type { AiConfig } from "../ai/claude.ts";
 import { digestEmpty, type Digest } from "../core/digest.ts";
 import { problemText, type BoardProblem } from "../core/boardhealth.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, type Interview } from "../core/interviews.ts";
-import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline, localDay } from "../core/deadline.ts";
+import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
+import { dayOf, localDay } from "../core/day.ts";
 import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, type CounterPlan } from "../core/offers.ts";
 
 export interface PageContext {
@@ -279,13 +280,13 @@ ${d.toApply.length ? html`<section class="panel"><h2>Saved, not applied yet <spa
   ${d.toApply.length > 25 ? html`<p class="muted small">${d.toApply.length - 25} more on <a href="/pipeline">Pipeline</a>.</p>` : ""}</section>` : ""}
 ${d.closedTracked.length ? html`<section class="panel"><h2>Saved jobs that closed <span class="count">${d.closedTracked.length}</span></h2>
   <p class="muted small">The posting disappeared from its board. Apply elsewhere or move them out of the pipeline.</p>
-  <table class="list compact">${d.closedTracked.map((j) => html`<tr><td>${jobLink(j.id, j.title, j.company)}</td><td class="muted nowrap">${j.stage ? STAGE_LABELS[j.stage] : ""}</td><td class="muted nowrap">closed ${(j.closedAt ?? "").slice(0, 10)}</td></tr>`)}</table></section>` : ""}
+  <table class="list compact">${d.closedTracked.map((j) => html`<tr><td>${jobLink(j.id, j.title, j.company)}</td><td class="muted nowrap">${j.stage ? STAGE_LABELS[j.stage] : ""}</td><td class="muted nowrap">closed ${dayOf(j.closedAt ?? "")}</td></tr>`)}</table></section>` : ""}
 ${d.quiet.length ? html`<section class="panel"><h2>Quiet applications <span class="count">${d.quiet.length}</span></h2>
   <table class="list compact">${d.quiet.map((n) => html`<tr><td>${jobLink(n.history.jobId, n.history.title, n.history.company)}</td><td class="muted nowrap">${STAGE_LABELS[n.history.stage]} · ${n.quietDays} days quiet</td><td class="muted small">${n.advice}${n.sent ? ` Followed up ${n.sent === 1 ? "once" : `${n.sent} times`}.` : ""}
     <details><summary class="small">Follow-up note</summary><textarea readonly rows="9">${followUpDraft(n.history, senderName)}</textarea></details></td><td class="nowrap">${quietActions(ctx, n.history.jobId, n.history.stage)}</td></tr>`)}</table>
   <p class="muted small">Copy the note, send it yourself, then press "I followed up". The app never sends anything for you.</p></section>` : ""}
 ${d.stale.length ? html`<section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
-  <table class="list compact">${d.stale.map((h) => html`<tr><td>${jobLink(h.jobId, h.title, h.company)}</td><td class="muted nowrap">since ${h.updatedAt.slice(0, 10)}</td>
+  <table class="list compact">${d.stale.map((h) => html`<tr><td>${jobLink(h.jobId, h.title, h.company)}</td><td class="muted nowrap">since ${dayOf(h.updatedAt)}</td>
     <td><form method="post" action="/job/${h.jobId}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="stage" value="ghosted"><input type="hidden" name="back" value="/today"><button class="small ghost">Mark no response</button></form></td></tr>`)}</table></section>` : ""}
 ${d.boards.length ? html`<section class="panel"><h2>Boards to check <span class="count">${d.boards.length}</span></h2>
   <table class="list compact">${d.boards.map((b) => html`<tr><td>${b.name} <span class="muted">· ${b.key}</span></td><td class="muted small" title="${b.error ?? ""}">${problemText(b)}</td><td class="nowrap">${findBoard(b.name)}</td></tr>`)}</table>
@@ -451,7 +452,7 @@ function historySection(d: JobData): Raw | string {
   return html`<h3>Your history with this company <span class="count">${h.rows.length}</span></h3>
     ${wasSent(d.application) ? h.notes.map((n) => html`<p class="small warn">${n}</p>`) : ""}
     <ul class="related">${h.rows.map(
-      (r) => html`<li><a href="/job/${r.jobId}">${r.title}</a> <span class="badge">${STAGE_LABELS[r.stage] ?? r.stage}</span> <span class="muted small">${r.appliedAt ? `applied ${r.appliedAt.slice(0, 10)}` : ""}${r.closed ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
+      (r) => html`<li><a href="/job/${r.jobId}">${r.title}</a> <span class="badge">${STAGE_LABELS[r.stage] ?? r.stage}</span> <span class="muted small">${r.appliedAt ? `applied ${dayOf(r.appliedAt)}` : ""}${r.closed ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
     )}</ul>`;
 }
 
@@ -887,7 +888,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
 
 function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undefined }[]): Raw | string {
   if (!offers.length) return "";
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   const best = Math.max(...offers.map((x) => yearly(x.offer)));
   return html`<section class="panel"><h2>Offers <span class="count">${offers.length}</span></h2>
   <table class="list compact">
@@ -979,6 +980,7 @@ function specFields(spec: SearchSpec): Raw {
   <label class="check"><input type="checkbox" name="remoteOnly" ${raw(spec.remoteOnly ? "checked" : "")}> Remote only</label>
   <label class="check"><input type="checkbox" name="hideBlocked" ${raw(spec.hideBlocked ? "checked" : "")}> Hide jobs blocked by work authorisation</label>
   <label class="check"><input type="checkbox" name="sponsorEvidence" ${raw(spec.sponsorEvidence ? "checked" : "")}> Only jobs with sponsorship evidence (posting says so, or recent H-1B approvals for new hires)</label>
+  <label class="check"><input type="checkbox" name="closingSoon" ${raw(spec.closingSoon ? "checked" : "")}> Only jobs whose stated deadline is within ${CLOSING_SOON_DAYS} days</label>
   <fieldset><legend>Sources (none = all)</legend>
     ${[...ATS_KINDS, ...FEED_KINDS].map((src) => html`<label class="check"><input type="checkbox" name="sources" value="${src}" ${raw(spec.sources.includes(src as never) ? "checked" : "")}> ${src}</label>`)}
   </fieldset>`;
@@ -1182,7 +1184,7 @@ ${gapsPanel(gaps)}
 <section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
   <p class="muted small">Applied, unchanged for ${staleDays}+ days and no follow-up date ahead. Send a follow-up or close them out.</p>
   ${d.stale.length
-    ? html`<table class="list compact">${d.stale.map((h) => html`<tr><td><a href="/job/${h.jobId}">${h.title}</a> <span class="muted">· ${h.company}</span></td><td class="muted nowrap">since ${h.updatedAt.slice(0, 10)}</td>
+    ? html`<table class="list compact">${d.stale.map((h) => html`<tr><td><a href="/job/${h.jobId}">${h.title}</a> <span class="muted">· ${h.company}</span></td><td class="muted nowrap">since ${dayOf(h.updatedAt)}</td>
         <td><form method="post" action="/job/${h.jobId}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="stage" value="ghosted"><input type="hidden" name="back" value="/insights"><button class="small ghost">Mark no response</button></form></td></tr>`)}</table>`
     : ""}
 </section>`;
@@ -1302,7 +1304,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
     ${v.notes.map((n) => html`<p class="small warn">${n}</p>`)}
     ${v.tracked.length
       ? html`<ul class="related">${v.tracked.map(
-          (r) => html`<li><a href="/job/${r.job.id}">${r.job.title}</a> <span class="badge">${STAGE_LABELS[r.job.stage!]}</span> <span class="muted small">${r.appliedAt ? `applied ${r.appliedAt.slice(0, 10)}` : ""}${r.job.closedAt ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
+          (r) => html`<li><a href="/job/${r.job.id}">${r.job.title}</a> <span class="badge">${STAGE_LABELS[r.job.stage!]}</span> <span class="muted small">${r.appliedAt ? `applied ${dayOf(r.appliedAt)}` : ""}${r.job.closedAt ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
         )}</ul>`
       : html`<p class="muted">Nothing saved or applied to yet.</p>`}
     ${d.interviews.length

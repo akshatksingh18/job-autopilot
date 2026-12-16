@@ -49,8 +49,8 @@ test("computeInsights builds the funnel, segments, response time and stale list"
 });
 
 test("insight helpers", () => {
-  assert.equal(weekOf("2026-06-14T23:00:00Z"), "2026-06-08");
-  assert.equal(weekOf("2026-06-15T01:00:00Z"), "2026-06-15");
+  assert.equal(weekOf(new Date(2026, 5, 14, 23).toISOString()), "2026-06-08", "Sunday evening, local time");
+  assert.equal(weekOf(new Date(2026, 5, 15, 1).toISOString()), "2026-06-15", "Monday early, local time");
   assert.equal(scoreBand(null), "unscored");
   assert.equal(scoreBand(70), "70–84");
   assert.equal(sponsorshipSignal({ visa: "no_sponsorship", sponsorInitial: 50 }), "posting restricts");

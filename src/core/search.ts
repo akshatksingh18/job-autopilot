@@ -3,6 +3,9 @@
 import type { JobRecord, SearchSpec } from "./types.ts";
 import { containsAny, expandTitle, normalizeText } from "./text.ts";
 import { ageDays } from "./score.ts";
+import { localDay } from "./day.ts";
+import { CLOSING_SOON_DAYS, jobDeadline } from "./deadline.ts";
+import { daysUntil } from "./offers.ts";
 
 export const DEFAULT_SPEC: SearchSpec = {
   keywords: [],
@@ -13,6 +16,7 @@ export const DEFAULT_SPEC: SearchSpec = {
   minScore: 0,
   hideBlocked: true,
   sponsorEvidence: false,
+  closingSoon: false,
   sources: [],
 };
 
@@ -30,6 +34,13 @@ export function hasSponsorEvidence(job: Pick<JobRecord, "visa" | "score">): bool
   return job.visa.status === "sponsors" || (job.score?.sponsor?.initial ?? 0) > 0;
 }
 
+function closingSoon(job: Pick<JobRecord, "description" | "postedAt" | "firstSeen">, now: number): boolean {
+  const deadline = jobDeadline(job);
+  if (!deadline) return false;
+  const days = daysUntil(deadline.date, localDay(new Date(now)));
+  return days >= 0 && days <= CLOSING_SOON_DAYS;
+}
+
 /** Returns undefined when the job passes, otherwise the first reason it fails. */
 export function rejectReason(job: MatchableJob, spec: SearchSpec, now = Date.now()): string | undefined {
   if (job.closedAt) return "closed";
@@ -44,6 +55,8 @@ export function rejectReason(job: MatchableJob, spec: SearchSpec, now = Date.now
   if (spec.hideBlocked && job.score?.blocked) return "work authorisation";
   if (spec.sponsorEvidence && !hasSponsorEvidence(job)) return "no sponsor evidence";
   if ((job.score?.total ?? 0) < spec.minScore) return "score";
+  // Last, as it reads the whole posting.
+  if (spec.closingSoon && !closingSoon(job, now)) return "no close deadline";
   return undefined;
 }
 

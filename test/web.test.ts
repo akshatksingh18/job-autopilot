@@ -1,3 +1,4 @@
+import { addDays, localDay } from "../src/core/day.ts";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
@@ -121,8 +122,9 @@ test("foreign Host headers are refused (DNS rebinding)", async () => {
 });
 
 test("saved searches, boards and profile round-trip through forms", async () => {
-  assert.equal((await post("/searches/save", { csrf, name: "Remote ML", titleKeywords: "ml, machine learning", minScore: "10", enabled: "on" })).status, 303);
+  assert.equal((await post("/searches/save", { csrf, name: "Remote ML", titleKeywords: "ml, machine learning", minScore: "10", enabled: "on", closingSoon: "on" })).status, 303);
   const s = store.listSearches().find((x) => x.name === "Remote ML");
+  assert.equal(s?.spec.closingSoon, true);
   assert.deepEqual(s?.spec.titleKeywords, ["ml", "machine learning"]);
   assert.equal((await fetch(`${base}/searches`)).status, 200);
 
@@ -378,11 +380,11 @@ test("quiet applications can be followed up or snoozed from Today", async () => 
   for (let i = 0; i < 2; i++) assert.equal((await post(`/job/${job.id}/followed-up`, { csrf }, { origin: base })).status, 303);
   assert.equal(store.stageEvents(job.id).filter((e) => e.note === "Followed up").length, 1, "one record a day");
   assert.equal(store.application(job.id)!.updatedAt, changed, "silence keeps counting");
-  assert.ok(store.application(job.id)!.nextActionAt! > new Date().toISOString().slice(0, 10));
+  assert.ok(store.application(job.id)!.nextActionAt! > localDay());
   assert.doesNotMatch(await (await fetch(`${base}/today`)).text(), /Quiet applications <span/);
   assert.equal((await post(`/job/${job.id}/snooze`, { csrf, days: "5" }, { origin: base })).status, 400);
   assert.equal((await post(`/job/${job.id}/snooze`, { csrf, days: "14" }, { origin: base })).status, 303);
-  assert.equal(store.application(job.id)!.nextActionAt, new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10));
+  assert.equal(store.application(job.id)!.nextActionAt, addDays(localDay(), 14));
   assert.equal(store.recordFollowUp(999_999, 7), false);
   store.setStage(job.id, "applied");
 });

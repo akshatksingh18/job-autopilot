@@ -4,7 +4,8 @@
 import type { AppHistory } from "./insights.ts";
 import type { JobRecord } from "./types.ts";
 import { isReferralAsk } from "./contacts.ts";
-import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline, localDay } from "./deadline.ts";
+import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "./deadline.ts";
+import { localDay } from "./day.ts";
 import { daysUntil } from "./offers.ts";
 
 export type WaitingKind = "blocked" | "finish" | "ask" | "asked" | "old" | "fresh";
@@ -48,7 +49,7 @@ export function waitingToApply(
   opts: { now?: number; today?: string; peopleAt?: ((company: string) => number) | undefined } = {},
 ): Waiting[] {
   const now = opts.now ?? Date.now();
-  const today = opts.today ?? new Date(now).toISOString().slice(0, 10);
+  const today = opts.today ?? localDay(new Date(now));
   const byId = new Map(histories.map((h) => [h.jobId, h]));
   const out: Waiting[] = [];
   for (const job of jobs) {

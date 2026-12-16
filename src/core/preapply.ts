@@ -2,7 +2,8 @@
 // blockers, history with the employer and who to ask first. Deterministic; advice only, the user
 // decides whether to apply.
 
-import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline, localDay } from "./deadline.ts";
+import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "./deadline.ts";
+import { dayOf, localDay } from "./day.ts";
 import { daysUntil } from "./offers.ts";
 import { OLD_POSTING_DAYS } from "./queue.ts";
 import type { JobRecord, Stage } from "./types.ts";
@@ -38,7 +39,7 @@ const SENT: Stage[] = ["applied", "screening", "interviewing", "offer", "accepte
 /** True once an application has gone out, whatever happened to it afterwards. */
 export const wasSent = (a: Tracked | undefined): boolean => !!a && (a.appliedAt !== null || SENT.includes(a.stage));
 
-const on = (at: string | null) => (at ? ` on ${at.slice(0, 10)}` : "");
+const on = (at: string | null) => (at ? ` on ${dayOf(at)}` : "");
 
 /** Score flags that are reasons to think twice on their own. */
 const CAUTION_FLAG = /^(Asks \d|Avoid: |Pay below your minimum|Filed wages below your minimum|Clearance required)/;

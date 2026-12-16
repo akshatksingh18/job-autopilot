@@ -1,5 +1,6 @@
 // Local exports: follow-up dates as an iCalendar file, applications as CSV, open jobs as exchange JSON.
 import type { JobRecord } from "./types.ts";
+import { dayOf } from "./day.ts";
 import { INTERVIEW_KINDS, type UpcomingInterview } from "./interviews.ts";
 
 export interface FollowUp {
@@ -150,7 +151,7 @@ export function jobsExchange(jobs: JobRecord[], baseUrl: string, keyOf: (company
           visa: j.visa.status,
           location: j.locationText,
           remote: j.remote,
-          firstSeen: j.firstSeen.slice(0, 10),
+          firstSeen: dayOf(j.firstSeen),
           stage: j.stage,
           appUrl: new URL(`job/${j.id}`, baseUrl).toString(),
         })),

@@ -1,7 +1,8 @@
 // Synthetic test data only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildDigest, digestDue, digestNotice, digestSince, digestText, localDay } from "../src/core/digest.ts";
+import { buildDigest, digestDue, digestNotice, digestSince, digestText } from "../src/core/digest.ts";
+import { localDay } from "../src/core/day.ts";
 import type { ScoreResult } from "../src/core/types.ts";
 import { NOW, daysAgo, record } from "./helpers.ts";
 

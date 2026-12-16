@@ -1,6 +1,7 @@
 // SQLite storage (node:sqlite). One file, no server; schema migrations run on open.
 
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { addDays, dayOf } from "../core/day.ts";
 import { IMPORT_NOTE, IMPORT_UNDATED_NOTE, linkKey, samePlace, splitDedupeKey, type ApplicationRow } from "../core/applications.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -1457,8 +1458,8 @@ export class Store {
       // Back to before applying (a mistake, or a fresh start): the next send takes a new copy.
       if (stage === "new" || stage === "saved" || stage === "applying") this.db.prepare("delete from posting_snapshots where job_id = ?").run(jobId);
       if (stage === "applied" && opts.followUpDays && opts.followUpDays > 0) {
-        const today = now.slice(0, 10);
-        const due = new Date(Date.parse(now) + opts.followUpDays * 86_400_000).toISOString().slice(0, 10);
+        const today = dayOf(now);
+        const due = addDays(today, opts.followUpDays);
         this.db
           .prepare("update applications set next_action_at = ? where job_id = ? and (next_action_at is null or next_action_at <= ?)")
           .run(due, jobId, today);
@@ -1519,10 +1520,8 @@ export class Store {
     const app = this.application(jobId);
     if (!app || !canFollowUp(app.stage)) return false;
     this.tx(() => {
-      const today = this.db
-        .prepare("select 1 from stage_events where job_id = ? and note = ? and substr(at, 1, 10) = ?")
-        .get(jobId, FOLLOW_UP_NOTE, now.slice(0, 10));
-      if (!today) this.db.prepare("insert into stage_events (job_id, stage, at, note) values (?, ?, ?, ?)").run(jobId, app.stage, now, FOLLOW_UP_NOTE);
+      const last = this.db.prepare("select max(at) as at from stage_events where job_id = ? and note = ?").get(jobId, FOLLOW_UP_NOTE) as Row;
+      if (!last.at || dayOf(String(last.at)) !== dayOf(now)) this.db.prepare("insert into stage_events (job_id, stage, at, note) values (?, ?, ?, ?)").run(jobId, app.stage, now, FOLLOW_UP_NOTE);
       this.snooze(jobId, nextDays, now);
     });
     return true;
@@ -1530,7 +1529,7 @@ export class Store {
 
   /** Sets the follow-up date `days` from now; false when the job has no application. */
   snooze(jobId: number, days: number, now = new Date().toISOString()): boolean {
-    const due = new Date(Date.parse(now) + days * 86_400_000).toISOString().slice(0, 10);
+    const due = addDays(dayOf(now), days);
     return Number(this.db.prepare("update applications set next_action_at = ? where job_id = ?").run(due, jobId).changes) > 0;
   }
 

@@ -6,12 +6,12 @@ import { computeInsights } from "./insights.ts";
 import type { JobRecord } from "./types.ts";
 import type { FollowUp } from "./export.ts";
 import type { Notice } from "../notify.ts";
-import { INTERVIEW_KINDS, interviewWhen, weekProgress, type UpcomingInterview } from "./interviews.ts";
+import { localStamp, INTERVIEW_KINDS, interviewWhen, weekProgress, type UpcomingInterview } from "./interviews.ts";
 import { nudges, type Nudge } from "./cadence.ts";
 import { daysUntil, type OfferRow } from "./offers.ts";
 import { problemText, type BoardProblem } from "./boardhealth.ts";
 import { waitingToApply, type Waiting } from "./queue.ts";
-import { localDay } from "./deadline.ts";
+import { dayOf, localDay } from "./day.ts";
 import type { ChangedPosting } from "./snapshot.ts";
 
 export interface Digest {
@@ -74,7 +74,7 @@ export function digestSince(last: string | undefined, now = Date.now()): string 
 }
 
 export function buildDigest(input: DigestInput, since: string, now = Date.now()): Digest {
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = localDay(new Date(now));
   const toApply = waitingToApply(input.tracked, input.histories, { now, today, peopleAt: input.peopleAt });
   const queued = new Set(toApply.map((w) => w.job.id));
   return {
@@ -132,7 +132,7 @@ export function digestNotice(d: Digest, url?: string): Notice | undefined {
 
 /** Plain-text digest for the terminal. */
 export function digestText(d: Digest): string {
-  if (digestEmpty(d)) return `Nothing needs you since ${d.since.slice(0, 16).replace("T", " ")}.${d.week.goal ? ` This week: ${d.week.applied} of ${d.week.goal} applications.` : ""}`;
+  if (digestEmpty(d)) return `Nothing needs you since ${localStamp(new Date(d.since)).replace("T", " ")}.${d.week.goal ? ` This week: ${d.week.applied} of ${d.week.goal} applications.` : ""}`;
   const out: string[] = [];
   const section = (title: string, rows: string[]) => rows.length && out.push(`${title} (${rows.length})`, ...rows.slice(0, 15).map((r) => `  ${r}`), "");
   section("Offer deadlines", d.offerDeadlines.map((o) => `${o.deadline}  ${o.title} — ${o.company}  #${o.jobId}`));
@@ -143,7 +143,7 @@ export function digestText(d: Digest): string {
   section("Saved, not applied yet", d.toApply.map((w) => `${w.days}d waiting  ${w.job.title} — ${w.job.company}  #${w.job.id}`));
   section("Quiet applications", d.quiet.map((n) => `${n.quietDays}d quiet  ${n.history.title} — ${n.history.company}  #${n.history.jobId}`));
   section("Saved jobs that closed", d.closedTracked.map((j) => `${j.title} — ${j.company}  #${j.id}`));
-  section("Likely ghosted", d.stale.map((h) => `since ${h.updatedAt.slice(0, 10)}  ${h.title} — ${h.company}  #${h.jobId}`));
+  section("Likely ghosted", d.stale.map((h) => `since ${dayOf(h.updatedAt)}  ${h.title} — ${h.company}  #${h.jobId}`));
   section("Interview outcomes to record", d.awaitingOutcome.map((i) => `${interviewWhen(i.at)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}`));
   section("Boards to check", d.boards.map((b) => `${b.name} (${b.key}): ${problemText(b)}`));
   if (d.week.goal) out.push(`This week: ${d.week.applied} of ${d.week.goal} applications.`);
@@ -155,5 +155,3 @@ export function digestDue(opts: { hour: number | null; notify: boolean; lastDay:
   if (!opts.notify || opts.hour === null) return false;
   return opts.now.getHours() >= opts.hour && opts.lastDay !== localDay(opts.now);
 }
-
-export { localDay };

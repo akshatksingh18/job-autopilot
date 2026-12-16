@@ -32,7 +32,7 @@ test("edited sentences, pay and years asked are reported", () => {
 });
 
 test("a repost is reported even when the text is the same, until seen", () => {
-  const repost = { jobId: 7, firstSeen: "2026-06-10T00:00:00.000Z" };
+  const repost = { jobId: 7, firstSeen: "2026-06-10T12:00:00.000Z" };
   const job = now(TEXT);
   const c = postingChanges(snap(), job, repost)!;
   assert.match(changeSummary(c), /Listed again as a new posting on 2026-06-10\./);

@@ -2,6 +2,7 @@
 // Pure: the store keeps the copy and this compares it with the job as it is listed now.
 
 import { createHash } from "node:crypto";
+import { dayOf } from "./day.ts";
 import { enrich } from "./enrich.ts";
 import { VISA_LABELS } from "./visa.ts";
 import type { JobRecord, Salary, Stage, Workplace } from "./types.ts";
@@ -117,7 +118,7 @@ export function changeSummary(c: PostingChanges): string {
   const n = (count: number, what: string) => `${count} sentence${count === 1 ? "" : "s"} ${what}`;
   const edits = [c.added.length ? n(c.added.length, "added") : "", c.removed.length ? n(c.removed.length, "removed") : ""].filter(Boolean);
   if (edits.length) parts.push(`${edits.join(", ")}.`);
-  if (c.repost) parts.push(`Listed again as a new posting on ${c.repost.firstSeen.slice(0, 10)}.`);
+  if (c.repost) parts.push(`Listed again as a new posting on ${dayOf(c.repost.firstSeen)}.`);
   return parts.join(" ");
 }
 

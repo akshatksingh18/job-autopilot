@@ -1,6 +1,8 @@
 // Watched boards that have stopped being useful: every recent fetch failed, or the board has listed
 // no open job for weeks. Pure functions over the fetch log's current streaks.
 
+import { dayOf } from "./day.ts";
+
 /** The unbroken run of results at the end of one listing's fetch log. */
 export interface RunStreak {
   /** Failed fetches since the last successful one. */
@@ -44,6 +46,6 @@ export function boardProblem(key: string, name: string, streak: RunStreak, now =
 }
 
 export function problemText(p: BoardProblem): string {
-  const since = p.since.slice(0, 10);
+  const since = dayOf(p.since);
   return p.kind === "failing" ? `failed ${p.runs} fetches in a row since ${since}` : `no open jobs on ${p.runs} fetches since ${since}`;
 }
