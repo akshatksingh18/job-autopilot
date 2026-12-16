@@ -116,3 +116,19 @@ test("saved searches and fetch runs", () => {
   assert.equal(st.lastRun("greenhouse:acme-labs", true), undefined);
   st.close();
 });
+
+test("job lists are complete beyond 5000 rows and order by score, then date", () => {
+  const st = new Store(":memory:");
+  const jobs = Array.from({ length: 5002 }, (_, i) => raw({ externalId: `n${i}`, title: `Engineer ${i} team`, company: `Globex ${i}`, postedAt: T1 }));
+  st.upsertListing({ listingKey: "greenhouse:globex", complete: true, jobs }, T1);
+  assert.equal(st.listJobs().length, 5002);
+  const set = st.db.prepare("update jobs set score = ?, posted_at = ? where external_id = ?");
+  set.run(10, T1, "n5000");
+  set.run(90, T1, "n3");
+  set.run(90, T3, "n7");
+  set.run(90, null, "n9");
+  // n9 has no posting date, so the day it was first seen (T1) stands in; ties go to the earlier record.
+  assert.deepEqual(st.listJobs({ limit: 4 }).map((j) => j.externalId), ["n7", "n3", "n9", "n5000"]);
+  assert.equal(st.listJobs().at(-1)?.score, null);
+  st.close();
+});

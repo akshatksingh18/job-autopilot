@@ -370,6 +370,8 @@ const MIGRATIONS: string[] = [
     updated_at text not null
   );
   `,
+  // The Companies page looks up one open posting per company.
+  `create index jobs_company on jobs (company) where closed_at is null;`,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -503,6 +505,15 @@ function rowToRaw(r: Row): RawJob {
     descriptionText: String(r.description ?? ""),
     salary: parseJson<Salary | undefined>(r.source_salary, undefined),
   };
+}
+
+/** Best score first (unscored last), then the newest posted or first seen. */
+function byFitThenDate(a: Row, b: Row): number {
+  const fit = Number(b.score ?? -1) - Number(a.score ?? -1);
+  if (fit) return fit;
+  const x = String(a.posted_at ?? a.first_seen);
+  const y = String(b.posted_at ?? b.first_seen);
+  return x < y ? 1 : x > y ? -1 : Number(a.id) - Number(b.id);
 }
 
 function toRecord(r: Row): JobRecord {
@@ -1583,10 +1594,10 @@ export class Store {
       params.push(like, like, like);
     }
     const sql = `select j.*, a.stage as stage from jobs j left join applications a on a.job_id = j.id
-      ${where.length ? `where ${where.join(" and ")}` : ""}
-      order by coalesce(j.score, -1) desc, coalesce(j.posted_at, j.first_seen) desc
-      limit ${Math.max(1, Math.min(q.limit ?? 5000, 20000))}`;
-    return (this.db.prepare(sql).all(...params) as Row[]).map(toRecord);
+      ${where.length ? `where ${where.join(" and ")}` : ""}`;
+    // Sorted here: ordering in SQL copies every description through SQLite's sorter.
+    const rows = (this.db.prepare(sql).all(...params) as Row[]).sort(byFitThenDate);
+    return (q.limit === undefined ? rows : rows.slice(0, Math.max(1, q.limit))).map(toRecord);
   }
 
   /** A job by its source and the ATS's own id; a merged duplicate resolves to the copy it points at. */

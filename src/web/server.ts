@@ -503,8 +503,10 @@ export function createApp(state: AppState): App {
         const text = url.searchParams.get("q") ?? "";
         const sort = inboxSort(url.searchParams.get("sort"));
         const stages: (Stage | "new")[] | undefined = view === "new" ? ["new"] : view === "dismissed" ? ["dismissed"] : undefined;
-        const all = withoutMuted(state.store.listJobs({}), state.config);
-        let jobs = state.store.listJobs({ stages, text });
+        // One read of the open postings serves the list and the counts; dismissed and filtered views query their own.
+        const open = state.store.listJobs({});
+        const all = withoutMuted(open, state.config);
+        let jobs = text.trim() ? state.store.listJobs({ stages, text }) : stages ? open.filter((j) => (view === "new" ? !j.stage : j.stage === "dismissed")) : open;
         if (view === "all") jobs = jobs.filter((j) => j.stage !== "dismissed");
         const sid = Number(url.searchParams.get("search"));
         const activeSearch = sid ? state.store.getSearch(sid) : undefined;
