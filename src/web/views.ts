@@ -11,6 +11,7 @@ import { capExempt } from "../core/capexempt.ts";
 import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "../core/jobtype.ts";
 import { openingStatus, OPENING_NAMES } from "../core/opening.ts";
 import { applicationAsks, askLabel, coverTips } from "../core/asks.ts";
+import { headsUpNote, MAX_REFEREES, REFEREE_STATUS_LABELS, REFEREE_STATUSES, type Referee, type RefereeState } from "../core/referees.ts";
 import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
@@ -444,6 +445,7 @@ export interface JobData {
   contactTotal: number;
   /** Questions this job's application form asked that no saved answer matches. */
   formAsked: FormQuestion[];
+  referees: RefereeState[];
   /** The user's name, to sign referral notes. */
   senderName: string;
   /** The job came from a feed and the employer's own board is not watched. */
@@ -1193,6 +1195,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
       ${interviewsSection(ctx, d)}
       ${payAskSection(ctx, d)}
       ${offerSection(ctx, d)}
+      ${refereeSection(ctx, d)}
       ${historySection(d)}
       ${peopleSection(ctx, d)}
       ${d.events.length ? html`<h3>Timeline</h3><ol class="timeline">${d.events.map((e) => html`<li><b>${STAGE_LABELS[e.stage as Stage] ?? e.stage}</b> <span class="muted">${new Date(e.at).toLocaleString()}</span>${e.note ? html`<div>${e.note}</div>` : ""}</li>`)}</ol>` : ""}
@@ -1207,6 +1210,61 @@ export function jobPage(ctx: PageContext, d: JobData): string {
   </section>` : ""}
 </article>`;
   return layout(ctx, j.title, body);
+}
+
+/** Stages at which an employer may ask who can speak for you. */
+const REFEREE_STAGES: ReadonlySet<Stage> = new Set<Stage>(["applied", "screening", "interviewing", "offer"]);
+
+function refereeSection(ctx: PageContext, d: JobData): Raw | string {
+  const j = d.job;
+  const given = d.referees.filter((s) => s.uses.some((u) => u.jobId === j.id));
+  if (!given.length && !(d.application && REFEREE_STAGES.has(d.application.stage))) return "";
+  const free = d.referees.filter((s) => s.referee.status === "agreed" && !given.includes(s));
+  const action = `/job/${j.id}/reference`;
+  return html`<h3 id="references">References</h3>
+    ${given.map((s) => {
+      const note = headsUpNote(s.referee, j, d.senderName);
+      return html`<form method="post" action="${action}" class="small">${csrfField(ctx)}<input type="hidden" name="referee" value="${s.referee.id}"><input type="hidden" name="action" value="remove">
+          You gave <b>${s.referee.name}</b> on ${s.uses.find((u) => u.jobId === j.id)!.givenOn}. <button>Undo</button></form>
+        <details><summary class="small">Note to tell them</summary><textarea readonly rows="${note.split("\n").length + 2}">${note}</textarea></details>`;
+    })}
+    ${free.length
+      ? html`<form method="post" action="${action}" class="stack">${csrfField(ctx)}
+          <label>You gave this name <select name="referee">${free.map((s) => html`<option value="${s.referee.id}">${s.referee.name}${s.referee.relation ? ` (${s.referee.relation})` : ""}${s.warning ? " – see warning" : ""}</option>`)}</select></label>
+          <button>Record</button></form>
+          ${free.filter((s) => s.warning).map((s) => html`<p class="small warn">${s.referee.name}: ${s.warning}</p>`)}`
+      : ""}
+    <p class="small"><a href="/references">${d.referees.length ? "Your references" : "Add the people who can speak for you"}</a></p>`;
+}
+
+function refereeForm(ctx: PageContext, r: Referee | undefined): Raw {
+  return html`<form method="post" action="/references" class="stack">${csrfField(ctx)}
+    ${r ? html`<input type="hidden" name="id" value="${r.id}">` : ""}
+    <label>Name <input name="name" maxlength="80" value="${r?.name ?? ""}" required></label>
+    <label>How they know your work <input name="relation" maxlength="80" value="${r?.relation ?? ""}"></label>
+    <label>Email or phone to give employers <input name="contact" maxlength="200" value="${r?.contact ?? ""}"></label>
+    <label>Where things stand <select name="status">${REFEREE_STATUSES.map((st) => html`<option value="${st}" ${raw((r?.status ?? "to-ask") === st ? "selected" : "")}>${REFEREE_STATUS_LABELS[st]}</option>`)}</select></label>
+    <label>Last asked or checked <input type="date" name="askedOn" value="${r?.askedOn ?? ""}"></label>
+    <label>Notes <input name="notes" maxlength="500" value="${r?.notes ?? ""}"></label>
+    <div><button>${r ? "Save" : "Add reference"}</button></div>
+  </form>`;
+}
+
+export function referencesPage(ctx: PageContext, rows: RefereeState[]): string {
+  const body = html`<section class="panel"><h1>References</h1>
+  <p class="muted small">Who will speak for you, and which applications have their name. Stored on this computer only.</p>
+  ${rows.map(
+    (s) => html`<h2>${s.referee.name} <span class="badge">${REFEREE_STATUS_LABELS[s.referee.status]}</span></h2>
+    <p class="muted small">${[s.referee.relation, s.referee.contact].filter(Boolean).join(" · ")}${s.referee.askedOn ? ` · last asked ${s.referee.askedOn}` : ""}</p>
+    ${s.warning ? html`<p class="small warn">${s.warning}</p>` : ""}
+    ${s.referee.notes ? html`<p class="small">${s.referee.notes}</p>` : ""}
+    ${s.uses.length ? html`<ul class="related">${s.uses.map((u) => html`<li><a href="/job/${u.jobId}#references">${u.company}: ${u.title}</a> <span class="muted">given ${u.givenOn}</span></li>`)}</ul>` : html`<p class="muted small">Not given to any application yet.</p>`}
+    <details><summary class="small">Edit</summary>${refereeForm(ctx, s.referee)}
+      <form method="post" action="/references/${s.referee.id}/remove">${csrfField(ctx)}<button>Remove ${s.referee.name}</button></form></details>`,
+  )}
+  </section>
+  ${rows.length < MAX_REFEREES ? html`<section class="panel"><h2>Add a reference</h2>${refereeForm(ctx, undefined)}</section>` : ""}`;
+  return layout(ctx, "References", body);
 }
 
 /** Search box and the applications a phone call could be about. */
@@ -1235,6 +1293,8 @@ export interface CallData {
   people: Connection[];
   history: CompanyHistory;
   stories: Story[];
+  /** References who agreed, least recently given first. */
+  referees: RefereeState[];
   /** Call notes already on the timeline, oldest first. */
   notes: { at: string; note: string }[];
 }
@@ -1279,6 +1339,7 @@ export function callPage(ctx: PageContext, d: CallData): string {
       ${d.application?.notes ? html`<h2>Your notes</h2><div class="desc">${d.application.notes}</div>` : ""}
       ${d.people.length ? html`<h2>People you know there</h2><ul class="related">${d.people.map((p) => html`<li>${p.name}${p.title ? html` <span class="muted">${p.title}</span>` : ""}</li>`)}</ul>` : ""}
       ${d.history.rows.length ? html`<h2>Your other applications there</h2><ul class="related">${d.history.rows.map((r) => html`<li><a href="/call/${r.jobId}">${r.title}</a> <span class="muted">${STAGE_LABELS[r.stage]}</span></li>`)}</ul>` : ""}
+      ${d.application && d.referees.length ? html`<h2>If they ask for references</h2><ul class="related">${d.referees.map((s) => html`<li>${s.referee.name} <span class="muted">${[s.referee.relation, s.referee.contact].filter(Boolean).join(" · ")}</span>${s.warning ? html`<div class="small warn">${s.warning}</div>` : ""}</li>`)}</ul>` : ""}
       ${d.stories.length ? html`<h2>Stories that fit</h2>${d.stories.map((s) => html`<details><summary class="small">${s.title}</summary><div class="desc">${s.body}</div></details>`)}` : ""}
     </section>
   </div>
@@ -1398,7 +1459,7 @@ export function pipelinePage(
   const closedStages: Stage[] = ["accepted", "rejected", "withdrawn", "ghosted"];
   const body = html`
 ${offersPanel(offers)}
-<p class="muted small">Export: <a href="/export/follow-ups.ics">follow-up dates (.ics)</a> · <a href="/export/applications.csv">applications (.csv)</a></p>
+<p class="muted small">Export: <a href="/export/follow-ups.ics">follow-up dates (.ics)</a> · <a href="/export/applications.csv">applications (.csv)</a> · <a href="/references">References</a></p>
 ${mailPanel(ctx)}
 ${importPanel(ctx)}
 ${due.length ? html`<section class="panel"><h2>Follow-ups due</h2><ul>${due.map((x) => html`<li><a href="/job/${x.job.id}">${x.job.title}</a> · ${x.job.company} <span class="muted">due ${x.nextActionAt.slice(0, 10)}</span></li>`)}</ul></section>` : ""}

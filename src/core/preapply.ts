@@ -59,7 +59,7 @@ function askCheck(a: Ask): [CheckLevel, string] | undefined {
   if (a.kind === "wording") return ["warn", `The posting asks for particular wording, and may discard applications without it: “${a.quote}”`];
   if (a.kind === "email") return ["tip", `The posting asks for applications by email to ${a.address}: “${a.quote}”`];
   if (a.level !== "asked") return undefined;
-  const thing = a.kind === "cover" ? "a cover letter" : a.kind === "samples" ? "work samples or links" : "a transcript";
+  const thing = a.kind === "cover" ? "a cover letter" : a.kind === "samples" ? "work samples or links" : a.kind === "references" ? "names of references" : "a transcript";
   return ["tip", `The posting asks for ${thing}: “${a.quote}”`];
 }
 

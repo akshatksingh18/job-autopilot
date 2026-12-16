@@ -3,6 +3,14 @@
 What the app does once an application gets a reply. The rest of the feature set is in
 [features.md](features.md).
 
+- **Call sheet (Call page), for when an employer phones (no Claude):** find the application by
+  company or title words (live stages first, then the latest changed; also linked from the job
+  page), then read one screen: what you told them about pay or the sentence to say, questions to
+  ask drawn from what the posting leaves out (sponsorship and E-Verify when the profile needs them,
+  pay, where you would work, office days, a closed, relisted or non-live opening), times to offer,
+  booked rounds, your notes, people you know there, your other applications, agreed
+  [references](#references) and up to three matching stories. A line about the call goes on the
+  timeline without changing the stage.
 - **Update from an employer's email (no Claude):** on Pipeline (linked from Today), a pasted
   message is read by fixed phrases as a rejection, offer, online assessment, interview invitation
   or confirmation of receipt, and matched to tracked applications by the employer's name or
@@ -67,6 +75,18 @@ What the app does once an application gets a reply. The rest of the feature set 
   polite counter-offer email that may use only the offer, those figures and the user's stated
   priorities; other numbers, or a draft that leaves out the ask, are flagged. It needs no resume,
   never names another employer and is never sent by the app.
+
+## References
+
+- **The list (no Claude):** up to 30 people with how they know your work, the email or phone to give
+  employers, whether they are not yet asked, asked, agreed or declined, the day you last asked or
+  checked, and notes. Agreed ones come first, least recently used leading, so the asking is spread.
+- **Where each name went:** from applied to offer, a job page records which agreed references you
+  gave, with a short note to tell them to expect contact, to copy and send yourself. The call sheet
+  lists the agreed ones.
+- **Warnings:** an ask unanswered for 7 days, a name given to three or more applications in 30 days,
+  and a yes with no contact about it for a year.
+
 ## Why it ended
 
 - **On the job page:** a rejected job shows the furthest round reached and the days from

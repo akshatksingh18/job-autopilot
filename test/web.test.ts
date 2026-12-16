@@ -1010,3 +1010,28 @@ test("call sheet finds a tracked application, shows what to ask and keeps a call
   assert.equal((await fetch(`${base}/call/999999`)).status, 404);
   assert.equal((await post(`/call/${job.id}/note`, { note: "no token" })).status, 403);
 });
+
+test("references can be added, given for an application, shown on the call sheet and removed", async () => {
+  store.upsertListing({ listingKey: "greenhouse:vellum", complete: true, jobs: [raw({ externalId: "ref-1", company: "Vellum Foundry", title: "Platform Engineer" })] });
+  const job = store.jobByExternal("greenhouse", "ref-1")!;
+  store.setStage(job.id, "interviewing");
+  assert.equal((await post("/references", { csrf, name: "Alex <Example>", status: "asked", relation: "Manager" })).status, 303);
+  const id = store.referees()[0]!.id;
+  await post(`/job/${job.id}/reference`, { csrf, referee: String(id) });
+  assert.equal(store.refereeUses().length, 0);
+
+  await post("/references", { csrf, id: String(id), name: "Alex <Example>", status: "agreed", relation: "Manager" });
+  await post(`/job/${job.id}/reference`, { csrf, referee: String(id) });
+  assert.equal(store.refereeUses().length, 1);
+  const jobHtml = await (await fetch(`${base}/job/${job.id}`)).text();
+  assert.ok(jobHtml.includes("Alex &lt;Example&gt;"));
+  assert.match(jobHtml, /Note to tell them/);
+  assert.ok((await (await fetch(`${base}/call/${job.id}`)).text()).includes("If they ask for references"));
+  assert.ok((await (await fetch(`${base}/references`)).text()).includes("Vellum Foundry"));
+
+  await post(`/job/${job.id}/reference`, { csrf, referee: String(id), action: "remove" });
+  assert.equal(store.refereeUses().length, 0);
+  assert.equal((await post(`/references/${id}/remove`, { csrf })).headers.get("location"), "/references");
+  assert.equal(store.referees().length, 0);
+  assert.equal((await post("/references", { name: "No token" })).status, 403);
+});

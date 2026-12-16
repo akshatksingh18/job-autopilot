@@ -1,10 +1,10 @@
 // What a posting asks applicants to send or do beyond the usual form: a cover letter, work samples,
-// a transcript, particular wording, or an email application. Precision first, with the sentence that
+// a transcript, references, particular wording, or an email application. Precision first, with the sentence that
 // asked. Computed from the text, nothing stored.
 
 import { sentenceAt } from "./text.ts";
 
-export type AskKind = "cover" | "samples" | "transcript" | "wording" | "email";
+export type AskKind = "cover" | "samples" | "transcript" | "references" | "wording" | "email";
 /** "unwanted": the posting says not to send it. */
 export type AskLevel = "asked" | "optional" | "unwanted";
 
@@ -42,6 +42,15 @@ const TRANSCRIPT = new RegExp(
   `\\b${SEND}\\b[^.\\n]{0,40}?\\b(?:your|an? (?=unofficial|official|academic))\\s*(?:(?:unofficial|official|academic|university|college|resume|résumé|cv|and|most|recent|,)\\s*)*transcripts?\\b|\\b(?:unofficial|official|academic) transcripts? (?:is |are )?required\\b`,
   "gi",
 );
+
+// A count, "professional", "your" or "a list of" is required, so "provide API references" (a duty)
+// is not a request.
+const REFEREES = new RegExp(
+  `\\b${SEND}(?:\\s+(?:us|me))?\\s+(?:(?:with|your|a|an|the|names?|list|of|and|contact|details|information|for|at least)\\s+){0,5}?(?:(?:two|three|four|[2-5]|professional|work)(?:\\s*\\(\\d\\))?\\s+){1,2}(?:professional\\s+|work\\s+)?(?:references|referees)\\b|\\b${SEND}(?:\\s+(?:us|me))?\\s+(?:your\\s+|a list of\\s+)(?:references|referees)\\b|\\b(?:professional )?references (?:are )?required\\b`,
+  "gi",
+);
+/** References asked for later are nothing to send now. */
+const LATER = /\b(?:upon request|on request|at a later|later (?:stage|in)|if (?:you are )?(?:selected|shortlisted|requested|advanced)|finalists?|offer stage|before (?:an )?offer|after (?:the )?interview)\b/i;
 
 const WORDING: RegExp[] = [
   /\b(?:in|as) (?:the|your) (?:email )?subject(?: line)?\b(?![\s-]*matter)|\b(?:include|use|with) (?:the )?subject(?: line)?\s*[:“"‘']|@[\w-]+(?:\.[\w-]+)+[^\n]{0,30}?\bsubject(?: line)?\s*:/gi,
@@ -120,6 +129,11 @@ export function applicationAsks(job: { description: string }): Ask[] {
     const quote = quoteOf(text, m);
     out.push({ kind, level: SOFTENED.test(quote) ? "optional" : "asked", quote });
   }
+  const referees = first(text, REFEREES);
+  if (referees) {
+    const quote = quoteOf(text, referees);
+    if (!LATER.test(quote)) out.push({ kind: "references", level: SOFTENED.test(quote) ? "optional" : "asked", quote });
+  }
   for (const re of WORDING) {
     const m = first(text, re);
     if (!m) continue;
@@ -143,7 +157,7 @@ export function applicationAsks(job: { description: string }): Ask[] {
 export function askLabel(a: Ask): string {
   if (a.kind === "email") return `Application by email to ${a.address}`;
   if (a.kind === "wording") return "Particular wording";
-  const name = a.kind === "cover" ? "Cover letter" : a.kind === "samples" ? "Work samples or links" : "Transcript";
+  const name = a.kind === "cover" ? "Cover letter" : a.kind === "samples" ? "Work samples or links" : a.kind === "references" ? "References" : "Transcript";
   if (a.level === "unwanted") return `No ${name.toLowerCase()} wanted`;
   return a.level === "optional" ? `${name} (optional)` : name;
 }

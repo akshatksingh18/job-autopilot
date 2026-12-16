@@ -48,6 +48,7 @@ import { cleanQuestions, askedBy, openQuestions, pageKey, SHOWN_LIMIT } from "..
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
 import { parseStatedPay, payAdvice, rangeText } from "../core/salary.ts";
 import { CALL_NOTE_LIMIT, CALL_NOTE_PREFIX, callQuestions, findCalls } from "../core/callsheet.ts";
+import { MAX_REFEREES, parseReferee, refereeStates } from "../core/referees.ts";
 import { availabilityOptions, availabilityText, clashes, freeTimes, inZone, zoneName } from "../core/availability.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, parseInterview, stageAfterScheduling, type InterviewInput, type InterviewOutcome } from "../core/interviews.ts";
 import { MAIL_STAGES, matchApplications, readMail } from "../core/mail.ts";
@@ -65,6 +66,7 @@ import {
   STAGE_LABELS,
   inboxPage,
   jobPage,
+  referencesPage,
   pipelinePage,
   callPage,
   callsPage,
@@ -545,6 +547,7 @@ export function createApp(state: AppState): App {
             keptDescription: state.store.postingSnapshot(job.id)?.description,
             contacts: state.store.contactsAt(job.company, state.config.employerAliases),
             contactTotal: state.store.contactTotal(),
+            referees: refereeStates(state.store.referees(), state.store.refereeUses()),
             formAsked: askedBy(openQuestions(state.store.formQuestions(), state.store.answerBank()), [job, ...state.store.relatedJobs(job)]),
             senderName: senderName(),
             unwatchedFeed: FEED_SOURCES.includes(job.source) && !watchChecker(watchedNames(), state.config.employerAliases)(job.company),
@@ -1102,6 +1105,7 @@ export function createApp(state: AppState): App {
             people: state.store.contactsAt(job.company, aliases),
             history: companyHistory(state.store.companyApplications(job, aliases)),
             stories: storiesForJob(state.store.stories(), job, state.profile).matches.slice(0, 3).map((x) => x.story),
+            referees: refereeStates(state.store.referees(), state.store.refereeUses()).filter((s) => s.referee.status === "agreed"),
             notes: state.store.stageEvents(job.id).flatMap((e) => (e.note?.startsWith(CALL_NOTE_PREFIX) ? [{ at: e.at, note: e.note }] : [])),
           }),
         );
@@ -1115,6 +1119,45 @@ export function createApp(state: AppState): App {
         const note = (form.get("note") ?? "").replace(/\s+/g, " ").trim().slice(0, CALL_NOTE_LIMIT);
         flash = note && state.store.addNote(id, `${CALL_NOTE_PREFIX}${note}`) ? "Call noted on the timeline." : "Nothing was noted.";
         redirect(res, `/call/${id}`);
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/references$/,
+      fn: ({ res }) => send(res, 200, referencesPage(page("pipeline"), refereeStates(state.store.referees(), state.store.refereeUses()))),
+    },
+    {
+      method: "POST",
+      re: /^\/references$/,
+      fn: ({ res, form }) => {
+        const id = form.has("id") ? Number(form.get("id")) : undefined;
+        const parsed = parseReferee(form);
+        if (typeof parsed === "string") flash = parsed;
+        else if (id === undefined && state.store.referees().length >= MAX_REFEREES) flash = `The list holds ${MAX_REFEREES} references.`;
+        else flash = state.store.saveReferee(parsed, id) ? `Saved ${parsed.name}.` : "That reference is no longer on the list.";
+        redirect(res, "/references");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/references\/(\d+)\/remove$/,
+      fn: ({ res }, m) => {
+        flash = state.store.removeReferee(Number(m[1])) ? "Reference removed." : "That reference was not on the list.";
+        redirect(res, "/references");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/reference$/,
+      fn: ({ res, form }, m) => {
+        const job = state.store.getJob(Number(m[1]));
+        if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        const referee = state.store.referees().find((r) => r.id === Number(form.get("referee")));
+        if (!referee) flash = "Pick a reference from your list.";
+        else if (form.get("action") === "remove") flash = state.store.removeRefereeUse(referee.id, job.id) ? `No longer recorded for ${referee.name}.` : "Nothing to undo.";
+        else if (referee.status !== "agreed") flash = `${referee.name} has not agreed yet.`;
+        else flash = state.store.addRefereeUse(referee.id, job.id, localDay()) ? `Recorded that you gave ${referee.name} as a reference.` : "Already recorded.";
+        redirect(res, `/job/${job.id}#references`);
       },
     },
     {

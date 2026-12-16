@@ -54,7 +54,8 @@ unusual phrasing is missed rather than guessed.
   it and is a caution; an evergreen listing does hire, so it is only a tip. Jobs about talent pools
   or evergreen content, and "once applications are closed" wording, are ignored.
 - **What to send:** a cover letter (asked, optional or not wanted), work samples or links, a
-  transcript, particular wording (a subject line, a phrase or reference code to quote) and an email
+  transcript, names of references (not ones asked for later or on request), particular wording (a
+  subject line, a phrase or reference code to quote) and an email
   application address, each on the job page with its sentence. Asked items are before-you-apply
   tips and particular wording a caution; optional and unwanted ones are not listed there. Duties
   ("share code samples"), accommodation and question addresses, and traps written for software that

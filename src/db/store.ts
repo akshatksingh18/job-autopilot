@@ -41,6 +41,7 @@ import type { LcaAggregate } from "../sources/lca.ts";
 import type { CompanyApplication } from "../core/history.ts";
 import type { EmployerJob } from "../core/company.ts";
 import type { Connection, ContactRow } from "../core/contacts.ts";
+import type { Referee, RefereeInput, RefereeStatus, RefereeUse } from "../core/referees.ts";
 import type { Offer, OfferInput, OfferRow } from "../core/offers.ts";
 import type { StatedPay } from "../core/salary.ts";
 import type { Story, StoryInput } from "../core/stories.ts";
@@ -336,6 +337,24 @@ const MIGRATIONS: string[] = [
   `,
   // The zone an interview time was given in, when not the computer's.
   `alter table interviews add column zone text not null default '';`,
+  // References who will speak for the user, and the applications each name was given to.
+  `
+  create table referees (
+    id integer primary key,
+    name text not null,
+    relation text not null default '',
+    contact text not null default '',
+    status text not null,
+    asked_on text,
+    notes text not null default ''
+  );
+  create table referee_uses (
+    referee_id integer not null references referees (id) on delete cascade,
+    job_id integer not null references jobs (id) on delete cascade,
+    given_on text not null,
+    primary key (referee_id, job_id)
+  ) without rowid;
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -1327,6 +1346,50 @@ export class Store {
       .prepare("select i.*, j.title, j.company from interviews i join jobs j on j.id = i.job_id where i.at >= ? and i.at < ? and i.outcome is null order by i.at, i.id")
       .all(from, to) as Row[];
     return rows.map((r) => ({ ...interviewRow(r), title: String(r.title), company: String(r.company) }));
+  }
+
+  // ---------- References ----------
+
+  referees(): Referee[] {
+    return (this.db.prepare("select * from referees order by name, id").all() as Row[]).map((r) => ({
+      id: Number(r.id),
+      name: String(r.name),
+      relation: String(r.relation),
+      contact: String(r.contact),
+      status: String(r.status) as RefereeStatus,
+      askedOn: s(r.asked_on),
+      notes: String(r.notes),
+    }));
+  }
+
+  /** Adds a reference, or updates the one with this id; false when that id is gone. */
+  saveReferee(input: RefereeInput, id?: number): boolean {
+    const values = [input.name, input.relation, input.contact, input.status, input.askedOn, input.notes] as const;
+    if (id === undefined) {
+      this.db.prepare("insert into referees (name, relation, contact, status, asked_on, notes) values (?, ?, ?, ?, ?, ?)").run(...values);
+      return true;
+    }
+    return Number(this.db.prepare("update referees set name = ?, relation = ?, contact = ?, status = ?, asked_on = ?, notes = ? where id = ?").run(...values, id).changes) > 0;
+  }
+
+  removeReferee(id: number): boolean {
+    return Number(this.db.prepare("delete from referees where id = ?").run(id).changes) > 0;
+  }
+
+  refereeUses(): RefereeUse[] {
+    const rows = this.db
+      .prepare("select u.*, j.title, j.company from referee_uses u join jobs j on j.id = u.job_id order by u.given_on, u.referee_id, u.job_id")
+      .all() as Row[];
+    return rows.map((r) => ({ refereeId: Number(r.referee_id), jobId: Number(r.job_id), givenOn: String(r.given_on), title: String(r.title), company: String(r.company) }));
+  }
+
+  /** Records that this name was given for this job; false when already recorded. */
+  addRefereeUse(refereeId: number, jobId: number, givenOn: string): boolean {
+    return Number(this.db.prepare("insert or ignore into referee_uses (referee_id, job_id, given_on) values (?, ?, ?)").run(refereeId, jobId, givenOn).changes) > 0;
+  }
+
+  removeRefereeUse(refereeId: number, jobId: number): boolean {
+    return Number(this.db.prepare("delete from referee_uses where referee_id = ? and job_id = ?").run(refereeId, jobId).changes) > 0;
   }
 
   saveOffer(jobId: number, o: OfferInput, now = new Date().toISOString()): void {
