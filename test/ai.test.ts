@@ -4,7 +4,8 @@ import { claudeArgs, DEFAULT_AI, parseCliResult, subscriptionEnv } from "../src/
 import { checkClaim, numbersIn, quoteFound, unsupportedNumbers } from "../src/ai/evidence.ts";
 import { scoreJob } from "../src/core/score.ts";
 import { nextInterview, prepPrompt, readPrep, readThanks, thanksPrompt } from "../src/ai/kit.ts";
-import { coverage, requirementRead, isSensitiveQuestion, kitInputHash, readAnswers, readBullets, readCover, readRequirements, runKit, splitQuestions } from "../src/ai/kit.ts";
+import { coverage, requirementRead, isSensitiveQuestion, kitInputHash, readAnswers, readCover, readRequirements, readTailor, runKit, splitQuestions, addedWords } from "../src/ai/kit.ts";
+import { parseResume } from "../src/core/resume-doc.ts";
 import { PROFILE, record } from "./helpers.ts";
 
 const RESUME = `Acme Corp, ML Engineer (2022-2025)
@@ -42,9 +43,6 @@ test("evidence matching tolerates typography but not invention", () => {
 });
 
 test("drafts are re-checked locally", () => {
-  const b = readBullets({ bullets: [{ text: "Led 4 engineers onto Kubernetes", evidence: "Led a team of 4 engineers migrating batch jobs to Kubernetes", requirement: "Kubernetes" }, { text: "Won a Turing award", evidence: "Won a Turing award", requirement: null }], gaps: ["Go"] }, RESUME);
-  assert.deepEqual(b.bullets.map((x) => x.ok), [true, false]);
-  assert.deepEqual(b.gaps, ["Go"]);
   const job = record({ descriptionText: "Join our 50-person team." });
   const c = readCover({ paragraphs: ["I raised click-through by 12% at Acme.", "Your 50-person team and my 99 patents."], claims: [{ claim: "raised click-through by 12%", evidence: "raised click-through by 12%" }] }, job, RESUME, []);
   assert.equal(c.claims[0]!.ok, true);
@@ -71,7 +69,7 @@ test("requirements, coverage, question splitting and input hashes", () => {
   const job = record();
   const k = { model: "sonnet", resume: RESUME, bank: [] };
   assert.equal(kitInputHash("requirements", job, k), kitInputHash("requirements", job, { ...k, resume: "other" }), "requirements ignore the resume");
-  assert.notEqual(kitInputHash("bullets", job, k), kitInputHash("bullets", job, { ...k, resume: "other" }));
+  assert.notEqual(kitInputHash("tailor", job, k), kitInputHash("tailor", job, { ...k, resume: "other" }));
 });
 
 test("a requirement read drives the skills part and its caps", () => {
@@ -94,7 +92,8 @@ test("a requirement read drives the skills part and its caps", () => {
 
 test("drafting needs a resume", async () => {
   const run = async () => ({});
-  await assert.rejects(runKit("bullets", record(), { run, model: "sonnet", profile: PROFILE, resume: " ", bank: [] }), /master resume/);
+  await assert.rejects(runKit("tailor", record(), { run, model: "sonnet", profile: PROFILE, resume: " ", bank: [] }), /master resume/);
+  await assert.rejects(runKit("tailor", record(), { run, model: "sonnet", profile: PROFILE, resume: "x", bank: [], doc: parseResume("No bullets here.", "text") }), /No bullet points/);
   const r = await runKit("requirements", record(), { run, model: "sonnet", profile: PROFILE, resume: "", bank: [] });
   assert.equal(r.kind, "requirements");
 });
@@ -130,4 +129,51 @@ test("prep briefs and thank-you notes are re-checked locally", () => {
   assert.equal(t.text, "Thank you.\n\nI raised click-through by 30%.");
   assert.match(t.problems[0] ?? "", /uses 30%/);
   assert.deepEqual(nextInterview([{ ...iv, at: "2026-01-01T09:00" }, { ...iv, id: 4, at: "2026-01-09T09:00", outcome: "cancelled" as const }, { ...iv, id: 5, at: "2026-01-08T09:00" }], "2026-01-05T00:00")?.id, 5);
+});
+
+test("a tailored resume keeps only rewordings that add nothing the bullet lacks", () => {
+  const doc = parseResume(
+    `## Experience
+Platform Engineer, Initech
+- Built a model-serving platform on Kubernetes used by 4 teams
+- Cut inference cost 30% by moving batch jobs to spot GPUs
+- Wrote the team's onboarding guide
+- Ran weekly demos for sales
+Software Engineer, Globex
+- Automated Terraform deploys for 20 repositories
+`,
+    "text",
+  );
+  assert.deepEqual(doc.groups.map((g) => [g.heading, g.items.length]), [["Experience · Platform Engineer, Initech", 4], ["Software Engineer, Globex", 1]]);
+  const req = readRequirements({ mustHave: ["Kubernetes", "Rust"], niceToHave: [], mustSkills: ["Kubernetes", "Rust"], niceSkills: ["Terraform"], summary: "" });
+  const job = record({ descriptionText: "Kubernetes and Terraform at scale." });
+  const t = readTailor(
+    {
+      items: [
+        { id: "b0.i1", text: "Cut GPU inference cost 30% by moving batch jobs to spot capacity", requirement: "cost" },
+        { id: "b0.i0", text: "Built a Kubernetes model-serving platform used by 4 teams, cutting latency 50%", requirement: null },
+        { id: "b0.i2", text: "Wrote the team's onboarding guide in Rust", requirement: null },
+        { id: "b0.i1", text: "duplicate" },
+        { id: "nope", text: "unknown id" },
+      ],
+      gaps: ["Rust"],
+    },
+    doc,
+    job,
+    req,
+    PROFILE,
+  );
+  const [g0, g1] = t.groups;
+  assert.deepEqual(g0!.lines.map((l) => l.id), ["b0.i1", "b0.i0", "b0.i2"]);
+  assert.equal(g0!.lines[0]!.ok, true);
+  assert.equal(g0!.lines[0]!.text, "Cut GPU inference cost 30% by moving batch jobs to spot capacity");
+  assert.equal(g0!.lines[0]!.moved, true);
+  assert.deepEqual(g0!.lines[0]!.added, ["capacity"], "GPU is in the original as GPUs");
+  assert.match(g0!.lines[1]!.problems.join(), /50%/);
+  assert.equal(g0!.lines[1]!.text, "Built a model-serving platform on Kubernetes used by 4 teams", "a rejected rewording keeps the original");
+  assert.match(g0!.lines[2]!.problems.join(), /adds Rust/);
+  assert.deepEqual(t.left.map((l) => l.id), ["b0.i3"], "one bullet may be left out of five");
+  assert.deepEqual(g1!.lines.map((l) => l.id), ["b1.i0"], "a group Claude dropped keeps a bullet");
+  assert.deepEqual(t.gaps, ["Rust"]);
+  assert.deepEqual(addedWords("Ran weekly demos", "Ran weekly product demos"), ["product"]);
 });

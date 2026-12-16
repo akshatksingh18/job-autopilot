@@ -10,6 +10,8 @@ import type { AiRequest } from "../src/ai/claude.ts";
 import type { Notice } from "../src/notify.ts";
 import { LcaAggregate } from "../src/sources/lca.ts";
 import { employerKeys } from "../src/sources/h1b.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 const notices: Notice[] = [];
 
@@ -28,11 +30,11 @@ async function fakeAi(req: AiRequest): Promise<unknown> {
     };
   if ("subject" in props && !("claims" in props)) return { subject: "About the offer", paragraphs: ["I am excited to join.", "Could we get to $160,000 base, or $175,000?"] };
   if ("subject" in props) return { subject: "Thank you", paragraphs: ["Thanks for <b>the chat</b>.", "I shipped models used by 7 teams."], claims: [] };
-  if ("bullets" in props)
+  if ("items" in props)
     return {
-      bullets: [
-        { text: "Shipped PyTorch models used by 3 teams", evidence: "Shipped PyTorch models used by 3 teams", requirement: "Python" },
-        { text: "Cut latency 90%", evidence: "Shipped PyTorch models used by 3 teams", requirement: null },
+      items: [
+        { id: "b0.i1", text: "Python daily", requirement: "Python" },
+        { id: "b0.i0", text: "Shipped PyTorch models used by 3 teams, cutting latency 90%", requirement: null },
       ],
       gaps: ["Rust"],
     };
@@ -44,6 +46,7 @@ let csrf = "";
 let store: Store;
 let close: () => void;
 let app: App;
+const tailoredDir = mkdtempSync(`${tmpdir()}/jap-tailored-`);
 
 before(async () => {
   store = new Store(":memory:");
@@ -56,7 +59,7 @@ before(async () => {
     ],
   });
   store.rescoreAll(PROFILE);
-  app = createApp({ store, config: normalizeConfig({}), profile: PROFILE, resume: "", persist: false, ai: fakeAi, notifier: async (n) => void notices.push(n) });
+  app = createApp({ store, config: normalizeConfig({}), profile: PROFILE, resume: "", persist: false, ai: fakeAi, notifier: async (n) => void notices.push(n), tailoredDir });
   await new Promise<void>((r) => app.server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   csrf = app.csrf;
@@ -66,6 +69,7 @@ before(async () => {
 after(() => {
   close();
   store.close();
+  rmSync(tailoredDir, { recursive: true, force: true });
 });
 
 const post = (path: string, body: Record<string, string>, headers: Record<string, string> = {}) =>
@@ -199,7 +203,7 @@ test("materials page, answer bank and Claude settings", async () => {
   const page = await (await fetch(`${base}/materials`)).text();
   assert.match(page, /Claude drafts/);
   assert.match(page, /subscription/);
-  assert.equal((await post("/materials/resume", { csrf, resume: "Shipped PyTorch models used by 3 teams.\nPython daily." }, { origin: base })).status, 303);
+  assert.equal((await post("/materials/resume", { csrf, resume: "Experience\n- Shipped PyTorch models used by 3 teams.\n- Python daily." }, { origin: base })).status, 303);
   assert.equal((await post("/materials/answer", { csrf, question: "Why this company?", answer: "I like robots and Python." }, { origin: base })).status, 303);
   assert.equal(store.answerBank().length, 1);
   assert.equal((await post("/materials/ai", { csrf, enabled: "on", model: "opus" }, { origin: base })).status, 303);
@@ -212,7 +216,7 @@ test("application kit drafts are checked, and sent records are permanent", async
   const [job] = store.listJobs({ text: "Data Scientist" });
   const id = job!.id;
   assert.equal((await post(`/job/${id}/kit/requirements`, { csrf }, { origin: base })).status, 303);
-  assert.equal((await post(`/job/${id}/kit/bullets`, { csrf }, { origin: base })).status, 303);
+  assert.equal((await post(`/job/${id}/kit/tailor`, { csrf }, { origin: base })).status, 303);
   assert.equal((await post(`/job/${id}/kit/answers`, { csrf, questions: "1. Why us?\n2. Expected salary?" }, { origin: base })).status, 303);
   assert.ok(aiCalls[0]!.prompt.includes("<posting"));
   assert.match(store.getJob(id)!.score!.parts.find((p) => p.key === "skills")!.detail, /Claude read: 1\/2 must-have skills; missing Rust/, "reading requirements re-scores the job");
@@ -220,11 +224,23 @@ test("application kit drafts are checked, and sent records are permanent", async
   const body = await (await fetch(`${base}/job/${id}`)).text();
   assert.match(body, /Application kit/);
   assert.match(body, /gap<\/span> Rust/);
-  assert.match(body, /number 90% not in the quote/);
+  assert.match(body, /Tailored resume/);
+  assert.match(body, /Kept your wording<\/b> because it adds the number 90%/);
+  assert.match(body, /moved up/);
+  assert.ok(!body.includes("Download PDF"), "a text resume has no PDF");
+  const md = await fetch(`${base}/job/${id}/tailored/source`);
+  assert.equal(md.status, 200);
+  assert.match(md.headers.get("content-disposition") ?? "", /^attachment; filename="Resume - .+\.md"$/);
+  assert.equal(await md.text(), "Experience\n- Python daily\n- Shipped PyTorch models used by 3 teams.");
+  assert.equal((await fetch(`${base}/job/${id}/tailored/pdf`)).status, 404);
+  assert.equal((await post(`/job/${id}/tailored/version`, { csrf }, { origin: base })).status, 303);
+  const saved = store.resumeVersions();
+  assert.deepEqual(saved.map((v) => [v.name, v.content.split("\n")[1]]), [["Acme Robotics · Data Scientist", "- Python daily"]]);
+  store.deleteResumeVersion(saved[0]!.id);
   assert.match(body, /Answer this one yourself/);
   assert.ok(!body.includes("$500k"));
   const out = store.kitOutputs(id);
-  assert.ok(out.requirements && out.bullets && out.answers);
+  assert.ok(out.requirements && out.tailor && out.answers);
   assert.equal((await post(`/job/${id}/sent`, { csrf, kind: "resume", content: "• Shipped PyTorch models", markApplied: "on" }, { origin: base })).status, 303);
   assert.equal(store.sentMaterials(id).length, 1);
   assert.equal(store.application(id)?.stage, "applied");

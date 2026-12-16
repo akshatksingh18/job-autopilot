@@ -3,7 +3,7 @@
 A local-first job-search autopilot for one person's own search. It watches companies' public applicant-tracking-system (ATS) job boards and a few free
 feeds. It scores each job against a local profile with an explanation, flags work-authorisation
 signals (sponsorship, OPT, citizenship, clearance, E-Verify), merges duplicates, spots reposts and
-tracks applications. An opt-in application kit drafts evidence-checked interview prep briefs, thank-you notes, resume bullets, cover
+tracks applications. An opt-in application kit drafts evidence-checked interview prep briefs, thank-you notes, a tailored resume (PDF in the user's LaTeX template), cover
 notes and answers through the local Claude Code CLI on the user's subscription. It never applies
 to a job on its own. Repository: public `akshatksingh18/job-autopilot`.
 
@@ -31,7 +31,8 @@ open goal in `todo.md`.
 - `test/` — `node --test` suites with synthetic fixtures only.
 - `examples/` — the example config and profile that `init` copies into `data/`.
 - `.github/workflows/ci.yml` — typecheck and tests on Ubuntu.
-- `data/` — Git-ignored, local-only: the real profile, config, master resume (`resume.md`), job
+- `data/` — Git-ignored, local-only: the real profile, config, master resume text (`resume.md`; a `.tex`
+  master stays where it is, read through `resume.file`), tailored resumes (`tailored/`), job
   database (with drafts, answer bank and sent records), H-1B files (`data/h1b/`) and LCA
   workbooks (`data/lca/`). It is backed up outside Git, never to GitHub.
 - `handoff.md` — Git-ignored running notes for long sessions.

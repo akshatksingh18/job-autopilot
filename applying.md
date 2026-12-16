@@ -6,12 +6,25 @@ form filler. Everything else it does is in [features.md](features.md).
 - **Application kit (opt-in, Claude):** on each job page, Claude reads the posting into
   must-haves and nice-to-haves (plus years, degree, sponsorship, clearance, travel, on-call and a
   two-line summary) and marks each one "have" or "gap" against the profile skills and resume. It
-  also drafts up to six resume bullets, a short cover note, and answers to pasted application
-  questions. Every claim must quote the master resume or the answer bank, and a local check
-  rejects quotes that are not found and numbers that are not in the quote. Bullets list the
-  requirements the resume has no evidence for. Salary, demographic and criminal-history
+  also drafts a short cover note and answers to pasted application questions; every claim must
+  quote the master resume or the answer bank, and a local check rejects quotes that are not found
+  and numbers that are not in the quote. Salary, demographic and criminal-history
   questions are always left blank for the user. Drafts note when the resume, answer bank or
   posting changed since they were made.
+- **Tailored resume (Claude):** **Tailor my resume** reorders the master resume's bullets within
+  each role toward the posting, may leave out up to a quarter of them (at most three), rewords
+  bullets toward the posting's language and moves the posting's skills to the front of each skill
+  list. Every role keeps a bullet and nothing else in the resume changes. A rewording is used only
+  when a local check finds it adds no number, profile, requirement or resume skill that its
+  bullet lacks, is at most 15% longer and changes no more than half the words; otherwise the
+  original wording stays and the page lists why. Requirements with no evidence are listed as gaps.
+  The page shows a preview with each bullet marked reworded, moved up or the same (added words
+  highlighted), what was left out and why, and must-have coverage. A LaTeX master (`.tex`) comes
+  back as `.tex` and, when a LaTeX command runs (`pdflatex` by default, shell escape off), a PDF
+  in the same template: if it has more pages than the master, the last bullets of the longest
+  role are left out ("to fit the page") until it fits. A text master comes back as Markdown.
+  Files are kept per job in `data/tailored/<job id>/` and can be downloaded, saved as a resume
+  version named after the job, or recorded as sent.
 - **Interview prep and thank-you notes (Claude):** a prep brief tuned to the next scheduled round
   (topics they will probe; likely questions, each with the posting phrase behind it and flagged
   when that phrase is not in the posting; talking points that must quote the resume; honest
@@ -22,7 +35,10 @@ form filler. Everything else it does is in [features.md](features.md).
 - **What was sent:** an edited draft (or anything else) can be recorded as sent, optionally
   marking the job applied and naming the resume version used. Records are permanent (the database
   refuses edits) and show their time and content hash.
-- **Materials page:** the master resume (`data/resume.md`; saving it re-scores), named resume
+- **Materials page:** the master resume, either text kept here (`data/resume.md`) or a `.tex`,
+  `.md` or `.txt` file on this computer (`resume.file` in config) read fresh whenever it changes
+  and never copied or edited, with its bullet and skill-list counts, whether LaTeX runs, and the
+  text Claude sees; changing either re-scores. Then named resume
   versions (a new one starts from the master), the answer bank, and the Claude
   switch and model (Sonnet, Opus or Haiku). Claude runs through the Claude Code CLI on the
   subscription login, never an API key.

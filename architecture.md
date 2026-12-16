@@ -51,7 +51,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `config.ts` | `data/` paths, config and profile loading with validation, `init`. |
 | `ai/claude.ts` | Runs `claude -p` (Claude Code print mode) with structured output, no tools, no MCP, no settings, no saved session, and an environment without `ANTHROPIC_*` variables. |
 | `ai/evidence.ts` | Verbatim quote matching (typography-tolerant) and the numbers-must-be-in-the-quote rule. |
-| `ai/kit.ts` | Kit prompts, JSON schemas, reply validation (resume bullets, cover note, answers, interview prep brief, thank-you note, counter-offer email), requirement coverage and input hashes (`KIT_VERSION`). |
+| `core/resume-doc.ts` | Master resume parsing (`.tex` with comments and `excludecomment` environments masked, or text/Markdown) into bullet groups and skill lists with source offsets, and the tailored rendering: only those spans change, unchanged bullets keep their raw source, new text is LaTeX-escaped. |
+| `core/tailor-build.ts` | Writes a tailored resume to `data/tailored/<job id>/`, compiles a `.tex` one with `-no-shell-escape` (build folder first on `TEXINPUTS`, then the master's folder) and trims bullets until it has no more pages than the master. |
+| `ai/kit.ts` | Kit prompts, JSON schemas, reply validation (tailored resume, cover note, answers, interview prep brief, thank-you note, counter-offer email), requirement coverage and input hashes (`KIT_VERSION`). |
 | `core/apply.ts` | The fill pack for the extension: application-page URL to stored job, the answers allowed into forms. |
 | `web/` | HTTP server, escaped HTML templates (`html.ts`), page views and static CSS/JS. |
 | `extension/` (outside `src/`) | Manifest V3 browser extension: `classify.js` (pure field classifier, also loaded by the tests), `content.js` (button, filling, panel in a closed shadow root), `background.js` (the only part that calls the app), `options.*`. |
@@ -217,6 +219,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | USCIS | `www.uscis.gov/sites/default/files/document/data/h1b_datahubexport-{year}.csv` (FY2009–FY2023) | Public government data; downloaded only on request, 120-second timeout; newer years come from a manual hub download. |
 | DOL OFLC | LCA disclosure workbooks from `www.dol.gov/agencies/eta/foreign-labor/performance` | Public government data; never fetched by the app (the site blocks scripted access); the user saves files to `data/lca/`. |
 | Claude (Anthropic) | Local `claude` CLI, print mode, subscription login | Opt-in (`ai.enabled`); sends the posting, master resume and answer bank per draft; on demand only. |
+| LaTeX (`pdflatex`) | Local command, `resume.latexCommand` | Optional; compiles tailored `.tex` resumes offline, shell escape off. |
 | Remotive | `remotive.com/api/remote-jobs` | At most a few calls a day (6-hour minimum here); credit and link back to Remotive. |
 | Arbeitnow | `arbeitnow.com/api/job-board-api?page=n` | Free and keyless; first pages only. |
 | Hacker News | `hn.algolia.com/api/v1` (search the `whoishiring` story, then read the item) | Public API; hourly minimum here. |

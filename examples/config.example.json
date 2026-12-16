@@ -29,5 +29,6 @@
   "followUpDays": 7,
   "staleDays": 21,
   "employerAliases": {},
-  "ai": { "enabled": false, "command": "claude", "model": "sonnet", "timeoutMs": 180000 }
+  "ai": { "enabled": false, "command": "claude", "model": "sonnet", "timeoutMs": 180000 },
+  "resume": { "file": null, "latexCommand": "pdflatex" }
 }

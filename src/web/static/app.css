@@ -130,3 +130,18 @@ table.list details textarea { min-width: 320px; margin: 4px 0; }
 label input.narrow, input.narrow { width: 6em; display: inline-block; margin-top: 0; }
 .goal { display: flex; gap: 10px; align-items: center; margin: 4px 0 8px; }
 .goal progress { width: 220px; height: 10px; accent-color: var(--accent); }
+/* Tailored resume preview: a page in the resume's own look, with each change labelled. */
+.paper { background: #fff; color: #111; font: 13px/1.4 "Latin Modern Roman", "CMU Serif", Georgia, serif; border: 1px solid var(--line); border-radius: 4px; padding: 18px 24px; margin: 10px 0; }
+.paper .ph { font-weight: bold; margin-top: 8px; }
+.paper ul { margin: 2px 0 6px; padding-left: 18px; }
+.paper li { margin: 2px 0; }
+.paper p { margin: 4px 0; }
+.paper .pnote { color: #5f6b76; font: 12px system-ui, sans-serif; margin-top: 10px; }
+.chg { font: 11px system-ui, sans-serif; margin-left: 6px; padding: 0 5px; border-radius: 8px; border: 1px solid; white-space: nowrap; }
+.chg.rw { color: #2563a8; } .chg.mv { color: #8a6100; } .chg.kp { color: #6b7680; }
+.paper .ins { background: #e7f0fb; border-radius: 2px; }
+.cover { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.cover .bar { flex: 0 0 180px; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; display: flex; }
+.cover .bar i { display: block; height: 100%; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+form.inline-form { display: inline; }

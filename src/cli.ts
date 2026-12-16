@@ -2,7 +2,7 @@
 // Command-line entry point: jap <command> [options]
 
 import { parseArgs } from "node:util";
-import { initDataDir, loadConfig, loadProfile, loadResume, paths, saveConfig, dataDir } from "./config.ts";
+import { initDataDir, loadConfig, loadProfile, loadResume, loadStoredResume, paths, saveConfig, dataDir } from "./config.ts";
 import { cliRunner } from "./ai/claude.ts";
 import { kitInputHash, runKit, type Requirements } from "./ai/kit.ts";
 import { ATS_KINDS, type AtsKind } from "./core/types.ts";
@@ -90,7 +90,7 @@ async function main(argv: string[]): Promise<number> {
       const store = openStore();
       const config = loadConfig();
       seedSearches(store, config);
-      const sum = await refresh(store, config, loadProfile(), { only: values.only, force: values.force, log: (l) => console.log(l), resume: loadResume() });
+      const sum = await refresh(store, config, loadProfile(), { only: values.only, force: values.force, log: (l) => console.log(l), resume: loadResume(config) });
       for (const o of sum.outcomes) if (o.skipped) console.log(`${o.key}: skipped (${o.skipped})`);
       console.log(`Done: ${sum.added} new, ${sum.closed} closed, ${sum.failed} failed, ${sum.rescored} scored.`);
       if (sum.newMatches.length) {
@@ -108,7 +108,7 @@ async function main(argv: string[]): Promise<number> {
       const store = openStore();
       seedSearches(store, config);
       const port = values.port ? Number(values.port) : config.server.port;
-      const app = createApp({ store, config, profile: loadProfile(), resume: loadResume(), persist: true, baseUrl: `http://127.0.0.1:${port}/` });
+      const app = createApp({ store, config, profile: loadProfile(), resume: loadStoredResume(), persist: true, baseUrl: `http://127.0.0.1:${port}/` });
       const hours = values.refresh ? Number(values.refresh) : config.server.refreshHours;
       await new Promise<void>((resolve) => app.server.listen(port, "127.0.0.1", resolve));
       console.log(`Job Autopilot on http://127.0.0.1:${port}  (Ctrl+C to stop)`);
@@ -152,7 +152,7 @@ async function main(argv: string[]): Promise<number> {
       const minScore = Number(values["min-score"] ?? 70);
       const limit = Math.max(1, Number(values.limit ?? 10));
       const have = store.requirementHashes();
-      const k = { run: cliRunner(config.ai), model: config.ai.model, profile: loadProfile(), resume: loadResume(), bank: store.answerBank() };
+      const k = { run: cliRunner(config.ai), model: config.ai.model, profile: loadProfile(), resume: loadResume(config), bank: store.answerBank() };
       const todo = store
         .listJobs({})
         .filter((j) => !j.score?.blocked && (j.score?.total ?? 0) >= minScore && have.get(j.id) !== kitInputHash("requirements", j, k))
@@ -284,7 +284,7 @@ async function main(argv: string[]): Promise<number> {
       }
       for (const f of result.files) console.log(`  ${f.file}: ${f.error ? `failed (${f.error})` : `${f.rows} rows`}`);
       if (result.years.length) {
-        const n = store.rescoreAll(loadProfile(), { employerAliases: config.employerAliases, resume: loadResume() });
+        const n = store.rescoreAll(loadProfile(), { employerAliases: config.employerAliases, resume: loadResume(config) });
         console.log(`Loaded FY${result.years.join(", FY")}: ${result.employers} employers. Re-scored ${n} jobs.`);
       }
       store.close();
@@ -299,7 +299,7 @@ async function main(argv: string[]): Promise<number> {
       const result = await importLcaFiles(store, files, (l) => console.log(l));
       for (const f of result.files) console.log(`  ${f.file}: ${f.skipped ? `skipped (${f.skipped})` : f.error ? `failed (${f.error})` : `${f.filings} certified full-time filings`}`);
       if (result.years.length) {
-        const n = store.rescoreAll(loadProfile(), { employerAliases: config.employerAliases, resume: loadResume() });
+        const n = store.rescoreAll(loadProfile(), { employerAliases: config.employerAliases, resume: loadResume(config) });
         console.log(`Loaded FY${result.years.join(", FY")}: ${result.employers} employers in ${Math.round((Date.now() - started) / 1000)}s. Re-scored ${n} jobs.`);
       }
       store.close();

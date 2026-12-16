@@ -1,4 +1,4 @@
-// The application kit: requirement extraction, evidence-locked resume bullets, a cover note,
+// The application kit: requirement extraction, a tailored resume checked against the master, a cover note,
 // drafted answers, an interview prep brief and a thank-you note. Prompts and schemas live here; every reply is re-checked locally.
 
 import { createHash } from "node:crypto";
@@ -8,14 +8,15 @@ import type { AiRunner } from "./claude.ts";
 import { INTERVIEW_KINDS, type Interview } from "../core/interviews.ts";
 import { offerFacts, type CounterPlan, type OfferInput } from "../core/offers.ts";
 import { checkClaim, quoteFound, unsupportedNumbers, type CheckedClaim } from "./evidence.ts";
+import type { ResumeDoc, ResumeFormat, TailorPlan } from "../core/resume-doc.ts";
 
 /** Bump when prompts or schemas change, so stored drafts show as out of date. */
 export const KIT_VERSION = 2;
 const POSTING_LIMIT = 15_000;
 const RESUME_LIMIT = 20_000;
 
-export type KitKind = "requirements" | "bullets" | "cover" | "answers" | "prep" | "thanks" | "negotiate";
-export const KIT_KINDS: readonly KitKind[] = ["requirements", "bullets", "cover", "answers", "prep", "thanks", "negotiate"];
+export type KitKind = "requirements" | "tailor" | "cover" | "answers" | "prep" | "thanks" | "negotiate";
+export const KIT_KINDS: readonly KitKind[] = ["requirements", "tailor", "cover", "answers", "prep", "thanks", "negotiate"];
 /** Kinds whose input includes something besides the posting, resume and bank, so they never show as stale. */
 export const ONE_OFF_KINDS: readonly KitKind[] = ["answers", "thanks", "negotiate"];
 
@@ -40,9 +41,38 @@ export interface Requirements {
   summary: string;
 }
 
-export interface BulletsDraft {
-  bullets: CheckedClaim[];
+/** One bullet of a tailored resume. */
+export interface TailorLine {
+  id: string;
+  /** The bullet as written in the master resume. */
+  original: string;
+  /** What Claude proposed. */
+  proposed: string;
+  /** What the tailored resume uses: the proposal when it passed every check, else the original. */
+  text: string;
+  /** The job requirement it supports, when Claude named one. */
+  requirement: string | null;
+  /** Words the proposal adds that the original does not have, for review. */
+  added: string[];
+  /** Placed higher in its group than in the master resume. */
+  moved: boolean;
+  ok: boolean;
+  problems: string[];
+}
+
+export interface TailorDraft {
+  format: ResumeFormat;
+  /** One entry per bullet group of the master resume, same order. */
+  groups: { heading: string; lines: TailorLine[] }[];
+  /** Master bullets the tailored resume leaves out, and why. */
+  left: { id: string; text: string; reason: "less relevant here" | "to fit the page" }[];
   gaps: string[];
+  /** Skills moved to the front of each skill list. */
+  skillsFirst: string[];
+  /** Plain text of the tailored resume, for copying and recording what was sent. */
+  text: string;
+  /** The compiled PDF (LaTeX resumes only). */
+  pdf: { pages: number | null; error: string | null } | null;
 }
 
 export interface CoverDraft {
@@ -138,8 +168,8 @@ export const SCHEMAS: Record<KitKind, Record<string, unknown>> = {
     onCall: { type: "boolean" },
     summary: str,
   }),
-  bullets: obj({
-    bullets: { type: "array", items: obj({ text: str, evidence: str, requirement: { type: ["string", "null"] } }) },
+  tailor: obj({
+    items: { type: "array", items: obj({ id: str, text: str, requirement: { type: ["string", "null"] } }) },
     gaps: strList,
   }),
   cover: obj({
@@ -206,17 +236,28 @@ List this posting's requirements.
 - summary: two sentences on what the person in this job actually does.`;
 }
 
-export function bulletsPrompt(job: JobRecord, req: Requirements | undefined, resume: string): string {
-  return `<resume>\n${cdata(resume, RESUME_LIMIT)}\n</resume>
+/** How many master bullets a tailored resume may leave out. */
+export function maxLeftOut(doc: ResumeDoc): number {
+  const total = doc.groups.reduce((n, g) => n + g.items.length, 0);
+  return Math.min(3, Math.floor(total / 4));
+}
+
+export function tailorPrompt(job: JobRecord, req: Requirements | undefined, doc: ResumeDoc): string {
+  const bullets = doc.groups.map((g) => `${g.heading ? `(${g.heading})\n` : ""}${g.items.map((it) => `[${it.id}] ${it.text}`).join("\n")}`).join("\n\n");
+  return `<resume>\n${cdata(doc.text, RESUME_LIMIT)}\n</resume>
+
+<resume_bullets>
+${cdata(bullets, RESUME_LIMIT)}
+</resume_bullets>
 
 ${postingBlock(job)}
 ${req ? `\n<requirements>\nMust have: ${req.mustHave.join("; ") || "none listed"}\nNice to have: ${req.niceToHave.join("; ") || "none listed"}\n</requirements>\n` : ""}
-Write up to 6 resume bullets aimed at this job.
-- Each bullet rewords one or two facts from <resume> to show fit for a requirement of the job. Lead with the result or the skill the job asks for.
-- evidence: the exact sentence or phrase from <resume> the bullet relies on, copied verbatim.
-- A bullet may not contain a number that is not in its evidence.
-- requirement: the job requirement the bullet answers, or null.
-- gaps: requirements the resume gives no evidence for. List them; do not paper over them.`;
+Tailor the bullets in <resume_bullets> to this job. Only bullets change; everything else on the resume stays as it is.
+- items: the bullets to keep, most relevant to this job first within each group (the same "b" number). Keep at least one bullet of every group. Leave out at most ${maxLeftOut(doc)} bullets in total, and only ones that matter least for this job.
+- id: the bullet's id exactly as given, such as "b0.i1".
+- text: the bullet reworded so what this job cares about comes first, using the posting's words for things the bullet already says. Keep every fact and number. Do not add tools, skills, duties, scale, results or anything else the bullet does not say, even when the job asks for it. Keep it about as long as the original, never more than 15% longer. If the bullet already fits, return it unchanged.
+- requirement: the job requirement the bullet best supports, or null.
+- gaps: requirements no bullet gives evidence for. List them; do not paper over them.`;
 }
 
 export function coverPrompt(job: JobRecord, resume: string, bank: AnswerBankEntry[]): string {
@@ -329,16 +370,79 @@ export function readRequirements(v: unknown): Requirements {
   };
 }
 
-export function readBullets(v: unknown, resume: string): BulletsDraft {
+const COMMON_WORDS = new Set("a an and the of to for in on at by with from into across using use used via as or that which who while than more most less its their our your this these those it is are was were be been being has have had per over under up out not no all each every both also through about between within without".split(" "));
+
+function words(s: string): string[] {
+  return (s.toLowerCase().match(/[a-z][a-z0-9+#./-]*/g) ?? []).map((w) => w.replace(/[./-]+$/, "")).filter((w) => w.length > 2 && !COMMON_WORDS.has(w));
+}
+
+/** Words of `proposed` (other than common ones and their simple inflections) that `original` lacks. */
+export function addedWords(original: string, proposed: string): string[] {
+  const have = new Set(words(original).map(stem));
+  return [...new Set(words(proposed).filter((w) => !have.has(stem(w))))];
+}
+
+function stem(w: string): string {
+  return w.replace(/(?:ing|ed|es|s|ly)$/, "");
+}
+
+/**
+ * Checks a tailored-resume reply against the master resume. A rewording is used only when it adds
+ * no number, no skill or tool its original bullet lacks, and is not much longer; otherwise the
+ * bullet keeps its original wording. Unknown ids are ignored and every group keeps a bullet.
+ */
+export function readTailor(v: unknown, doc: ResumeDoc, job: JobRecord, req: Requirements | undefined, profile: Profile): TailorDraft {
   const o = isObj(v) ? v : {};
-  const bullets = (Array.isArray(o.bullets) ? o.bullets : []).filter(isObj).slice(0, 8).map((b) =>
-    checkClaim(resume, "resume", {
-      text: typeof b.text === "string" ? b.text : "",
-      evidence: typeof b.evidence === "string" ? b.evidence : "",
-      requirement: typeof b.requirement === "string" ? b.requirement : null,
-    }),
-  );
-  return { bullets: bullets.filter((b) => b.text), gaps: asStrings(o.gaps) };
+  const all = new Map(doc.groups.flatMap((g) => g.items.map((it) => [it.id, it] as const)));
+  const seen = new Set<string>();
+  const picked = (Array.isArray(o.items) ? o.items : []).filter(isObj).flatMap((x) => {
+    const id = typeof x.id === "string" ? x.id.trim() : "";
+    if (!all.has(id) || seen.has(id)) return [];
+    seen.add(id);
+    return [{ id, text: typeof x.text === "string" ? x.text.replace(/\s+/g, " ").trim() : "", requirement: typeof x.requirement === "string" && x.requirement.trim() ? x.requirement.trim() : null }];
+  });
+  const terms = [
+    ...profile.skills.flatMap((sk) => [sk.name, ...(sk.aliases ?? [])]),
+    ...(req ? [...req.mustSkills, ...req.niceSkills] : []),
+    ...doc.skills.flatMap((sl) => sl.names),
+  ].filter((t) => t.trim().length > 1);
+  const budget = maxLeftOut(doc);
+  let leftCount = 0;
+  const left: TailorDraft["left"] = [];
+  const groups = doc.groups.map((g) => {
+    let mine = picked.filter((p) => p.id.startsWith(`${g.items[0]?.id.split(".")[0]}.`));
+    // Never leave out more than the budget: put back the earliest bullets beyond it.
+    for (const it of g.items) {
+      if (mine.some((p) => p.id === it.id)) continue;
+      if (leftCount < budget && mine.length) {
+        leftCount++;
+        left.push({ id: it.id, text: it.text, reason: "less relevant here" });
+      } else mine = [...mine, { id: it.id, text: "", requirement: null }];
+    }
+    const lines = mine.map((p, idx): TailorLine => {
+      const it = all.get(p.id)!;
+      const proposed = p.text || it.text;
+      const problems: string[] = [];
+      const nums = unsupportedNumbers(proposed, [it.text]);
+      if (nums.length) problems.push(`adds the number${nums.length > 1 ? "s" : ""} ${nums.join(", ")}`);
+      const newTerms = [...new Set(terms.filter((t) => containsTerm(proposed, t) && !containsTerm(it.text, t)))];
+      if (newTerms.length) problems.push(`adds ${newTerms.slice(0, 3).join(", ")}, which this bullet does not mention`);
+      if (proposed.length > it.text.length * 1.15 + 10) problems.push("longer than the original");
+      const added = proposed === it.text ? [] : addedWords(it.text, proposed);
+      if (added.length > Math.max(5, words(it.text).length / 2)) problems.push("rewords too much to check");
+      const ok = problems.length === 0;
+      return { id: it.id, original: it.text, proposed, text: ok ? proposed : it.text, requirement: p.requirement, added: ok ? added : [], moved: idx < g.items.findIndex((x) => x.id === it.id), ok, problems };
+    });
+    return { heading: g.heading, lines };
+  });
+  const wanted = req ? [...req.mustSkills, ...req.niceSkills] : [];
+  const skillsFirst = [...new Set(doc.skills.flatMap((sl) => sl.names))].filter((n) => wanted.some((w) => containsTerm(n, w) || containsTerm(w, n)) || containsTerm(job.description, n));
+  return { format: doc.format, groups, left, gaps: asStrings(o.gaps).slice(0, 12), skillsFirst, text: "", pdf: null };
+}
+
+/** The plan that renders a tailored draft onto its master resume. */
+export function tailorPlan(d: TailorDraft): TailorPlan {
+  return { groups: d.groups.map((g) => g.lines.map((l) => ({ id: l.id, text: l.text }))), skillsFirst: d.skillsFirst };
 }
 
 export function readCover(v: unknown, job: JobRecord, resume: string, bank: AnswerBankEntry[]): CoverDraft {
@@ -483,12 +587,14 @@ export interface KitContext {
   profile: Profile;
   resume: string;
   bank: AnswerBankEntry[];
+  /** The master resume's bullet groups and skill lists, for tailoring. */
+  doc?: ResumeDoc | undefined;
 }
 
 export interface KitResult {
   kind: KitKind;
   inputHash: string;
-  output: Requirements | BulletsDraft | CoverDraft | AnswersDraft | PrepBrief | ThanksDraft | NegotiateDraft;
+  output: Requirements | TailorDraft | CoverDraft | AnswersDraft | PrepBrief | ThanksDraft | NegotiateDraft;
 }
 
 export function kitInputHash(kind: KitKind, job: JobRecord, k: Pick<KitContext, "model" | "resume" | "bank">, extra = ""): string {
@@ -500,7 +606,7 @@ export function kitInputHash(kind: KitKind, job: JobRecord, k: Pick<KitContext, 
 }
 
 /**
- * Runs one kit step for a job. `req` feeds bullets and prep; `questions` feeds answers; `next`
+ * Runs one kit step for a job. `req` feeds tailoring and prep; `questions` feeds answers; `next`
  * (the upcoming round) feeds prep; `interview` (the one to thank them for) feeds thanks.
  */
 export async function runKit(
@@ -516,9 +622,11 @@ export async function runKit(
       const v = await k.run({ system: SYSTEM, prompt: requirementsPrompt(job), schema: SCHEMAS.requirements });
       return { kind, inputHash: kitInputHash(kind, job, k), output: readRequirements(v) };
     }
-    case "bullets": {
-      const v = await k.run({ system: SYSTEM, prompt: bulletsPrompt(job, opts.req, k.resume), schema: SCHEMAS.bullets });
-      return { kind, inputHash: kitInputHash(kind, job, k), output: readBullets(v, k.resume) };
+    case "tailor": {
+      const doc = k.doc;
+      if (!doc || !doc.groups.length) throw new Error("No bullet points found in your master resume to tailor.");
+      const v = await k.run({ system: SYSTEM, prompt: tailorPrompt(job, opts.req, doc), schema: SCHEMAS.tailor });
+      return { kind, inputHash: kitInputHash(kind, job, k), output: readTailor(v, doc, job, opts.req, k.profile) };
     }
     case "cover": {
       const v = await k.run({ system: SYSTEM, prompt: coverPrompt(job, k.resume, k.bank), schema: SCHEMAS.cover });

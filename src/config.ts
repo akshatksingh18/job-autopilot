@@ -12,6 +12,7 @@ import type { Board } from "./sources/ats.ts";
 import type { FeedConfig } from "./sources/feeds.ts";
 import { withDefaults } from "./core/search.ts";
 import { DEFAULT_AI, type AiConfig } from "./ai/claude.ts";
+import { parseResume, resumeFormat, type ResumeDoc } from "./core/resume-doc.ts";
 
 export interface Config {
   boards: Board[];
@@ -35,6 +36,12 @@ export interface Config {
   staleDays: number;
   /** Application-kit drafts through the local Claude Code CLI (subscription login). */
   ai: AiConfig;
+  /**
+   * Where the master resume comes from: `file` is a LaTeX (.tex) or text/Markdown resume elsewhere on
+   * this computer, read fresh each time and never copied; null keeps it in data/resume.md.
+   * `latexCommand` compiles tailored LaTeX resumes to PDF.
+   */
+  resume: { file: string | null; latexCommand: string };
 }
 
 export const PROJECT_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -49,6 +56,7 @@ export const paths = {
   config: () => join(dataDir(), "config.json"),
   profile: () => join(dataDir(), "profile.json"),
   resume: () => join(dataDir(), "resume.md"),
+  tailored: () => join(dataDir(), "tailored"),
   db: () => join(dataDir(), "jobs.db"),
 };
 
@@ -66,6 +74,7 @@ const DEFAULT_CONFIG: Config = {
   weeklyGoal: 10,
   staleDays: 21,
   ai: DEFAULT_AI,
+  resume: { file: null, latexCommand: "pdflatex" },
 };
 
 export const DEFAULT_PROFILE: Profile = {
@@ -110,6 +119,7 @@ export function normalizeConfig(input: unknown): Config {
   const f = isObj(c.fetch) ? c.fetch : {};
   const srv = isObj(c.server) ? c.server : {};
   const ai = isObj(c.ai) ? c.ai : {};
+  const rs = isObj(c.resume) ? c.resume : {};
   const employerAliases: Record<string, string> = {};
   if (isObj(c.employerAliases)) for (const [k, v] of Object.entries(c.employerAliases)) if (typeof v === "string" && v.trim()) employerAliases[k] = v.trim();
   return {
@@ -137,6 +147,10 @@ export function normalizeConfig(input: unknown): Config {
       command: typeof ai.command === "string" && ai.command.trim() ? ai.command.trim() : DEFAULT_AI.command,
       model: typeof ai.model === "string" && /^[\w.\-\[\]]{1,60}$/.test(ai.model) ? ai.model : DEFAULT_AI.model,
       timeoutMs: typeof ai.timeoutMs === "number" ? Math.max(10_000, Math.min(900_000, ai.timeoutMs)) : DEFAULT_AI.timeoutMs,
+    },
+    resume: {
+      file: typeof rs.file === "string" && rs.file.trim() ? rs.file.trim() : null,
+      latexCommand: typeof rs.latexCommand === "string" && rs.latexCommand.trim() ? rs.latexCommand.trim() : "pdflatex",
     },
   };
 }
@@ -195,10 +209,26 @@ export function saveProfile(profile: Profile): void {
   writeFileSync(paths.profile(), `${JSON.stringify(profile, null, 2)}\n`);
 }
 
-/** The master resume: plain text or Markdown the application kit draws every claim from. */
-export function loadResume(): string {
+/** Where the master resume is read from: the configured file, else data/resume.md. */
+export function resumePath(config: Pick<Config, "resume">): string {
+  return config.resume.file ?? paths.resume();
+}
+
+/** The master resume as a document; an empty one when the file does not exist. */
+export function loadResumeDoc(config: Pick<Config, "resume">): ResumeDoc {
+  const p = resumePath(config);
+  return parseResume(existsSync(p) ? readFileSync(p, "utf8") : "", config.resume.file ? resumeFormat(p) : "text");
+}
+
+/** The resume text kept in the app (data/resume.md), whichever source is selected. */
+export function loadStoredResume(): string {
   const p = paths.resume();
   return existsSync(p) ? readFileSync(p, "utf8").replace(/^\uFEFF/, "") : "";
+}
+
+/** The master resume as plain text: what the application kit draws every claim from. */
+export function loadResume(config: Pick<Config, "resume">): string {
+  return loadResumeDoc(config).text;
 }
 
 export function saveResume(text: string): void {

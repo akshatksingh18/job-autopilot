@@ -18,7 +18,7 @@ import type { FetchRun, SponsorLeader } from "../db/store.ts";
 import type { Insights, Segment } from "../core/insights.ts";
 import type { SourceYield } from "../core/sourceyield.ts";
 import type { Config } from "../config.ts";
-import type { AnswerBankEntry, AnswersDraft, BulletsDraft, CoverDraft, KitKind, NegotiateDraft, PrepBrief, Requirements, ThanksDraft } from "../ai/kit.ts";
+import type { AnswerBankEntry, AnswersDraft, CoverDraft, KitKind, NegotiateDraft, PrepBrief, Requirements, TailorDraft, TailorLine, ThanksDraft } from "../ai/kit.ts";
 import type { ResumeVersion, SentRecord, StoredKit } from "../db/store.ts";
 import { LCA_PAGE } from "../sources/lca.ts";
 import type { AiConfig } from "../ai/claude.ts";
@@ -410,6 +410,10 @@ function peopleSection(ctx: PageContext, d: JobData): Raw | string {
 export interface KitData {
   aiEnabled: boolean;
   hasResume: boolean;
+  /** The master resume has bullet points to tailor. */
+  canTailor: boolean;
+  /** Which files of this job's tailored resume exist. */
+  tailorFiles: { pdf: boolean; source: boolean };
   outputs: Partial<Record<KitKind, StoredKit>>;
   /** Kinds whose stored draft was made from different inputs than the current ones. */
   stale: KitKind[];
@@ -441,17 +445,16 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
   const can = k.aiEnabled;
   const canDraft = can && k.hasResume;
   const req = k.outputs.requirements?.output as Requirements | undefined;
-  const bullets = k.outputs.bullets?.output as BulletsDraft | undefined;
+  const tailor = k.outputs.tailor?.output as TailorDraft | undefined;
   const cover = k.outputs.cover?.output as CoverDraft | undefined;
   const answers = k.outputs.answers?.output as AnswersDraft | undefined;
   const isStale = (kind: KitKind) => k.stale.includes(kind);
-  const okBullets = bullets?.bullets.filter((b) => b.ok) ?? [];
   return html`<section class="panel" id="kit">
   <h2>Application kit</h2>
   ${!can
     ? html`<p class="muted small">Claude drafts are off. Turn them on under <a href="/materials">Materials</a>; they run through Claude Code on this computer with your Claude subscription.</p>`
     : !k.hasResume
-      ? html`<p class="muted small">Add your master resume under <a href="/materials">Materials</a> to draft bullets, a cover note and answers. Every claim is checked against it.</p>`
+      ? html`<p class="muted small">Add your master resume under <a href="/materials">Materials</a> to tailor it, draft a cover note and answers. Every claim is checked against it.</p>`
       : ""}
   <h3>Requirements ${kitButton(ctx, jobId, "requirements", req ? "Read again" : "Read requirements", can)}</h3>
   ${req
@@ -470,14 +473,10 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
       ].filter(Boolean).join(" · ")}</p>
       <p class="muted small">"have" means a profile skill or your resume mentions it.${(req.mustSkills ?? []).length + (req.niceSkills ?? []).length ? " The fit score's skills part uses this list." : " Read again to get the skill list the fit score uses."}</p>`
     : html`<p class="muted small">Splits the posting into must-haves and nice-to-haves and marks which ones you already cover.</p>`}
-  <h3>Resume bullets ${kitButton(ctx, jobId, "bullets", bullets ? "Draft again" : "Draft resume bullets", canDraft)}</h3>
-  ${bullets
-    ? html`${madeWith(k.outputs.bullets, isStale("bullets"))}
-      <ul class="claims">${bullets.bullets.map((b) => html`<li class="${b.ok ? "" : "unverified"}">${b.text}
-        <div class="muted small">${b.ok ? "From your resume" : html`<b>Not verified:</b> ${b.problems.join("; ")}`}: “${b.evidence}”${b.requirement ? ` · for ${b.requirement}` : ""}</div></li>`)}</ul>
-      ${bullets.gaps.length ? html`<p class="small"><b>No evidence in your resume for:</b> ${bullets.gaps.join("; ")}</p>` : ""}
-      ${okBullets.length ? sentForm(ctx, jobId, "resume", okBullets.map((b) => `• ${b.text}`).join("\n"), applied, k.versions) : ""}`
-    : html`<p class="muted small">Rewrites facts from your master resume toward this job. A bullet counts only if its quote is found in your resume and it adds no new numbers.</p>`}
+  <h3>Tailored resume ${kitButton(ctx, jobId, "tailor", tailor ? "Tailor again" : "Tailor my resume", canDraft && k.canTailor)}</h3>
+  ${tailor
+    ? tailoredSection(ctx, jobId, k, tailor, isStale("tailor"), applied)
+    : html`<p class="muted small">${k.hasResume && !k.canTailor ? "No bullet points were found in your master resume, so there is nothing to tailor." : "Reorders and rewords your master resume's bullets toward this job and puts its skills first. A rewording is used only if it adds no number, skill or tool its bullet lacks; gaps stay gaps. LaTeX resumes come back as a PDF in your own template."}</p>`}
   <h3>Cover note ${kitButton(ctx, jobId, "cover", cover ? "Draft again" : "Draft cover note", canDraft)}</h3>
   ${cover
     ? html`${madeWith(k.outputs.cover, isStale("cover"))}
@@ -504,6 +503,62 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
     : html`<p class="muted small">Nothing recorded yet. Records are permanent, so you can see later exactly what each company received.</p>`}
   <details><summary class="small">Record something else</summary>${sentForm(ctx, jobId, "other", "", applied, k.versions)}</details>
 </section>`;
+}
+
+function tailoredSection(ctx: PageContext, jobId: number, k: KitData, t: TailorDraft, stale: boolean, applied: boolean): Raw {
+  const must = k.coverage.filter((c) => c.must);
+  const nice = k.coverage.filter((c) => !c.must);
+  const have = must.filter((c) => c.covered).length;
+  const pct = must.length ? (have / must.length) * 100 : 0;
+  const pdf = t.pdf;
+  const changed = t.groups.flatMap((g) => g.lines).filter((l) => l.text !== l.original || !l.ok);
+  const fileLabel = t.format === "tex" ? "Download .tex" : "Download .md";
+  return html`${madeWith(k.outputs.tailor, stale)}
+    ${must.length
+      ? html`<div class="cover"><span class="bar" title="${have} of ${must.length} must-haves"><i style="width:${pct.toFixed(0)}%;background:var(--good)"></i><i style="width:${(100 - pct).toFixed(0)}%;background:var(--bad)"></i></span>
+        <span class="small">Covers <b>${have} of ${must.length}</b> must-haves${nice.length ? ` · ${nice.filter((c) => c.covered).length} of ${nice.length} nice-to-haves` : ""}</span></div>`
+      : ""}
+    ${t.gaps.length ? html`<p class="small">${t.gaps.map((g) => html`<span class="badge bad">gap</span> ${g} `)}<span class="muted">Left as is; nothing was stretched.</span></p>` : ""}
+    <div class="acts">
+      ${k.tailorFiles.pdf ? html`<a class="button primary" href="/job/${jobId}/tailored/pdf">Download PDF</a>` : ""}
+      ${k.tailorFiles.source ? html`<a class="button" href="/job/${jobId}/tailored/source">${fileLabel}</a>` : ""}
+      <form method="post" action="/job/${jobId}/tailored/version" class="inline-form">${csrfField(ctx)}<button>Save as resume version</button></form>
+      ${pdf
+        ? pdf.error
+          ? html`<span class="small warn">PDF: ${pdf.error}</span>`
+          : html`<span class="muted small">${pdf.pages} page${pdf.pages === 1 ? "" : "s"} · compiled on this computer with your LaTeX template</span>`
+        : ""}
+    </div>
+    <div class="paper">
+      ${t.groups.map((g) => html`${g.heading ? html`<div class="ph">${g.heading}</div>` : ""}<ul>${g.lines.map((l) => html`<li>${marked(l)}${tags(l)}</li>`)}</ul>`)}
+      ${t.skillsFirst.length ? html`<div class="ph">Skills</div><p><b>${t.skillsFirst.join(", ")}</b> moved to the front of your skill lists <span class="chg mv">posting's skills first</span></p>` : ""}
+      <p class="pnote">Only the bullets and skill order change; the rest of your resume is copied as is.</p>
+    </div>
+    ${t.left.length ? html`<p class="small"><b>Left out:</b> ${t.left.map((l, i) => html`${i ? "; " : ""}${l.text} <span class="muted">(${l.reason})</span>`)}</p>` : ""}
+    ${changed.length
+      ? html`<details><summary class="small">Changes and their sources (${changed.filter((l) => l.ok).length}/${changed.length} used)</summary>
+        <ul class="claims">${changed.map((l) => html`<li class="${l.ok ? "" : "unverified"}">${l.ok ? l.text : l.proposed}
+          <div class="muted small">${l.ok ? "From your resume" : html`<b>Kept your wording</b> because it ${l.problems.join("; ")}`}: “${l.original}”${l.requirement ? ` · for ${l.requirement}` : ""}</div></li>`)}</ul></details>`
+      : ""}
+    ${t.text ? sentForm(ctx, jobId, "resume", t.text, applied, k.versions) : ""}`;
+}
+
+/** A tailored bullet with the words it adds over the original highlighted. */
+function marked(l: TailorLine): Raw {
+  if (!l.added.length) return html`${l.text}`;
+  const set = new Set(l.added);
+  return html`${l.text.split(/(\s+)/).map((w) => {
+    const core = w.toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9+#]+$/g, "");
+    return set.has(core) ? html`<span class="ins">${w}</span>` : w;
+  })}`;
+}
+
+function tags(l: TailorLine): Raw {
+  const out: Raw[] = [];
+  if (l.text !== l.original) out.push(html`<span class="chg rw">reworded</span>`);
+  if (l.moved) out.push(html`<span class="chg mv">moved up</span>`);
+  if (!out.length) out.push(html`<span class="chg kp">same</span>`);
+  return html`${out}`;
 }
 
 function prepSection(ctx: PageContext, jobId: number, k: KitData, canDraft: boolean): Raw {
@@ -543,11 +598,33 @@ export interface MaterialsData {
   appUrl: string;
   ai: AiConfig;
   resume: string;
+  resumeSource: {
+    /** The resume file read on every draft, or null when the text kept here is used. */
+    file: string | null;
+    found: boolean;
+    format: "tex" | "text";
+    groups: number;
+    bullets: number;
+    skillLists: number;
+    /** What drafts see: the resume as plain text. */
+    text: string;
+    latexCommand: string;
+    latex: boolean;
+  };
   bank: AnswerBankEntry[];
   versions: ResumeVersion[];
 }
 
 export const AI_MODELS = ["sonnet", "opus", "haiku"] as const;
+
+function resumeSourceForm(ctx: PageContext, r: MaterialsData["resumeSource"]): Raw {
+  return html`<form method="post" action="/materials/resume-source" class="stack src">${csrfField(ctx)}
+    <label class="check"><input type="radio" name="source" value="text" ${raw(r.file ? "" : "checked")}> Text kept here</label>
+    <label class="check"><input type="radio" name="source" value="file" ${raw(r.file ? "checked" : "")}> A resume file on this computer (.tex, .md or .txt), read fresh for every draft and never copied</label>
+    <input name="file" value="${r.file ?? ""}" placeholder="Full path, for example C:\\Users\\you\\resume\\resume.tex">
+    <button>Save</button>
+  </form>`;
+}
 
 export function materialsPage(ctx: PageContext, d: MaterialsData): string {
   const body = html`
@@ -563,11 +640,21 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
 </section>
 <section class="panel narrow">
   <h2>Master resume</h2>
-  <p class="muted small">Plain text or Markdown with everything you might claim: roles, projects, numbers, skills. Drafts may only use facts found here. Saved to <code>data/resume.md</code>, which stays on this computer and out of Git.</p>
-  <form method="post" action="/materials/resume" class="stack">${csrfField(ctx)}
+  <p class="muted small">Everything you might claim: roles, projects, numbers, skills. Tailored resumes and drafts may only use facts found here.</p>
+  ${resumeSourceForm(ctx, d.resumeSource)}
+  ${d.resumeSource.file
+    ? html`<p class="small">${d.resumeSource.found ? html`<span class="badge good">read</span>` : html`<span class="badge bad">not found</span>`} ${d.resumeSource.bullets} bullets in ${d.resumeSource.groups} group${d.resumeSource.groups === 1 ? "" : "s"}${d.resumeSource.skillLists ? `, ${d.resumeSource.skillLists} skill list${d.resumeSource.skillLists === 1 ? "" : "s"}` : ""}</p>
+      ${d.resumeSource.format === "tex"
+        ? d.resumeSource.latex
+          ? html`<p class="muted small">LaTeX: <code>${d.resumeSource.latexCommand}</code> found, so tailored resumes come back as a PDF in your template.</p>`
+          : html`<p class="small warn">LaTeX: <code>${d.resumeSource.latexCommand}</code> did not run, so tailored resumes come back as .tex only. Install a LaTeX distribution or set <code>resume.latexCommand</code> in data/config.json.</p>`
+        : ""}
+      <details><summary class="small">What Claude sees (text read from the file)</summary><pre class="sentbody">${d.resumeSource.text}</pre></details>`
+    : html`<form method="post" action="/materials/resume" class="stack">${csrfField(ctx)}
     <textarea name="resume" rows="22">${d.resume}</textarea>
     <button>Save resume</button>
-  </form>
+  </form>`}
+  <p class="muted small">Text kept here is saved to <code>data/resume.md</code>; tailored resumes are saved per job in <code>data/tailored/</code>. Both stay on this computer and out of Git, and a resume file is never changed.</p>
 </section>
 <section class="panel narrow">
   <h2>Resume versions</h2>

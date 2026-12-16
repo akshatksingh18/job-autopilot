@@ -87,6 +87,13 @@ status` shows `"authMethod": "claude.ai"`). Then turn them on under **Materials*
 can be the full path to `claude.exe`). `ai-check` makes one tiny call to confirm it works, and
 `ai-read [--min-score 70] [--limit 10]` reads requirements for the best open matches.
 
+Tailored resumes read the master from **Materials**: text kept there, or the full path of a
+`.tex`, `.md` or `.txt` file (`resume.file` in `data/config.json`; the file is read, never
+changed). A `.tex` master is compiled to PDF only when a LaTeX distribution is installed (MiKTeX
+on Windows, MacTeX or TeX Live elsewhere); `resume.latexCommand` (default `pdflatex`) can be its
+full path. Files the resume includes are found next to it. Without LaTeX the tailored `.tex` is
+still offered.
+
 ## Form filler extension
 
 1. Fill in the contact details and the work-authorisation answer on **Profile**.

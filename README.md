@@ -22,8 +22,10 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Ar
 - imports applications you tracked in a spreadsheet, with a preview before anything is saved;
 - shows people you know at each company from your own contacts export, strongest first, with a
   referral note to copy, and exchanges files with a local networking dashboard;
-- optionally, through your Claude Code login, reads each posting's requirements and drafts resume
-  bullets, a cover note and answers, where every claim must quote your own resume;
+- optionally, through your Claude Code login, reads each posting's requirements, tailors your resume
+  to the posting (a one-page PDF in your own LaTeX template, with every changed bullet checked
+  against the original) and drafts a cover note and answers, where every claim must quote your
+  own resume;
 - with its browser extension, fills Greenhouse, Lever and Ashby application forms from your
   profile and approved answers when you press a button, and leaves checking and submitting to you.
 

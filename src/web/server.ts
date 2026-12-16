@@ -5,12 +5,14 @@ import { parseContactsAny, referralAskNote } from "../core/contacts.ts";
 import { parseApplications } from "../core/applications.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { extname, isAbsolute, join } from "node:path";
 import type { Config } from "../config.ts";
-import { PROJECT_ROOT, normalizeProfile, saveConfig, saveProfile, saveResume } from "../config.ts";
+import { PROJECT_ROOT, normalizeProfile, paths, saveConfig, saveProfile, saveResume } from "../config.ts";
+import { parseResume, resumeFormat, type ResumeDoc } from "../core/resume-doc.ts";
+import { buildTailored, latexAvailable, latexCompiler, sourceDirOf, tailoredFile, type LatexCompiler } from "../core/tailor-build.ts";
 import { cliRunner, type AiRunner } from "../ai/claude.ts";
-import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, readRequirements, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements } from "../ai/kit.ts";
+import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, readRequirements, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements, type TailorDraft } from "../ai/kit.ts";
 import type { AtsKind, FeedKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
 import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { DEFAULT_SPEC, matches } from "../core/search.ts";
@@ -57,12 +59,16 @@ export interface AppState {
   store: Store;
   config: Config;
   profile: Profile;
-  /** The master resume text (data/resume.md). */
+  /** The resume kept in the app (data/resume.md); used when `config.resume.file` is not set. */
   resume: string;
   /** When false, config and profile edits stay in memory (tests). */
   persist: boolean;
   /** Replaces the Claude Code CLI runner (tests). */
   ai?: AiRunner | undefined;
+  /** Replaces the LaTeX compiler for tailored resumes (tests). */
+  latex?: LatexCompiler | undefined;
+  /** Where tailored resumes are written; defaults to data/tailored. */
+  tailoredDir?: string | undefined;
   /** Replaces the desktop notifier (tests). */
   notifier?: Notifier | undefined;
   /** Where this app is served, opened when a notification is clicked. */
@@ -151,7 +157,7 @@ export function createApp(state: AppState): App {
 
   const refreshNow = async (): Promise<RefreshSummary | undefined> => {
     if (refreshing) return refreshing;
-    refreshing = refresh(state.store, state.config, state.profile, { log: (l) => console.log(`[refresh] ${l}`), resume: state.resume });
+    refreshing = refresh(state.store, state.config, state.profile, { log: (l) => console.log(`[refresh] ${l}`), resume: resumeText() });
     try {
       const summary = await refreshing;
       flash = `Refresh done: ${summary.added} new (${summary.newMatches.length} scoring ${state.config.alertScore}+), ${summary.closed} closed${summary.failed ? `, ${summary.failed} failed (see Sources)` : ""}.`;
@@ -194,6 +200,37 @@ export function createApp(state: AppState): App {
   };
 
   const persistConfig = () => state.persist && saveConfig(state.config);
+  /** The master resume, read fresh from its file (when one is set) whenever the file changes. */
+  let resumeCache: { file: string; mtime: number; doc: ResumeDoc } | undefined;
+  const resumeDoc = (): ResumeDoc => {
+    const file = state.config.resume.file;
+    if (!file) return parseResume(state.resume, "text");
+    try {
+      const mtime = statSync(file).mtimeMs;
+      if (resumeCache?.file !== file || resumeCache.mtime !== mtime) resumeCache = { file, mtime, doc: parseResume(readFileSync(file, "utf8"), resumeFormat(file)) };
+      return resumeCache.doc;
+    } catch {
+      return parseResume("", "text");
+    }
+  };
+  const resumeText = () => resumeDoc().text;
+  const resumeSourceInfo = (latex: boolean) => {
+    const file = state.config.resume.file;
+    const doc = resumeDoc();
+    return {
+      file,
+      found: file ? existsSync(file) : true,
+      format: doc.format,
+      groups: doc.groups.length,
+      bullets: doc.groups.reduce((n, g) => n + g.items.length, 0),
+      skillLists: doc.skills.length,
+      text: doc.text,
+      latexCommand: state.config.resume.latexCommand,
+      latex,
+    };
+  };
+  const tailoredDir = (jobId: number) => join(state.tailoredDir ?? paths.tailored(), String(jobId));
+  let latexOk: Promise<boolean> | undefined;
   /** The name that signs copy-only notes. */
   const senderName = () => [state.profile.contact?.preferredName || state.profile.contact?.firstName, state.profile.contact?.lastName].filter(Boolean).join(" ");
   /** How many imported contacts work at a company, through its employer alias too. */
@@ -229,7 +266,7 @@ export function createApp(state: AppState): App {
       alertScore: state.config.alertScore,
       ignored: new Set(watchIgnored()),
     });
-  const rescore = (ids?: number[]) => state.store.rescoreAll(state.profile, { employerAliases: state.config.employerAliases, resume: state.resume, ids });
+  const rescore = (ids?: number[]) => state.store.rescoreAll(state.profile, { employerAliases: state.config.employerAliases, resume: resumeText(), ids });
   const ignoredTerms = (): string[] => splitList(state.store.meta("tuning_ignored") ?? "");
   const exclusions = () =>
     suggestExclusions({
@@ -270,15 +307,21 @@ export function createApp(state: AppState): App {
 
   const kitData = (job: JobRecord) => {
     const outputs = state.store.kitOutputs(job.id);
-    const k = { model: state.config.ai.model, resume: state.resume, bank: state.store.answerBank() };
+    const doc = resumeDoc();
+    const k = { model: state.config.ai.model, resume: doc.text, bank: state.store.answerBank() };
     const stale = KIT_KINDS.filter((kind) => !ONE_OFF_KINDS.includes(kind) && outputs[kind] && outputs[kind].inputHash !== kitInputHash(kind, job, { ...k, model: outputs[kind].model }));
     const req = outputs.requirements?.output as Requirements | undefined;
     return {
       aiEnabled: state.config.ai.enabled,
-      hasResume: !!state.resume.trim(),
+      hasResume: !!doc.text.trim(),
+      canTailor: doc.groups.length > 0,
+      tailorFiles: {
+        pdf: existsSync(tailoredFile(tailoredDir(job.id), doc.format, "pdf")),
+        source: existsSync(tailoredFile(tailoredDir(job.id), doc.format, "source")),
+      },
       outputs,
       stale,
-      coverage: req ? coverage(req, state.profile, state.resume) : [],
+      coverage: req ? coverage(req, state.profile, doc.text) : [],
       sent: state.store.sentMaterials(job.id),
       versions: state.store.resumeVersions().map((v) => v.name),
       pastInterviews: state.store.interviews(job.id).filter((i) => i.at <= localStamp(new Date()) && i.outcome !== "cancelled"),
@@ -365,7 +408,7 @@ export function createApp(state: AppState): App {
     },
     {
       method: "POST",
-      re: /^\/job\/(\d+)\/kit\/(requirements|bullets|cover|answers|prep|thanks|negotiate)$/,
+      re: /^\/job\/(\d+)\/kit\/(requirements|tailor|cover|answers|prep|thanks|negotiate)$/,
       fn: async ({ res, form }, m) => {
         const id = Number(m[1]);
         const kind = m[2] as KitKind;
@@ -385,7 +428,8 @@ export function createApp(state: AppState): App {
           const run = state.ai ?? cliRunner(state.config.ai);
           const req = state.store.kitOutputs(id).requirements?.output as Requirements | undefined;
           const interviews = state.store.interviews(id);
-          const r = await runKit(kind, job, { run, model: state.config.ai.model, profile: state.profile, resume: state.resume, bank: state.store.answerBank() }, {
+          const doc = resumeDoc();
+          const r = await runKit(kind, job, { run, model: state.config.ai.model, profile: state.profile, resume: doc.text, bank: state.store.answerBank(), doc }, {
             req,
             questions: splitQuestions(form.get("questions") ?? ""),
             next: nextInterview(interviews, localStamp(new Date())),
@@ -395,6 +439,10 @@ export function createApp(state: AppState): App {
               return c && { offer: offerInput(c.offer), plan: c.plan, priorities: (form.get("priorities") ?? "").trim().slice(0, 1000) };
             })() : undefined,
           });
+          if (kind === "tailor") {
+            const compile = doc.format === "tex" ? (state.latex ?? latexCompiler(state.config.resume.latexCommand, sourceDirOf(state.config.resume.file))) : null;
+            r.output = await buildTailored(doc, r.output as TailorDraft, tailoredDir(id), compile);
+          }
           state.store.saveKitOutput(id, { kind, inputHash: r.inputHash, model: state.config.ai.model, output: r.output });
           if (kind === "requirements") rescore([id]);
         } catch (err) {
@@ -403,6 +451,37 @@ export function createApp(state: AppState): App {
           kitBusy.delete(id);
         }
         redirect(res, back);
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/job\/(\d+)\/tailored\/(pdf|source)$/,
+      fn: ({ res }, m) => {
+        const id = Number(m[1]);
+        const job = state.store.getJob(id);
+        const doc = resumeDoc();
+        const file = tailoredFile(tailoredDir(id), doc.format, m[2] === "pdf" ? "pdf" : "source");
+        if (!job || !existsSync(file)) return send(res, 404, errorPage(page("job"), 404, "No tailored resume for this job yet."));
+        const ext = extname(file);
+        const name = `Resume - ${job.company} - ${job.title}`.replace(/[^\w .,()&-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
+        const type = ext === ".pdf" ? "application/pdf" : ext === ".tex" ? "application/x-tex; charset=utf-8" : "text/markdown; charset=utf-8";
+        res.writeHead(200, { ...SECURITY_HEADERS, "content-type": type, "content-disposition": `attachment; filename="${name}${ext}"` });
+        res.end(readFileSync(file));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/tailored\/version$/,
+      fn: ({ res }, m) => {
+        const id = Number(m[1]);
+        const job = state.store.getJob(id);
+        const draft = state.store.kitOutputs(id).tailor?.output as TailorDraft | undefined;
+        if (!job || !draft?.text) return send(res, 404, errorPage(page("job"), 404, "No tailored resume for this job yet."));
+        const name = `${job.company} · ${job.title}`.replace(/\s+/g, " ").slice(0, 60);
+        const existing = state.store.resumeVersions().find((v) => v.name === name);
+        state.store.saveResumeVersion({ id: existing?.id, name, content: draft.text });
+        flash = `Saved resume version "${name}".`;
+        redirect(res, `/job/${id}#kit`);
       },
     },
     {
@@ -426,7 +505,7 @@ export function createApp(state: AppState): App {
     {
       method: "GET",
       re: /^\/materials$/,
-      fn: ({ res, req }) =>
+      fn: async ({ res, req }) =>
         send(
           res,
           200,
@@ -435,6 +514,7 @@ export function createApp(state: AppState): App {
             appUrl: `http://${req.headers.host ?? "127.0.0.1"}`,
             ai: state.config.ai,
             resume: state.resume,
+            resumeSource: resumeSourceInfo(await (latexOk ??= latexAvailable(state.config.resume.latexCommand))),
             bank: state.store.answerBank(),
             versions: state.store.resumeVersions(),
           }),
@@ -509,6 +589,24 @@ export function createApp(state: AppState): App {
     },
     {
       method: "POST",
+      re: /^\/materials\/resume-source$/,
+      fn: ({ res, form }) => {
+        if (form.get("source") === "file") {
+          const file = (form.get("file") ?? "").trim().replace(/^"|"$/g, "");
+          if (!isAbsolute(file) || !/\.(tex|md|txt)$/i.test(file) || !existsSync(file) || !statSync(file).isFile()) {
+            return send(res, 400, errorPage(page("materials"), 400, "Give the full path of an existing .tex, .md or .txt resume file."));
+          }
+          state.config.resume.file = file;
+        } else state.config.resume.file = null;
+        resumeCache = undefined;
+        persistConfig();
+        rescore();
+        flash = state.config.resume.file ? "Reading your resume from its file now; jobs re-scored." : "Using the resume kept here; jobs re-scored.";
+        redirect(res, "/materials");
+      },
+    },
+    {
+      method: "POST",
       re: /^\/materials\/version$/,
       fn: ({ res, form }) => {
         const id = Number(form.get("id")) || undefined;
@@ -519,7 +617,7 @@ export function createApp(state: AppState): App {
         }
         const name = (form.get("name") ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
         let content = (form.get("content") ?? "").replace(/\r\n/g, "\n");
-        if (!id && !content.trim()) content = state.resume;
+        if (!id && !content.trim()) content = resumeText();
         if (!name) return send(res, 400, errorPage(page("materials"), 400, "A version name is required."));
         if (content.length > 200_000) return send(res, 400, errorPage(page("materials"), 400, "The version is over 200,000 characters."));
         if (state.store.resumeVersions().some((v) => v.name === name && v.id !== id)) {
@@ -849,7 +947,7 @@ export function createApp(state: AppState): App {
         const insights = computeInsights(histories, { staleDays: state.config.staleDays });
         const yields = sourceYields(watchedSources(state.config), state.store.listingJobs(), histories, { alertScore: state.config.alertScore });
         const reads = state.store.requirementReads().map((r) => ({ ...r, requirements: readRequirements(r.output) }));
-        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, state.resume), { rows: yields, alertScore: state.config.alertScore }));
+        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, resumeText()), { rows: yields, alertScore: state.config.alertScore }));
       },
     },
     {
