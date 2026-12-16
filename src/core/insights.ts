@@ -18,6 +18,8 @@ export interface AppHistory {
   updatedAt: string;
   nextActionAt: string | null;
   events: { stage: string; at: string; note?: string | null }[];
+  /** When the source published the posting, if it said. */
+  listedAt?: string | null | undefined;
   /** The resume version first recorded as sent for this job, if any. */
   resumeVersion?: string | null | undefined;
 }
@@ -55,6 +57,8 @@ export interface Insights {
   bySponsorship: Segment[];
   /** Empty until a sent record names a resume version. */
   byResumeVersion: Segment[];
+  /** By how old the posting was when applied to; empty until an application has a posting date. */
+  byTiming: Segment[];
   /** Median whole days from applying to the first response, over applications that got one. */
   medianDaysToResponse: number | null;
   responses: number;
@@ -89,6 +93,18 @@ export function sponsorshipSignal(h: Pick<AppHistory, "visa" | "sponsorInitial">
   if (h.visa !== "unknown") return "posting restricts";
   if (h.sponsorInitial === null) return "no H-1B data";
   return h.sponsorInitial > 0 ? "employer files new H-1Bs" : "no recent new H-1Bs";
+}
+
+const TIMING = ["within 2 days", "3–7 days", "8–30 days", "over 30 days", "date unknown"];
+
+/** How long after the posting appeared the application went out. */
+export function timingBand(h: Pick<AppHistory, "listedAt" | "appliedAt" | "events">): string {
+  const applied = h.appliedAt ?? h.events.find((e) => e.stage === "applied")?.at;
+  const days = applied && h.listedAt ? (Date.parse(applied) - Date.parse(h.listedAt)) / 86_400_000 : NaN;
+  // A posting dated well after the application is a later listing of it, so it says nothing.
+  if (!(days > -1)) return "date unknown";
+  const whole = Math.max(0, Math.floor(days));
+  return whole <= 2 ? TIMING[0]! : whole <= 7 ? TIMING[1]! : whole <= 30 ? TIMING[2]! : TIMING[3]!;
 }
 
 function segments(apps: AppHistory[], key: (h: AppHistory) => string, order?: string[]): Segment[] {
@@ -157,6 +173,7 @@ export function computeInsights(all: AppHistory[], opts: { now?: number; staleDa
     byScore: segments(applied, (h) => scoreBand(h.score), ["85+", "70–84", "50–69", "under 50", "unscored"]),
     bySponsorship: segments(applied, sponsorshipSignal, ["posting sponsors", "employer files new H-1Bs", "no recent new H-1Bs", "no H-1B data", "posting restricts"]),
     byResumeVersion: applied.some((h) => h.resumeVersion) ? segments(applied, (h) => h.resumeVersion ?? "not recorded") : [],
+    byTiming: applied.some((h) => timingBand(h) !== "date unknown") ? segments(applied, timingBand, TIMING) : [],
     medianDaysToResponse: median,
     responses: days.length,
     weekly,

@@ -1436,7 +1436,7 @@ export class Store {
   applicationHistories(): AppHistory[] {
     const rows = this.db
       .prepare(
-        `select a.*, j.title, j.company, j.source, j.score, j.visa, j.score_detail
+        `select a.*, j.title, j.company, j.source, j.posted_at, j.score, j.visa, j.score_detail
          from applications a join jobs j on j.id = a.job_id where a.stage != 'dismissed'`,
       )
       .all() as Row[];
@@ -1464,6 +1464,7 @@ export class Store {
         updatedAt: String(r.updated_at),
         nextActionAt: s(r.next_action_at),
         events: events.get(Number(r.job_id)) ?? [],
+        listedAt: r.source === "import" ? null : s(r.posted_at),
         resumeVersion: versions.get(Number(r.job_id)) ?? null,
       };
     });

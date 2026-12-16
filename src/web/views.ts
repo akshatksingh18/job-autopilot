@@ -226,6 +226,7 @@ export function todayPage(ctx: PageContext, d: Digest, days: number, senderName?
   <div><b>${d.interviewsSoon.length}</b><span>interviews this week</span></div>
   <div><b>${d.followUpsDue.length}</b><span>follow-ups due</span></div>
   <div><b>${d.newMatches.length}</b><span>new matches</span></div>
+  <div><b>${d.toApply.length}</b><span>saved, to apply</span></div>
   <div><b>${d.closedTracked.length}</b><span>saved jobs closed</span></div>
   <div><b>${d.quiet.length}</b><span>quiet applications</span></div>
   <div><b>${d.stale.length}</b><span>likely ghosted</span></div>
@@ -247,6 +248,11 @@ ${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span c
 ${d.newMatches.length ? html`<section class="panel"><h2>New matches <span class="count">${d.newMatches.length}</span></h2>
   <table class="list compact">${d.newMatches.slice(0, 25).map((j) => html`<tr><td>${scoreBar(j.score)}</td><td class="full">${jobLink(j.id, j.title, j.company)}</td><td>${visaBadge(j)}</td><td class="nowrap">${stageButtons(ctx, j, "/today")}</td></tr>`)}</table>
   ${d.newMatches.length > 25 ? html`<p class="muted small">${d.newMatches.length - 25} more in the <a href="/">Inbox</a>.</p>` : ""}</section>` : ""}
+${d.toApply.length ? html`<section class="panel"><h2>Saved, not applied yet <span class="count">${d.toApply.length}</span></h2>
+  <table class="list compact">${d.toApply.slice(0, 25).map((w) => html`<tr><td>${scoreBar(w.job.score)}</td><td>${jobLink(w.job.id, w.job.title, w.job.company)}<div class="muted small">${STAGE_LABELS[w.job.stage ?? "saved"]} ${w.days} day${w.days === 1 ? "" : "s"}${w.listedDays === null ? "" : ` · posted ${w.listedDays === 0 ? "today" : `${w.listedDays} day${w.listedDays === 1 ? "" : "s"} ago`}`}${w.remindedFor ? ` · reminder ${w.remindedFor}` : ""}</div></td><td class="muted small">${w.advice}</td>
+    <td class="nowrap"><a href="${safeUrl(w.job.applyUrl ?? w.job.url)}" target="_blank" rel="noopener noreferrer" class="small">Apply page</a>
+    <form method="post" action="/job/${w.job.id}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="/today"><button name="stage" value="applied" class="small">Mark applied</button> <button name="stage" value="dismissed" class="small ghost">Dismiss</button></form><br>${quietActions(ctx, w.job.id, w.job.stage ?? "saved")}</td></tr>`)}</table>
+  ${d.toApply.length > 25 ? html`<p class="muted small">${d.toApply.length - 25} more on <a href="/pipeline">Pipeline</a>.</p>` : ""}</section>` : ""}
 ${d.closedTracked.length ? html`<section class="panel"><h2>Saved jobs that closed <span class="count">${d.closedTracked.length}</span></h2>
   <p class="muted small">The posting disappeared from its board. Apply elsewhere or move them out of the pipeline.</p>
   <table class="list compact">${d.closedTracked.map((j) => html`<tr><td>${jobLink(j.id, j.title, j.company)}</td><td class="muted nowrap">${j.stage ? STAGE_LABELS[j.stage] : ""}</td><td class="muted nowrap">closed ${(j.closedAt ?? "").slice(0, 10)}</td></tr>`)}</table></section>` : ""}
@@ -1001,6 +1007,7 @@ export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, g
 </div>
 <div class="cols">
   ${segmentTable("By source", d.bySource)}
+  ${d.byTiming.length ? segmentTable("By how soon you applied after posting", d.byTiming) : ""}
   ${d.byResumeVersion.length ? segmentTable("By resume version", d.byResumeVersion) : ""}
   <section class="panel"><h2>Applications per week</h2>
     <table class="list compact">${d.weekly.map((w) => html`<tr><td class="nowrap">${w.week}</td><td class="full"><span class="bar wide"><span style="width:${Math.round((w.count / maxWeek) * 100)}%"></span></span></td><td>${w.count}</td></tr>`)}</table>

@@ -74,7 +74,8 @@ signing in to job sites for the user, and solving captchas.
 - **Today page (daily digest):** what needs attention, for the past day, three days or week:
   offer deadlines in the coming week, interviews from today to a week ahead, past interviews from
   the last two weeks with no outcome yet (with a reminder that a thank-you note is the user's to
-  send), follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), saved or
+  send), follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), open jobs
+  saved for 3+ days or started 1+ day and not yet applied to (below), saved or
   in-progress jobs whose posting closed, quiet applications that merit a nudge (applied 7+ days,
   screening 7+, interviewing 5+ days unchanged, with a one-line suggestion each: first or second
   check-in, ask for status or timeline, or a last ask when quiet for `staleDays`; hidden while a
@@ -88,6 +89,12 @@ signing in to job sites for the user, and solving captchas.
   the time since the last digest, at most a week. A weekly goal (`weeklyGoal`, default 10, edited
   on Today; 0 hides it) shows applications since Monday as a tile and progress bar, and in the
   digest text.
+- **Saved, not applied yet (on Today):** best score first, blocked ones last, each with the days
+  waiting, the posting's age and one next step: finish a started application, ask a known contact
+  for a referral, apply after having asked, apply or let go a posting up 30+ days, or apply while
+  it is recent (a repost is called out). Buttons open the apply page, mark it applied, dismiss it
+  or snooze it. A follow-up date still ahead hides the job; once due it returns here rather than
+  under follow-ups. Imported records are left out, having no posting known to be open.
 - **Inbox:** stat tiles (open, new in 24 hours, companies, applied, interviewing, duplicates
   merged), tabs per saved search with counts, a New / All open / Dismissed view, a text filter,
   one-click Save or Dismiss, an "H-1B n new" badge, and "New" markers on jobs first seen since
@@ -156,7 +163,9 @@ signing in to job sites for the user, and solving captchas.
   "applied" sets a follow-up date `followUpDays` later (default 7) unless one is already ahead.
 - **Insights page:** the funnel (applied, heard back, screened, interviewed, offer) with rates,
   median days to the first response, applications per week, and heard-back and interview rates
-  by score band, sponsorship signal, source and, once sent records name one, resume version. It
+  by score band, sponsorship signal, source and, once sent records name one, resume version, and
+  by how long after the source's posting date you applied (within 2, 3–7, 8–30 or over 30 days;
+  shown once any application has a posting date). It
   also lists likely-ghosted applications
   (applied, unchanged for `staleDays`, default 21, with no follow-up ahead), each with a
   one-click "Mark no response". `insights` prints the pipeline figures in the CLI.

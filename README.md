@@ -12,7 +12,7 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Ar
   for similar titles (public DOL data you save locally), and estimates it when a posting has none;
 - optionally shows a desktop notification when a refresh finds new strong matches, and a Today
   page (plus one notification a day) with interviews this week, a weekly application goal,
-  follow-ups due, new matches, saved jobs that closed and
+  follow-ups due, new matches, saved jobs still to apply to, saved jobs that closed and
   applications that look ghosted;
 - merges duplicates across sources, marks closed jobs and spots reposted roles;
 - tracks your applications through a pipeline with notes and follow-ups, shows which kinds of

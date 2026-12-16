@@ -1,7 +1,7 @@
 // Local web UI. Binds to 127.0.0.1 only, checks Host (DNS rebinding) and Origin plus a per-process
 // token on every POST, and renders posting text as escaped text, never as HTML.
 
-import { parseContactsAny } from "../core/contacts.ts";
+import { parseContactsAny, referralAskNote } from "../core/contacts.ts";
 import { parseApplications } from "../core/applications.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -122,6 +122,7 @@ export function digestFrom(store: Store, config: Config, since: string, now = Da
       offers: store.offers(),
       awaiting: store.interviewsAwaiting(localStamp(new Date(midnight.getTime() - 14 * 86_400_000)), localStamp(new Date(now))),
       boards: boardProblems(store, config, now),
+      peopleAt: (company) => store.contactsAt(company, config.employerAliases).length,
       today: localStamp(midnight).slice(0, 10),
     },
     since,
@@ -948,7 +949,7 @@ export function createApp(state: AppState): App {
         const contact = state.store.contactsAt(job.company, state.config.employerAliases).find((c) => c.id === Number(form.get("contact")));
         if (!contact) return send(res, 400, errorPage(page("job"), 400, "That contact is not listed at this company."));
         const app = state.store.application(job.id);
-        state.store.setStage(job.id, app?.stage ?? "saved", `Asked ${contact.name} for a referral.`);
+        state.store.setStage(job.id, app?.stage ?? "saved", referralAskNote(contact.name));
         const due = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
         if (!app?.nextActionAt) state.store.updateApplication(job.id, { nextActionAt: due });
         flash = `Noted on the timeline; follow-up set for ${due} if none was set.`;

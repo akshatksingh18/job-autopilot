@@ -331,6 +331,18 @@ test("a board that keeps failing is flagged on Sources and Today with a way to f
   assert.doesNotMatch(await (await fetch(`${base}/today`)).text(), /Boards to check/);
 });
 
+test("a job saved a while ago is listed on Today until it is applied to or snoozed", async () => {
+  const job = store.listJobs().find((x) => !x.stage)!;
+  store.setStage(job.id, "saved", undefined, new Date(Date.now() - 4 * 86_400_000).toISOString());
+  store.db.prepare("update applications set next_action_at = null where job_id = ?").run(job.id);
+  const body = await (await fetch(`${base}/today`)).text();
+  assert.match(body, /Saved, not applied yet <span class="count">/);
+  assert.match(body, new RegExp(`action="/job/${job.id}/stage"[\\s\\S]*Mark applied`));
+  assert.equal((await post(`/job/${job.id}/snooze`, { csrf, days: "7" }, { origin: base })).status, 303);
+  assert.doesNotMatch(await (await fetch(`${base}/today`)).text(), new RegExp(`action="/job/${job.id}/snooze"`));
+  store.setStage(job.id, "new");
+});
+
 test("quiet applications can be followed up or snoozed from Today", async () => {
   const job = store.listJobs({ text: "Data Scientist", includeInactive: true })[0]!;
   store.setStage(job.id, "screening", undefined, new Date(Date.now() - 9 * 86_400_000).toISOString());

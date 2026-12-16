@@ -244,7 +244,7 @@ async function main(argv: string[]): Promise<number> {
       const applied = ins.funnel[0]?.count ?? 0;
       console.log(ins.funnel.map((f) => `${f.label}: ${f.count}${f.key === "applied" || !applied ? "" : ` (${Math.round(f.rate * 100)}%)`}`).join("  ·  "));
       console.log(`Median days to first response: ${ins.medianDaysToResponse ?? "–"}`);
-      for (const [title, segs] of [["Score band", ins.byScore], ["Sponsorship signal", ins.bySponsorship], ["Source", ins.bySource], ["Resume version", ins.byResumeVersion]] as const) {
+      for (const [title, segs] of [["Score band", ins.byScore], ["Sponsorship signal", ins.bySponsorship], ["Source", ins.bySource], ["Resume version", ins.byResumeVersion], ["Posting age when applied", ins.byTiming]] as const) {
         if (!segs.length) continue;
         console.log(`\n${title}:`);
         for (const sg of segs) console.log(`  ${sg.label.padEnd(26)} applied ${String(sg.applied).padStart(3)}  heard back ${String(sg.responded).padStart(3)}  interviewed ${String(sg.interviewed).padStart(3)}`);

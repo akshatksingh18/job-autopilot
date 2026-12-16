@@ -181,6 +181,10 @@ export function parseContactsAny(text: string): { rows: ContactRow[]; skipped: n
   return /^\uFEFF?\s*\{/.test(text) ? { ...parseContactsJson(text), exchange: true } : { ...parseContacts(text), exchange: false };
 }
 
+/** The timeline note recorded when the user says they asked someone for a referral. */
+export const referralAskNote = (name: string): string => `Asked ${name} for a referral.`;
+export const isReferralAsk = (note: string | null | undefined): boolean => /^Asked .+ for a referral\.$/s.test(note ?? "");
+
 /** A short referral ask the user can copy, edit and send themselves. */
 export function referralNote(contact: Pick<Connection, "name">, job: { title: string; company: string; url: string }, senderName?: string): string {
   const first = contact.name.split(/\s+/)[0] ?? contact.name;
