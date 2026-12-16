@@ -1,0 +1,78 @@
+// What is worth knowing before sending an application: already applied, posting gone, hard
+// blockers, history with the employer and who to ask first. Deterministic; advice only, the user
+// decides whether to apply.
+
+import { OLD_POSTING_DAYS } from "./queue.ts";
+import type { JobRecord, Stage } from "./types.ts";
+
+/** "stop": do not apply without looking; "warn": a reason to think twice; "tip": something to do first. */
+export type CheckLevel = "stop" | "warn" | "tip";
+
+export interface Check {
+  level: CheckLevel;
+  text: string;
+}
+
+export interface Tracked {
+  stage: Stage;
+  appliedAt: string | null;
+}
+
+export interface PreApplyInput {
+  application?: Tracked | undefined;
+  /** Applications recorded on other postings of this role (duplicates and earlier reposts). */
+  earlier?: Tracked[] | undefined;
+  /** Cautions from the history with this employer. */
+  historyNotes?: string[] | undefined;
+  /** Contacts at the employer. */
+  people?: number | undefined;
+  /** A referral was already asked for on this job. */
+  asked?: boolean | undefined;
+  now?: number | undefined;
+}
+
+const SENT: Stage[] = ["applied", "screening", "interviewing", "offer", "accepted", "rejected", "withdrawn", "ghosted"];
+
+/** True once an application has gone out, whatever happened to it afterwards. */
+export const wasSent = (a: Tracked | undefined): boolean => !!a && (a.appliedAt !== null || SENT.includes(a.stage));
+
+const on = (at: string | null) => (at ? ` on ${at.slice(0, 10)}` : "");
+
+/** Score flags that are reasons to think twice on their own. */
+const CAUTION_FLAG = /^(Asks \d|Avoid: |Pay below your minimum|Filed wages below your minimum|Clearance required)/;
+
+const ORDER: Record<CheckLevel, number> = { stop: 0, warn: 1, tip: 2 };
+
+/** Checks for one job, most serious first. An application already sent is the only thing reported. */
+export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check[] {
+  const now = input.now ?? Date.now();
+  if (wasSent(input.application)) {
+    return [{ level: "stop", text: `You already applied to this job${on(input.application!.appliedAt)}.` }];
+  }
+  const out: Check[] = [];
+  const add = (level: CheckLevel, text: string) => out.push({ level, text });
+  const before = (input.earlier ?? []).find(wasSent);
+  if (before) add("stop", `You already applied to this role through another posting${on(before.appliedAt)}.`);
+  if (job.closedAt !== null && job.source !== "import") add("stop", "The source no longer lists this posting, so it may not be taking applications.");
+  if (job.score?.blocked) {
+    const quote = job.visa.evidence[0];
+    add("stop", `Marked blocked for your work authorisation${quote ? `: the posting says “${quote}”` : "."}`);
+  }
+  if (input.application?.stage === "dismissed") add("warn", "You dismissed this job earlier.");
+  const cap = job.score?.parts.find((p) => p.key === "cap");
+  if (cap) add("warn", `Hard mismatch: ${cap.detail}.`);
+  for (const flag of job.score?.flags ?? []) {
+    // The cap's reason is already listed above.
+    if (CAUTION_FLAG.test(flag) && !cap?.detail.startsWith(flag)) add("warn", `${flag}.`);
+  }
+  for (const note of input.historyNotes ?? []) add("warn", note);
+  if (job.repostCount > 0) add("warn", `Reposted ${job.repostCount} time${job.repostCount === 1 ? "" : "s"} after closing, which can mean a ghost job.`);
+  const posted = job.postedAt ? Date.parse(job.postedAt) : NaN;
+  const age = Math.floor((now - posted) / 86_400_000);
+  if (age >= OLD_POSTING_DAYS) add("tip", `Posted ${age} days ago, so apply soon if you are going to.`);
+  const people = input.people ?? 0;
+  if (people > 0 && !input.asked) {
+    add("tip", `You know ${people === 1 ? "someone" : `${people} people`} at ${job.company}: a referral is worth asking for first.`);
+  }
+  return out.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
+}

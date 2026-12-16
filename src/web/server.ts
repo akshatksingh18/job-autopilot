@@ -1,7 +1,8 @@
 // Local web UI. Binds to 127.0.0.1 only, checks Host (DNS rebinding) and Origin plus a per-process
 // token on every POST, and renders posting text as escaped text, never as HTML.
 
-import { parseContactsAny, referralAskNote } from "../core/contacts.ts";
+import { isReferralAsk, parseContactsAny, referralAskNote } from "../core/contacts.ts";
+import { preApplyChecks, type Check } from "../core/preapply.ts";
 import { parseApplications } from "../core/applications.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -250,6 +251,17 @@ export function createApp(state: AppState): App {
       return rows.filter((r) => keys.has(r.key) && r.dedupeKey !== job.dedupeKey).length;
     };
   };
+  /** What the user should look at before applying to a job. */
+  const checksFor = (job: JobRecord): Check[] => {
+    const aliases = state.config.employerAliases;
+    return preApplyChecks(job, {
+      application: state.store.application(job.id),
+      earlier: state.store.relatedJobs(job).flatMap((r) => state.store.application(r.id) ?? []),
+      historyNotes: companyHistory(state.store.companyApplications(job, aliases)).notes,
+      people: state.store.contactsAt(job.company, aliases).length,
+      asked: state.store.stageEvents(job.id).some((e) => isReferralAsk(e.note)),
+    });
+  };
   /** Names that count as watched: each board's company (or token) and the companies its jobs name. */
   const watchedNames = (): string[] => [
     ...state.config.boards.map((b) => b.company ?? b.token),
@@ -398,6 +410,7 @@ export function createApp(state: AppState): App {
             offer: state.store.offer(job.id),
             counter: counterFor(job)?.plan,
             history: companyHistory(state.store.companyApplications(job, state.config.employerAliases)),
+            checks: checksFor(job),
             contacts: state.store.contactsAt(job.company, state.config.employerAliases),
             contactTotal: state.store.contactTotal(),
             senderName: senderName(),
@@ -558,6 +571,7 @@ export function createApp(state: AppState): App {
           contact: state.profile.contact ?? {},
           workAuth: workAuth(state.profile),
           answers: fillAnswers(state.store.answerBank(), drafts),
+          checks: job ? checksFor(job) : [],
         };
         sendJson(res, 200, pack);
       },

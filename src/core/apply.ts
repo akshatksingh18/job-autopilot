@@ -2,6 +2,7 @@
 // user's contact details and work-authorisation answers, and answers they wrote or approved.
 
 import type { DraftAnswer } from "../ai/kit.ts";
+import type { Check } from "./preapply.ts";
 import type { Contact, Profile, SourceKind } from "./types.ts";
 
 export interface JobRef {
@@ -55,6 +56,8 @@ export interface FillPack {
   contact: Contact;
   workAuth: { needsSponsorship: boolean; authorizedToWork: boolean | null };
   answers: FillAnswer[];
+  /** Worth reading before submitting; empty when the page is not a known job. */
+  checks: Check[];
 }
 
 /** Draft answers go in only when every check passed and they rest on the user's own text. */

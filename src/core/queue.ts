@@ -23,7 +23,7 @@ export interface Waiting {
 /** Days a job may sit at each stage before it is listed. */
 const WAIT: Record<string, number> = { saved: 3, applying: 1 };
 /** A posting this old may not be taking applications much longer. */
-const OLD_POSTING_DAYS = 30;
+export const OLD_POSTING_DAYS = 30;
 
 const whole = (ms: number) => Math.floor(ms / 86_400_000);
 

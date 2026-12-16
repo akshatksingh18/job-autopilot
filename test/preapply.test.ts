@@ -1,0 +1,65 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Store } from "../src/db/store.ts";
+import { preApplyChecks, wasSent } from "../src/core/preapply.ts";
+import type { JobRecord, ScoreResult } from "../src/core/types.ts";
+import { NOW, daysAgo, raw } from "./helpers.ts";
+
+function job(over: Partial<JobRecord> = {}): JobRecord {
+  const st = new Store(":memory:");
+  st.upsertListing({ listingKey: "greenhouse:acme", complete: true, jobs: [raw({ externalId: "a", title: "ML Engineer" })] }, daysAgo(1));
+  const stored = st.listJobs({ includeInactive: true })[0]!;
+  st.close();
+  return { ...stored, postedAt: daysAgo(2), ...over };
+}
+
+const score = (over: Partial<ScoreResult>): ScoreResult => ({ total: 50, parts: [], flags: [], blocked: false, ...over });
+
+test("an ordinary fresh posting has nothing to report", () => {
+  assert.deepEqual(preApplyChecks(job(), { now: NOW }), []);
+});
+
+test("a sent application is the only thing reported, whatever happened to it", () => {
+  const closed = job({ closedAt: daysAgo(1), repostCount: 2 });
+  const got = preApplyChecks(closed, { application: { stage: "rejected", appliedAt: daysAgo(9) }, people: 3, now: NOW });
+  assert.deepEqual(got.map((c) => c.level), ["stop"]);
+  assert.match(got[0]!.text, new RegExp(`already applied to this job on ${daysAgo(9).slice(0, 10)}`));
+  assert.equal(wasSent({ stage: "applying", appliedAt: null }), false);
+  assert.equal(wasSent({ stage: "ghosted", appliedAt: null }), true);
+});
+
+test("blockers come first, then cautions, then things to do first", () => {
+  const blocked = job({
+    closedAt: daysAgo(1),
+    postedAt: daysAgo(45),
+    repostCount: 1,
+    visa: { ...job().visa, status: "no_sponsorship", evidence: ["we do not sponsor visas"] },
+    score: score({
+      blocked: true,
+      parts: [{ key: "cap", label: "Hard mismatch", points: -10, max: 0, detail: "Asks 8+ years: total capped at 45" }],
+      flags: ["Asks 8+ years", "Avoid: crypto", "Mentions E-Verify"],
+    }),
+  });
+  const got = preApplyChecks(blocked, {
+    application: { stage: "dismissed", appliedAt: null },
+    earlier: [{ stage: "applied", appliedAt: daysAgo(60) }],
+    historyNotes: ["A history caution."],
+    people: 2,
+    now: NOW,
+  });
+  assert.deepEqual(got.map((c) => c.level), ["stop", "stop", "stop", "warn", "warn", "warn", "warn", "warn", "tip", "tip"]);
+  const all = got.map((c) => c.text).join("\n");
+  assert.match(all, /another posting/);
+  assert.match(all, /we do not sponsor visas/);
+  assert.match(all, /Hard mismatch: Asks 8\+ years/);
+  assert.equal(all.match(/Asks 8\+ years/g)!.length, 1, "the cap's reason is not listed twice");
+  assert.match(all, /Avoid: crypto/);
+  assert.doesNotMatch(all, /E-Verify/);
+  assert.match(all, /Posted 45 days ago/);
+  assert.match(all, /know 2 people at/);
+});
+
+test("a referral already asked for is not suggested again", () => {
+  assert.equal(preApplyChecks(job(), { people: 1, now: NOW }).length, 1);
+  assert.deepEqual(preApplyChecks(job(), { people: 1, asked: true, now: NOW }), []);
+});

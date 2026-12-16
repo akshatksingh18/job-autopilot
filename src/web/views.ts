@@ -5,6 +5,7 @@ import { referralNote, type Connection } from "../core/contacts.ts";
 import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applications.ts";
 import type { ImportOutcome } from "../db/store.ts";
 import type { CompanyHistory } from "../core/history.ts";
+import { wasSent, type Check } from "../core/preapply.ts";
 import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
 import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
@@ -286,6 +287,8 @@ export interface JobData {
   /** The reasoned counter for the offer, when there is one. */
   counter: CounterPlan | undefined;
   history: CompanyHistory;
+  /** What to look at before applying. */
+  checks: Check[];
   contacts: Connection[];
   contactTotal: number;
   /** The user's name, to sign referral notes. */
@@ -382,11 +385,20 @@ function interviewsSection(ctx: PageContext, d: JobData): Raw {
     </details>`;
 }
 
+const CHECK_LABELS = { stop: "Stop", warn: "Check", tip: "Tip" } as const;
+const CHECK_BADGES = { stop: "bad", warn: "", tip: "accent" } as const;
+
+function checksSection(d: JobData): Raw | string {
+  if (wasSent(d.application) || !d.checks.length) return "";
+  return html`<h3>Before you apply</h3>
+    <ul class="reqs">${d.checks.map((c) => html`<li class="small"><span class="badge ${CHECK_BADGES[c.level]}">${CHECK_LABELS[c.level]}</span> ${c.text}</li>`)}</ul>`;
+}
+
 function historySection(d: JobData): Raw | string {
   const h = d.history;
   if (!h.rows.length) return "";
   return html`<h3>Your history with this company <span class="count">${h.rows.length}</span></h3>
-    ${h.notes.map((n) => html`<p class="small warn">${n}</p>`)}
+    ${wasSent(d.application) ? h.notes.map((n) => html`<p class="small warn">${n}</p>`) : ""}
     <ul class="related">${h.rows.map(
       (r) => html`<li><a href="/job/${r.jobId}">${r.title}</a> <span class="badge">${STAGE_LABELS[r.stage] ?? r.stage}</span> <span class="muted small">${r.appliedAt ? `applied ${r.appliedAt.slice(0, 10)}` : ""}${r.closed ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
     )}</ul>`;
@@ -785,6 +797,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
     </section>
     <section class="panel">
       <h2>Pipeline</h2>
+      ${checksSection(d)}
       <form method="post" action="/job/${j.id}/stage" class="stack">
         ${csrfField(ctx)}<input type="hidden" name="back" value="/job/${j.id}">
         <label>Stage

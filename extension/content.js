@@ -279,6 +279,7 @@
     button.close { background: none; border: none; color: #59636e; padding: 0 0 0 8px; float: right; }
     ul { margin: 6px 0 0; padding-left: 18px; max-height: 180px; overflow: auto; }
     .muted { color: #59636e; }
+    .stop { color: #b3372e; font-weight: 600; }
     .msg:empty { display: none; }
     .msg { margin-top: 8px; }
   </style>
@@ -307,6 +308,19 @@
       const job = res.pack.job;
       head.textContent = `${filled.length} field${filled.length === 1 ? "" : "s"} filled${job ? ` for ${job.title} at ${job.company}` : ""}. Check them before you submit. On a form with several steps, press Fill again on each step.`;
       msg.append(head);
+      const checks = res.pack.checks ?? [];
+      if (checks.length) {
+        const title = document.createElement("div");
+        title.textContent = "Before you submit:";
+        const ul = document.createElement("ul");
+        for (const c of checks) {
+          const li = document.createElement("li");
+          li.className = c.level === "stop" ? "stop" : "";
+          li.textContent = c.text;
+          ul.append(li);
+        }
+        msg.prepend(title, ul);
+      }
       if (left.length) {
         const sub = document.createElement("div");
         sub.className = "muted";

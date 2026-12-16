@@ -60,3 +60,5 @@ form filler. Everything else it does is in [features.md](features.md).
   questions (gender, race, veteran, disability and similar). The Materials page shows the pairing
   token it needs. After a fill on a job the app knows, a new or saved job moves to "Applying",
   with a timeline note saying the form was filled and not submitted by the app.
+  The result panel also shows the job's
+  [Before you apply](features.md#working-the-search) checks, including "you already applied".

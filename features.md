@@ -117,6 +117,11 @@ signing in to job sites for the user, and solving captchas.
 - **Job page:** the score breakdown with bars, visa evidence quotes, the employer's H-1B history
   by fiscal year, its pay on file, facts, other postings of the same role, links to the posting and apply page,
   interviews, your history with the company, people you know there, and the description as plain text.
+- **Before you apply:** until an application is sent, the job page and the form filler list what to
+  look at first, most serious first: already applied through another posting, posting closed,
+  work authorisation blocked (with the quote), dismissed earlier, hard mismatch and score cautions,
+  the company-history cautions, reposts, a posting 30+ days old, and contacts not yet asked for a
+  referral. Advice only; nothing is blocked.
 - **Interviews:** each job keeps its rounds (local date and time, length, kind: recruiter screen,
   hiring manager, technical, onsite, final or other; who, where, prep notes) with an outcome of
   passed, not moving on or cancelled. Adding one notes it on the timeline and moves the job

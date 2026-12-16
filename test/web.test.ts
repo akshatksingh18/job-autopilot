@@ -9,6 +9,7 @@ import { withDefaults } from "../src/core/search.ts";
 import type { AiRequest } from "../src/ai/claude.ts";
 import type { Notice } from "../src/notify.ts";
 import { LcaAggregate } from "../src/sources/lca.ts";
+import { parseContacts } from "../src/core/contacts.ts";
 import { employerKeys } from "../src/sources/h1b.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -622,4 +623,20 @@ test("applications import previews first, saves on confirm and shows on the pipe
   assert.ok((await (await fetch(`${base}/pipeline`)).text()).includes("Import applications you tracked elsewhere"));
   const none = await post("/applications/import", { csrf, csv: "nothing here" });
   assert.equal(none.status, 303);
+});
+
+test("the job page and the fill pack say what to look at before applying", async () => {
+  store.upsertListing({ listingKey: "greenhouse:globex", complete: true, jobs: [raw({ externalId: "901", company: "Globex", title: "Platform Engineer" })] }, new Date().toISOString());
+  const id = store.jobByExternal("greenhouse", "901")!.id;
+  store.importContacts(parseContacts("Name,Company\nRobin Example,Globex\n").rows, "csv");
+  const materials = await (await fetch(`${base}/materials`)).text();
+  const token = /Pairing token <input value="([^"]+)"/.exec(materials)?.[1] ?? "";
+  const url = `${base}/api/fill?url=${encodeURIComponent("https://job-boards.greenhouse.io/globex/jobs/901")}`;
+  const checks = async () => ((await (await fetch(url, { headers: { authorization: `Bearer ${token}` } })).json()) as { checks: { level: string; text: string }[] }).checks;
+  const page = async () => (await fetch(`${base}/job/${id}`)).text();
+  assert.match((await checks()).map((c) => c.text).join(" "), /know someone at Globex/);
+  assert.match(await page(), /Before you apply[\s\S]*know someone at Globex/);
+  store.setStage(id, "applied");
+  assert.deepEqual((await checks()).map((c) => c.level), ["stop"]);
+  assert.doesNotMatch(await page(), /Before you apply/);
 });
