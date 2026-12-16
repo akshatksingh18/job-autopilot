@@ -25,12 +25,12 @@ export const REJECTION_DAYS = 90;
 const dayCount = (from: string, now: number) => Math.floor((now - Date.parse(from)) / 86_400_000);
 
 /** Other applications at the employer, newest activity first, with deterministic cautions. */
-export function companyHistory(rows: CompanyApplication[], now = Date.now()): CompanyHistory {
+export function companyHistory(rows: CompanyApplication[], now = Date.now(), roles = "other roles"): CompanyHistory {
   const sorted = [...rows].sort((a, b) => (b.appliedAt ?? "").localeCompare(a.appliedAt ?? "") || a.jobId - b.jobId);
   const notes: string[] = [];
   const recent = sorted.filter((r) => r.appliedAt && dayCount(r.appliedAt, now) <= FOCUS_DAYS && r.stage !== "withdrawn");
   if (recent.length >= 2) {
-    notes.push(`You applied to ${recent.length} other roles here in the last ${FOCUS_DAYS} days. Recruiters often see several applications as a lack of focus, so apply only if this role is a clearly better fit.`);
+    notes.push(`You applied to ${recent.length} ${roles} here in the last ${FOCUS_DAYS} days. Recruiters often see several applications as a lack of focus, so apply to another only if it is a clearly better fit.`);
   }
   const rejected = sorted
     .filter((r) => r.stage === "rejected" && r.rejectedAt && dayCount(r.rejectedAt, now) <= REJECTION_DAYS)

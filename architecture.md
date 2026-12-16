@@ -37,6 +37,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `employers.ts` | Downloading and importing H-1B files, and importing LCA workbooks, shared by the CLI and web UI. |
 | `notify.ts` | Desktop notifications per platform, with text passed as data. |
 | `core/history.ts` | Other applications at the same employer (read by `Store.companyApplications`, matched like contacts) and the focus and reapply cautions with their thresholds. |
+| `core/company.ts` | One employer's view: open roles, tracked applications, cautions and the posting pattern (from `Store.employerJobs`, keyed like company history), computed per request. |
 | `core/contacts.ts` | Contacts from a CSV (RFC 4180 reader; LinkedIn's export has notes above the header) or the `job-autopilot-contacts/1` JSON, validated and clamped, and the referral-note text. |
 | `core/applications.ts` | Applications tracked elsewhere from a CSV: column, status and date reading (unclear rows are skipped, never guessed), link and role matching keys. `Store.importApplications` matches and writes them; a dry run is the same work rolled back, so the preview cannot differ. Records without a stored posting use source `import`, which is never scored, listed as open or alerted, and `upsertListing` turns one into the real posting when a listing returns it, keeping its id and history. |
 | `core/preapply.ts` | The checks shown before applying (job page and fill pack), from the job, its own and related applications, company history and contacts; computed on request, nothing stored. |
@@ -178,38 +179,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 
 ## Data model
 
-- `jobs`: one row per (source, external id); posting fields, enrichment (`salary` and `visa` as
-  JSON), `dedupe_key`, `duplicate_of`, `repost_of`, `repost_count`, `content_hash` (SHA-1 of
-  title, location, description and workplace, so updates are only written on change), first and
-  last seen, closed, `score` and `score_detail`.
-- `applications`: pipeline stage, applied and updated times, notes, next action date; one per job.
-- `stage_events`: the timeline of stage changes with notes. A follow-up is an event at the current
-  stage with a fixed note, so it leaves `applications.updated_at` (the quiet clock) alone.
-- `posting_snapshots`: one per sent application: title, location, description, source workplace
-  and pay as they read when kept, when, and the signature last marked seen; removed if the job goes
-  back to before applying.
-- `searches`: saved searches (spec as JSON).
-- `fetch_runs`: one row per listing fetch with its outcome; drives feed rate limits, board health
-  and the Sources page. Board health is computed on each view; nothing extra is stored.
-- `meta`: key/value settings such as `enrich_version` and `inbox_seen_at`.
-- `ai_outputs`: the latest draft per (job, kind) with its model, time and input hash.
-- `answers`: the answer bank.
-- `sent_materials`: what was sent per job, with a SHA-256 and the resume version's name (a name,
-  not a key, so deleting a version keeps history); an update trigger makes rows permanent.
-- `resume_versions`: named resume copies for outcome tracking.
-- `h1b`: one row per (employer key, fiscal year) with the busiest establishment's name, state and
-  city, NAICS code, and summed new-employment and continuing approvals and denials; "X DBA Y"
-  rows are stored under both names.
-- `contacts`: people the user knows: name, company and its employer key, title, profile URL,
-  email, connected date, strength (0–100), last contact, tier, referral status, alumni flag,
-  source (`csv` or `exchange`) and added time.
-- `interviews`: rounds per job: local start time, minutes, kind, with whom, location, notes,
-  outcome (null, `passed`, `rejected` or `cancelled`) and created time; deleted with the job.
-- `offers`: one per job: base, bonus, equity per year, sign-on, relocation, paid days off, start
-  date, decision deadline, notes and updated time; deleted with the job.
-- `lca`: one row per (employer key, fiscal year, title core, state) with an employer name, a
-  sample title and SOC code, the filing count, sorted offered and prevailing wages (JSON) and
-  wage-level counts; legal and trade names both index a filing.
+The tables are described in [data-model.md](data-model.md).
 
 ## Sources and their terms
 

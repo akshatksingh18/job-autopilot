@@ -37,10 +37,12 @@ import { computeInsights } from "../core/insights.ts";
 import { sourceYields, type WatchedSource } from "../core/sourceyield.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
 import { aliasFor } from "../db/store.ts";
+import { companyKeys, companyView } from "../core/company.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, localStamp, parseInterview, stageAfterScheduling, type InterviewOutcome } from "../core/interviews.ts";
 import {
   companiesPage,
+  companyPage,
   insightsPage,
   materialsPage,
   AI_MODELS,
@@ -1003,6 +1005,32 @@ export function createApp(state: AppState): App {
           .map((h) => [h.company, h.title, h.stage, h.appliedAt?.slice(0, 10) ?? "", h.updatedAt.slice(0, 10), h.nextActionAt ?? "", h.score ?? "", h.source, h.visa, h.jobId]);
         res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="applications.csv"' });
         res.end(toCsv(["company", "title", "stage", "applied", "updated", "follow_up", "score", "source", "visa_signal", "job_id"], rows));
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/company$/,
+      fn: ({ res, url }) => {
+        const name = (url.searchParams.get("name") ?? "").trim().slice(0, 200);
+        const aliases = state.config.employerAliases;
+        const alias = aliasFor(name, aliases);
+        const keys = companyKeys(name, alias);
+        const rows = state.store.employerJobs(keys);
+        const contacts = state.store.contactsAt(name, aliases);
+        if (!rows.length && !contacts.length) return send(res, 404, errorPage(page("companies"), 404, "Nothing is stored for that company."));
+        const ids = new Set(rows.map((x) => x.job.id));
+        send(
+          res,
+          200,
+          companyPage(page("companies"), {
+            name,
+            view: companyView(rows, state.store.listingSince()),
+            contacts,
+            interviews: state.store.allInterviews().filter((i) => ids.has(i.jobId)),
+            sponsor: state.store.h1bLoaded() ? state.store.sponsorHistory(name, aliases) : undefined,
+            watched: watchChecker(watchedNames(), aliases)(name),
+          }),
+        );
       },
     },
     {

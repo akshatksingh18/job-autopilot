@@ -5,6 +5,7 @@ import { referralNote, type Connection } from "../core/contacts.ts";
 import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applications.ts";
 import type { ImportOutcome } from "../db/store.ts";
 import type { CompanyHistory } from "../core/history.ts";
+import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
 import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
@@ -212,6 +213,7 @@ function quietActions(ctx: PageContext, jobId: number, stage: string): Raw {
   return html`${canFollowUp(stage) ? html`<form method="post" action="/job/${jobId}/followed-up" class="inline">${csrfField(ctx)}<button class="small">I followed up</button></form> ` : ""}<form method="post" action="/job/${jobId}/snooze" class="inline">${csrfField(ctx)}<span class="muted small">Snooze</span> ${[3, 7, 14].map((n) => html`<button name="days" value="${n}" class="small ghost">${n}d</button> `)}</form>`;
 }
 
+const companyLink = (name: string) => html`<a href="/company?${new URLSearchParams({ name }).toString()}">${name}</a>`;
 const findBoard = (name: string) => html`<a class="small" href="/sources?${new URLSearchParams({ discover: name }).toString()}">Find board</a>`;
 
 export function todayPage(ctx: PageContext, d: Digest, days: number, senderName?: string): string {
@@ -754,14 +756,14 @@ function aliasForm(ctx: PageContext, jobId: number, alias: string | undefined): 
     <button class="small ghost">${alias ? "Update alias" : "Set alias"}</button></form>`;
 }
 
-function sponsorSection(ctx: PageContext, jobId: number, sp: SponsorHistory | null | undefined, alias: string | undefined): Raw | string {
+function sponsorSection(ctx: PageContext, jobId: number | null, sp: SponsorHistory | null | undefined, alias: string | undefined): Raw | string {
   if (sp === undefined) return html`<p class="muted small">Load USCIS H-1B employer data on <a href="/sources">Sources</a> to see this employer's sponsorship history.</p>`;
-  if (sp === null) return html`<p class="muted small">No matching employer in the loaded H-1B data. The legal name may differ; set the USCIS name below.</p>${aliasForm(ctx, jobId, alias)}`;
+  if (sp === null) return html`<p class="muted small">No matching employer in the loaded H-1B data. The legal name may differ; set the USCIS name ${jobId === null ? "on one of this company's job pages" : "below"}.</p>${jobId === null ? "" : aliasForm(ctx, jobId, alias)}`;
   return html`<h3>H-1B history <span class="muted small">USCIS, matched to ${sp.name}${sp.state ? `, ${sp.state}` : ""}${sp.match ? ` ${MATCH_LABELS[sp.match]}` : ""}</span></h3>
     <table class="list compact"><thead><tr><th>Fiscal year</th><th>New employment</th><th>Continuing</th><th>Denials</th></tr></thead>
     ${sp.years.slice(0, 6).map((y) => html`<tr><td>FY${y.year}</td><td>${y.initial}</td><td>${y.continuing}</td><td>${y.denials}</td></tr>`)}</table>
     <p class="muted small">Approvals are first decisions; new employment includes cap-subject petitions for new hires.</p>
-    ${sp.match !== "exact" ? aliasForm(ctx, jobId, alias) : ""}`;
+    ${sp.match !== "exact" && jobId !== null ? aliasForm(ctx, jobId, alias) : ""}`;
 }
 
 const VERDICT = {
@@ -795,7 +797,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
 <article class="job">
   <header>
     <h1>${j.title}</h1>
-    <p class="muted">${j.company} · ${j.locationText || "Location not stated"}${j.department ? ` · ${j.department}` : ""}${j.employmentType ? ` · ${j.employmentType}` : ""}</p>
+    <p class="muted">${companyLink(j.company)} · ${j.locationText || "Location not stated"}${j.department ? ` · ${j.department}` : ""}${j.employmentType ? ` · ${j.employmentType}` : ""}</p>
     <p>
       ${j.url ? html`<a class="button" href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">Open posting</a>` : ""}
       ${j.applyUrl ? html`<a class="button primary" href="${safeUrl(j.applyUrl)}" target="_blank" rel="noopener noreferrer">Apply page</a>` : ""}
@@ -1201,7 +1203,7 @@ ${watchPanel(ctx, d.watch, d.watchIgnored)}
     <table class="list">
       <thead><tr><th>Company</th><th>Open</th><th>Best fit</th><th>In pipeline</th><th>People</th><th>H-1B (latest year)</th></tr></thead>
       ${d.companies.slice(0, 400).map(
-        (c) => html`<tr><td><a href="/?${new URLSearchParams({ view: "all", q: c.company }).toString()}">${c.company}</a></td><td>${c.open}</td><td>${c.best}</td><td>${c.tracked || ""}</td><td>${d.knows(c.company) || ""}</td>
+        (c) => html`<tr><td>${companyLink(c.company)}</td><td>${c.open}</td><td>${c.best}</td><td>${c.tracked || ""}</td><td>${d.knows(c.company) || ""}</td>
           <td>${c.sponsor ? html`<span title="${c.sponsorName ?? ""}">FY${c.sponsor.year}: ${c.sponsor.initial} new · ${c.sponsor.continuing} cont.</span>` : html`<span class="muted">${d.h1bLoaded ? "no match" : "–"}</span>`}</td></tr>`,
       )}
     </table>
@@ -1232,6 +1234,71 @@ ${watchPanel(ctx, d.watch, d.watchIgnored)}
     : ""}
 </section>`;
   return layout(ctx, "Companies", body);
+}
+
+export interface CompanyData {
+  name: string;
+  view: CompanyView;
+  contacts: Connection[];
+  interviews: (Interview & { jobId: number; title: string })[];
+  /** undefined: no employer data loaded; null: loaded, no match. */
+  sponsor: SponsorHistory | null | undefined;
+  /** The company's own job board is one of the watched ones. */
+  watched: boolean;
+}
+
+function patternPanel(v: CompanyView): Raw {
+  const p = v.pattern;
+  return html`<h3>Posting pattern</h3>
+  <ul class="related">
+    <li>${p.medianDays !== null
+      ? html`Roles that closed had been listed a median of <b>${p.medianDays} day${p.medianDays === 1 ? "" : "s"}</b> <span class="muted small">(${p.closed} closed roles)</span>`
+      : html`<span class="muted">Too few closed roles to say how long a posting lasts (${p.closed} of ${LIFETIME_SAMPLE} needed).</span>`}</li>
+    <li>${p.recent} new role${p.recent === 1 ? "" : "s"} in the last ${RECENT_DAYS} days</li>
+    ${p.reposted ? html`<li>${p.reposted} open role${p.reposted === 1 ? " was" : "s were"} listed before and listed again</li>` : ""}
+  </ul>
+  <p class="muted small">From watched company boards, counting only roles that appeared after a board was first read.</p>`;
+}
+
+export function companyPage(ctx: PageContext, d: CompanyData): string {
+  const v = d.view;
+  const body = html`
+<header>
+  <h1>${d.name}</h1>
+  <p class="muted">${v.open.length} open role${v.open.length === 1 ? "" : "s"} · ${v.tracked.length} in your pipeline${v.dismissed ? ` · ${v.dismissed} dismissed` : ""} · <a href="/?${new URLSearchParams({ view: "all", q: d.name }).toString()}">Search the inbox</a></p>
+  ${d.watched ? "" : html`<p class="muted small">You don't watch this company's own job board. ${findBoard(d.name)}</p>`}
+</header>
+<div class="cols">
+  <section class="panel">
+    <h2>Open roles <span class="count">${v.open.length}</span></h2>
+    ${v.open.length
+      ? html`<table class="list"><thead><tr><th>Fit</th><th>Role</th><th>First seen</th></tr></thead>
+        ${v.open.slice(0, 200).map(
+          (j) => html`<tr><td>${scoreBar(j.score)}</td><td><a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.locationText || "Location not stated"}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}</div></td><td class="muted nowrap">${new Date(j.firstSeen).toLocaleDateString()}</td></tr>`,
+        )}</table>`
+      : html`<p class="muted">No open roles are stored.</p>`}
+    ${patternPanel(v)}
+  </section>
+  <section class="panel">
+    <h2>Your history here <span class="count">${v.tracked.length}</span></h2>
+    ${v.notes.map((n) => html`<p class="small warn">${n}</p>`)}
+    ${v.tracked.length
+      ? html`<ul class="related">${v.tracked.map(
+          (r) => html`<li><a href="/job/${r.job.id}">${r.job.title}</a> <span class="badge">${STAGE_LABELS[r.job.stage!]}</span> <span class="muted small">${r.appliedAt ? `applied ${r.appliedAt.slice(0, 10)}` : ""}${r.job.closedAt ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
+        )}</ul>`
+      : html`<p class="muted">Nothing saved or applied to yet.</p>`}
+    ${d.interviews.length
+      ? html`<h3>Interviews</h3><ul class="related">${d.interviews.map((i) => html`<li>${interviewWhen(i.at)} · ${INTERVIEW_KINDS[i.kind]} · <a href="/job/${i.jobId}#interviews">${i.title}</a>${i.outcome ? html` <span class="badge muted">${INTERVIEW_OUTCOMES[i.outcome]}</span>` : ""}</li>`)}</ul>`
+      : ""}
+    ${d.contacts.length
+      ? html`<h3>People you know here <span class="count">${d.contacts.length}</span></h3>
+        <ul class="related">${d.contacts.slice(0, 20).map((c) => html`<li>${c.url ? html`<a href="${safeUrl(c.url)}" target="_blank" rel="noopener noreferrer">${c.name}</a>` : c.name}${c.title ? html` <span class="muted">· ${c.title}</span>` : ""}${c.alumni ? html` <span class="badge">Alumni</span>` : ""}${c.referral ? html` <span class="badge accent">Referral: ${c.referral}</span>` : ""}</li>`)}</ul>
+        <p class="muted small">Referral notes are on each job's page.</p>`
+      : ""}
+    ${sponsorSection(ctx, null, d.sponsor, undefined)}
+  </section>
+</div>`;
+  return layout(ctx, d.name, body);
 }
 
 export function profilePage(ctx: PageContext, p: Profile): string {

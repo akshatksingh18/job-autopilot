@@ -1,0 +1,36 @@
+# Data model
+
+The SQLite tables; structure and the reasons for it are in [architecture.md](architecture.md).
+
+- `jobs`: one row per (source, external id); posting fields, enrichment (`salary` and `visa` as
+  JSON), `dedupe_key`, `duplicate_of`, `repost_of`, `repost_count`, `content_hash` (SHA-1 of
+  title, location, description and workplace, so updates are only written on change), first and
+  last seen, closed, `score` and `score_detail`.
+- `applications`: pipeline stage, applied and updated times, notes, next action date; one per job.
+- `stage_events`: the timeline of stage changes with notes. A follow-up is an event at the current
+  stage with a fixed note, so it leaves `applications.updated_at` (the quiet clock) alone.
+- `posting_snapshots`: one per sent application: title, location, description, source workplace
+  and pay as they read when kept, when, and the signature last marked seen; removed if the job goes
+  back to before applying.
+- `searches`: saved searches (spec as JSON).
+- `fetch_runs`: one row per listing fetch with its outcome; drives feed rate limits, board health
+  and the Sources page. Board health is computed on each view; nothing extra is stored.
+- `meta`: key/value settings such as `enrich_version` and `inbox_seen_at`.
+- `ai_outputs`: the latest draft per (job, kind) with its model, time and input hash.
+- `answers`: the answer bank.
+- `sent_materials`: what was sent per job, with a SHA-256 and the resume version's name (a name,
+  not a key, so deleting a version keeps history); an update trigger makes rows permanent.
+- `resume_versions`: named resume copies for outcome tracking.
+- `h1b`: one row per (employer key, fiscal year) with the busiest establishment's name, state and
+  city, NAICS code, and summed new-employment and continuing approvals and denials; "X DBA Y"
+  rows are stored under both names.
+- `contacts`: people the user knows: name, company and its employer key, title, profile URL,
+  email, connected date, strength (0–100), last contact, tier, referral status, alumni flag,
+  source (`csv` or `exchange`) and added time.
+- `interviews`: rounds per job: local start time, minutes, kind, with whom, location, notes,
+  outcome (null, `passed`, `rejected` or `cancelled`) and created time; deleted with the job.
+- `offers`: one per job: base, bonus, equity per year, sign-on, relocation, paid days off, start
+  date, decision deadline, notes and updated time; deleted with the job.
+- `lca`: one row per (employer key, fiscal year, title core, state) with an employer name, a
+  sample title and SOC code, the filing count, sorted offered and prevailing wages (JSON) and
+  wage-level counts; legal and trade names both index a filing.

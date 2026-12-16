@@ -128,25 +128,8 @@ signing in to job sites for the user, and solving captchas.
   work authorisation and years asked, the kept text), and Today and the digest list live
   applications until marked "Seen". Reformatting is ignored. An application already sent when
   its posting was first kept is compared from that day, which the page states.
-- **Interviews:** each job keeps its rounds (local date and time, length, kind: recruiter screen,
-  hiring manager, technical, onsite, final or other; who, where, prep notes) with an outcome of
-  passed, not moving on or cancelled. Adding one notes it on the timeline and moves the job
-  forward (a screen to Screening, any other round to Interviewing), never backwards. A video link
-  shows as "join link".
-- **Offers:** a job's offer (base, target bonus, equity a year, sign-on, relocation, paid days off,
-  start date, decision deadline, notes; amounts like `150k` or `$150,000`). Recording one moves the
-  job to Offer from any earlier stage. The job page shows first-year and usual-year pay, and, with
-  LCA filings loaded, where the base falls among the employer's similar certified filings and a
-  warning when it is under their median prevailing wage (an H-1B petition must pay at least the
-  prevailing wage). Pipeline compares every offer side by side with days left to decide.
-- **Negotiation helper:** each offer gets a reasoned counter built only from facts the app holds:
-  the employer's similar certified filings (median prevailing wage, median, top of the middle half)
-  and the user's other offers with a higher base. The ask is the highest of those, rounded up to
-  $1,000; with none above the base there is no ask. It also lists other things worth asking for
-  (sign-on, equity, relocation, more days off, more time to decide). With Claude on, it drafts a
-  polite counter-offer email that may use only the offer, those figures and the user's stated
-  priorities; other numbers, or a draft that leaves out the ask, are flagged. It needs no resume,
-  never names another employer and is never sent by the app.
+- **Interviews, offers and negotiation:** rounds with outcomes, offer comparison and a reasoned
+  counter; see [interviews-offers.md](interviews-offers.md).
 - **Referral helper:** contacts come from a CSV the user exports (a LinkedIn `Connections.csv` or
   any sheet with name and company columns) or from a `job-autopilot-contacts/1` JSON file a local
   networking tool writes, pasted on Companies or loaded with `contacts-import`. They match job
@@ -164,6 +147,12 @@ signing in to job sites for the user, and solving captchas.
 - **Companies page:** every company with open jobs, its best score, pipeline count and latest
   H-1B year; and the busiest tech and professional-services sponsors (NAICS 51 and 54) not yet
   seen in the jobs, each with a "Find board" link into discovery.
+- **Company page:** one employer (name or alias), opened from the Companies list or a job page:
+  open roles by fit, your tracked applications there (closed and imported ones too) with the focus
+  and reapply cautions, interviews, people you know, H-1B history, whether its board is watched,
+  and its posting pattern from company boards: how long closed roles had been listed (median, from
+  five or more), new roles in the past 30 days and reposts. Roles already listed when a board was
+  first read are left out of the first two.
 - **Boards worth watching (Companies page):** up to 25 employers whose own job board is not watched
   but who are in the pipeline (dismissed jobs aside), have an untriaged feed match at or above
   `alertScore`, or employ a contact, ranked by applications, feed match, saved jobs and people

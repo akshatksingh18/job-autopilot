@@ -36,6 +36,7 @@ import type { PayBenchmark, RequirementRead } from "../core/types.ts";
 import { payBenchmark, type LcaGroup } from "../core/pay.ts";
 import type { LcaAggregate } from "../sources/lca.ts";
 import type { CompanyApplication } from "../core/history.ts";
+import type { EmployerJob } from "../core/company.ts";
 import type { Connection, ContactRow } from "../core/contacts.ts";
 import type { Offer, OfferInput, OfferRow } from "../core/offers.ts";
 import type { Interview, InterviewInput, InterviewKind, InterviewOutcome, UpcomingInterview } from "../core/interviews.ts";
@@ -1373,6 +1374,26 @@ export class Store {
         rejectedAt: (r.rejected_at as string | null) ?? null,
         closed: r.closed_at !== null && r.closed_at !== undefined,
       }));
+  }
+
+  /** Every stored job at the employer named by these keys, closed ones included, with its application dates. */
+  employerJobs(keys: ReadonlySet<string>): EmployerJob[] {
+    const names = (this.db.prepare("select distinct company from jobs").all() as Row[]).map((r) => String(r.company)).filter((c) => keys.has(employerKey(c)));
+    if (!names.length) return [];
+    const rows = this.db
+      .prepare(
+        `select j.*, a.stage as stage, a.applied_at as applied_at,
+           (select max(e.at) from stage_events e where e.job_id = j.id and e.stage = 'rejected') as rejected_at
+         from jobs j left join applications a on a.job_id = j.id where j.company in (${names.map(() => "?").join(", ")})`,
+      )
+      .all(...names) as Row[];
+    return rows.map((r) => ({ job: toRecord(r), appliedAt: (r.applied_at as string | null) ?? null, rejectedAt: (r.rejected_at as string | null) ?? null }));
+  }
+
+  /** When each listing was first read: the earliest first-seen time among its jobs. */
+  listingSince(): Map<string, string> {
+    const rows = this.db.prepare("select listing_key, min(first_seen) as since from jobs where listing_key is not null group by listing_key").all() as Row[];
+    return new Map(rows.map((r) => [String(r.listing_key), String(r.since)]));
   }
 
   /** Tracked applications (not saved or dismissed) as employer key and dedupe key, for the inbox marker. */
