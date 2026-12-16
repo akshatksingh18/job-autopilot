@@ -54,7 +54,7 @@ form filler. Everything else it does is in [features.md](features.md).
   holds the contact details (name, email, phone, location, country, LinkedIn, GitHub, website),
   education (school, degree, field of study), current company and title, earliest start date,
   notice period and the "authorised to work today" answer, all used only for form filling (years of
-  experience and degree also feed the score).
+  experience, degree and the location's US state also feed the score).
 - **Form filler (browser extension, review before submit):** an unpacked Chrome or Edge extension
   in `extension/` adds a **Fill from Job Autopilot** button to Greenhouse, Lever and Ashby
   application pages. Pressing it fills empty fields only, highlights each one, and lists the

@@ -140,7 +140,7 @@ export function percentile(sorted: number[], p: number): number {
   return Math.round(sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (i - lo));
 }
 
-const STATES: Record<string, string> = {
+export const STATES: Record<string, string> = {
   alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", california: "CA", colorado: "CO", connecticut: "CT", delaware: "DE",
   "district of columbia": "DC", florida: "FL", georgia: "GA", hawaii: "HI", idaho: "ID", illinois: "IL", indiana: "IN", iowa: "IA",
   kansas: "KS", kentucky: "KY", louisiana: "LA", maine: "ME", maryland: "MD", massachusetts: "MA", michigan: "MI", minnesota: "MN",
@@ -150,7 +150,7 @@ const STATES: Record<string, string> = {
   vermont: "VT", virginia: "VA", washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY", "puerto rico": "PR",
 };
 const CODES = new Set(Object.values(STATES));
-const CITIES: Record<string, string> = {
+export const CITIES: Record<string, string> = {
   "san francisco": "CA", "new york city": "NY", nyc: "NY", seattle: "WA", boston: "MA", austin: "TX", "los angeles": "CA",
   "mountain view": "CA", "palo alto": "CA", "menlo park": "CA", sunnyvale: "CA", "san jose": "CA", chicago: "IL", atlanta: "GA",
   denver: "CO", "washington dc": "DC", "washington d.c.": "DC", pittsburgh: "PA", redmond: "WA", bellevue: "WA",

@@ -13,6 +13,7 @@ import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
 import { DEGREE_NAMES, findDegree, findOfficeDays, findRelocation } from "../core/requirements.ts";
+import { findResidency, residencyPlaces } from "../core/residency.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
 import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
 import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
@@ -208,15 +209,17 @@ function typeFacts(job: JobRecord): Raw {
     ${payWarnings(job).map((w) => html`<dt>Pay warning</dt><dd>${PAY_WARNING_NAMES[w.kind]}${quote(w.quote)}</dd>`)}`;
 }
 
-/** The degree, office days and relocation the posting states, each with its words. */
+/** The degree, office days, relocation and places to live the posting states, each with its words. */
 function requirementFacts(job: JobRecord): Raw {
   const degree = findDegree(job.description);
   const office = findOfficeDays(job.description);
   const move = findRelocation(job.description);
+  const live = findResidency(job.description);
   const quote = (text: string) => html`<div class="muted small">“${text}”</div>`;
   return html`${degree ? html`<dt>Degree</dt><dd>${DEGREE_NAMES[degree.level]} ${degree.required ? "required" : "preferred"}${degree.orExperience ? ", or equivalent experience" : ""}${quote(degree.quote)}</dd>` : ""}
     ${office ? html`<dt>In the office</dt><dd>${office.days} day${office.days === 1 ? "" : "s"} a week or more${quote(office.quote)}</dd>` : ""}
-    ${move ? html`<dt>Relocation</dt><dd>${move.offered ? "Offered" : "Not offered"}${quote(move.quote)}</dd>` : ""}`;
+    ${move ? html`<dt>Relocation</dt><dd>${move.offered ? "Offered" : "Not offered"}${quote(move.quote)}</dd>` : ""}
+    ${live ? html`<dt>Where you can live</dt><dd>${live.complete ? residencyPlaces(live) : "Limited, see the wording"}${live.relocatable ? ", or willing to move there" : ""}${quote(live.quote)}</dd>` : ""}`;
 }
 
 function appliedBadge(n: number): Raw | string {
@@ -295,6 +298,12 @@ ${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${
   return layout(ctx, "Inbox", body);
 }
 
+/** The stories that bear on an upcoming interview's posting, under its row. */
+function toldFor(jobId: number, toTell: Map<number, Story[]>): Raw | string {
+  const stories = toTell.get(jobId);
+  return stories?.length ? html`<tr><td></td><td colspan="2" class="small muted">Stories to tell: ${stories.map((s, n) => html`${n ? ", " : ""}<a href="/materials#story-${s.id}">${s.title}</a>`)}</td></tr>` : "";
+}
+
 /** Follow-up and snooze buttons for an application row on Today. */
 function quietActions(ctx: PageContext, jobId: number, stage: string): Raw {
   return html`${canFollowUp(stage) ? html`<form method="post" action="/job/${jobId}/followed-up" class="inline">${csrfField(ctx)}<button class="small">I followed up</button></form> ` : ""}<form method="post" action="/job/${jobId}/snooze" class="inline">${csrfField(ctx)}<span class="muted small">Snooze</span> ${[3, 7, 14].map((n) => html`<button name="days" value="${n}" class="small ghost">${n}d</button> `)}</form>`;
@@ -303,7 +312,7 @@ function quietActions(ctx: PageContext, jobId: number, stage: string): Raw {
 const companyLink = (name: string) => html`<a href="/company?${new URLSearchParams({ name }).toString()}">${name}</a>`;
 const findBoard = (name: string) => html`<a class="small" href="/sources?${new URLSearchParams({ discover: name }).toString()}">Find board</a>`;
 
-export function todayPage(ctx: PageContext, d: Digest, days: number, senderName?: string): string {
+export function todayPage(ctx: PageContext, d: Digest, days: number, senderName?: string, toTell: Map<number, Story[]> = new Map()): string {
   const choices: [number, string][] = [
     [1, "Past day"],
     [3, "Past 3 days"],
@@ -336,7 +345,7 @@ ${d.awaitingOutcome.length ? html`<section class="panel"><h2>Interview outcomes 
   <table class="list compact">${d.awaitingOutcome.map((i) => html`<tr><td class="nowrap">${whenLabel(i)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}</td><td class="nowrap"><a href="/job/${i.jobId}#interviews" class="small">Record</a>${i.kind === "assessment" ? "" : html` · <a href="/job/${i.jobId}#prep" class="small">Thank-you note</a>`}</td></tr>`)}</table>
   <p class="muted small">A short thank-you note the same day is still worth sending; the app never sends it for you.</p></section>` : ""}
 ${d.interviewsSoon.length ? html`<section class="panel"><h2>Interviews this week <span class="count">${d.interviewsSoon.length}</span></h2>
-  <table class="list compact">${d.interviewsSoon.map((i) => html`<tr><td class="nowrap">${whenLabel(i)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}${i.withWhom ? ` · ${i.withWhom}` : ""}${d.overlapping.has(i.id) ? html` <span class="badge bad">overlaps another</span>` : ""}</td></tr>`)}</table></section>` : ""}
+  <table class="list compact">${d.interviewsSoon.map((i) => html`<tr><td class="nowrap">${whenLabel(i)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}${i.withWhom ? ` · ${i.withWhom}` : ""}${d.overlapping.has(i.id) ? html` <span class="badge bad">overlaps another</span>` : ""}</td></tr>${toldFor(i.jobId, toTell)}`)}</table></section>` : ""}
 ${d.changed.length ? html`<section class="panel"><h2>Changed since you applied <span class="count">${d.changed.length}</span></h2>
   <table class="list compact">${d.changed.map((c) => html`<tr><td>${jobLink(c.jobId, c.title, c.company)}<div class="muted small">${c.summary}</div></td><td class="muted nowrap">${STAGE_LABELS[c.stage]}</td><td class="nowrap"><a href="/job/${c.jobId}#changed" class="small">What changed</a> ${seenForm(ctx, c.jobId, c.signature, "/today")}</td></tr>`)}</table></section>` : ""}
 ${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span class="count">${d.followUpsDue.length}</span></h2>
@@ -1293,7 +1302,7 @@ function specFields(spec: SearchSpec): Raw {
     <label>Min posted pay (USD a year) <input type="number" min="0" step="1000" name="minPay" value="${spec.minPay ?? ""}" placeholder="unstated pay still shows"></label>
     <label>Most office days a week <input type="number" min="0" max="5" name="maxOfficeDays" value="${spec.maxOfficeDays ?? ""}" placeholder="any"></label>
   </div>
-  <label class="check"><input type="checkbox" name="hideMismatch" ${raw(spec.hideMismatch ? "checked" : "")}> Hide hard mismatches (level, years, degree, country or remote)</label>
+  <label class="check"><input type="checkbox" name="hideMismatch" ${raw(spec.hideMismatch ? "checked" : "")}> Hide hard mismatches (level, years, degree, country, where you live or remote)</label>
   <label class="check"><input type="checkbox" name="remoteOnly" ${raw(spec.remoteOnly ? "checked" : "")}> Remote only</label>
   <label class="check"><input type="checkbox" name="hideBlocked" ${raw(spec.hideBlocked ? "checked" : "")}> Hide jobs blocked by work authorisation</label>
   <label class="check"><input type="checkbox" name="sponsorEvidence" ${raw(spec.sponsorEvidence ? "checked" : "")}> Only jobs with sponsorship evidence (posting says so, or recent H-1B approvals for new hires)</label>

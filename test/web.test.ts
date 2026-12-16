@@ -878,7 +878,7 @@ test("the job page quotes the degree, office days and relocation a posting state
   store.upsertListing({
     listingKey: "greenhouse:initech",
     complete: true,
-    jobs: [raw({ externalId: "req", company: "Initech", locationText: "Austin, TX", descriptionText: "PhD preferred. 3 days a week in our Austin office. No relocation is offered." })],
+    jobs: [raw({ externalId: "req", company: "Initech", locationText: "Austin, TX", descriptionText: "PhD preferred. 3 days a week in our Austin office. No relocation is offered. You must reside in Texas." })],
   });
   store.rescoreAll(PROFILE);
   const job = store.listJobs({ includeInactive: true }).find((j) => j.company === "Initech");
@@ -886,6 +886,7 @@ test("the job page quotes the degree, office days and relocation a posting state
   const body = await (await fetch(`${base}/job/${job!.id}`)).text();
   assert.match(body, /<dt>Degree<\/dt><dd>PhD preferred/);
   assert.match(body, /<dt>In the office<\/dt><dd>3 days a week or more/);
+  assert.match(body, /<dt>Where you can live<\/dt><dd>TX/);
   assert.match(body, /<dt>Relocation<\/dt><dd>Not offered/);
   assert.match(body, /Outside your preferred cities, and the posting says/);
 });
@@ -939,6 +940,11 @@ test("interview stories are kept on Materials and matched on the job page and In
   assert.match(page, new RegExp(`Story: <a href="/materials#story-${id}">Settled a disagreement`));
   assert.match(page, /Stories to tell \(/);
   assert.match(await (await fetch(`${base}/insights`)).text(), new RegExp(`/materials#story-${id}`));
+  const d = new Date(Date.now() + 86_400_000);
+  const [python] = store.listJobs({ text: "ML Engineer", includeInactive: true });
+  const soon = store.addInterview(python!.id, { at: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T10:00`, minutes: 45, kind: "technical", withWhom: "", location: "", notes: "" });
+  assert.match(await (await fetch(`${base}/today`)).text(), new RegExp(`Stories to tell: <a href="/materials#story-${id}">Settled a disagreement`));
+  store.removeInterview(python!.id, soon);
   assert.equal((await post("/materials/story", { csrf, id: String(id), delete: "1" }, { origin: base })).status, 303);
   assert.equal(store.stories().length, 0);
   store.removeInterview(job!.id, iv);

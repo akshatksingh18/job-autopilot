@@ -40,7 +40,7 @@ import { computeInsights } from "../core/insights.ts";
 import { sourceYields, type WatchedSource } from "../core/sourceyield.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
 import { askedBefore, parseQuestions, questionBank } from "../core/debrief.ts";
-import { MAX_STORIES, storiesForJob, storiesText, storyInput } from "../core/stories.ts";
+import { MAX_STORIES, storiesForJob, storiesText, storyInput, type Story } from "../core/stories.ts";
 import { endings, isRejectionReason, readRejection } from "../core/outcomes.ts";
 import { aliasFor } from "../db/store.ts";
 import { companyKeys, companyView } from "../core/company.ts";
@@ -184,6 +184,17 @@ export function createApp(state: AppState): App {
   let h1bBusy = false;
   const kitBusy = new Set<number>();
   const staticCache = new Map<string, string>();
+
+  /** Up to three stories for each job with an interview ahead, by job id. */
+  const storiesAhead = (digest: Digest): Map<number, Story[]> => {
+    const stories = state.store.stories();
+    return new Map(
+      digest.interviewsSoon.flatMap((i): [number, Story[]][] => {
+        const job = stories.length && i.kind !== "assessment" ? state.store.getJob(i.jobId) : undefined;
+        return job ? [[i.jobId, storiesForJob(stories, job, state.profile).matches.slice(0, 3).map((m) => m.story)]] : [];
+      }),
+    );
+  };
 
   const refreshNow = async (): Promise<RefreshSummary | undefined> => {
     if (refreshing) return refreshing;
@@ -1050,7 +1061,8 @@ export function createApp(state: AppState): App {
       fn: ({ res, url }) => {
         const days = [1, 3, 7].includes(Number(url.searchParams.get("days"))) ? Number(url.searchParams.get("days")) : 1;
         const since = new Date(Date.now() - days * 86_400_000).toISOString();
-        send(res, 200, todayPage(page("today"), digestFrom(state.store, state.config, since), days, senderName()));
+        const digest = digestFrom(state.store, state.config, since);
+        send(res, 200, todayPage(page("today"), digest, days, senderName(), storiesAhead(digest)));
       },
     },
     {

@@ -46,7 +46,7 @@ export const wasSent = (a: Tracked | undefined): boolean => !!a && (a.appliedAt 
 const on = (at: string | null) => (at ? ` on ${dayOf(at)}` : "");
 
 /** Score flags that are reasons to think twice on their own. */
-const CAUTION_FLAG = /^(Asks \d|Avoid: |Pay below your minimum|Filed wages below your minimum|Clearance required|Requires a )/;
+const CAUTION_FLAG = /^(Asks \d|Avoid: |Pay below your minimum|Filed wages below your minimum|Clearance required|Requires a |Remote only from )/;
 
 const ORDER: Record<CheckLevel, number> = { stop: 0, warn: 1, tip: 2 };
 

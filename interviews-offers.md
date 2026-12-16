@@ -35,7 +35,7 @@ What the app does once an application gets a reply. The rest of the feature set 
   deadlines, trade-offs, learning, working across teams, feedback, proudest work). Materials names
   the profile skills each shows, the themes with no story and any story without a number. A job's
   page lists the stories that show a skill the posting names or a theme it stresses, and what none
-  of them shows. Beside each earlier question there and on Insights are up to two stories that
+  of them shows; Today lists up to three of those stories under each interview ahead. Beside each earlier question there and on Insights are up to two stories that
   answer it: a shared theme read from the question's words, or two telling words in common. A
   [prep brief](applying.md) may quote them.
 - **What to say about pay (no Claude):** until there is an offer, the job page suggests a base to

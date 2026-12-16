@@ -72,7 +72,8 @@ signing in to job sites for the user, and solving captchas.
   earns at most 5 unless a target title names it. A long skill list reaches full skill points at
   half its weight, since a posting names only a handful of tools. Hard mismatches cap the total
   and show as a "Hard mismatch" line: two or more levels off target, a years ask three or more
-  above the profile's, a required degree above the profile's, no wage (above), onsite outside the chosen countries, or not remote when remote-only. Jobs that
+  above the profile's, a required degree above the profile's, a remote job limited to places you do not
+  live, no wage (above), onsite outside the chosen countries, or not remote when remote-only. Jobs that
   need sponsorship the posting rules out are marked blocked and hidden by default. Once Claude
   has read a job's requirements, the skills part counts the posting's own must-have skills (75%)
   and nice-to-have skills (25%) that the profile or master resume covers, and names the missing
@@ -91,7 +92,8 @@ signing in to job sites for the user, and solving captchas.
 ## Working the search
 
 - **Today page (daily digest):** what needs attention, for the past day, three days or week:
-  offer deadlines in the coming week, interviews from today to a week ahead, past interviews from
+  offer deadlines in the coming week, interviews from today to a week ahead (with the
+  [stories](interviews-offers.md) that fit each), past interviews from
   the last two weeks with no outcome yet (with a reminder that a thank-you note is the user's to
   send), follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), older
   untriaged matches whose stated deadline is within 7 days (whatever the window, with the same

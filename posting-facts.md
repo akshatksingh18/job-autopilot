@@ -16,6 +16,13 @@ unusual phrasing is missed rather than guessed.
   offered; a refusal is a before-you-apply tip for a job that is not remote and not in a preferred
   city. A required degree above the profile's, with no experience alternative, caps the score.
   Sentences about colleagues, recruiting students or needing no degree are ignored.
+- **Where you must live:** US states, cities, metro areas or time zones a posting says you must
+  reside, be based or work remotely within are shown on the job page with its words. A remote job
+  that leaves out both the home state (from the Profile location) and every preferred location is
+  flagged "Remote only from ...", capped as a hard mismatch and raised before applying. Nothing is
+  judged when a listed place is not recognised, when moving there is accepted, or when the Profile
+  location names no US state. Split states count in each of their zones. Preferences ("Pacific
+  preferred"), where a team sits and where data must reside are ignored.
 - **Job type and pay warnings:** contract (including freelance), temporary or fixed-term, part-time
   and internship are read from the source's employment field, the title and sentences describing
   this job, with contract-to-hire noted and "Contract Manager"-style titles ignored. Contract,
