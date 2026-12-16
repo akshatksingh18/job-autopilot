@@ -553,6 +553,13 @@ test("an offer is recorded from the job page, moves the stage and shows on Pipel
   await post(`/job/${job.id}/offer`, { csrf, base: "150k", bonus: "10k", signOn: "5k", deadline: "2030-01-01", notes: "<i>hybrid</i>" }, { origin: base });
   assert.equal(store.offer(job.id)?.base, 150000);
   assert.equal(store.application(job.id)?.stage, "offer");
+  const deciding = await (await fetch(`${base}/pipeline`)).text();
+  assert.match(deciding, /Before your offer deadline/);
+  assert.match(deciding, /Note asking for more time/);
+  await post(`/job/${job.id}/decision`, { csrf, kind: "asked" }, { origin: base });
+  await post(`/job/${job.id}/decision`, { csrf, kind: "asked" }, { origin: base });
+  assert.equal(store.applicationHistories().find((h) => h.jobId === job.id)!.events.filter((e) => e.note?.startsWith("Asked for more time")).length, 1);
+  assert.match(await (await fetch(`${base}/pipeline`)).text(), /Noted \d{4}-\d{2}-\d{2}/);
   const page = await (await fetch(`${base}/job/${job.id}`)).text();
   assert.match(page, /<dt>First year<\/dt><dd><b>\$165,000<\/b>/);
   assert.match(page, /&lt;i&gt;hybrid/);

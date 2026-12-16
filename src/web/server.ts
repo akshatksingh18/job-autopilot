@@ -2,6 +2,8 @@
 // token on every POST, and renders posting text as escaped text, never as HTML.
 
 import { closeout } from "../core/closeout.ts";
+import { askedNote, decision, toldNote } from "../core/decision.ts";
+import type { AppHistory } from "../core/insights.ts";
 import { isReferralAsk, parseContactsAny, referralAskNote } from "../core/contacts.ts";
 import { preApplyChecks, type Check } from "../core/preapply.ts";
 import { addDays, dayOf, localDay } from "../core/day.ts";
@@ -430,6 +432,9 @@ export function createApp(state: AppState): App {
       .map((h) => ({ jobId: h.jobId, title: h.title, company: h.company, stage: h.stage }));
   const scheduledNote = (i: InterviewInput) =>
     `${INTERVIEW_KINDS[i.kind]}${i.kind === "assessment" ? " due" : " interview scheduled for"} ${i.at.replace("T", " ")}.`;
+
+  /** Open offers with a decision date, and what else is still running. */
+  const currentDecision = (histories: AppHistory[]) => decision(state.store.offers(), histories, state.store.allInterviews(), localDay());
 
   /** Free times to offer and overlapping rounds, from every recorded interview. */
   const scheduleFor = (query: URLSearchParams) => {
@@ -1063,6 +1068,19 @@ export function createApp(state: AppState): App {
     },
     {
       method: "POST",
+      re: /^\/job\/(\d+)\/decision$/,
+      fn: ({ res, form }, m) => {
+        const id = Number(m[1]);
+        const d = currentDecision(state.store.applicationHistories());
+        const own = form.get("kind") === "asked" ? d?.offers.find((x) => x.offer.jobId === id) : undefined;
+        const other = form.get("kind") === "told" ? d?.others.find((r) => r.history.jobId === id) : undefined;
+        const note = own && !own.askedAt ? askedNote(own.offer.deadline!, own.until) : other && !other.toldAt ? toldNote(d!.deadline) : undefined;
+        flash = note && state.store.addNote(id, note) ? "Noted on the timeline." : "Nothing was noted.";
+        redirect(res, "/pipeline#decide");
+      },
+    },
+    {
+      method: "POST",
       re: /^\/job\/(\d+)\/followed-up$/,
       fn: ({ res }, m) => {
         const days = state.config.followUpDays || 7;
@@ -1213,8 +1231,10 @@ export function createApp(state: AppState): App {
           return job ? (payBenchmark(job, state.store.lcaGroups(job.company, state.config.employerAliases)) ?? null) : undefined;
         };
         const offers = state.store.offers().map((o) => ({ offer: o, pay: pay(o) }));
-        const closing = closeout(state.store.applicationHistories());
-        send(res, 200, pipelinePage(page("pipeline"), byStage, due, offers, closing, senderName()));
+        const histories = state.store.applicationHistories();
+        const closing = closeout(histories);
+        const deciding = { decision: currentDecision(histories), contacts: new Map(histories.flatMap((h) => (h.contactName ? [[h.jobId, h.contactName] as const] : []))) };
+        send(res, 200, pipelinePage(page("pipeline"), byStage, due, offers, closing, senderName(), deciding));
       },
     },
     {

@@ -3,6 +3,7 @@
 import { END_STAGES, REJECTION_REASONS, daysToRejection, reachedBeforeEnd, type Endings, type Rejection } from "../core/outcomes.ts";
 import { canFollowUp, followUpDraft } from "../core/cadence.ts";
 import { WITHDRAWN_NOTE, withdrawalDraft, type Closeout } from "../core/closeout.ts";
+import { extensionDraft, speedUpDraft, type Decision } from "../core/decision.ts";
 import { referralNote, type Connection } from "../core/contacts.ts";
 import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applications.ts";
 import type { ImportOutcome } from "../db/store.ts";
@@ -39,7 +40,7 @@ import type { AnswerBankEntry, AnswersDraft, CoverDraft, KitKind, NegotiateDraft
 import type { ResumeVersion, SentRecord, StoredKit } from "../db/store.ts";
 import { LCA_PAGE } from "../sources/lca.ts";
 import type { AiConfig } from "../ai/claude.ts";
-import { digestEmpty, type Digest } from "../core/digest.ts";
+import { racingText, digestEmpty, type Digest } from "../core/digest.ts";
 import { problemText, type BoardProblem } from "../core/boardhealth.ts";
 import { BUFFER_MINUTES, clockValue, type AvailabilityOptions } from "../core/availability.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, theirTime, whenLabel, type Interview, type UpcomingInterview } from "../core/interviews.ts";
@@ -406,6 +407,7 @@ ${d.closeout ? html`<section class="panel"><h2>Close out your other applications
   <p>You accepted ${jobLink(d.closeout.accepted.jobId, d.closeout.accepted.title, d.closeout.accepted.company)}. <a href="/pipeline#closeout">Withdraw from the rest on Pipeline</a>.</p></section>` : ""}
 ${d.offerDeadlines.length ? html`<section class="panel"><h2>Offer deadlines <span class="count">${d.offerDeadlines.length}</span></h2>
   <table class="list compact">${d.offerDeadlines.map((o) => html`<tr><td class="nowrap">${o.deadline}</td><td>${jobLink(o.jobId, o.title, o.company)}</td><td class="muted nowrap">${usd(o.base)} base</td></tr>`)}</table>
+  ${d.racing ? html`<p class="small">${racingText(d.racing)} <a href="/pipeline#decide">Ask for more time or tell them</a>.</p>` : ""}
   <p class="muted small"><a href="/pipeline">Compare offers on Pipeline</a>.</p></section>` : ""}
 ${d.awaitingOutcome.length ? html`<section class="panel"><h2>Interview outcomes to record <span class="count">${d.awaitingOutcome.length}</span></h2>
   <table class="list compact">${d.awaitingOutcome.map((i) => html`<tr><td class="nowrap">${whenLabel(i)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}</td><td class="nowrap"><a href="/job/${i.jobId}#interviews" class="small">Record</a>${i.kind === "assessment" ? "" : html` · <a href="/job/${i.jobId}#prep" class="small">Thank-you note</a>`}</td></tr>`)}</table>
@@ -576,6 +578,7 @@ function offerSection(ctx: PageContext, d: JobData): Raw | string {
           ${o.startDate ? html`<dt>Start</dt><dd>${o.startDate}</dd>` : ""}
           ${o.deadline ? html`<dt>Decide by</dt><dd>${o.deadline}</dd>` : ""}
         </dl>
+        ${d.application?.stage === "offer" && o.deadline && daysUntil(o.deadline, localDay()) >= 0 ? html`<p class="small"><a href="/pipeline#decide">Ask for more time, or tell others you are waiting on</a></p>` : ""}
         ${offerChecks(o, d.pay).map((c) => html`<p class="small ${c.tone === "warn" ? "warn" : "muted"}">${c.text}</p>`)}
         ${o.notes ? html`<p class="muted small">${o.notes}</p>` : ""}
         ${negotiateBlock(ctx, d)}
@@ -1441,6 +1444,35 @@ function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undef
   <p class="muted small">Usual year is base, bonus and equity; first year adds one-time payments. Filed wages are the employer's certified LCA filings for similar titles.</p></section>`;
 }
 
+const daysLeft = (n: number) => (n === 0 ? "today" : `in ${n} day${n === 1 ? "" : "s"}`);
+
+/** A button that puts a note on the timeline once the user has sent it, or the day it was noted. */
+function sentControl(ctx: PageContext, jobId: number, kind: "asked" | "told", at: string | undefined): Raw {
+  return at
+    ? html`<span class="muted small">Noted ${dayOf(at)}</span>`
+    : html`<form method="post" action="/job/${jobId}/decision" class="inline">${csrfField(ctx)}<input type="hidden" name="kind" value="${kind}"><button class="small">I sent it</button></form>`;
+}
+
+/** An offer waiting for an answer: asking for more time, and telling the others still deciding. */
+function decisionPanel(ctx: PageContext, d: Decision | undefined, contacts: Map<number, string>, senderName?: string): Raw | string {
+  if (!d) return "";
+  return html`<section class="panel" id="decide"><h2>Before your offer deadline</h2>
+  <p>Your nearest decision date is <b>${d.deadline}</b> (${daysLeft(d.days)}).</p>
+  <table class="list compact">${d.offers.map((x) => html`<tr><td><a href="/job/${x.offer.jobId}#offer">${x.offer.title}</a> <span class="muted">· ${x.offer.company}</span>
+    <div class="muted small">Ask for until ${x.until}: ${x.reason}.</div>
+    <details><summary class="small">Note asking for more time</summary><textarea readonly rows="12">${extensionDraft(x.offer, x.until, contacts.get(x.offer.jobId), senderName)}</textarea></details></td>
+    <td class="muted nowrap">${x.offer.deadline}</td><td class="nowrap">${sentControl(ctx, x.offer.jobId, "asked", x.askedAt)}</td></tr>`)}</table>
+  ${d.others.length
+    ? html`<p class="small"><b>Still under way</b></p>
+  <table class="list compact">${d.others.map((r) => html`<tr><td><a href="/job/${r.history.jobId}">${r.history.title}</a> <span class="muted">· ${r.history.company}</span>
+    ${r.next ? html`<div class="small ${r.late ? "warn" : "muted"}">${INTERVIEW_KINDS[r.next.kind]}, ${whenLabel(r.next)}${r.late ? "; a booked round falls after your decision date" : ""}</div>` : html`<div class="muted small">No round booked</div>`}
+    <details><summary class="small">Note about your timing</summary><textarea readonly rows="12">${speedUpDraft(r.history, d.deadline, senderName)}</textarea></details></td>
+    <td class="muted nowrap">${STAGE_LABELS[r.history.stage]}</td><td class="nowrap">${sentControl(ctx, r.history.jobId, "told", r.toldAt)}</td></tr>`)}</table>`
+    : html`<p class="muted small">No other application is at screening or interviewing.</p>`}
+  ${d.unanswered ? html`<p class="muted small">${d.unanswered} sent application${d.unanswered === 1 ? " has" : "s have"} had no answer and ${d.unanswered === 1 ? "is" : "are"} unlikely to finish in time.</p>` : ""}
+  <p class="muted small">Copy a note, send it yourself, then press "I sent it" to keep it on the timeline. The app never sends anything for you.</p></section>`;
+}
+
 /** The applications still live after an acceptance, each with a note to send and a button to record it. */
 function closeoutPanel(ctx: PageContext, c: Closeout | undefined, senderName?: string): Raw | string {
   if (!c) return "";
@@ -1547,10 +1579,12 @@ export function pipelinePage(
   offers: { offer: OfferRow; pay: PayBenchmark | null | undefined }[] = [],
   closing?: Closeout,
   senderName?: string,
+  deciding?: { decision: Decision | undefined; contacts: Map<number, string> },
 ): string {
   const closedStages: Stage[] = ["accepted", "rejected", "withdrawn", "ghosted"];
   const body = html`
 ${closeoutPanel(ctx, closing, senderName)}
+${decisionPanel(ctx, deciding?.decision, deciding?.contacts ?? new Map(), senderName)}
 ${offersPanel(offers)}
 <p class="muted small">Export: <a href="/export/follow-ups.ics">follow-up dates (.ics)</a> · <a href="/export/applications.csv">applications (.csv)</a> · <a href="/references">References</a></p>
 ${mailPanel(ctx)}

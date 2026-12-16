@@ -90,6 +90,16 @@ What the app does once an application gets a reply. The rest of the feature set 
   polite counter-offer email that may use only the offer, those figures and the user's stated
   priorities; other numbers, or a draft that leaves out the ask, are flagged. It needs no resume,
   never names another employer and is never sent by the app.
+- **Before an offer deadline (no Claude):** while an offer has a decision date from today on,
+  Pipeline lists, for each such offer, the date to ask for and why (5 days after the last booked
+  round of another process when that is later than the offer's date, else a week after it; a
+  weekend moves to Monday) with a note asking for more time. Beside them are the other
+  applications at screening or interviewing, those with a round booked first and a warning when
+  one falls after the decision date, each with a note saying you hold an offer and must answer by
+  the nearest date. Neither note names the other company or any figure. "I sent it" puts it on
+  the timeline once per decision date; a new date offers the notes again. Sent applications with
+  no answer are only counted. Today, the digest text and the job page point to it, and it gives
+  way to closing out once an offer is accepted.
 - **Closing out (no Claude):** once an application is marked accepted, Pipeline lists the others
   sent before then that are still applied, screening, interviewing or at offer, offers first, each
   with a note to copy that withdraws or declines without naming the accepted employer, and a

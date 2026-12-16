@@ -2,6 +2,7 @@
 // the server and CLI pass in the store's lists.
 
 import { closeout, type Closeout } from "./closeout.ts";
+import { decision } from "./decision.ts";
 import type { AppHistory } from "./insights.ts";
 import { computeInsights } from "./insights.ts";
 import type { JobRecord } from "./types.ts";
@@ -49,6 +50,8 @@ export interface Digest {
   week: { applied: number; goal: number; since: string };
   /** Open offers (stage Offer) whose decision deadline is from today to a week ahead, soonest first. */
   offerDeadlines: OfferRow[];
+  /** Other applications at screening or interviewing while an offer waits for an answer. */
+  racing: number;
   /** Interviews in the past two weeks with no outcome recorded, oldest first. */
   awaitingOutcome: UpcomingInterview[];
   /** Watched boards that keep failing or have listed nothing for weeks. */
@@ -125,11 +128,14 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
     offerDeadlines: input.offers
       .filter((o) => o.stage === "offer" && o.deadline !== null && daysUntil(o.deadline, input.today) >= 0 && daysUntil(o.deadline, input.today) <= 7)
       .sort((a, b) => (a.deadline! < b.deadline! ? -1 : a.deadline! > b.deadline! ? 1 : 0)),
+    racing: decision(input.offers, input.histories, input.interviews, input.today, now)?.others.length ?? 0,
     awaitingOutcome: input.awaiting,
     boards: input.boards ?? [],
     changed: input.changed ?? [],
   };
 }
+
+export const racingText = (n: number) => `${n} other process${n === 1 ? " is" : "es are"} still under way.`;
 
 export const digestEmpty = (d: Digest) =>
   !d.newMatches.length && !d.followUpsDue.length && !d.quiet.length && !d.stale.length && !d.closedTracked.length && !d.interviewsSoon.length &&
@@ -173,6 +179,7 @@ export function digestText(d: Digest): string {
   const section = (title: string, rows: string[]) => rows.length && out.push(`${title} (${rows.length})`, ...rows.slice(0, 15).map((r) => `  ${r}`), "");
   section("To withdraw after accepting an offer", (d.closeout?.others ?? []).map((h) => `${h.title} — ${h.company}  #${h.jobId}`));
   section("Offer deadlines", d.offerDeadlines.map((o) => `${o.deadline}  ${o.title} — ${o.company}  #${o.jobId}`));
+  if (d.offerDeadlines.length && d.racing) out.splice(-1, 0, `  ${racingText(d.racing)}`);
   section("Interviews this week", d.interviewsSoon.map((i) => `${whenLabel(i)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}${d.overlapping.has(i.id) ? "  (overlaps another)" : ""}`));
   section("Changed since you applied", d.changed.map((c) => `${c.title} — ${c.company}  #${c.jobId}: ${c.summary}`));
   section("Follow-ups due", d.followUpsDue.map((f) => `${f.date}  ${f.title} — ${f.company}  #${f.jobId}`));

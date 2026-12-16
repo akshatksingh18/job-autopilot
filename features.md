@@ -171,7 +171,8 @@ signing in to job sites for the user, and solving captchas.
 - **Calls, interviews, references, offers and rejections:** a one-screen call sheet for when an
   employer phones, a record of who is in touch and what they answered, updates read from a pasted employer email with fake-job warnings, online assessments and rounds with
   outcomes and the questions asked, stories to answer them with, free times to offer and overlap
-  warnings, a reference list, offer comparison, a reasoned counter, closing out other applications
+  warnings, a reference list, offer comparison, a reasoned counter, asking for time before an offer
+  deadline, closing out other applications
   after accepting, and why applications end; see
   [interviews-offers.md](interviews-offers.md).
 - **Companies and people:** referral contacts, your history with an employer, the Companies and

@@ -58,6 +58,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/preapply.ts` | The checks shown before applying (job page and fill pack), from the job, its own and related applications, company history and contacts; computed on request, nothing stored. |
 | `core/cadence.ts` | Quiet-application nudges by stage, days unchanged and follow-ups already recorded (applied jobs past `staleDays` are left to the ghosted list), and the follow-up note text. |
 | `core/closeout.ts` | Live applications to withdraw after a recent acceptance, and their notes. |
+| `core/decision.ts` | An offer's decision date against other live processes: the date to ask for, the two notes and their timeline markers. |
 | `core/muted.ts` | Hidden companies (by employer key and alias), applied to untriaged jobs only. |
 | `core/queue.ts` | Saved and started jobs still unapplied: waiting threshold, next step and order (a follow-up date ahead hides one). |
 | `core/snapshot.ts` | Compares the posting kept at applying with the job now (facts and added or removed sentences, ignoring case, punctuation and spacing; both sides enriched by the same rules) and signs each version so "Seen" holds until the next edit. |
