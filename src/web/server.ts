@@ -46,7 +46,8 @@ import { companyKeys, companyView } from "../core/company.ts";
 import { cleanQuestions, askedBy, openQuestions, pageKey, SHOWN_LIMIT } from "../core/formquestions.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
 import { parseStatedPay, payAdvice, rangeText } from "../core/salary.ts";
-import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, localStamp, parseInterview, stageAfterScheduling, type InterviewInput, type InterviewOutcome } from "../core/interviews.ts";
+import { availabilityOptions, availabilityText, clashes, freeTimes, zoneName } from "../core/availability.ts";
+import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, parseInterview, stageAfterScheduling, type InterviewInput, type InterviewOutcome } from "../core/interviews.ts";
 import { MAIL_STAGES, matchApplications, readMail } from "../core/mail.ts";
 import {
   companiesPage,
@@ -155,6 +156,7 @@ export function digestFrom(store: Store, config: Config, since: string, now = Da
       alertScore: config.alertScore,
       staleDays: config.staleDays,
       interviews: store.upcomingInterviews(localStamp(midnight), localStamp(new Date(midnight.getTime() + 8 * 86_400_000))),
+      clashes: clashes(store.allInterviews(), localStamp(new Date(now))),
       weeklyGoal: config.weeklyGoal,
       offers: store.offers(),
       awaiting: store.interviewsAwaiting(localStamp(new Date(midnight.getTime() - 14 * 86_400_000)), localStamp(new Date(now))),
@@ -395,6 +397,19 @@ export function createApp(state: AppState): App {
   const scheduledNote = (i: InterviewInput) =>
     `${INTERVIEW_KINDS[i.kind]}${i.kind === "assessment" ? " due" : " interview scheduled for"} ${i.at.replace("T", " ")}.`;
 
+  /** Free times to offer and overlapping rounds, from every recorded interview. */
+  const scheduleFor = (query: URLSearchParams) => {
+    const all = state.store.allInterviews();
+    const options = availabilityOptions(query);
+    const free = freeTimes(all, localDay(), options);
+    return {
+      options,
+      text: availabilityText(free, free[0] ? zoneName(free[0].day) : ""),
+      asked: query.has("days"),
+      clashes: clashes(all, localStamp(new Date())),
+    };
+  };
+
   const kitData = (job: JobRecord) => {
     const outputs = state.store.kitOutputs(job.id);
     const doc = resumeDoc();
@@ -471,7 +486,7 @@ export function createApp(state: AppState): App {
     {
       method: "GET",
       re: /^\/job\/(\d+)$/,
-      fn: ({ res }, m) => {
+      fn: ({ res, url }, m) => {
         const job = state.store.getJob(Number(m[1]));
         if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
         send(
@@ -488,6 +503,7 @@ export function createApp(state: AppState): App {
             alias: aliasFor(job.company, state.config.employerAliases),
             kit: kitData(job),
             interviews: state.store.interviews(job.id),
+            schedule: scheduleFor(url.searchParams),
             asked: askedFor(job),
             offer: state.store.offer(job.id),
             rejection: state.store.rejections().get(job.id),
@@ -889,10 +905,11 @@ export function createApp(state: AppState): App {
           flash = parsed;
           return redirect(res, `/job/${job.id}#interviews`);
         }
-        state.store.addInterview(job.id, parsed);
+        const added = state.store.addInterview(job.id, parsed);
+        const over = clashes(state.store.allInterviews(), localStamp(new Date())).get(added) ?? [];
         const next = stageAfterScheduling(parsed.kind, state.store.application(job.id)?.stage);
         if (next) state.store.setStage(job.id, next, scheduledNote(parsed));
-        flash = `${parsed.kind === "assessment" ? "Assessment" : "Interview"} added${next ? ` and the job moved to ${next === "screening" ? "Screening" : "Interviewing"}` : ""}. It is in the calendar export on Pipeline.`;
+        flash = `${parsed.kind === "assessment" ? "Assessment" : "Interview"} added${next ? ` and the job moved to ${next === "screening" ? "Screening" : "Interviewing"}` : ""}. It is in the calendar export on Pipeline.${over.length ? ` Check the time: it overlaps with ${over.map((i) => `${i.company} (${interviewWhen(i.at)})`).join(", ")}.` : ""}`;
         redirect(res, `/job/${job.id}#interviews`);
       },
     },

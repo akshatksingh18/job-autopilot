@@ -509,6 +509,18 @@ test("interviews are added from the job page, move the stage forward, show on To
   await post(`/job/${job.id}/interviews/${id}`, { csrf, outcome: "passed" }, { origin: base });
   assert.equal(store.interviews(job.id)[0]?.outcome, "passed");
   assert.equal((await post(`/job/${job.id + 999}/interviews/${id}`, { csrf, action: "remove" }, { origin: base })).status, 404);
+  assert.match(page, /Times you can offer/);
+  assert.match(page, /I am available at these times/);
+  const narrow = await (await fetch(`${base}/job/${job.id}?days=2&from=13:00&to=15:00&minutes=30`)).text();
+  assert.match(narrow, /<details id="availability" open>/);
+  assert.match(narrow, /1:00 PM to 3:00 PM/);
+  await post(`/job/${job.id}/interviews/${id}`, { csrf, outcome: "" }, { origin: base });
+  await post(`/job/${job.id}/interviews`, { csrf, date, time: "10:15", kind: "technical" }, { origin: base });
+  const clash = await (await fetch(`${base}/job/${job.id}`)).text();
+  assert.match(clash, /it overlaps with /);
+  assert.match(clash, /class="warn small">Overlaps with /);
+  assert.match(await (await fetch(`${base}/today`)).text(), /overlaps another/);
+  await post(`/job/${job.id}/interviews/${store.interviews(job.id).find((i) => i.kind === "technical")!.id}`, { csrf, action: "remove" }, { origin: base });
   await post(`/job/${job.id}/interviews/${id}`, { csrf, action: "remove" }, { origin: base });
   assert.equal(store.interviews(job.id).length, 0);
   await post("/goal", { csrf, weeklyGoal: "3" }, { origin: base });

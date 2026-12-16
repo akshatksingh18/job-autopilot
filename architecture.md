@@ -54,6 +54,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/digest.ts` | The daily digest (edited postings, the unapplied queue, quiet applications, offer deadlines, interviews this week and outcomes to record, new matches, follow-ups due, closed saved jobs, likely ghosted, boards to check, weekly goal), its notice and text, its window and once-a-day rule. |
 | `core/boardhealth.ts` | Whether a watched board is failing or empty, from the streaks at the end of its fetch log (`Store.runStreak`), with the thresholds. |
 | `core/offers.ts` | Offer amounts and form validation, first-year and usual-year pay, the forward-only stage move, the check of a base salary against the employer's LCA filings, and the counter plan (anchors, ask, other asks) with the figures a counter-offer draft may use. |
+| `core/availability.ts` | Free times to offer around recorded interviews and overlapping rounds, computed per request. |
 | `core/interviews.ts` | Interview kinds and outcomes, form validation, the forward-only stage move, local time stamps and the Monday-start week. |
 | `sources/feeds.ts` | Remotive, Arbeitnow and HN parsers, with per-feed minimum intervals. |
 | `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log. |

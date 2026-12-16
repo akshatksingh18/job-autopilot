@@ -152,7 +152,8 @@ signing in to job sites for the user, and solving captchas.
   applications until marked "Seen". Reformatting is ignored. An application already sent when
   its posting was first kept is compared from that day, which the page states.
 - **Interviews, offers, negotiation and rejections:** updates read from a pasted employer email,
-  online assessments and rounds with outcomes and the questions asked, offer comparison, a
+  online assessments and rounds with outcomes and the questions asked, free times to offer and
+  overlap warnings, offer comparison, a
   reasoned counter and why applications end; see
   [interviews-offers.md](interviews-offers.md).
 - **Companies and people:** referral contacts, your history with an employer, the Companies and

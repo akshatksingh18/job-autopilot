@@ -31,7 +31,8 @@ import { LCA_PAGE } from "../sources/lca.ts";
 import type { AiConfig } from "../ai/claude.ts";
 import { digestEmpty, type Digest } from "../core/digest.ts";
 import { problemText, type BoardProblem } from "../core/boardhealth.ts";
-import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, whenLabel, type Interview } from "../core/interviews.ts";
+import { BUFFER_MINUTES, clockValue, type AvailabilityOptions } from "../core/availability.ts";
+import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, whenLabel, type Interview, type UpcomingInterview } from "../core/interviews.ts";
 import { MAIL_KINDS, type MailCandidate, type MailKind, type MailMatches, type MailReading } from "../core/mail.ts";
 import type { AskedBefore, AskedQuestion } from "../core/debrief.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
@@ -287,7 +288,7 @@ ${d.awaitingOutcome.length ? html`<section class="panel"><h2>Interview outcomes 
   <table class="list compact">${d.awaitingOutcome.map((i) => html`<tr><td class="nowrap">${whenLabel(i)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}</td><td class="nowrap"><a href="/job/${i.jobId}#interviews" class="small">Record</a>${i.kind === "assessment" ? "" : html` · <a href="/job/${i.jobId}#prep" class="small">Thank-you note</a>`}</td></tr>`)}</table>
   <p class="muted small">A short thank-you note the same day is still worth sending; the app never sends it for you.</p></section>` : ""}
 ${d.interviewsSoon.length ? html`<section class="panel"><h2>Interviews this week <span class="count">${d.interviewsSoon.length}</span></h2>
-  <table class="list compact">${d.interviewsSoon.map((i) => html`<tr><td class="nowrap">${whenLabel(i)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}${i.withWhom ? ` · ${i.withWhom}` : ""}</td></tr>`)}</table></section>` : ""}
+  <table class="list compact">${d.interviewsSoon.map((i) => html`<tr><td class="nowrap">${whenLabel(i)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}${i.withWhom ? ` · ${i.withWhom}` : ""}${d.overlapping.has(i.id) ? html` <span class="badge bad">overlaps another</span>` : ""}</td></tr>`)}</table></section>` : ""}
 ${d.changed.length ? html`<section class="panel"><h2>Changed since you applied <span class="count">${d.changed.length}</span></h2>
   <table class="list compact">${d.changed.map((c) => html`<tr><td>${jobLink(c.jobId, c.title, c.company)}<div class="muted small">${c.summary}</div></td><td class="muted nowrap">${STAGE_LABELS[c.stage]}</td><td class="nowrap"><a href="/job/${c.jobId}#changed" class="small">What changed</a> ${seenForm(ctx, c.jobId, c.signature, "/today")}</td></tr>`)}</table></section>` : ""}
 ${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span class="count">${d.followUpsDue.length}</span></h2>
@@ -331,6 +332,7 @@ export interface JobData {
   /** undefined: no LCA data loaded; null: loaded, no employer match. */
   pay: PayBenchmark | null | undefined;
   interviews: Interview[];
+  schedule: Schedule;
   asked: AskedBefore;
   offer: Offer | undefined;
   rejection: Rejection | undefined;
@@ -475,6 +477,26 @@ function askedBlock(d: JobData): Raw | string {
     ${kind ? askedList(`In other ${INTERVIEW_KINDS[kind].toLowerCase()} rounds`, sameKind) : ""}</details>`;
 }
 
+export interface Schedule {
+  options: AvailabilityOptions;
+  /** The times to paste into a reply; empty when every day listed is full. */
+  text: string;
+  /** The user changed the options, so the block opens. */
+  asked: boolean;
+  clashes: Map<number, UpcomingInterview[]>;
+}
+
+function availabilityBlock(jobId: number, s: Schedule): Raw {
+  const o = s.options;
+  return html`<details id="availability" ${raw(s.asked ? "open" : "")}><summary class="small">Times you can offer</summary>
+    <form method="get" action="/job/${jobId}#availability" class="stack">
+      <div class="row"><label>Weekdays <input type="number" name="days" value="${o.days}" min="1" max="15" class="narrow"></label><label>From <input type="time" name="from" value="${clockValue(o.from)}"></label><label>To <input type="time" name="to" value="${clockValue(o.to)}"></label><label>At least (minutes) <input type="number" name="minutes" value="${o.minutes}" min="15" max="480" class="narrow"></label><button class="small">Update</button></div>
+    </form>
+    ${s.text ? html`<textarea readonly rows="${s.text.split("\n").length + 1}">${s.text}</textarea>` : html`<p class="muted small">No gap that long on those days.</p>`}
+    <p class="muted small">From tomorrow, weekends left out, around the interviews recorded here with ${BUFFER_MINUTES} minutes to spare on each side. Your other calendar and holidays are not known, so read it before sending.</p>
+  </details>`;
+}
+
 function interviewsSection(ctx: PageContext, d: JobData): Raw {
   const j = d.job;
   const place = (loc: string) => (/^https?:\/\//i.test(loc) ? html`<a href="${safeUrl(loc)}" target="_blank" rel="noopener noreferrer">join link</a>` : loc);
@@ -483,6 +505,7 @@ function interviewsSection(ctx: PageContext, d: JobData): Raw {
       ? html`<ul class="people">${d.interviews.map(
           (i) => html`<li><b>${whenLabel(i)}</b> · ${INTERVIEW_KINDS[i.kind]} <span class="muted">(${i.minutes} min)</span>${i.withWhom ? html` · ${i.withWhom}` : ""}${i.location ? html` · ${place(i.location)}` : ""}
             ${i.notes ? html`<div class="muted small">${i.notes}</div>` : ""}
+            ${(d.schedule.clashes.get(i.id) ?? []).map((o) => html`<div class="warn small">Overlaps with <a href="/job/${o.jobId}#interviews">${o.title}</a> at ${o.company}, ${interviewWhen(o.at)}.</div>`)}
             <form method="post" action="/job/${j.id}/interviews/${i.id}" class="inline">${csrfField(ctx)}
               <select name="outcome" data-autosubmit><option value="">Outcome pending</option>${Object.entries(INTERVIEW_OUTCOMES).map(([v, l]) => html`<option value="${v}" ${raw(i.outcome === v ? "selected" : "")}>${l}</option>`)}</select>
               <noscript><button class="small">Save</button></noscript></form>
@@ -490,6 +513,7 @@ function interviewsSection(ctx: PageContext, d: JobData): Raw {
             ${askedForm(ctx, i)}</li>`,
         )}</ul>`
       : ""}
+    ${availabilityBlock(j.id, d.schedule)}
     ${askedBlock(d)}
     <details><summary class="small">Add an interview</summary>
       <form method="post" action="/job/${j.id}/interviews" class="stack">${csrfField(ctx)}
@@ -1074,7 +1098,7 @@ export function mailPreviewPage(ctx: PageContext, message: string, r: MailReadin
   const body = html`<section class="panel">
   <h1>From their email</h1>
   <p>Read as: <b>${MAIL_KINDS[r.kind]}</b>${r.quote ? html` <span class="muted">“${r.quote}”</span>` : ""}</p>
-  ${r.kind === "interview" ? html`<p>Add the round with its date and time on ${job("interviews")}. Check the time zone the email uses.</p>` : ""}
+  ${r.kind === "interview" ? html`<p>Add the round with its date and time on ${job("interviews")}. Check the time zone the email uses. If they ask when you are free, ${suggested ? html`the same page lists <a href="/job/${suggested.jobId}#availability">times you can offer</a>` : "the same section lists times you can offer"}.</p>` : ""}
   ${r.kind === "offer" ? html`<p>Record the offer on ${job("offer")}.</p>` : ""}
   ${r.kind === "assessment" ? html`<p class="muted small">${r.due ? html`Due time taken from: “${r.due.quote}”. Check it, and the time zone the email uses.` : "No due date was found; enter it from the email."}</p>` : ""}
   ${m.named.length || m.others.length

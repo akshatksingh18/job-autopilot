@@ -42,6 +42,8 @@ export interface Digest {
   closedTracked: JobRecord[];
   /** Interviews from the start of today to a week ahead, soonest first. */
   interviewsSoon: UpcomingInterview[];
+  /** Ids of interviews booked over another one. */
+  overlapping: Set<number>;
   /** Applications since Monday against the weekly goal (0 = none). */
   week: { applied: number; goal: number; since: string };
   /** Open offers (stage Offer) whose decision deadline is from today to a week ahead, soonest first. */
@@ -65,6 +67,8 @@ export interface DigestInput {
   staleDays: number;
   /** Interviews from the start of today to a week ahead (the store filters by local time). */
   interviews: UpcomingInterview[];
+  /** Overlaps among all recorded interviews, by interview id. */
+  clashes?: Map<number, unknown> | undefined;
   weeklyGoal: number;
   offers: OfferRow[];
   /** Past interviews with no outcome (the store filters by local time). */
@@ -110,6 +114,7 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
     closedTracked: input.tracked.filter((j) => j.closedAt !== null && j.closedAt >= since && j.duplicateOf === null),
     // A finished assessment is no longer ahead, even before its due time.
     interviewsSoon: input.interviews.filter((i) => !(i.kind === "assessment" && i.outcome)),
+    overlapping: new Set(input.clashes?.keys()),
     week: weekProgress(input.histories, input.weeklyGoal, new Date(now)),
     offerDeadlines: input.offers
       .filter((o) => o.stage === "offer" && o.deadline !== null && daysUntil(o.deadline, input.today) >= 0 && daysUntil(o.deadline, input.today) <= 7)
@@ -143,7 +148,7 @@ export function digestNotice(d: Digest, url?: string): Notice | undefined {
   ].filter(Boolean);
   const lines = [
     ...d.offerDeadlines.slice(0, 1).map((o) => `Offer deadline ${o.deadline}: ${o.company}`),
-    ...d.interviewsSoon.slice(0, 2).map((i) => `${whenLabel(i)}: ${INTERVIEW_KINDS[i.kind]}, ${i.company}`),
+    ...d.interviewsSoon.slice(0, 2).map((i) => `${whenLabel(i)}: ${INTERVIEW_KINDS[i.kind]}, ${i.company}${d.overlapping.has(i.id) ? " (overlaps another)" : ""}`),
     ...d.changed.slice(0, 1).map((c) => `Posting changed: ${c.title} — ${c.company}`),
     ...d.closing.slice(0, 1).map((c) => `${deadlineLabel(c.days)}: ${c.job.title} — ${c.job.company}`),
     ...d.followUpsDue.slice(0, 2).map((f) => `Follow up: ${f.title} — ${f.company}`),
@@ -160,7 +165,7 @@ export function digestText(d: Digest): string {
   const out: string[] = [];
   const section = (title: string, rows: string[]) => rows.length && out.push(`${title} (${rows.length})`, ...rows.slice(0, 15).map((r) => `  ${r}`), "");
   section("Offer deadlines", d.offerDeadlines.map((o) => `${o.deadline}  ${o.title} — ${o.company}  #${o.jobId}`));
-  section("Interviews this week", d.interviewsSoon.map((i) => `${whenLabel(i)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}`));
+  section("Interviews this week", d.interviewsSoon.map((i) => `${whenLabel(i)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}${d.overlapping.has(i.id) ? "  (overlaps another)" : ""}`));
   section("Changed since you applied", d.changed.map((c) => `${c.title} — ${c.company}  #${c.jobId}: ${c.summary}`));
   section("Follow-ups due", d.followUpsDue.map((f) => `${f.date}  ${f.title} — ${f.company}  #${f.jobId}`));
   section("New matches", d.newMatches.map((j) => `${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company}  #${j.id}`));

@@ -19,6 +19,13 @@ What the app does once an application gets a reply. The rest of the feature set 
   Interviewing), never backwards. A video link shows as "join link". An assessment's time is when
   it is due: it shows as "due", leaves "this week" once given an outcome, and gets no thank-you
   note.
+- **Times to offer (no Claude):** the job page lists free times on the next weekdays from tomorrow
+  (five by default, 09:00 to 17:00, gaps of an hour or more; all editable) around the recorded
+  interviews with 15 minutes to spare on each side, as text to copy with the computer's time zone
+  named. Assessments and cancelled rounds do not block time. Other calendars and holidays are not
+  read, and nothing is saved or sent.
+- **Overlaps:** two upcoming rounds with no outcome booked over the same time are flagged on their
+  job pages, on Today, in the digest and when the second one is added. Back-to-back is fine.
 - **Questions asked:** after a round (not a cancelled one) the job page takes the questions the
   interviewers asked, one a line. A job's page then lists those asked earlier at the same employer
   (name or alias), and those asked elsewhere in the same kind of round as the next one scheduled.
