@@ -11,14 +11,15 @@ const SENIORITY_RULES: [RegExp, Level][] = [
   [word("principal|distinguished|fellow|l7"), "principal"],
   [word("staff|lead|architect|l6"), "staff"],
   [word("senior|sr|iii|iv|l5"), "senior"],
-  [word("junior|jr|entry|entry level|new grad|graduate|associate|i|l3|level 1"), "entry"],
+  [word("junior|jr|entry|entry level|early career|new grad|new college grad|graduate|associate|i|l3|level 1"), "entry"],
   [word("ii|mid|mid level|intermediate|l4|level 2"), "mid"],
 ];
 const MANAGER = word("manager|mgr");
 const NON_PEOPLE_MANAGER = word("product manager|program manager|project manager|account manager");
 
 export function inferSeniority(title: string): Level {
-  const t = normalizeText(title);
+  // "Member of Technical Staff" is a job family, not the staff level.
+  const t = normalizeText(title).replace(/\btechnical staff\b/g, " ");
   for (const [re, level] of SENIORITY_RULES.slice(0, 2)) if (re.test(t)) return level;
   if (MANAGER.test(t) && !NON_PEOPLE_MANAGER.test(t)) return "manager";
   for (const [re, level] of SENIORITY_RULES.slice(2)) if (re.test(t)) return level;
@@ -131,7 +132,7 @@ export function annualMid(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 3;
+export const ENRICH_VERSION = 4;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;

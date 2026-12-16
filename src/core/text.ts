@@ -96,6 +96,27 @@ export function containsAny(haystack: string, terms: readonly string[]): string 
   return terms.find((t) => containsTerm(haystack, t));
 }
 
+// "Member of technical staff" is a job family some employers use for engineers, not the staff level.
+const TITLE_SYNONYMS: [RegExp, string][] = [
+  [/\bsr\b/g, "senior"],
+  [/\bjr\b/g, "junior"],
+  [/\beng\b/g, "engineer"],
+  [/\bswe\b/g, "software engineer"],
+  [/\bsde\b/g, "software engineer"],
+  [/\bml\b/g, "machine learning"],
+  [/\bai\b/g, "artificial intelligence"],
+  [/\bfront end\b/g, "frontend"],
+  [/\bback end\b/g, "backend"],
+  [/\bfull stack\b/g, "fullstack"],
+];
+
+/** A title normalised with its abbreviations and spelling variants written one way, for comparing titles. */
+export function expandTitle(title: string): string {
+  let t = normalizeText(title);
+  for (const [re, rep] of TITLE_SYNONYMS) t = t.replace(re, rep);
+  return t;
+}
+
 /** Returns a short excerpt around the first match of `re` in `text`. */
 export function excerpt(text: string, re: RegExp, radius = 70): string | undefined {
   const m = re.exec(text);

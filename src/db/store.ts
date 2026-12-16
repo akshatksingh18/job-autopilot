@@ -489,12 +489,15 @@ export class Store {
   reenrichAll(): number {
     const rows = this.db.prepare("select * from jobs").all() as Row[];
     const upd = this.db.prepare(
-      "update jobs set remote = ?, workplace = ?, seniority = ?, min_years = ?, country = ?, visa = ?, salary = ? where id = ?",
+      "update jobs set remote = ?, workplace = ?, seniority = ?, min_years = ?, country = ?, visa = ?, salary = ?, dedupe_key = ? where id = ?",
     );
     this.tx(() => {
       for (const r of rows) {
-        const e = enrich(rowToRaw(r));
-        upd.run(e.remote ? 1 : 0, e.workplace ?? null, e.seniority, e.minYears ?? null, e.country, JSON.stringify(e.visa), e.salary ? JSON.stringify(e.salary) : null, Number(r.id));
+        const raw = rowToRaw(r);
+        const e = enrich(raw);
+        // Title spellings the duplicate key writes one way can change with the rules too.
+        const key = dedupeKey(raw.company, raw.title, raw.locationText, e.remote);
+        upd.run(e.remote ? 1 : 0, e.workplace ?? null, e.seniority, e.minYears ?? null, e.country, JSON.stringify(e.visa), e.salary ? JSON.stringify(e.salary) : null, key, Number(r.id));
       }
     });
     return rows.length;

@@ -85,7 +85,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   incremented `repost_count`; scoring flags it as a ghost-job signal.
 - **Enrichment is versioned.** Raw source fields (`source_workplace`, `source_salary`) are stored
   so that bumping `ENRICH_VERSION` re-derives every row on the next open. A rules fix therefore
-  reaches old jobs without refetching. Dedupe keys are not recomputed, so existing links stay.
+  reaches old jobs without refetching. Dedupe keys are recomputed with it, so a new title spelling
+  rule also matches old rows; existing duplicate and repost links stay.
 - **Scores are stored, not computed per view.** `rescoreAll` runs after each refresh and profile
   save, and the JSON breakdown is kept for the job page.
 - **Visa detection favours precision.** A false "blocked" would hide real options, so patterns

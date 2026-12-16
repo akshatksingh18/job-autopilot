@@ -52,8 +52,11 @@ signing in to job sites for the user, and solving captchas.
   field to set the company's USCIS name, which is saved to `employerAliases` and re-scores.
 - **Explainable fit score (0–100):** title, skills, seniority, location, freshness, salary and
   work authorisation, each with its points and a sentence of detail, minus avoid-keyword
-  penalties. Partial title credit comes from the words that name the work, not "engineer" or
-  "senior", and a title naming another function (sales, marketing, docs, recruiting and similar)
+  penalties. Titles are compared with abbreviations and spellings written one way (ML, SWE, Sr,
+  back-end). Partial title credit comes from the words that name the work, not "engineer" or
+  "senior"; sharing only a field such as AI or data with an engineering target earns half unless
+  the title is an engineering or research one; "Member of Technical Staff" counts as an engineering
+  title and not as staff level; and a title naming another function (sales, marketing, docs, recruiting and similar)
   earns at most 5 unless a target title names it. A long skill list reaches full skill points at
   half its weight, since a posting names only a handful of tools. Hard mismatches cap the total
   and show as a "Hard mismatch" line: two or more levels off target, a years ask three or more

@@ -2,11 +2,16 @@
 
 import type { JobRecord, Level, PayBenchmark, Profile, RequirementRead, ScorePart, ScoreResult, SponsorHistory, SponsorSnapshot } from "./types.ts";
 import { annualMid } from "./enrich.ts";
-import { containsTerm, normalizeText } from "./text.ts";
+import { containsTerm, expandTitle, normalizeText } from "./text.ts";
 
 const STOPWORDS = new Set(["and", "or", "the", "of", "for", "a", "an", "to", "in", "with", "&", "-"]);
 /** Title words that say nothing about the kind of work: "Docs Engineer" shares only these with "Backend Engineer". */
 const GENERIC_TITLE_WORDS = new Set(["engineer", "engineering", "developer", "development", "software", "senior", "sr", "junior", "jr", "lead", "staff", "principal", "associate", "i", "ii", "iii", "iv"]);
+/** Words naming a field rather than a job: "AI Policy Analyst" shares only these with "AI Engineer". */
+const AREA_WORDS = new Set(["artificial", "intelligence", "machine", "learning", "data"]);
+/** Words saying the job builds or researches things. */
+const BUILDER_WORDS = ["engineer", "engineering", "developer", "programmer", "software", "scientist", "researcher", "architect", "technical staff"];
+const namesBuilder = (title: string): boolean => BUILDER_WORDS.some((w) => containsTerm(title, w));
 /** Functions other than building software; a title naming one earns few title points unless a target names it. */
 const OTHER_FUNCTIONS = [
   "sales", "account executive", "account manager", "marketing", "recruiter", "recruiting", "talent", "designer", "counsel", "attorney",
@@ -30,35 +35,46 @@ function tokens(s: string): string[] {
 
 function titlePart(job: Scorable, profile: Profile): ScorePart {
   const max = 25;
-  const title = normalizeText(job.title);
+  const title = expandTitle(job.title);
+  const titleTokens = new Set(tokens(title));
   let best = 0;
-  let bestTarget = "";
+  let bestDetail = "No target title words";
   for (const target of profile.targetTitles) {
     if (!target.trim()) continue;
-    if (containsTerm(title, normalizeText(target))) {
+    const wanted = expandTitle(target);
+    if (containsTerm(title, wanted)) {
       best = max;
-      bestTarget = target;
+      bestDetail = `Title contains "${target}"`;
       break;
     }
-    const all = tokens(target);
+    const all = tokens(wanted);
     // Partial credit comes from the words that name the work, not from "engineer" or "senior".
     const tt = all.filter((t) => !GENERIC_TITLE_WORDS.has(t));
     const words = tt.length ? tt : all;
     if (!words.length) continue;
-    const titleTokens = new Set(tokens(job.title));
     const hit = words.filter((t) => titleTokens.has(t)).length;
-    const pts = Math.round((hit / words.length) * (max - 5));
+    let pts = Math.round((hit / words.length) * (max - 5));
+    let detail = `Partly matches "${target}"`;
+    // A shared field alone is weak when the target is a building role and this title is not one.
+    if (pts && words.every((w) => AREA_WORDS.has(w)) && namesBuilder(wanted) && !namesBuilder(title)) {
+      pts = Math.round(pts / 2);
+      detail = `Same field as "${target}", but not an engineering or research title`;
+    }
+    // "Member of technical staff" is how some employers title their engineers.
+    if (pts < max - 5 && containsTerm(title, "member of technical staff") && /\b(?:engineer|developer)\b/.test(wanted)) {
+      pts = max - 5;
+      detail = `"Member of technical staff" is often the title for "${target}" work`;
+    }
     if (pts > best) {
       best = pts;
-      bestTarget = target;
+      bestDetail = detail;
     }
   }
   if (best < max) {
-    const other = OTHER_FUNCTIONS.find((f) => containsTerm(title, f) && !profile.targetTitles.some((t) => containsTerm(normalizeText(t), f)));
+    const other = OTHER_FUNCTIONS.find((f) => containsTerm(title, f) && !profile.targetTitles.some((t) => containsTerm(expandTitle(t), f)));
     if (other && best > 5) return { key: "title", label: "Title", points: 5, max, detail: `Title names a different function (${other})` };
   }
-  const detail = best === max ? `Title contains "${bestTarget}"` : best > 0 ? `Partly matches "${bestTarget}"` : "No target title words";
-  return { key: "title", label: "Title", points: best, max, detail };
+  return { key: "title", label: "Title", points: best, max, detail: bestDetail };
 }
 
 /** Skills scored from a requirement read: must-haves weigh 75%, nice-to-haves 25%. */

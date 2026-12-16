@@ -139,6 +139,32 @@ test("title credit comes from the words that name the work", () => {
   assert.equal(scoreJob(record({ title: "Sales Engineer, AI Solutions" }), wanted, NOW).parts.find((x) => x.key === "title")!.points, 25);
 });
 
+test("titles are compared with abbreviations and spellings written one way", () => {
+  const p = { ...PROFILE, targetTitles: ["Machine Learning Engineer", "Software Engineer", "Backend Developer"], avoidKeywords: [] };
+  const title = (t: string) => scoreJob(record({ title: t }), p, NOW).parts.find((x) => x.key === "title")!;
+  for (const t of ["ML Engineer", "Sr. ML Eng", "SWE, Payments", "SDE II", "Back-End Developer"]) assert.equal(title(t).points, 25, t);
+});
+
+test("a shared field alone earns little unless the title is a building role", () => {
+  const p = { ...PROFILE, targetTitles: ["AI Engineer"], avoidKeywords: [] };
+  const title = (t: string) => scoreJob(record({ title: t }), p, NOW).parts.find((x) => x.key === "title")!;
+  const policy = title("AI Policy Analyst");
+  assert.equal(policy.points, 10);
+  assert.match(policy.detail, /not an engineering or research title/);
+  for (const t of ["AI Researcher", "Software Developer, Artificial Intelligence", "AI Solutions Architect"]) assert.equal(title(t).points, 20, t);
+});
+
+test("member of technical staff is a job family, not the staff level", () => {
+  assert.equal(inferSeniority("Member of Technical Staff"), "unknown");
+  assert.equal(inferSeniority("Senior Member of Technical Staff"), "senior");
+  assert.equal(inferSeniority("Member of Technical Staff, New Grad"), "entry");
+  assert.equal(inferSeniority("Early Career Software Engineer"), "entry");
+  assert.equal(inferSeniority("Staff Software Engineer"), "staff");
+  const s = scoreJob(record({ title: "Member of Technical Staff" }), PROFILE, NOW);
+  assert.equal(s.parts.find((x) => x.key === "title")!.points, 20);
+  assert.ok(!s.flags.includes("Well above your level"));
+});
+
 test("a years ask well above the profile caps the total", () => {
   const far = scoreJob(record({ descriptionText: "Python, PyTorch, k8s. 5+ years of experience." }), PROFILE, NOW);
   assert.ok(far.total <= 45);

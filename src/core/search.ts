@@ -1,7 +1,7 @@
 // Saved-search filtering and cross-source duplicate keys.
 
 import type { JobRecord, SearchSpec } from "./types.ts";
-import { containsAny, normalizeText } from "./text.ts";
+import { containsAny, expandTitle, normalizeText } from "./text.ts";
 import { ageDays } from "./score.ts";
 
 export const DEFAULT_SPEC: SearchSpec = {
@@ -52,23 +52,12 @@ export function matches(job: MatchableJob, spec: SearchSpec, now = Date.now()): 
 }
 
 const COMPANY_SUFFIX = /\b(?:inc|llc|ltd|limited|corp|corporation|co|company|gmbh|plc|sa|ag|bv|technologies|technology|labs|hq)\b/g;
-const TITLE_SYNONYMS: [RegExp, string][] = [
-  [/\bsr\b/g, "senior"],
-  [/\bjr\b/g, "junior"],
-  [/\beng\b/g, "engineer"],
-  [/\bswe\b/g, "software engineer"],
-  [/\bml\b/g, "machine learning"],
-  [/\bai\b/g, "artificial intelligence"],
-];
-
 export function companyKey(company: string): string {
   return normalizeText(company).replace(/[.+#]/g, " ").replace(COMPANY_SUFFIX, " ").replace(/\s+/g, " ").trim();
 }
 
 export function titleKey(title: string): string {
-  let t = normalizeText(title.replace(/\([^)]*\)/g, " ")).replace(/[.+#]/g, " ");
-  for (const [re, rep] of TITLE_SYNONYMS) t = t.replace(re, rep);
-  return t.replace(/\s+/g, " ").trim();
+  return expandTitle(title.replace(/\([^)]*\)/g, " ")).replace(/[.+#]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function locationKey(locationText: string, remote: boolean): string {
