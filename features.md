@@ -151,8 +151,9 @@ signing in to job sites for the user, and solving captchas.
   work authorisation and years asked, the kept text), and Today and the digest list live
   applications until marked "Seen". Reformatting is ignored. An application already sent when
   its posting was first kept is compared from that day, which the page states.
-- **Interviews, offers, negotiation and rejections:** rounds with outcomes and the questions asked,
-  offer comparison, a reasoned counter and why applications end; see
+- **Interviews, offers, negotiation and rejections:** updates read from a pasted employer email,
+  online assessments and rounds with outcomes and the questions asked, offer comparison, a
+  reasoned counter and why applications end; see
   [interviews-offers.md](interviews-offers.md).
 - **Companies and people:** referral contacts, your history with an employer, the Companies and
   company pages and boards worth watching; see [companies.md](companies.md).

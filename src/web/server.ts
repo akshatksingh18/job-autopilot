@@ -45,7 +45,8 @@ import { aliasFor } from "../db/store.ts";
 import { companyKeys, companyView } from "../core/company.ts";
 import { cleanQuestions, askedBy, openQuestions, pageKey, SHOWN_LIMIT } from "../core/formquestions.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
-import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, localStamp, parseInterview, stageAfterScheduling, type InterviewOutcome } from "../core/interviews.ts";
+import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, localStamp, parseInterview, stageAfterScheduling, type InterviewInput, type InterviewOutcome } from "../core/interviews.ts";
+import { MAIL_STAGES, matchApplications, readMail } from "../core/mail.ts";
 import {
   companiesPage,
   companyPage,
@@ -55,6 +56,8 @@ import {
   SENT_KINDS,
   errorPage,
   importPreviewPage,
+  mailPreviewPage,
+  STAGE_LABELS,
   inboxPage,
   jobPage,
   pipelinePage,
@@ -373,6 +376,14 @@ export function createApp(state: AppState): App {
     return [...a.here, ...a.sameKind].slice(0, 15).map((q) => q.question);
   };
 
+  const mailCandidates = () =>
+    state.store
+      .applicationHistories()
+      .filter((h) => MAIL_STAGES.includes(h.stage))
+      .map((h) => ({ jobId: h.jobId, title: h.title, company: h.company, stage: h.stage }));
+  const scheduledNote = (i: InterviewInput) =>
+    `${INTERVIEW_KINDS[i.kind]}${i.kind === "assessment" ? " due" : " interview scheduled for"} ${i.at.replace("T", " ")}.`;
+
   const kitData = (job: JobRecord) => {
     const outputs = state.store.kitOutputs(job.id);
     const doc = resumeDoc();
@@ -393,7 +404,7 @@ export function createApp(state: AppState): App {
       keywords: keywordsFor(job),
       sent: state.store.sentMaterials(job.id),
       versions: state.store.resumeVersions().map((v) => v.name),
-      pastInterviews: state.store.interviews(job.id).filter((i) => i.at <= localStamp(new Date()) && i.outcome !== "cancelled"),
+      pastInterviews: state.store.interviews(job.id).filter((i) => i.at <= localStamp(new Date()) && i.outcome !== "cancelled" && i.kind !== "assessment"),
     };
   };
 
@@ -803,6 +814,58 @@ export function createApp(state: AppState): App {
     },
     {
       method: "POST",
+      re: /^\/mail\/read$/,
+      fn: ({ res, form }) => {
+        const message = (form.get("message") ?? "").trim();
+        if (!message) {
+          flash = "Paste the email to read it.";
+          return redirect(res, "/pipeline#mail");
+        }
+        const matches = matchApplications(message, mailCandidates());
+        send(res, 200, mailPreviewPage(page("pipeline"), message, readMail(message), matches));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/mail\/apply$/,
+      fn: ({ res, form }) => {
+        // The list of the other applications wins over the suggested ones when it was used.
+        const id = Number(form.get("other") || form.get("job"));
+        const app = mailCandidates().find((a) => a.jobId === id);
+        if (!app) return send(res, 400, errorPage(page("pipeline"), 400, "Pick the application the email is about."));
+        const record = form.get("record") ?? "";
+        if (record === "rejected") {
+          state.store.setStage(id, "rejected", "Read from their email.");
+          state.store.saveRejection(id, readRejection(form.get("message") ?? ""));
+          flash = "Marked rejected.";
+        } else if (record === "applied") {
+          if (app.stage !== "saved" && app.stage !== "applying") {
+            flash = `Nothing changed: this application is already at ${STAGE_LABELS[app.stage]}.`;
+          } else {
+            state.store.setStage(id, "applied", "They confirmed receiving it.", undefined, { followUpDays: state.config.followUpDays });
+            flash = "Marked applied.";
+          }
+        } else if (record === "assessment") {
+          const fields = new URLSearchParams({ date: form.get("date") ?? "", time: form.get("time") ?? "", kind: "assessment", minutes: "60" });
+          const parsed = parseInterview(fields);
+          if (typeof parsed === "string") return send(res, 400, errorPage(page("pipeline"), 400, "Enter the date and time the assessment is due."));
+          if (state.store.interviews(id).some((i) => i.kind === "assessment" && i.at === parsed.at)) {
+            flash = "That assessment is already recorded.";
+          } else {
+            state.store.addInterview(id, parsed);
+            // A late invitation brings a ghosted application back.
+            const next = app.stage === "ghosted" ? "screening" : stageAfterScheduling("assessment", app.stage);
+            if (next) state.store.setStage(id, next, scheduledNote(parsed));
+            flash = "Assessment added. It is on Today and in the calendar export on Pipeline.";
+          }
+        } else {
+          return send(res, 400, errorPage(page("pipeline"), 400, "Pick what to record."));
+        }
+        redirect(res, `/job/${id}`);
+      },
+    },
+    {
+      method: "POST",
       re: /^\/job\/(\d+)\/interviews$/,
       fn: ({ res, form }, m) => {
         const job = state.store.getJob(Number(m[1]));
@@ -814,8 +877,8 @@ export function createApp(state: AppState): App {
         }
         state.store.addInterview(job.id, parsed);
         const next = stageAfterScheduling(parsed.kind, state.store.application(job.id)?.stage);
-        if (next) state.store.setStage(job.id, next, `${INTERVIEW_KINDS[parsed.kind]} interview scheduled for ${parsed.at.replace("T", " ")}.`);
-        flash = `Interview added${next ? ` and the job moved to ${next === "screening" ? "Screening" : "Interviewing"}` : ""}. It is in the calendar export on Pipeline.`;
+        if (next) state.store.setStage(job.id, next, scheduledNote(parsed));
+        flash = `${parsed.kind === "assessment" ? "Assessment" : "Interview"} added${next ? ` and the job moved to ${next === "screening" ? "Screening" : "Interviewing"}` : ""}. It is in the calendar export on Pipeline.`;
         redirect(res, `/job/${job.id}#interviews`);
       },
     },

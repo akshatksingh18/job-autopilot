@@ -31,7 +31,8 @@ import { LCA_PAGE } from "../sources/lca.ts";
 import type { AiConfig } from "../ai/claude.ts";
 import { digestEmpty, type Digest } from "../core/digest.ts";
 import { problemText, type BoardProblem } from "../core/boardhealth.ts";
-import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, type Interview } from "../core/interviews.ts";
+import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, whenLabel, type Interview } from "../core/interviews.ts";
+import { MAIL_KINDS, type MailCandidate, type MailKind, type MailMatches, type MailReading } from "../core/mail.ts";
 import type { AskedBefore, AskedQuestion } from "../core/debrief.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
 import { dayOf, localDay } from "../core/day.ts";
@@ -276,15 +277,16 @@ export function todayPage(ctx: PageContext, d: Digest, days: number, senderName?
 <div class="tabs">${choices.map(([n, label]) => html`<a class="tab ${n === days ? "on" : ""}" href="/today?days=${n}">${label}</a>`)}</div>
 ${w.goal ? html`<div class="goal"><progress max="${w.goal}" value="${Math.min(w.applied, w.goal)}"></progress> <span class="muted small">${w.applied >= w.goal ? "Weekly goal reached." : `${w.goal - w.applied} more application${w.goal - w.applied === 1 ? "" : "s"} to reach this week's goal.`}</span></div>` : ""}
 <form method="post" action="/goal" class="inline small">${csrfField(ctx)}<label class="small">Weekly goal <input type="number" name="weeklyGoal" min="0" max="200" value="${w.goal}" class="narrow"></label> <button class="small ghost">Save</button> <span class="muted small">applications from Monday; 0 hides it</span></form>
+<p class="muted small">Heard back from an employer? <a href="/pipeline#mail">Update from their email</a>.</p>
 ${digestEmpty(d) ? html`<p class="empty">Nothing needs you. New matches show up here after a refresh.</p>` : ""}
 ${d.offerDeadlines.length ? html`<section class="panel"><h2>Offer deadlines <span class="count">${d.offerDeadlines.length}</span></h2>
   <table class="list compact">${d.offerDeadlines.map((o) => html`<tr><td class="nowrap">${o.deadline}</td><td>${jobLink(o.jobId, o.title, o.company)}</td><td class="muted nowrap">${usd(o.base)} base</td></tr>`)}</table>
   <p class="muted small"><a href="/pipeline">Compare offers on Pipeline</a>.</p></section>` : ""}
 ${d.awaitingOutcome.length ? html`<section class="panel"><h2>Interview outcomes to record <span class="count">${d.awaitingOutcome.length}</span></h2>
-  <table class="list compact">${d.awaitingOutcome.map((i) => html`<tr><td class="nowrap">${interviewWhen(i.at)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}</td><td class="nowrap"><a href="/job/${i.jobId}#interviews" class="small">Record</a> · <a href="/job/${i.jobId}#prep" class="small">Thank-you note</a></td></tr>`)}</table>
+  <table class="list compact">${d.awaitingOutcome.map((i) => html`<tr><td class="nowrap">${whenLabel(i)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}</td><td class="nowrap"><a href="/job/${i.jobId}#interviews" class="small">Record</a>${i.kind === "assessment" ? "" : html` · <a href="/job/${i.jobId}#prep" class="small">Thank-you note</a>`}</td></tr>`)}</table>
   <p class="muted small">A short thank-you note the same day is still worth sending; the app never sends it for you.</p></section>` : ""}
 ${d.interviewsSoon.length ? html`<section class="panel"><h2>Interviews this week <span class="count">${d.interviewsSoon.length}</span></h2>
-  <table class="list compact">${d.interviewsSoon.map((i) => html`<tr><td class="nowrap">${interviewWhen(i.at)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}${i.withWhom ? ` · ${i.withWhom}` : ""}</td></tr>`)}</table></section>` : ""}
+  <table class="list compact">${d.interviewsSoon.map((i) => html`<tr><td class="nowrap">${whenLabel(i)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}${i.withWhom ? ` · ${i.withWhom}` : ""}</td></tr>`)}</table></section>` : ""}
 ${d.changed.length ? html`<section class="panel"><h2>Changed since you applied <span class="count">${d.changed.length}</span></h2>
   <table class="list compact">${d.changed.map((c) => html`<tr><td>${jobLink(c.jobId, c.title, c.company)}<div class="muted small">${c.summary}</div></td><td class="muted nowrap">${STAGE_LABELS[c.stage]}</td><td class="nowrap"><a href="/job/${c.jobId}#changed" class="small">What changed</a> ${seenForm(ctx, c.jobId, c.signature, "/today")}</td></tr>`)}</table></section>` : ""}
 ${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span class="count">${d.followUpsDue.length}</span></h2>
@@ -459,7 +461,7 @@ function interviewsSection(ctx: PageContext, d: JobData): Raw {
   return html`<h3 id="interviews">Interviews${d.interviews.length ? html` <span class="count">${d.interviews.length}</span>` : ""}</h3>
     ${d.interviews.length
       ? html`<ul class="people">${d.interviews.map(
-          (i) => html`<li><b>${interviewWhen(i.at)}</b> · ${INTERVIEW_KINDS[i.kind]} <span class="muted">(${i.minutes} min)</span>${i.withWhom ? html` · ${i.withWhom}` : ""}${i.location ? html` · ${place(i.location)}` : ""}
+          (i) => html`<li><b>${whenLabel(i)}</b> · ${INTERVIEW_KINDS[i.kind]} <span class="muted">(${i.minutes} min)</span>${i.withWhom ? html` · ${i.withWhom}` : ""}${i.location ? html` · ${place(i.location)}` : ""}
             ${i.notes ? html`<div class="muted small">${i.notes}</div>` : ""}
             <form method="post" action="/job/${j.id}/interviews/${i.id}" class="inline">${csrfField(ctx)}
               <select name="outcome" data-autosubmit><option value="">Outcome pending</option>${Object.entries(INTERVIEW_OUTCOMES).map(([v, l]) => html`<option value="${v}" ${raw(i.outcome === v ? "selected" : "")}>${l}</option>`)}</select>
@@ -472,12 +474,12 @@ function interviewsSection(ctx: PageContext, d: JobData): Raw {
     <details><summary class="small">Add an interview</summary>
       <form method="post" action="/job/${j.id}/interviews" class="stack">${csrfField(ctx)}
         <div class="row"><label>Date <input type="date" name="date" required></label><label>Time <input type="time" name="time" required></label><label>Minutes <input type="number" name="minutes" value="45" min="5" max="600" class="narrow"></label></div>
-        <label>Kind <select name="kind">${Object.entries(INTERVIEW_KINDS).map(([v, l]) => html`<option value="${v}">${l}</option>`)}</select></label>
+        <label>Kind <select name="kind">${Object.entries(INTERVIEW_KINDS).map(([v, l]) => html`<option value="${v}" ${raw(v === "screen" ? "selected" : "")}>${l}</option>`)}</select></label>
         <label>With <input name="with" maxlength="200" placeholder="Names and roles"></label>
         <label>Where <input name="location" maxlength="500" placeholder="Video link, phone or address"></label>
         <label>Prep notes <textarea name="notes" rows="3"></textarea></label>
         <button>Add interview</button>
-        <p class="muted small">Times are your local time. A screen moves the job to Screening, any other round to Interviewing; it never moves a job backwards.</p>
+        <p class="muted small">Times are your local time; for an online assessment, enter when it is due. A screen or assessment moves the job to Screening, any other round to Interviewing; it never moves a job backwards.</p>
       </form>
     </details>`;
 }
@@ -1027,6 +1029,50 @@ function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undef
   <p class="muted small">Usual year is base, bonus and equity; first year adds one-time payments. Filed wages are the employer's certified LCA filings for similar titles.</p></section>`;
 }
 
+/** Where to paste an employer's email; nothing is saved until the reading is confirmed. */
+function mailPanel(ctx: PageContext): Raw {
+  return html`<details class="panel" id="mail"><summary>Update from an employer's email</summary>
+  <p class="muted small">Paste the message, with its subject and sender if you have them. The app reads it on this computer, suggests which application it is about and what to record, and saves nothing until you confirm. The message itself is not kept.</p>
+  <form method="post" action="/mail/read" class="stack">
+    ${csrfField(ctx)}
+    <label>Email <textarea name="message" rows="6" required></textarea></label>
+    <button>Read</button>
+  </form></details>`;
+}
+
+const RECORDS: [value: string, label: string, from: MailKind | null][] = [
+  ["rejected", "Mark it rejected, with the reason the email gives", "rejection"],
+  ["assessment", "Add an online assessment with its due time", "assessment"],
+  ["applied", "Mark it applied", "received"],
+];
+
+export function mailPreviewPage(ctx: PageContext, message: string, r: MailReading, m: MailMatches<MailCandidate>): string {
+  const label = (a: MailCandidate) => `${a.company}: ${a.title} (${STAGE_LABELS[a.stage]})`;
+  const suggested = m.named[0];
+  const job = (anchor: string) => (suggested ? html`<a href="/job/${suggested.jobId}#${anchor}">${suggested.company}: ${suggested.title}</a>` : "the job's page");
+  const body = html`<section class="panel">
+  <h1>From their email</h1>
+  <p>Read as: <b>${MAIL_KINDS[r.kind]}</b>${r.quote ? html` <span class="muted">“${r.quote}”</span>` : ""}</p>
+  ${r.kind === "interview" ? html`<p>Add the round with its date and time on ${job("interviews")}. Check the time zone the email uses.</p>` : ""}
+  ${r.kind === "offer" ? html`<p>Record the offer on ${job("offer")}.</p>` : ""}
+  ${r.kind === "assessment" ? html`<p class="muted small">${r.due ? html`Due time taken from: “${r.due.quote}”. Check it, and the time zone the email uses.` : "No due date was found; enter it from the email."}</p>` : ""}
+  ${m.named.length || m.others.length
+    ? html`<form method="post" action="/mail/apply" class="stack">${csrfField(ctx)}
+      <textarea name="message" hidden>${"\n" + message}</textarea>
+      ${m.named.map((a, i) => html`<label class="check"><input type="radio" name="job" value="${a.jobId}" ${raw(i === 0 ? "checked" : "")}> ${label(a)}</label>`)}
+      ${m.named.length ? "" : html`<p class="muted small">The email names none of the employers you are tracking. Pick the application yourself.</p>`}
+      ${m.others.length
+        ? html`<label>${m.named.length ? "Or another application" : "Application"} <select name="other" ${raw(m.named.length ? "" : "required")}><option value="">${m.named.length ? "None of these" : "Pick one"}</option>${m.others.map((a) => html`<option value="${a.jobId}">${label(a)}</option>`)}</select></label>`
+        : ""}
+      <label>Record <select name="record" required><option value="">Pick what to record</option>${RECORDS.map(([v, l, from]) => html`<option value="${v}" ${raw(r.kind === from ? "selected" : "")}>${l}</option>`)}</select></label>
+      <div class="row"><label>Assessment due <input type="date" name="date" value="${r.due?.date ?? ""}"></label><label>Time <input type="time" name="time" value="${r.due?.time ?? "23:59"}"></label></div>
+      <button>Record</button> <a href="/pipeline">Cancel</a>
+    </form>`
+    : html`<p>There is no application in your pipeline to update. <a href="/pipeline">Back to Pipeline</a></p>`}
+</section>`;
+  return layout(ctx, "From their email", body);
+}
+
 /** Where to paste applications tracked elsewhere; nothing is saved until the preview is confirmed. */
 function importPanel(ctx: PageContext): Raw {
   return html`<details class="panel" id="import"><summary>Import applications you tracked elsewhere</summary>
@@ -1074,6 +1120,7 @@ export function pipelinePage(
   const body = html`
 ${offersPanel(offers)}
 <p class="muted small">Export: <a href="/export/follow-ups.ics">follow-up dates (.ics)</a> · <a href="/export/applications.csv">applications (.csv)</a></p>
+${mailPanel(ctx)}
 ${importPanel(ctx)}
 ${due.length ? html`<section class="panel"><h2>Follow-ups due</h2><ul>${due.map((x) => html`<li><a href="/job/${x.job.id}">${x.job.title}</a> · ${x.job.company} <span class="muted">due ${x.nextActionAt.slice(0, 10)}</span></li>`)}</ul></section>` : ""}
 <div class="board">

@@ -1,0 +1,62 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { matchApplications, readMail, type MailCandidate } from "../src/core/mail.ts";
+import { followUpsIcs } from "../src/core/export.ts";
+import { stageAfterScheduling } from "../src/core/interviews.ts";
+
+// Local noon on Wednesday 4 March 2026.
+const NOW = new Date(2026, 2, 4, 12, 0);
+
+test("a rejection is read even when it opens by thanking you for applying", () => {
+  const r = readMail("Thank you for applying to Globex.\n\nAfter review, we have decided to move forward with other candidates.", NOW);
+  assert.equal(r.kind, "rejection");
+  assert.match(r.quote, /other candidates/);
+});
+
+test("a confirmation that only describes what might happen is not a rejection or an assessment", () => {
+  const r = readMail(
+    "Thank you for applying! If we decide not to move forward, we will let you know. You may be asked to complete an online assessment. If your background is a match, we'd love to schedule a call.",
+    NOW,
+  );
+  assert.equal(r.kind, "received");
+});
+
+test("an assessment's due time comes from a stated date or a number of days or hours", () => {
+  const due = (text: string) => {
+    const r = readMail(`Please complete the HackerRank coding challenge. ${text}`, NOW);
+    assert.equal(r.kind, "assessment");
+    return r.due && `${r.due.date} ${r.due.time}`;
+  };
+  assert.equal(due("Submit it by March 9 at 5pm PT."), "2026-03-09 17:00");
+  assert.equal(due("Submit it before 10 March."), "2026-03-10 23:59");
+  assert.equal(due("The link expires in 5 days."), "2026-03-09 12:00");
+  assert.equal(due("You have 3 business days to finish."), "2026-03-09 12:00");
+  assert.equal(due("The link is valid for 48 hours."), "2026-03-06 12:00");
+  assert.equal(due("Good luck."), undefined);
+});
+
+test("interview invitations, offers and unrelated mail", () => {
+  assert.equal(readMail("We'd like to schedule a 30-minute phone screen with you next week.", NOW).kind, "interview");
+  assert.equal(readMail("We are thrilled to offer you the role of Platform Engineer.", NOW).kind, "offer");
+  assert.equal(readMail("Our quarterly newsletter is out.", NOW).kind, "unknown");
+});
+
+test("the employer is matched by name or sender domain, the named title first", () => {
+  const app = (jobId: number, company: string, title: string): MailCandidate => ({ jobId, company, title, stage: "applied" });
+  const apps = [app(1, "Globex Inc.", "Data Scientist"), app(2, "Globex Inc.", "Platform Engineer"), app(3, "Initech Labs", "Analyst"), app(4, "Hooli", "Engineer")];
+  const byName = matchApplications("About your Platform Engineer application at Globex.", apps);
+  assert.deepEqual(byName.named.map((a) => a.jobId), [2, 1]);
+  assert.deepEqual(byName.others.map((a) => a.jobId), [3, 4]);
+  const byDomain = matchApplications("From: talent@careers.initechlabs.com\n\nHello there.", apps);
+  assert.deepEqual(byDomain.named.map((a) => a.jobId), [3]);
+  assert.deepEqual(matchApplications("Hoolihan says hi.", apps).named, []);
+});
+
+test("an assessment counts as a screen and exports as a block ending when it is due", () => {
+  assert.equal(stageAfterScheduling("assessment", "applied"), "screening");
+  assert.equal(stageAfterScheduling("assessment", "interviewing"), undefined);
+  const ics = followUpsIcs([], 0, [{ id: 1, jobId: 2, at: "2026-03-09T17:00", minutes: 60, kind: "assessment", withWhom: "", location: "", notes: "", outcome: null, asked: [], title: "Analyst", company: "Globex" }]);
+  assert.ok(ics.includes("DTSTART:20260309T160000"));
+  assert.ok(ics.includes("DTEND:20260309T170000"));
+  assert.ok(ics.includes("SUMMARY:Online assessment due: Analyst"));
+});

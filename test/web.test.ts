@@ -804,3 +804,36 @@ test("cap-exempt signs and resume wording gaps show on the inbox, job page and I
     own.close();
   }
 });
+
+test("an employer's email is read, confirmed and recorded on the right application", async () => {
+  const origin = { origin: base };
+  store.upsertListing({ listingKey: "greenhouse:umbrella", complete: true, jobs: [raw({ externalId: "m1", company: "Umbrella", title: "Systems Analyst" })] });
+  const id = store.jobByExternal("greenhouse", "m1")!.id;
+  store.setStage(id, "applied");
+  const invite = "Hello from Umbrella. Please complete the CodeSignal assessment by 2099-03-09. <b>Good luck</b>";
+  const preview = await post("/mail/read", { csrf, message: invite }, origin);
+  assert.equal(preview.status, 200);
+  const html = await preview.text();
+  assert.ok(html.includes("An online assessment"));
+  assert.ok(html.includes(`name="job" value="${id}" checked`));
+  assert.ok(html.includes(`value="2099-03-09"`));
+  assert.ok(!html.includes("<b>Good luck"));
+  assert.equal(store.interviews(id).length, 0);
+  const record = { csrf, job: String(id), record: "assessment", date: "2099-03-09", time: "23:59", message: invite };
+  assert.equal((await post("/mail/apply", record, origin)).status, 303);
+  assert.equal((await post("/mail/apply", record, origin)).status, 303);
+  assert.equal(store.interviews(id).length, 1);
+  assert.equal(store.application(id)?.stage, "screening");
+  assert.ok((await (await fetch(`${base}/job/${id}`)).text()).includes("due "));
+  assert.equal((await post("/mail/apply", { ...record, record: "applied" }, origin)).status, 303);
+  assert.equal(store.application(id)?.stage, "screening");
+  assert.equal((await post("/mail/apply", { ...record, record: "" }, origin)).status, 400);
+  assert.equal((await post("/mail/apply", { ...record, date: "" }, origin)).status, 400);
+  const no = "Umbrella: unfortunately we will not be moving forward with your application.";
+  assert.equal((await post("/mail/apply", { csrf, job: String(id), record: "rejected", message: no }, origin)).status, 303);
+  assert.equal(store.application(id)?.stage, "rejected");
+  assert.equal(store.rejections().get(id)?.reason, "others");
+  // A rejected application is no longer offered.
+  assert.equal((await post("/mail/apply", record, origin)).status, 400);
+  assert.equal((await post("/mail/read", { csrf, message: " " }, origin)).status, 303);
+});

@@ -290,6 +290,7 @@ Draft an answer to each question in <questions>, in order, for this job.
 }
 
 function roundLine(next: Interview | undefined): string {
+  if (next?.kind === "assessment") return "The next step is an online assessment, not a conversation; prepare for that.";
   return next ? `The next round is a ${INTERVIEW_KINDS[next.kind].toLowerCase()} interview of ${next.minutes} minutes.` : "No round is scheduled yet; prepare for a first conversation.";
 }
 

@@ -6,7 +6,7 @@ import { computeInsights } from "./insights.ts";
 import type { JobRecord } from "./types.ts";
 import type { FollowUp } from "./export.ts";
 import type { Notice } from "../notify.ts";
-import { localStamp, INTERVIEW_KINDS, interviewWhen, weekProgress, type UpcomingInterview } from "./interviews.ts";
+import { localStamp, INTERVIEW_KINDS, whenLabel, weekProgress, type UpcomingInterview } from "./interviews.ts";
 import { nudges, type Nudge } from "./cadence.ts";
 import { daysUntil, type OfferRow } from "./offers.ts";
 import { deadlineLabel, jobDeadline } from "./deadline.ts";
@@ -108,7 +108,8 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
     quiet: nudges(input.histories, { now, staleDays: input.staleDays }),
     stale: computeInsights(input.histories, { now, staleDays: input.staleDays }).stale,
     closedTracked: input.tracked.filter((j) => j.closedAt !== null && j.closedAt >= since && j.duplicateOf === null),
-    interviewsSoon: input.interviews,
+    // A finished assessment is no longer ahead, even before its due time.
+    interviewsSoon: input.interviews.filter((i) => !(i.kind === "assessment" && i.outcome)),
     week: weekProgress(input.histories, input.weeklyGoal, new Date(now)),
     offerDeadlines: input.offers
       .filter((o) => o.stage === "offer" && o.deadline !== null && daysUntil(o.deadline, input.today) >= 0 && daysUntil(o.deadline, input.today) <= 7)
@@ -142,7 +143,7 @@ export function digestNotice(d: Digest, url?: string): Notice | undefined {
   ].filter(Boolean);
   const lines = [
     ...d.offerDeadlines.slice(0, 1).map((o) => `Offer deadline ${o.deadline}: ${o.company}`),
-    ...d.interviewsSoon.slice(0, 2).map((i) => `${interviewWhen(i.at)}: ${INTERVIEW_KINDS[i.kind]}, ${i.company}`),
+    ...d.interviewsSoon.slice(0, 2).map((i) => `${whenLabel(i)}: ${INTERVIEW_KINDS[i.kind]}, ${i.company}`),
     ...d.changed.slice(0, 1).map((c) => `Posting changed: ${c.title} — ${c.company}`),
     ...d.closing.slice(0, 1).map((c) => `${deadlineLabel(c.days)}: ${c.job.title} — ${c.job.company}`),
     ...d.followUpsDue.slice(0, 2).map((f) => `Follow up: ${f.title} — ${f.company}`),
@@ -159,7 +160,7 @@ export function digestText(d: Digest): string {
   const out: string[] = [];
   const section = (title: string, rows: string[]) => rows.length && out.push(`${title} (${rows.length})`, ...rows.slice(0, 15).map((r) => `  ${r}`), "");
   section("Offer deadlines", d.offerDeadlines.map((o) => `${o.deadline}  ${o.title} — ${o.company}  #${o.jobId}`));
-  section("Interviews this week", d.interviewsSoon.map((i) => `${interviewWhen(i.at)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}`));
+  section("Interviews this week", d.interviewsSoon.map((i) => `${whenLabel(i)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}`));
   section("Changed since you applied", d.changed.map((c) => `${c.title} — ${c.company}  #${c.jobId}: ${c.summary}`));
   section("Follow-ups due", d.followUpsDue.map((f) => `${f.date}  ${f.title} — ${f.company}  #${f.jobId}`));
   section("New matches", d.newMatches.map((j) => `${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company}  #${j.id}`));
@@ -168,7 +169,7 @@ export function digestText(d: Digest): string {
   section("Quiet applications", d.quiet.map((n) => `${n.quietDays}d quiet  ${n.history.title} — ${n.history.company}  #${n.history.jobId}`));
   section("Saved jobs that closed", d.closedTracked.map((j) => `${j.title} — ${j.company}  #${j.id}`));
   section("Likely ghosted", d.stale.map((h) => `since ${dayOf(h.updatedAt)}  ${h.title} — ${h.company}  #${h.jobId}`));
-  section("Interview outcomes to record", d.awaitingOutcome.map((i) => `${interviewWhen(i.at)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}`));
+  section("Interview outcomes to record", d.awaitingOutcome.map((i) => `${whenLabel(i)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}`));
   section("Boards to check", d.boards.map((b) => `${b.name} (${b.key}): ${problemText(b)}`));
   if (d.week.goal) out.push(`This week: ${d.week.applied} of ${d.week.goal} applications.`);
   return out.join("\n").trimEnd();

@@ -3,11 +3,22 @@
 What the app does once an application gets a reply. The rest of the feature set is in
 [features.md](features.md).
 
-- **Interviews:** each job keeps its rounds (local date and time, length, kind: recruiter screen,
-  hiring manager, technical, onsite, final or other; who, where, prep notes) with an outcome of
-  passed, not moving on or cancelled. Adding one notes it on the timeline and moves the job
-  forward (a screen to Screening, any other round to Interviewing), never backwards. A video link
-  shows as "join link".
+- **Update from an employer's email (no Claude):** on Pipeline (linked from Today), a pasted
+  message is read by fixed phrases as a rejection, offer, online assessment, interview invitation
+  or confirmation of receipt, and matched to tracked applications by the employer's name or
+  sender domain (a named job title first). Nothing is saved until the user picks the application
+  and what to record: rejected (with the [reason](#why-it-ended) it gives), applied (from saved or
+  applying) or an assessment with its due time. Interviews and offers link to the job page. The
+  due time comes from a stated date or from "within N days or hours" counted from now, and is
+  editable; time zones are not converted. Sentences about what may happen ("if we decide not to
+  move forward") are passed over. The message itself is not kept.
+- **Interviews:** each job keeps its rounds (local date and time, length, kind: online assessment,
+  recruiter screen, hiring manager, technical, onsite, final or other; who, where, prep notes)
+  with an outcome of done and waiting, passed, not moving on or cancelled. Adding one notes it on
+  the timeline and moves the job forward (an assessment or screen to Screening, any other round to
+  Interviewing), never backwards. A video link shows as "join link". An assessment's time is when
+  it is due: it shows as "due", leaves "this week" once given an outcome, and gets no thank-you
+  note.
 - **Questions asked:** after a round (not a cancelled one) the job page takes the questions the
   interviewers asked, one a line. A job's page then lists those asked earlier at the same employer
   (name or alias), and those asked elsewhere in the same kind of round as the next one scheduled.
@@ -26,7 +37,9 @@ What the app does once an application gets a reply. The rest of the feature set 
   polite counter-offer email that may use only the offer, those figures and the user's stated
   priorities; other numbers, or a draft that leaves out the ask, are flagged. It needs no resume,
   never names another employer and is never sent by the app.
-- **Why it ended:** a rejected job's page shows the furthest round reached and the days from
+## Why it ended
+
+- **On the job page:** a rejected job shows the furthest round reached and the days from
   applying, and records a reason: chosen from a list, or read from the pasted message by fixed
   phrases (work authorisation, role filled or cancelled, experience, qualifications, location, pay,
   other candidates), otherwise "No reason given". Only the sentence that gives the reason is kept.

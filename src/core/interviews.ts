@@ -4,6 +4,7 @@ import type { AppHistory } from "./insights.ts";
 import type { Stage } from "./types.ts";
 
 export const INTERVIEW_KINDS = {
+  assessment: "Online assessment",
   screen: "Recruiter screen",
   hiring_manager: "Hiring manager",
   technical: "Technical",
@@ -13,7 +14,7 @@ export const INTERVIEW_KINDS = {
 } as const;
 export type InterviewKind = keyof typeof INTERVIEW_KINDS;
 
-export const INTERVIEW_OUTCOMES = { passed: "Passed", rejected: "Not moving on", cancelled: "Cancelled" } as const;
+export const INTERVIEW_OUTCOMES = { done: "Done, waiting to hear", passed: "Passed", rejected: "Not moving on", cancelled: "Cancelled" } as const;
 export type InterviewOutcome = keyof typeof INTERVIEW_OUTCOMES;
 
 export interface InterviewInput {
@@ -62,10 +63,11 @@ const EARLY: (Stage | undefined)[] = [undefined, "saved", "applying", "applied"]
 
 /**
  * The stage a newly scheduled interview moves the job to, or undefined to leave it: a recruiter
- * screen means Screening, anything else Interviewing; never backwards, never past an outcome.
+ * screen or an online assessment means Screening, anything else Interviewing; never backwards, never
+ * past an outcome.
  */
 export function stageAfterScheduling(kind: InterviewKind, current: Stage | undefined): Stage | undefined {
-  if (kind === "screen") return EARLY.includes(current) ? "screening" : undefined;
+  if (kind === "screen" || kind === "assessment") return EARLY.includes(current) ? "screening" : undefined;
   return EARLY.includes(current) || current === "screening" ? "interviewing" : undefined;
 }
 
@@ -86,6 +88,9 @@ export function weekProgress(histories: AppHistory[], goal: number, now: Date): 
   const since = weekStart(now).toISOString();
   return { applied: histories.filter((h) => h.appliedAt !== null && h.appliedAt >= since).length, goal, since };
 }
+
+/** An assessment's time is when it is due, not when it starts. */
+export const whenLabel = (i: Pick<Interview, "at" | "kind">): string => `${i.kind === "assessment" ? "due " : ""}${interviewWhen(i.at)}`;
 
 /** "Tue 6 Jan, 14:00" in the user's locale-neutral short form. */
 export function interviewWhen(at: string): string {

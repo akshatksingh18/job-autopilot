@@ -56,6 +56,15 @@ function toDate(g: Record<string, string | undefined>, reference: number): strin
   return same && same >= from.toISOString().slice(0, 10) ? same : iso(from.getUTCFullYear() + 1, month, day);
 }
 
+/** The first date that follows the cue (a regular expression source), for text other than postings. */
+export function findDatedCue(text: string, cue: string, reference = Date.now()): Deadline | undefined {
+  for (const m of text.matchAll(new RegExp(`\\b${cue}${FILLER}${DATE}`, "gi"))) {
+    const date = toDate(m.groups!, reference);
+    if (date) return { date, quote: m[0].replace(/\s+/g, " ").trim() };
+  }
+  return undefined;
+}
+
 /** The latest deadline the text states (an extended date follows the original), if any. */
 export function findDeadline(text: string, reference = Date.now()): Deadline | undefined {
   let best: Deadline | undefined;

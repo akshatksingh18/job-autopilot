@@ -66,8 +66,10 @@ function floating(at: string, plusMinutes = 0): string | undefined {
 export function followUpsIcs(items: FollowUp[], now = Date.now(), interviews: UpcomingInterview[] = [], deadlines: ApplyBy[] = [], decisions: ApplyBy[] = []): string {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//job-autopilot//follow-ups//EN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Job follow-ups and interviews"];
   for (const i of interviews) {
-    const start = floating(i.at);
-    const end = floating(i.at, i.minutes);
+    // An assessment's time is its due time, so its block ends there.
+    const due = i.kind === "assessment";
+    const start = floating(i.at, due ? -i.minutes : 0);
+    const end = floating(i.at, due ? 0 : i.minutes);
     if (!start || !end) continue;
     lines.push(
       "BEGIN:VEVENT",
@@ -75,7 +77,7 @@ export function followUpsIcs(items: FollowUp[], now = Date.now(), interviews: Up
       `DTSTAMP:${stamp(now)}`,
       `DTSTART:${start}`,
       `DTEND:${end}`,
-      fold(`SUMMARY:${icsText(`${INTERVIEW_KINDS[i.kind]} interview: ${i.title} — ${i.company}`)}`),
+      fold(`SUMMARY:${icsText(`${INTERVIEW_KINDS[i.kind]}${due ? " due" : " interview"}: ${i.title} — ${i.company}`)}`),
       fold(`DESCRIPTION:${icsText([i.withWhom && `With: ${i.withWhom}`, i.notes].filter(Boolean).join("\n"))}`),
       ...(i.location ? [fold(`LOCATION:${icsText(i.location)}`)] : []),
       ...(i.outcome === "cancelled" ? ["STATUS:CANCELLED"] : []),
