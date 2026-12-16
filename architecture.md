@@ -42,7 +42,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/preapply.ts` | The checks shown before applying (job page and fill pack), from the job, its own and related applications, company history and contacts; computed on request, nothing stored. |
 | `core/cadence.ts` | Quiet-application nudges by stage, days unchanged and follow-ups already recorded (applied jobs past `staleDays` are left to the ghosted list), and the follow-up note text. |
 | `core/queue.ts` | Saved and started jobs still unapplied: waiting threshold, next step and order (a follow-up date ahead hides one). |
-| `core/digest.ts` | The daily digest (the unapplied queue, quiet applications, offer deadlines, interviews this week and outcomes to record, new matches, follow-ups due, closed saved jobs, likely ghosted, boards to check, weekly goal), its notice and text, its window and once-a-day rule. |
+| `core/snapshot.ts` | Compares the posting kept at applying with the job now (facts and added or removed sentences, ignoring case, punctuation and spacing; both sides enriched by the same rules) and signs each version so "Seen" holds until the next edit. |
+| `core/digest.ts` | The daily digest (edited postings, the unapplied queue, quiet applications, offer deadlines, interviews this week and outcomes to record, new matches, follow-ups due, closed saved jobs, likely ghosted, boards to check, weekly goal), its notice and text, its window and once-a-day rule. |
 | `core/boardhealth.ts` | Whether a watched board is failing or empty, from the streaks at the end of its fetch log (`Store.runStreak`), with the thresholds. |
 | `core/offers.ts` | Offer amounts and form validation, first-year and usual-year pay, the forward-only stage move, the check of a base salary against the employer's LCA filings, and the counter plan (anchors, ask, other asks) with the figures a counter-offer draft may use. |
 | `core/interviews.ts` | Interview kinds and outcomes, form validation, the forward-only stage move, local time stamps and the Monday-start week. |
@@ -184,6 +185,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 - `applications`: pipeline stage, applied and updated times, notes, next action date; one per job.
 - `stage_events`: the timeline of stage changes with notes. A follow-up is an event at the current
   stage with a fixed note, so it leaves `applications.updated_at` (the quiet clock) alone.
+- `posting_snapshots`: one per sent application: title, location, description, source workplace
+  and pay as they read when kept, when, and the signature last marked seen; removed if the job goes
+  back to before applying.
 - `searches`: saved searches (spec as JSON).
 - `fetch_runs`: one row per listing fetch with its outcome; drives feed rate limits, board health
   and the Sources page. Board health is computed on each view; nothing extra is stored.

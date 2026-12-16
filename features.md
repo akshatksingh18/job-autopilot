@@ -122,6 +122,12 @@ signing in to job sites for the user, and solving captchas.
   work authorisation blocked (with the quote), dismissed earlier, hard mismatch and score cautions,
   the company-history cautions, reposts, a posting 30+ days old, and contacts not yet asked for a
   referral. Advice only; nothing is blocked.
+- **Changed since you applied:** the posting's text is kept when an application is marked applied
+  or later. If the employer then edits the title, location, workplace, pay or description, or lists
+  the role again as a new posting, the job page shows what differs (sentences added and removed,
+  work authorisation and years asked, the kept text), and Today and the digest list live
+  applications until marked "Seen". Reformatting is ignored. An application already sent when
+  its posting was first kept is compared from that day, which the page states.
 - **Interviews:** each job keeps its rounds (local date and time, length, kind: recruiter screen,
   hiring manager, technical, onsite, final or other; who, where, prep notes) with an outcome of
   passed, not moving on or cancelled. Adding one notes it on the timeline and moves the job

@@ -640,3 +640,24 @@ test("the job page and the fill pack say what to look at before applying", async
   assert.deepEqual((await checks()).map((c) => c.level), ["stop"]);
   assert.doesNotMatch(await page(), /Before you apply/);
 });
+
+test("an edited posting is compared with the copy kept when applying, and can be marked seen", async () => {
+  const listing = (description: string) => ({ listingKey: "greenhouse:initech", complete: true, jobs: [raw({ externalId: "950", company: "Initech", title: "Data Engineer", descriptionText: description })] });
+  store.upsertListing(listing("Build pipelines in Python.\nWe offer visa sponsorship."), new Date().toISOString());
+  const id = store.jobByExternal("greenhouse", "950")!.id;
+  store.setStage(id, "applied");
+  const page = async (path: string) => (await fetch(base + path)).text();
+  assert.doesNotMatch(await page(`/job/${id}`), /Changed since you applied/);
+  store.upsertListing(listing("Build pipelines in Python.\nWe will not sponsor visas."), new Date().toISOString());
+  const job = await page(`/job/${id}`);
+  assert.match(job, /Changed since you applied/);
+  assert.match(job, /We will not sponsor visas\./);
+  assert.match(job, /The description as it was on/);
+  assert.match(await page("/today"), new RegExp(`Changed since you applied[\\s\\S]*href="/job/${id}#changed"`));
+  const signature = /name="signature" value="([0-9a-f]{40})"/.exec(job)?.[1] ?? "";
+  assert.equal((await post(`/job/${id}/posting-seen`, { csrf, signature: "nope" }, { origin: base })).status, 404);
+  assert.equal((await post(`/job/${id}/posting-seen`, { csrf, signature }, { origin: base })).status, 303);
+  assert.doesNotMatch(await page("/today"), new RegExp(`href="/job/${id}#changed"`));
+  // The page still shows the difference, without asking again.
+  assert.doesNotMatch(await page(`/job/${id}`), /name="signature"/);
+});

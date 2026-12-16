@@ -40,6 +40,7 @@ import type { Connection, ContactRow } from "../core/contacts.ts";
 import type { Offer, OfferInput, OfferRow } from "../core/offers.ts";
 import type { Interview, InterviewInput, InterviewKind, InterviewOutcome, UpcomingInterview } from "../core/interviews.ts";
 import type { RunStreak } from "../core/boardhealth.ts";
+import { KEEP_STAGES, WATCH_STAGES, type PostingSnapshot, type Repost } from "../core/snapshot.ts";
 
 export interface StoredKit {
   kind: KitKind;
@@ -269,6 +270,23 @@ const MIGRATIONS: string[] = [
     notes text not null default '',
     updated_at text not null
   );
+  `,
+  // Applications already sent are kept as they read now, dated now.
+  `
+  create table posting_snapshots (
+    job_id integer primary key references jobs (id) on delete cascade,
+    taken_at text not null,
+    title text not null,
+    location_text text not null,
+    description text not null,
+    source_workplace text,
+    source_salary text,
+    seen text
+  );
+  insert into posting_snapshots (job_id, taken_at, title, location_text, description, source_workplace, source_salary)
+    select j.id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), j.title, j.location_text, j.description, j.source_workplace, j.source_salary
+    from jobs j join applications a on a.job_id = j.id
+    where a.stage in ('applied', 'screening', 'interviewing', 'offer', 'accepted') and j.description != '';
   `,
 ];
 
@@ -598,7 +616,7 @@ export class Store {
   /** Stores one listing: inserts new jobs, refreshes known ones and closes jobs that disappeared. */
   upsertListing(result: ListingResult, now = new Date().toISOString()): UpsertStats {
     const stats: UpsertStats = { seen: result.jobs.length, added: 0, updated: 0, closed: 0, addedIds: [] };
-    const find = this.db.prepare("select id, content_hash, closed_at, description from jobs where source = ? and external_id = ?");
+    const find = this.db.prepare("select id, content_hash, closed_at, description, source_salary from jobs where source = ? and external_id = ?");
     const touch = this.db.prepare("update jobs set last_seen = ?, closed_at = null, listing_key = ? where id = ?");
     this.tx(() => {
       const seenIds: number[] = [];
@@ -619,7 +637,8 @@ export class Store {
         }
         const id = Number(existing.id);
         seenIds.push(id);
-        if (existing.content_hash !== hash) {
+        const pay = raw.salary ? JSON.stringify(raw.salary) : null;
+        if (existing.content_hash !== hash || (existing.source_salary ?? null) !== pay) {
           this.updateJob(id, raw, hash);
           stats.updated++;
         }
@@ -718,6 +737,7 @@ export class Store {
           .run(target.id, row.stage, updatedAt, applied, row.notes);
         if (applied) event.run(target.id, "applied", applied, IMPORT_NOTE);
         if (row.stage !== "applied") event.run(target.id, row.stage, changed ?? applied ?? now, changed || !applied ? IMPORT_NOTE : IMPORT_UNDATED_NOTE);
+        if (KEEP_STAGES.includes(row.stage)) this.keepPosting(target.id, now);
         out.push({ row, result, jobId: target.id });
       }
       this.db.exec(opts.dryRun ? "rollback" : "commit");
@@ -1404,6 +1424,9 @@ export class Store {
           .run(jobId, stage, now, stage === "applied" ? now : null);
       }
       this.db.prepare("insert into stage_events (job_id, stage, at, note) values (?, ?, ?, ?)").run(jobId, stage, now, note ?? null);
+      if (stage !== "new" && KEEP_STAGES.includes(stage)) this.keepPosting(jobId, now);
+      // Back to before applying (a mistake, or a fresh start): the next send takes a new copy.
+      if (stage === "new" || stage === "saved" || stage === "applying") this.db.prepare("delete from posting_snapshots where job_id = ?").run(jobId);
       if (stage === "applied" && opts.followUpDays && opts.followUpDays > 0) {
         const today = now.slice(0, 10);
         const due = new Date(Date.parse(now) + opts.followUpDays * 86_400_000).toISOString().slice(0, 10);
@@ -1411,6 +1434,50 @@ export class Store {
           .prepare("update applications set next_action_at = ? where job_id = ? and (next_action_at is null or next_action_at <= ?)")
           .run(due, jobId, today);
       }
+    });
+  }
+
+  // ---------- Posting as applied ----------
+
+  /** Keeps the posting text as it is now, unless a copy is already kept or there is no text. */
+  private keepPosting(jobId: number, now: string): void {
+    this.db
+      .prepare(
+        `insert or ignore into posting_snapshots (job_id, taken_at, title, location_text, description, source_workplace, source_salary)
+         select id, ?, title, location_text, description, source_workplace, source_salary from jobs where id = ? and description != ''`,
+      )
+      .run(now, jobId);
+  }
+
+  postingSnapshot(jobId: number): PostingSnapshot | undefined {
+    const r = this.db.prepare("select * from posting_snapshots where job_id = ?").get(jobId) as Row | undefined;
+    if (!r) return undefined;
+    return {
+      takenAt: String(r.taken_at),
+      title: String(r.title),
+      locationText: String(r.location_text),
+      description: String(r.description),
+      workplace: (s(r.source_workplace) as Workplace | null) ?? undefined,
+      salary: parseJson<Salary | undefined>(r.source_salary, undefined),
+      seen: s(r.seen),
+    };
+  }
+
+  markPostingSeen(jobId: number, signature: string): boolean {
+    return Number(this.db.prepare("update posting_snapshots set seen = ? where job_id = ?").run(signature, jobId).changes) > 0;
+  }
+
+  /** The newest open listing that replaced a closed job. */
+  repostOf(jobId: number): Repost | undefined {
+    const r = this.db.prepare("select id, first_seen from jobs where repost_of = ? and closed_at is null order by id desc limit 1").get(jobId) as Row | undefined;
+    return r ? { jobId: Number(r.id), firstSeen: String(r.first_seen) } : undefined;
+  }
+
+  /** Live applications with a kept posting, for spotting edits. */
+  keptPostings(): { job: JobRecord; snapshot: PostingSnapshot; repost: Repost | undefined }[] {
+    return this.listJobs({ includeInactive: true, stages: [...WATCH_STAGES] }).flatMap((job) => {
+      const snapshot = this.postingSnapshot(job.id);
+      return snapshot ? [{ job, snapshot, repost: this.repostOf(job.id) }] : [];
     });
   }
 

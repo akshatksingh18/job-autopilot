@@ -3,6 +3,7 @@
 
 import { isReferralAsk, parseContactsAny, referralAskNote } from "../core/contacts.ts";
 import { preApplyChecks, type Check } from "../core/preapply.ts";
+import { changedPostings, postingChanges } from "../core/snapshot.ts";
 import { parseApplications } from "../core/applications.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -140,6 +141,7 @@ export function digestFrom(store: Store, config: Config, since: string, now = Da
       offers: store.offers(),
       awaiting: store.interviewsAwaiting(localStamp(new Date(midnight.getTime() - 14 * 86_400_000)), localStamp(new Date(now))),
       boards: boardProblems(store, config, now),
+      changed: changedPostings(store.keptPostings()),
       peopleAt: (company) => store.contactsAt(company, config.employerAliases).length,
       today: localStamp(midnight).slice(0, 10),
     },
@@ -252,6 +254,11 @@ export function createApp(state: AppState): App {
     };
   };
   /** What the user should look at before applying to a job. */
+  const changesFor = (job: JobRecord) => {
+    const snapshot = state.store.postingSnapshot(job.id);
+    return snapshot ? postingChanges(snapshot, job, state.store.repostOf(job.id)) : undefined;
+  };
+
   const checksFor = (job: JobRecord): Check[] => {
     const aliases = state.config.employerAliases;
     return preApplyChecks(job, {
@@ -411,12 +418,26 @@ export function createApp(state: AppState): App {
             counter: counterFor(job)?.plan,
             history: companyHistory(state.store.companyApplications(job, state.config.employerAliases)),
             checks: checksFor(job),
+            changes: changesFor(job),
+            keptDescription: state.store.postingSnapshot(job.id)?.description,
             contacts: state.store.contactsAt(job.company, state.config.employerAliases),
             contactTotal: state.store.contactTotal(),
             senderName: senderName(),
             unwatchedFeed: FEED_SOURCES.includes(job.source) && !watchChecker(watchedNames(), state.config.employerAliases)(job.company),
           }),
         );
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/posting-seen$/,
+      fn: ({ res, form }, m) => {
+        const id = Number(m[1]);
+        const signature = form.get("signature") ?? "";
+        if (!/^[0-9a-f]{40}$/.test(signature) || !state.store.markPostingSeen(id, signature)) {
+          return send(res, 404, errorPage(page("job"), 404, "No kept posting for this job."));
+        }
+        redirect(res, form.get("back") === "/today" ? "/today" : `/job/${id}`);
       },
     },
     {

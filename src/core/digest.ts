@@ -11,6 +11,7 @@ import { nudges, type Nudge } from "./cadence.ts";
 import { daysUntil, type OfferRow } from "./offers.ts";
 import { problemText, type BoardProblem } from "./boardhealth.ts";
 import { waitingToApply, type Waiting } from "./queue.ts";
+import type { ChangedPosting } from "./snapshot.ts";
 
 export interface Digest {
   since: string;
@@ -36,6 +37,8 @@ export interface Digest {
   awaitingOutcome: UpcomingInterview[];
   /** Watched boards that keep failing or have listed nothing for weeks. */
   boards: BoardProblem[];
+  /** Applications whose posting was edited or listed again since it was last looked at. */
+  changed: ChangedPosting[];
 }
 
 export interface DigestInput {
@@ -54,6 +57,7 @@ export interface DigestInput {
   /** Past interviews with no outcome (the store filters by local time). */
   awaiting: UpcomingInterview[];
   boards?: BoardProblem[] | undefined;
+  changed?: ChangedPosting[] | undefined;
   /** How many contacts the user has at a company. */
   peopleAt?: ((company: string) => number) | undefined;
   /** Today's local date, YYYY-MM-DD. */
@@ -89,12 +93,13 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
       .sort((a, b) => (a.deadline! < b.deadline! ? -1 : a.deadline! > b.deadline! ? 1 : 0)),
     awaitingOutcome: input.awaiting,
     boards: input.boards ?? [],
+    changed: input.changed ?? [],
   };
 }
 
 export const digestEmpty = (d: Digest) =>
   !d.newMatches.length && !d.followUpsDue.length && !d.quiet.length && !d.stale.length && !d.closedTracked.length && !d.interviewsSoon.length &&
-  !d.offerDeadlines.length && !d.awaitingOutcome.length && !d.boards.length && !d.toApply.length;
+  !d.offerDeadlines.length && !d.awaitingOutcome.length && !d.boards.length && !d.toApply.length && !d.changed.length;
 
 /** A desktop notification for the digest; undefined when there is nothing to say. */
 export function digestNotice(d: Digest, url?: string): Notice | undefined {
@@ -106,6 +111,7 @@ export function digestNotice(d: Digest, url?: string): Notice | undefined {
     d.followUpsDue.length ? `${d.followUpsDue.length} follow-up${d.followUpsDue.length === 1 ? "" : "s"} due` : "",
     d.toApply.length ? `${d.toApply.length} saved job${d.toApply.length === 1 ? "" : "s"} to apply to` : "",
     d.closedTracked.length ? `${d.closedTracked.length} saved job${d.closedTracked.length === 1 ? "" : "s"} closed` : "",
+    d.changed.length ? `${d.changed.length} posting${d.changed.length === 1 ? "" : "s"} changed` : "",
     d.quiet.length ? `${d.quiet.length} quiet application${d.quiet.length === 1 ? "" : "s"}` : "",
     d.stale.length ? `${d.stale.length} likely ghosted` : "",
     d.awaitingOutcome.length ? `${d.awaitingOutcome.length} interview outcome${d.awaitingOutcome.length === 1 ? "" : "s"} to record` : "",
@@ -114,6 +120,7 @@ export function digestNotice(d: Digest, url?: string): Notice | undefined {
   const lines = [
     ...d.offerDeadlines.slice(0, 1).map((o) => `Offer deadline ${o.deadline}: ${o.company}`),
     ...d.interviewsSoon.slice(0, 2).map((i) => `${interviewWhen(i.at)}: ${INTERVIEW_KINDS[i.kind]}, ${i.company}`),
+    ...d.changed.slice(0, 1).map((c) => `Posting changed: ${c.title} — ${c.company}`),
     ...d.followUpsDue.slice(0, 2).map((f) => `Follow up: ${f.title} — ${f.company}`),
     ...d.newMatches.slice(0, 2).map((j) => `${j.score?.total ?? "–"} · ${j.title} — ${j.company}`),
     ...d.toApply.slice(0, 1).map((w) => `Apply: ${w.job.title} — ${w.job.company}`),
@@ -129,6 +136,7 @@ export function digestText(d: Digest): string {
   const section = (title: string, rows: string[]) => rows.length && out.push(`${title} (${rows.length})`, ...rows.slice(0, 15).map((r) => `  ${r}`), "");
   section("Offer deadlines", d.offerDeadlines.map((o) => `${o.deadline}  ${o.title} — ${o.company}  #${o.jobId}`));
   section("Interviews this week", d.interviewsSoon.map((i) => `${interviewWhen(i.at)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}`));
+  section("Changed since you applied", d.changed.map((c) => `${c.title} — ${c.company}  #${c.jobId}: ${c.summary}`));
   section("Follow-ups due", d.followUpsDue.map((f) => `${f.date}  ${f.title} — ${f.company}  #${f.jobId}`));
   section("New matches", d.newMatches.map((j) => `${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company}  #${j.id}`));
   section("Saved, not applied yet", d.toApply.map((w) => `${w.days}d waiting  ${w.job.title} — ${w.job.company}  #${w.job.id}`));

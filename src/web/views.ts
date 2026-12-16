@@ -6,6 +6,7 @@ import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applicati
 import type { ImportOutcome } from "../db/store.ts";
 import type { CompanyHistory } from "../core/history.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
+import type { PostingChanges } from "../core/snapshot.ts";
 import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
 import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
@@ -245,6 +246,8 @@ ${d.awaitingOutcome.length ? html`<section class="panel"><h2>Interview outcomes 
   <p class="muted small">A short thank-you note the same day is still worth sending; the app never sends it for you.</p></section>` : ""}
 ${d.interviewsSoon.length ? html`<section class="panel"><h2>Interviews this week <span class="count">${d.interviewsSoon.length}</span></h2>
   <table class="list compact">${d.interviewsSoon.map((i) => html`<tr><td class="nowrap">${interviewWhen(i.at)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}${i.withWhom ? ` · ${i.withWhom}` : ""}</td></tr>`)}</table></section>` : ""}
+${d.changed.length ? html`<section class="panel"><h2>Changed since you applied <span class="count">${d.changed.length}</span></h2>
+  <table class="list compact">${d.changed.map((c) => html`<tr><td>${jobLink(c.jobId, c.title, c.company)}<div class="muted small">${c.summary}</div></td><td class="muted nowrap">${STAGE_LABELS[c.stage]}</td><td class="nowrap"><a href="/job/${c.jobId}#changed" class="small">What changed</a> ${seenForm(ctx, c.jobId, c.signature, "/today")}</td></tr>`)}</table></section>` : ""}
 ${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span class="count">${d.followUpsDue.length}</span></h2>
   <table class="list compact">${d.followUpsDue.map((f) => html`<tr><td>${jobLink(f.jobId, f.title, f.company)}</td><td class="muted nowrap">${STAGE_LABELS[f.stage as Stage] ?? f.stage}</td><td class="muted nowrap">due ${f.date}</td><td class="nowrap">${quietActions(ctx, f.jobId, f.stage)}</td></tr>`)}</table></section>` : ""}
 ${d.newMatches.length ? html`<section class="panel"><h2>New matches <span class="count">${d.newMatches.length}</span></h2>
@@ -289,6 +292,9 @@ export interface JobData {
   history: CompanyHistory;
   /** What to look at before applying. */
   checks: Check[];
+  /** How the posting differs from the copy kept when the application was sent. */
+  changes: PostingChanges | undefined;
+  keptDescription: string | undefined;
   contacts: Connection[];
   contactTotal: number;
   /** The user's name, to sign referral notes. */
@@ -392,6 +398,32 @@ function checksSection(d: JobData): Raw | string {
   if (wasSent(d.application) || !d.checks.length) return "";
   return html`<h3>Before you apply</h3>
     <ul class="reqs">${d.checks.map((c) => html`<li class="small"><span class="badge ${CHECK_BADGES[c.level]}">${CHECK_LABELS[c.level]}</span> ${c.text}</li>`)}</ul>`;
+}
+
+const CHANGE_LINES = 15;
+
+function changeList(title: string, lines: string[]): Raw | string {
+  if (!lines.length) return "";
+  return html`<h3>${title} <span class="count">${lines.length}</span></h3>
+    <ul class="quotes">${lines.slice(0, CHANGE_LINES).map((l) => html`<li>${l}</li>`)}</ul>
+    ${lines.length > CHANGE_LINES ? html`<p class="muted small">${lines.length - CHANGE_LINES} more; compare with the kept text below.</p>` : ""}`;
+}
+
+const seenForm = (ctx: PageContext, jobId: number, signature: string, back?: string) =>
+  html`<form method="post" action="/job/${jobId}/posting-seen" class="inline">${csrfField(ctx)}<input type="hidden" name="signature" value="${signature}">${back ? html`<input type="hidden" name="back" value="${back}">` : ""}<button class="small ghost">Seen</button></form>`;
+
+function changesPanel(ctx: PageContext, jobId: number, c: PostingChanges | undefined, kept: string | undefined): Raw | string {
+  if (!c) return "";
+  const on = new Date(c.takenAt).toLocaleDateString();
+  return html`<section class="panel" id="changed">
+    <h2>Changed since you applied ${c.seen ? "" : seenForm(ctx, jobId, c.signature)}</h2>
+    <p class="muted small">Compared with the text kept on ${on}. Claude drafts use the current text.</p>
+    ${c.facts.length ? html`<ul class="reqs">${c.facts.map((f) => html`<li class="small">${f}</li>`)}</ul>` : ""}
+    ${c.repost ? html`<p class="small">The role was <a href="/job/${c.repost.jobId}">listed again</a> on ${new Date(c.repost.firstSeen).toLocaleDateString()}.</p>` : ""}
+    ${changeList("Added", c.added)}
+    ${changeList("Removed", c.removed)}
+    ${kept && (c.added.length || c.removed.length) ? html`<details><summary class="small">The description as it was on ${on}</summary><div class="desc">${kept}</div></details>` : ""}
+  </section>`;
 }
 
 function historySection(d: JobData): Raw | string {
@@ -797,6 +829,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
     </section>
     <section class="panel">
       <h2>Pipeline</h2>
+      ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href="#changed">changed since you applied</a>.</p>` : ""}
       ${checksSection(d)}
       <form method="post" action="/job/${j.id}/stage" class="stack">
         ${csrfField(ctx)}<input type="hidden" name="back" value="/job/${j.id}">
@@ -823,6 +856,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
     </section>
   </div>
   ${kitSection(ctx, j.id, d.kit, !!d.application && !["saved", "applying"].includes(d.application.stage))}
+  ${changesPanel(ctx, j.id, d.changes, d.keptDescription)}
   ${j.description ? html`<section class="panel">
     <h2>Description</h2>
     <div class="desc">${j.description}</div>
