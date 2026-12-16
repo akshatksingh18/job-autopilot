@@ -42,6 +42,7 @@ import type { CompanyApplication } from "../core/history.ts";
 import type { EmployerJob } from "../core/company.ts";
 import type { Connection, ContactRow } from "../core/contacts.ts";
 import type { Offer, OfferInput, OfferRow } from "../core/offers.ts";
+import type { StatedPay } from "../core/salary.ts";
 import type { Interview, InterviewInput, InterviewKind, InterviewOutcome, UpcomingInterview } from "../core/interviews.ts";
 import type { RunStreak } from "../core/boardhealth.ts";
 import { KEEP_STAGES, WATCH_STAGES, type PostingSnapshot, type Repost } from "../core/snapshot.ts";
@@ -311,6 +312,15 @@ const MIGRATIONS: string[] = [
     pages text not null,
     last_seen text not null,
     dismissed integer not null default 0
+  );
+  `,
+  // The base pay the user told an employer they are looking for.
+  `
+  create table stated_pay (
+    job_id integer primary key references jobs (id) on delete cascade,
+    low integer not null,
+    high integer,
+    at text not null
   );
   `,
 ];
@@ -1297,6 +1307,21 @@ export class Store {
   offer(jobId: number): Offer | undefined {
     const r = this.db.prepare("select * from offers where job_id = ?").get(jobId) as Row | undefined;
     return r ? offerRow(r) : undefined;
+  }
+
+  saveStatedPay(jobId: number, p: { low: number; high: number | null }, now = new Date().toISOString()): void {
+    this.db
+      .prepare("insert into stated_pay (job_id, low, high, at) values (?, ?, ?, ?) on conflict (job_id) do update set low = excluded.low, high = excluded.high, at = excluded.at")
+      .run(jobId, p.low, p.high, now);
+  }
+
+  statedPay(jobId: number): StatedPay | undefined {
+    const r = this.db.prepare("select * from stated_pay where job_id = ?").get(jobId) as Row | undefined;
+    return r ? { low: Number(r.low), high: r.high === null ? null : Number(r.high), at: String(r.at) } : undefined;
+  }
+
+  removeStatedPay(jobId: number): boolean {
+    return Number(this.db.prepare("delete from stated_pay where job_id = ?").run(jobId).changes) === 1;
   }
 
   removeOffer(jobId: number): boolean {

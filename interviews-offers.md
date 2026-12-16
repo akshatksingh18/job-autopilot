@@ -23,6 +23,13 @@ What the app does once an application gets a reply. The rest of the feature set 
   interviewers asked, one a line. A job's page then lists those asked earlier at the same employer
   (name or alias), and those asked elsewhere in the same kind of round as the next one scheduled.
   Insights ranks all of them by how many interviews each came up in, ignoring case and punctuation.
+- **What to say about pay (no Claude):** until there is an offer, the job page suggests a base to
+  name: the upper half of the posted range, else the median to 75th percentile of the employer's
+  similar certified filings (at least three), never under the profile minimum, with where it came
+  from, a sentence to say, and cautions (figures short of the minimum, filings above the posted
+  top or a low end under their prevailing wage). With nothing to go on it suggests asking for
+  their range. A posting in another currency is judged on its own range alone. The figure or range
+  the user says they gave is recorded per job and stays on the page.
 - **Offers:** a job's offer (base, target bonus, equity a year, sign-on, relocation, paid days off,
   start date, decision deadline, notes; amounts like `150k` or `$150,000`). Recording one moves the
   job to Offer from any earlier stage. The job page shows first-year and usual-year pay, and, with
@@ -31,7 +38,8 @@ What the app does once an application gets a reply. The rest of the feature set 
   prevailing wage). Pipeline compares every offer side by side with days left to decide.
 - **Negotiation helper:** each offer gets a reasoned counter built only from facts the app holds:
   the employer's similar certified filings (median prevailing wage, median, top of the middle half)
-  and the user's other offers with a higher base. The ask is the highest of those, rounded up to
+  the user's other offers with a higher base, and the low end of what they told this employer when
+  the offer is under it. The ask is the highest of those, rounded up to
   $1,000; with none above the base there is no ask. It also lists other things worth asking for
   (sign-on, equity, relocation, more days off, more time to decide). With Claude on, it drafts a
   polite counter-offer email that may use only the offer, those figures and the user's stated

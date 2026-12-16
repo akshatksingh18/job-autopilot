@@ -328,6 +328,12 @@
         }
         msg.prepend(title, ul);
       }
+      if (res.pack.pay) {
+        const line = document.createElement("div");
+        line.className = "muted";
+        line.textContent = `If it asks about pay: ${res.pack.pay}. Not filled for you.`;
+        msg.append(line);
+      }
       if (left.length) {
         const sub = document.createElement("div");
         sub.className = "muted";

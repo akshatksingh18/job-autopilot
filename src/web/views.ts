@@ -36,6 +36,7 @@ import { MAIL_KINDS, type MailCandidate, type MailKind, type MailMatches, type M
 import type { AskedBefore, AskedQuestion } from "../core/debrief.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
 import { dayOf, localDay } from "../core/day.ts";
+import { rangeText, type PayAdvice, type StatedPay } from "../core/salary.ts";
 import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, type CounterPlan } from "../core/offers.ts";
 
 export interface PageContext {
@@ -335,6 +336,8 @@ export interface JobData {
   rejection: Rejection | undefined;
   /** The reasoned counter for the offer, when there is one. */
   counter: CounterPlan | undefined;
+  payAdvice: PayAdvice;
+  statedPay: StatedPay | undefined;
   history: CompanyHistory;
   /** What to look at before applying. */
   checks: Check[];
@@ -373,6 +376,23 @@ function endingSection(ctx: PageContext, d: JobData): Raw | string {
       <p class="muted small">Only the sentence that gives the reason is kept.</p>
       <button>Save reason</button>
     </form></details>`;
+}
+
+/** What to say about pay, until there is an offer to judge instead; what was said stays visible. */
+function payAskSection(ctx: PageContext, d: JobData): Raw | string {
+  const told = d.statedPay;
+  const stage = d.application?.stage;
+  if (!told && (d.offer || (stage && ["offer", "accepted", "rejected", "withdrawn", "ghosted", "dismissed"].includes(stage)))) return "";
+  const a = d.payAdvice;
+  return html`<details id="pay-ask" ${raw(told ? "open" : "")}><summary class="small">If they ask about pay${told ? html`: you told them <b>${rangeText(told.low, told.high)}</b>` : a.range ? html`: name <b>${rangeText(a.range.low, a.range.high, a.currency)}</b>` : ""}</summary>
+    ${a.basis.map((b) => html`<p class="muted small">${b}</p>`)}
+    ${a.cautions.map((c) => html`<p class="small warn">${c}</p>`)}
+    <p class="small">“${a.say}”</p>
+    <form method="post" action="/job/${d.job.id}/stated-pay" class="stack">${csrfField(ctx)}
+      <label>What you told them, base a year <input name="told" value="${told ? (told.high === null ? String(told.low) : `${told.low}-${told.high}`) : ""}" placeholder="150k or 150k-165k" required></label>
+      <div><button>Save</button>${told ? html` <span class="muted small">Recorded ${new Date(told.at).toLocaleDateString()}.</span>` : ""}</div></form>
+    ${told ? html`<form method="post" action="/job/${d.job.id}/stated-pay" class="inline">${csrfField(ctx)}<input type="hidden" name="action" value="remove"><button class="small ghost">Remove</button></form>` : ""}
+  </details>`;
 }
 
 function offerSection(ctx: PageContext, d: JobData): Raw | string {
@@ -990,6 +1010,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
         <button>Save notes</button>
       </form>
       ${interviewsSection(ctx, d)}
+      ${payAskSection(ctx, d)}
       ${offerSection(ctx, d)}
       ${historySection(d)}
       ${peopleSection(ctx, d)}

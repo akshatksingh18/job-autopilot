@@ -61,6 +61,8 @@ export interface FillPack {
   heard: string | null;
   /** Worth reading before submitting; empty when the page is not a known job. */
   checks: Check[];
+  /** What to name if the form asks about pay. Shown to the user, never typed in; null when unknown. */
+  pay: string | null;
 }
 
 /** Contact facts as sent to the filler: a start date already past is left out rather than typed. */

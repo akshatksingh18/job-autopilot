@@ -80,7 +80,8 @@ form filler. Everything else it does is in [features.md](features.md).
   token it needs. After a fill on a job the app knows, a new or saved job moves to "Applying",
   with a timeline note saying the form was filled and not submitted by the app.
   The result panel also shows the job's
-  [Before you apply](features.md#working-the-search) checks, including "you already applied".
+  [Before you apply](features.md#working-the-search) checks, including "you already applied",
+  and the [pay to name](interviews-offers.md) if the form asks (shown only; it is never typed in).
 - **Questions with no saved answer:** after a fill, the wording of each question nothing stored
   could answer goes to the app (never anything typed; profile facts, self-identification, salary,
   criminal-history and upload questions are left out). Materials lists up to 15 under the answer

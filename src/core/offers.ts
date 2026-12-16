@@ -155,10 +155,10 @@ const roundUp = (n: number) => Math.ceil(n / 1000) * 1000;
 
 /**
  * Builds the counter from facts the app holds: the employer's own certified filings for similar
- * roles and the user's other offers with a higher base. Nothing is estimated: with no figure above
+ * roles, the user's other offers with a higher base and the figure the user told this employer. Nothing is estimated: with no figure above
  * the base there is no ask, only the other things worth asking for.
  */
-export function counterPlan(o: OfferInput, pay: PayBenchmark | null | undefined, others: OtherOffer[]): CounterPlan {
+export function counterPlan(o: OfferInput, pay: PayBenchmark | null | undefined, others: OtherOffer[], told?: { low: number }): CounterPlan {
   const anchors: CounterAnchor[] = [];
   if (pay && pay.n > 0) {
     if (pay.pw !== null && pay.pw > o.base) anchors.push({ label: "median prevailing wage on this employer's similar filings", base: pay.pw });
@@ -166,6 +166,7 @@ export function counterPlan(o: OfferInput, pay: PayBenchmark | null | undefined,
     if (pay.p75 > o.base) anchors.push({ label: "top of the middle half of those filings", base: pay.p75 });
   }
   for (const x of others) if (x.offer.base > o.base) anchors.push({ label: `your ${x.company} offer's base`, base: x.offer.base });
+  if (told && told.low > o.base) anchors.push({ label: "what you told them you were looking for", base: told.low });
   anchors.sort((a, b) => a.base - b.base);
   const top = anchors.at(-1);
   const levers: string[] = [];

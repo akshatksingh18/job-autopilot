@@ -38,6 +38,8 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
   it is due.
 - `offers`: one per job: base, bonus, equity per year, sign-on, relocation, paid days off, start
   date, decision deadline, notes and updated time; deleted with the job.
+- `stated_pay`: one per job: the base the user told the employer (low, optional high) and when;
+  deleted with the job.
 - `lca`: one row per (employer key, fiscal year, title core, state) with an employer name, a
   sample title and SOC code, the filing count, sorted offered and prevailing wages (JSON) and
   wage-level counts; legal and trade names both index a filing.

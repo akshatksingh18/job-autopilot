@@ -837,3 +837,27 @@ test("an employer's email is read, confirmed and recorded on the right applicati
   assert.equal((await post("/mail/apply", record, origin)).status, 400);
   assert.equal((await post("/mail/read", { csrf, message: " " }, origin)).status, 303);
 });
+
+test("the job page suggests a pay figure, keeps what you said, and the fill pack repeats it", async () => {
+  store.upsertListing({
+    listingKey: "greenhouse:initech",
+    complete: false,
+    jobs: [raw({ externalId: "977", company: "Initech", title: "Release Engineer", descriptionText: "Salary range: $120,000 - $160,000 a year." })],
+  });
+  const id = store.jobByExternal("greenhouse", "977")!.id;
+  const view = async () => (await fetch(`${base}/job/${id}`)).text();
+  assert.match(await view(), /If they ask about pay: name <b>\$140,000–\$160,000<\/b>/);
+
+  const fill = `${base}/api/fill?url=${encodeURIComponent("https://job-boards.greenhouse.io/initech/jobs/977")}`;
+  const token = /Pairing token <input value="([^"]+)"/.exec(await (await fetch(`${base}/materials`)).text())?.[1] ?? "";
+  const pay = async () => ((await (await fetch(fill, { headers: { authorization: `Bearer ${token}` } })).json()) as { pay: string | null }).pay;
+  assert.equal(await pay(), "$140,000–$160,000 (suggested)");
+
+  assert.equal((await post(`/job/${id}/stated-pay`, { csrf, told: "150k-165k" })).status, 303);
+  assert.match(await view(), /you told them <b>\$150,000–\$165,000<\/b>/);
+  assert.equal(await pay(), "$150,000–$165,000 (what you told them)");
+  await post(`/job/${id}/stated-pay`, { csrf, told: "plenty" });
+  assert.equal(store.statedPay(id)!.low, 150_000);
+  await post(`/job/${id}/stated-pay`, { csrf, action: "remove" });
+  assert.equal(store.statedPay(id), undefined);
+});

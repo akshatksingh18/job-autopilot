@@ -45,6 +45,7 @@ import { aliasFor } from "../db/store.ts";
 import { companyKeys, companyView } from "../core/company.ts";
 import { cleanQuestions, askedBy, openQuestions, pageKey, SHOWN_LIMIT } from "../core/formquestions.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
+import { parseStatedPay, payAdvice, rangeText } from "../core/salary.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, localStamp, parseInterview, stageAfterScheduling, type InterviewInput, type InterviewOutcome } from "../core/interviews.ts";
 import { MAIL_STAGES, matchApplications, readMail } from "../core/mail.ts";
 import {
@@ -361,7 +362,17 @@ export function createApp(state: AppState): App {
     const offer = state.store.offer(job.id);
     if (!offer) return undefined;
     const others = state.store.offers().filter((r) => r.jobId !== job.id).map((r) => ({ company: r.company, offer: r }));
-    return { offer, plan: counterPlan(offer, payFor(job), others) };
+    return { offer, plan: counterPlan(offer, payFor(job), others, state.store.statedPay(job.id)) };
+  };
+
+  const adviceFor = (job: JobRecord) => payAdvice(job, payFor(job), state.profile.minSalary);
+
+  /** The figure to repeat if asked again, else the suggestion; null when there is neither. */
+  const payLine = (job: JobRecord): string | null => {
+    const told = state.store.statedPay(job.id);
+    if (told) return `${rangeText(told.low, told.high)} (what you told them)`;
+    const { range, currency } = adviceFor(job);
+    return range ? `${rangeText(range.low, range.high, currency)} (suggested)` : null;
   };
 
   /** Questions recorded from earlier interviews that bear on this job's next one. */
@@ -481,6 +492,8 @@ export function createApp(state: AppState): App {
             offer: state.store.offer(job.id),
             rejection: state.store.rejections().get(job.id),
             counter: counterFor(job)?.plan,
+            payAdvice: adviceFor(job),
+            statedPay: state.store.statedPay(job.id),
             history: companyHistory(state.store.companyApplications(job, state.config.employerAliases)),
             checks: checksFor(job),
             changes: changesFor(job),
@@ -689,6 +702,7 @@ export function createApp(state: AppState): App {
           workAuth: workAuth(state.profile),
           answers: fillAnswers(state.store.answerBank(), drafts),
           checks: job ? checksFor(job) : [],
+          pay: job ? payLine(job) : null,
         };
         sendJson(res, 200, pack);
       },
@@ -902,6 +916,25 @@ export function createApp(state: AppState): App {
           flash = outcome ? `Marked ${INTERVIEW_OUTCOMES[outcome as InterviewOutcome].toLowerCase()}.` : "Outcome cleared.";
         }
         redirect(res, `/job/${jobId}#interviews`);
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/stated-pay$/,
+      fn: ({ res, form }, m) => {
+        const job = state.store.getJob(Number(m[1]));
+        if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        if (form.get("action") === "remove") {
+          flash = state.store.removeStatedPay(job.id) ? "Pay figure removed." : "There was no pay figure to remove.";
+          return redirect(res, `/job/${job.id}#pay-ask`);
+        }
+        const parsed = parseStatedPay(form.get("told") ?? "");
+        if (typeof parsed === "string") flash = parsed;
+        else {
+          state.store.saveStatedPay(job.id, parsed);
+          flash = `Recorded that you told them ${rangeText(parsed.low, parsed.high)}.`;
+        }
+        redirect(res, `/job/${job.id}#pay-ask`);
       },
     },
     {
