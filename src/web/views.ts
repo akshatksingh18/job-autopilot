@@ -11,6 +11,7 @@ import { capExempt } from "../core/capexempt.ts";
 import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
+import { DEGREE_NAMES, findDegree, findOfficeDays, findRelocation } from "../core/requirements.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
 import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
 import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
@@ -184,6 +185,17 @@ function capFact(job: JobRecord): Raw | string {
   const c = capExempt(job);
   if (!c) return "";
   return html`<dt>H-1B cap</dt><dd>May be exempt: such an employer can file at any time of year, without the lottery.<div class="muted small">${c.reason}${c.quote ? `: “${c.quote}”` : ""}. Confirm with the employer.</div></dd>`;
+}
+
+/** The degree, office days and relocation the posting states, each with its words. */
+function requirementFacts(job: JobRecord): Raw {
+  const degree = findDegree(job.description);
+  const office = findOfficeDays(job.description);
+  const move = findRelocation(job.description);
+  const quote = (text: string) => html`<div class="muted small">“${text}”</div>`;
+  return html`${degree ? html`<dt>Degree</dt><dd>${DEGREE_NAMES[degree.level]} ${degree.required ? "required" : "preferred"}${degree.orExperience ? ", or equivalent experience" : ""}${quote(degree.quote)}</dd>` : ""}
+    ${office ? html`<dt>In the office</dt><dd>${office.days} day${office.days === 1 ? "" : "s"} a week or more${quote(office.quote)}</dd>` : ""}
+    ${move ? html`<dt>Relocation</dt><dd>${move.offered ? "Offered" : "Not offered"}${quote(move.quote)}</dd>` : ""}`;
 }
 
 function appliedBadge(n: number): Raw | string {
@@ -1008,6 +1020,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
         <dt>Workplace</dt><dd>${j.remote ? "Remote" : j.workplace ?? "Not stated"}</dd>
         <dt>Pay</dt><dd>${j.salary ? `${j.salary.currency ?? ""} ${j.salary.min ?? "?"} – ${j.salary.max ?? "?"} per ${j.salary.interval ?? "year"} (${j.salary.origin})` : "Not stated"}</dd>
         ${deadlineFact(j)}
+        ${requirementFacts(j)}
         ${d.needsSponsorship ? capFact(j) : ""}
         <dt>Reposts</dt><dd>${j.repostCount ? `Reposted ${j.repostCount} time(s) after closing` : "None seen"}</dd>
       </dl>

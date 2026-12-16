@@ -6,6 +6,7 @@ import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "./deadline.ts";
 import { dayOf, localDay } from "./day.ts";
 import { daysUntil } from "./offers.ts";
 import { OLD_POSTING_DAYS } from "./queue.ts";
+import { findRelocation } from "./requirements.ts";
 import type { JobRecord, Stage } from "./types.ts";
 
 /** "stop": do not apply without looking; "warn": a reason to think twice; "tip": something to do first. */
@@ -44,7 +45,7 @@ export const wasSent = (a: Tracked | undefined): boolean => !!a && (a.appliedAt 
 const on = (at: string | null) => (at ? ` on ${dayOf(at)}` : "");
 
 /** Score flags that are reasons to think twice on their own. */
-const CAUTION_FLAG = /^(Asks \d|Avoid: |Pay below your minimum|Filed wages below your minimum|Clearance required)/;
+const CAUTION_FLAG = /^(Asks \d|Avoid: |Pay below your minimum|Filed wages below your minimum|Clearance required|Requires a )/;
 
 const ORDER: Record<CheckLevel, number> = { stop: 0, warn: 1, tip: 2 };
 
@@ -81,6 +82,11 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
   const posted = job.postedAt ? Date.parse(job.postedAt) : NaN;
   const age = Math.floor((now - posted) / 86_400_000);
   if (age >= OLD_POSTING_DAYS) add("tip", `Posted ${age} days ago, so apply soon if you are going to.`);
+  const location = job.score?.parts.find((p) => p.key === "location");
+  if (location && location.points < location.max && !job.remote) {
+    const relocation = findRelocation(job.description);
+    if (relocation?.offered === false) add("tip", `Outside your preferred cities, and the posting says “${relocation.quote}”.`);
+  }
   const unsaid = input.unsaid ?? [];
   if (unsaid.length) {
     add("tip", `Your resume never says ${unsaid.slice(0, 6).join(", ")}, which the posting names and your profile lists. Add what is true before sending.`);

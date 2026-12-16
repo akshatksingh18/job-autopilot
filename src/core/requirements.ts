@@ -1,0 +1,143 @@
+// What a posting states it needs of you beyond skills and years: a degree, days in the office and
+// whether it pays to relocate. Precision first, with the words that gave each answer. Computed from
+// the stored text, so nothing is saved.
+
+export type DegreeLevel = "bachelor" | "master" | "phd";
+
+export interface DegreeAsked {
+  level: DegreeLevel;
+  /** False when the posting only prefers it. */
+  required: boolean;
+  /** The posting accepts experience instead. */
+  orExperience: boolean;
+  quote: string;
+}
+
+export interface OfficeDays {
+  /** The fewest days a week the posting states. */
+  days: number;
+  quote: string;
+}
+
+export interface Relocation {
+  offered: boolean;
+  quote: string;
+}
+
+export const DEGREE_NAMES: Record<DegreeLevel, string> = { bachelor: "Bachelor's", master: "Master's", phd: "PhD" };
+export const DEGREE_RANK: Record<DegreeLevel, number> = { bachelor: 1, master: 2, phd: 3 };
+
+const PHD = [/\bph\.?\s?d\b|\bphds\b|\bdoctorate\b|\bdoctoral degree\b/i];
+const MASTER = [
+  /\bmaster['’]s\b|\bmasters?\s+(?:degree|of (?:science|engineering|arts))\b|\bmasters\b(?=\s*(?:\/|,|or\b|in\b|degree\b))/i,
+  // Case-sensitive: "MS" counts only next to words a degree sits beside, so "MS Office" does not.
+  /\bM\.S\.|\bM\.?Sc\b|\bM\.?Eng\b|\bMS\b(?=\s*(?:\/|,\s*(?:or\s+)?Ph|(?:or|and)\s|degree\b|in\s))/,
+];
+const BACHELOR = [
+  /\bbachelor(?:['’]?s)?\b|\b(?:undergraduate|university|college|4[- ]year|four[- ]year) degree\b|\bundergraduate\b(?=\s*(?:\/|or\b|and\b))/i,
+  /\bB\.S\.|\bB\.A\.|\bB\.?Sc\b|\bB\.?Tech\b|\bBS\b(?=\s*(?:\/|,\s*(?:or\s+)?MS|(?:or|and)\s|degree\b|in\s))|\bBA\b(?=\s*(?:\/|degree\b|in\s|or B\.?S))/,
+];
+const LEVEL_PATTERNS: [DegreeLevel, RegExp[]][] = [["bachelor", BACHELOR], ["master", MASTER], ["phd", PHD]];
+
+/** The lowest degree a piece of text names: "BS, MS or PhD" asks for the first. */
+function lowestLevel(text: string): DegreeLevel | undefined {
+  const named = LEVEL_PATTERNS.find(([, res]) => res.some((re) => re.test(text)))?.[0];
+  return named ?? (/\bdegree in\b/i.test(text) ? "bachelor" : undefined);
+}
+
+const REQUIREMENT_CUE =
+  /\bdegree\b|\brequir|\bmust\b|\bholds?\b|\b(?:have|has) an?\b|\bpursuing\b|\benrolled\b|\bequivalent\b|\bor (?:higher|above)\b|(?:ph\.?d|\bMS\b|\bBS\b|\bM\.S\.|\bB\.S\.|master['’]?s|bachelor['’]?s)[^\n]{0,30}?\bin\b|^[\s•*–—-]*(?:an? )?(?:ph\.?d|MS|BS|M\.S|B\.S|MSc|BSc|master['’]?s|bachelor['’]?s)\b/i;
+/** Sentences about the people already there, or about not needing a degree. */
+const NOT_A_REQUIREMENT =
+  /\bour (?:team|founders|researchers|engineers|staff)\b|\bteam (?:of|includes|comprises)\b|\bfounded by\b|\b(?:work|collaborat|partner)(?:e|es|ing)? (?:closely )?(?:with|alongside)\b|\bno (?:\w+ )?degree\b|\bdegree (?:is )?not (?:required|necessary)\b|\b(?:don['’]t|do not) (?:need|require) (?:a |an )?(?:\w+ )?degree\b|\bwe welcome\b|\bplans? to attend\b|\b(?:source|sourcing|attract|attracting|recruiters)\b|https?:\/\//i;
+const PREFERRED = /\bprefer(?:red|ably|ence)?\b|\ba plus\b|\bbonus\b|\bnice[- ]to[- ]have\b|\bideal(?:ly)?\b|\badvantage(?:ous)?\b|\bdesired\b|\boptional\b|\bhelpful\b|\bnot required\b/i;
+const OR_EXPERIENCE =
+  /\bor (?:equivalent|comparable)\b|\bor (?:similar |related |relevant )?(?:practical |professional |work |industry )(?:experience)\b|\bequivalent (?:practical |professional |work |industry |relevant )?experience\b|\bin lieu of\b|\bor (?:have )?(?:an? )?(?:equivalent|comparable|(?:\w+ )?(?:research|faculty|industry) experience)\b|\bequivalent track record\b|\bor \d+\+?\s*(?:years?|yrs?)\b|\bin industry or\b/i;
+const EXPERIENCE_ACCEPTED = /\bequivalent (?:\w+ )?experience (?:will be |is |may be )?(?:also )?(?:considered|accepted|welcome)/i;
+const PREFERRED_HEADING = /prefer|nice[- ]to[- ]have|bonus|plus points|extra credit|stand out/i;
+const REQUIRED_HEADING = /requirements?|qualifications?|what you(?:['’]?ll)? (?:need|bring)|must[- ]haves?|you have|about you|who you are|minimum|basic/i;
+
+const tidy = (s: string): string => s.replace(/\s+/g, " ").replace(/^[\s•*–—-]+/, "").trim().slice(0, 220);
+
+/** Sentences and bullets, without breaking after "B.S." or "Ph.D.". */
+function clauses(line: string): string[] {
+  return line
+    .split(/(?<![A-Z]\.|Ph\.D\.)(?<=[.!?;])\s+(?=[A-Z•])/)
+    // "Bachelor's required, Master's preferred" says two different things.
+    .flatMap((s) => (/\brequired,/i.test(s) && PREFERRED.test(s) ? s.split(/(?<=\brequired),\s*/i) : [s]));
+}
+
+/** The degree the posting requires, or failing that the one it prefers. */
+export function findDegree(text: string): DegreeAsked | undefined {
+  const found: DegreeAsked[] = [];
+  let section: "required" | "preferred" | undefined;
+  for (const line of text.split("\n")) {
+    const heading = line.trim();
+    if (heading && heading.length <= 60 && !/[.!?]$/.test(heading) && !lowestLevel(heading)) {
+      if (PREFERRED_HEADING.test(heading)) section = "preferred";
+      else if (REQUIRED_HEADING.test(heading)) section = "required";
+      else if (heading.endsWith(":")) section = undefined;
+    }
+    for (const clause of clauses(line)) {
+      const level = lowestLevel(clause);
+      if (!level || NOT_A_REQUIREMENT.test(clause) || (!section && !REQUIREMENT_CUE.test(clause) && !PREFERRED.test(clause))) continue;
+      const required = /\bnot required\b/i.test(clause) ? false : /\brequired\b/i.test(clause) && !PREFERRED.test(clause) ? true : !PREFERRED.test(clause) && section !== "preferred";
+      found.push({ level, required, orExperience: OR_EXPERIENCE.test(clause), quote: tidy(clause) });
+    }
+  }
+  const pool = found.some((f) => f.required) ? found.filter((f) => f.required) : found;
+  const best = [...pool].sort((a, b) => DEGREE_RANK[a.level] - DEGREE_RANK[b.level])[0];
+  if (!best) return undefined;
+  const orExperience = pool.some((f) => f.level === best.level && f.orExperience) || EXPERIENCE_ACCEPTED.test(text);
+  return { ...best, orExperience };
+}
+
+/** The highest degree in a profile's own words, such as "Master of Science" or "B.Tech". */
+export function degreeLevel(own: string | undefined): DegreeLevel | undefined {
+  if (!own) return undefined;
+  if (/ph\.?\s?d|doctor/i.test(own)) return "phd";
+  if (/master|\bm\.?\s?(?:s|sc|eng|tech|a|ba)\b\.?/i.test(own)) return "master";
+  if (/bachelor|\bb\.?\s?(?:s|sc|e|eng|tech|a)\b\.?/i.test(own)) return "bachelor";
+  return undefined;
+}
+
+const COUNT = "(?:[1-5]|one|two|three|four|five)";
+const WEEKLY = "\\s*(?:a|per|each|every|/)\\s*week";
+const DAYS = `\\b(?<n>${COUNT})(?:\\s*(?:-|–|to|or)\\s*${COUNT})?\\s*\\+?\\s*days?`;
+const PLACE = "(?:\\boffice\\b|\\bon-?site\\b|\\bin[- ]person\\b)";
+const NOT_REMOTE = "(?!\\s*(?:of )?(?:remote|from home|working from home|wfh))";
+const OFFICE_PATTERNS = [
+  new RegExp(`${DAYS}${WEEKLY}${NOT_REMOTE}[^.\\n]{0,60}?${PLACE}`, "i"),
+  new RegExp(`(?:${PLACE}|\\bhybrid\\b)[^.\\n]{0,60}?${DAYS}${WEEKLY}${NOT_REMOTE}`, "i"),
+  new RegExp(`${DAYS}(?:${WEEKLY})?\\s+(?:in|at|from)\\s+(?:the|our)\\s+(?:[\\w-]+\\s+){0,3}office\\b`, "i"),
+];
+const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+
+export function findOfficeDays(text: string): OfficeDays | undefined {
+  for (const re of OFFICE_PATTERNS) {
+    const m = re.exec(text);
+    if (!m) continue;
+    const n = m.groups!.n!.toLowerCase();
+    return { days: WORDS[n] ?? Number(n), quote: tidy(m[0]) };
+  }
+  return undefined;
+}
+
+const PACKAGE = "(?:\\s+(?:assistance|support|package|benefits?|bonus|stipend|reimbursement|expenses|costs))?";
+const NO_RELOCATION = new RegExp(
+  `\\bno relocation\\b|\\brelocation${PACKAGE}\\s+(?:(?:is|are|will)\\s+)?(?:not|isn['’]t|aren['’]t)\\s+(?:be\\s+)?(?:available|offered|provided|supported|covered)` +
+    "|\\b(?:do not|don['’]t|does not|cannot|can['’]t|unable to|not able to|will not|won['’]t)\\s+(?:offer|provide|support|pay for|cover|assist with)\\b[^.\\n]{0,30}?\\brelocation\\b" +
+    "|\\bnot eligible for relocation\\b",
+  "i",
+);
+const YES_RELOCATION = new RegExp(
+  "\\brelocation\\s+(?:assistance|support|package|bonus|stipend|reimbursement)\\b|\\brelocation\\s+(?:is\\s+)?(?:available|offered|provided|covered)\\b" +
+    "|\\b(?:we\\s+(?:offer|provide|cover)|offers?|provides?)\\b[^.\\n]{0,30}?\\brelocation\\b",
+  "i",
+);
+
+export function findRelocation(text: string): Relocation | undefined {
+  const no = NO_RELOCATION.exec(text);
+  const hit = no ?? YES_RELOCATION.exec(text);
+  return hit ? { offered: !no, quote: tidy(hit[0]) } : undefined;
+}

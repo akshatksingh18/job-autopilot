@@ -26,6 +26,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/insights.ts` | Pipeline analytics over application histories: funnel, segments, response time, stale list. |
 | `core/day.ts` | Calendar-day helpers: the local day of a time, day arithmetic and the Monday of a week. |
 | `core/deadline.ts` | The application deadline a posting states (cue words then a date, precision first); computed from the text on each view, nothing stored. |
+| `core/requirements.ts` | Degree asked, office days a week and relocation statements, precision first; computed from the text on each view and score, nothing stored. |
 | `core/sourceyield.ts` | What each watched board and enabled feed has led to (jobs seen, matches, tracked, replies) and when to question one; computed on each view of Insights, nothing stored. |
 | `core/watch.ts` | Employers with no watched board that are worth watching (pipeline, contacts, strong feed matches), the watched-name matching and the ranking; only turned-down employers are stored (meta `watch_ignored`). |
 | `core/skillgaps.ts` | Skills that stored requirement reads keep asking for and the profile and resume do not show, computed on each view of Insights. |

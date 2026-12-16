@@ -46,6 +46,14 @@ signing in to job sites for the user, and solving captchas.
   14 days or once past, as an inbox badge and a before-you-apply check. A saved or started job
   closing within 14 days is listed on Today at once, ahead of the rest, and the calendar export adds
   an "Apply by" day for saved and started jobs. Dates without such words are ignored.
+- **Degree, office days and relocation:** read from the posting and shown on the job page with
+  their words. The degree is the lowest one named where a requirement is stated, marked preferred
+  when the posting only prefers it (by its wording or heading) and noted when experience is
+  accepted instead. Office days are the fewest days a week the posting states at the workplace.
+  Relocation is offered or not offered; a refusal is a before-you-apply tip for a job that is not
+  remote and not in a preferred city. A required degree above the profile's, with no experience
+  alternative, caps the score. Sentences about colleagues, recruiting students or needing no degree
+  are ignored; unusual phrasing is missed.
 - **Work-authorisation signals:** quoted evidence for "no sponsorship" (including OPT, CPT and
   F-1 exclusions and "without current or future sponsorship"), "sponsors visas", "citizenship
   required" (including ITAR and US-person rules) and "clearance required", plus E-Verify
@@ -74,7 +82,7 @@ signing in to job sites for the user, and solving captchas.
   earns at most 5 unless a target title names it. A long skill list reaches full skill points at
   half its weight, since a posting names only a handful of tools. Hard mismatches cap the total
   and show as a "Hard mismatch" line: two or more levels off target, a years ask three or more
-  above the profile's, onsite outside the chosen countries, or not remote when remote-only. Jobs that
+  above the profile's, a required degree above the profile's, onsite outside the chosen countries, or not remote when remote-only. Jobs that
   need sponsorship the posting rules out are marked blocked and hidden by default. Once Claude
   has read a job's requirements, the skills part counts the posting's own must-have skills (75%)
   and nice-to-have skills (25%) that the profile or master resume covers, and names the missing

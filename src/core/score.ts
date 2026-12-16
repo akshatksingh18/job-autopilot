@@ -3,6 +3,7 @@
 import type { JobRecord, Level, PayBenchmark, Profile, RequirementRead, ScorePart, ScoreResult, SponsorHistory, SponsorSnapshot } from "./types.ts";
 import { annualMid } from "./enrich.ts";
 import { containsTerm, expandTitle, normalizeText } from "./text.ts";
+import { DEGREE_NAMES, DEGREE_RANK, degreeLevel, findDegree } from "./requirements.ts";
 
 const STOPWORDS = new Set(["and", "or", "the", "of", "for", "a", "an", "to", "in", "with", "&", "-"]);
 /** Title words that say nothing about the kind of work: "Docs Engineer" shares only these with "Backend Engineer". */
@@ -282,9 +283,19 @@ function avoidPart(job: Scorable, profile: Profile, flags: string[]): ScorePart 
   return { key: "avoid", label: "Avoid keywords", points: -penalty, max: 0, detail: hits.join(", ") };
 }
 
+/** Set when the posting requires a higher degree than the profile's and accepts nothing instead. */
+function degreeShortfall(job: Scorable, profile: Profile): string | undefined {
+  const mine = degreeLevel(profile.contact?.degree);
+  if (!mine) return undefined;
+  const asked = findDegree(job.description);
+  if (!asked?.required || asked.orExperience || DEGREE_RANK[asked.level] <= DEGREE_RANK[mine]) return undefined;
+  return `Requires a ${DEGREE_NAMES[asked.level]}`;
+}
+
 /** Mismatches that no amount of keyword overlap should outweigh. */
-function hardCap(job: Scorable, profile: Profile, read?: RequirementRead): { limit: number; reason: string } | undefined {
+function hardCap(job: Scorable, profile: Profile, read?: RequirementRead, degree?: string): { limit: number; reason: string } | undefined {
   const caps: { limit: number; reason: string }[] = [];
+  if (degree) caps.push({ limit: 45, reason: degree });
   if (read && profile.needsSponsorship && read.sponsorship === "not offered" && job.visa.status === "unknown") {
     caps.push({ limit: 40, reason: "No sponsorship (Claude read)" });
   }
@@ -329,9 +340,11 @@ export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), spon
   if (read?.clearance && job.visa.status !== "clearance_required") flags.push("Clearance required (Claude read)");
   if (read?.sponsorship === "offered" && job.visa.status === "unknown") flags.push("Sponsors (Claude read)");
   const sum = Math.round(parts.reduce((acc, p) => acc + p.points, 0));
-  const cap = hardCap(job, profile, read);
+  const degree = degreeShortfall(job, profile);
+  if (degree) flags.push(degree);
+  const cap = hardCap(job, profile, read, degree);
   if (cap && sum > cap.limit) {
-    flags.push(cap.reason);
+    if (cap.reason !== degree) flags.push(cap.reason);
     parts.push({ key: "cap", label: "Hard mismatch", points: cap.limit - sum, max: 0, detail: `${cap.reason}: total capped at ${cap.limit}` });
   }
   const total = cap ? Math.min(sum, cap.limit) : sum;
