@@ -41,7 +41,7 @@ signing in to job sites for the user, and solving captchas.
   or from the text (ranges, k-suffixes, hourly, monthly). A number after the job noun ("Engineer 2",
   "SDE 3") reads like I, II and III, and years are read from "N+ years of software development" as
   well as "years of experience".
-- **Stated conditions:** application deadlines, degree, office days, relocation, where you may or
+- **Stated conditions:** application deadlines, degree, graduation window, spoken languages, office days, relocation, where you may or
   may not live, travel, on-call and shift work, job type (contract, temporary, part-time,
   internship) and unpaid or commission-only wording are read from
   the posting and shown with its words; see [posting-facts.md](posting-facts.md).
@@ -73,7 +73,7 @@ signing in to job sites for the user, and solving captchas.
   earns at most 5 unless a target title names it. A long skill list reaches full skill points at
   half its weight, since a posting names only a handful of tools. Hard mismatches cap the total
   and show as a "Hard mismatch" line: two or more levels off target, a years ask three or more
-  above the profile's, a required degree above the profile's, a remote job limited to places you do not
+  above the profile's, a required degree above the profile's, a graduation window or language the profile misses, a remote job limited to places you do not
   live, no wage (above), onsite outside the chosen countries, or not remote when remote-only. Jobs that
   need sponsorship the posting rules out are marked blocked and hidden by default. Once Claude
   has read a job's requirements, the skills part counts the posting's own must-have skills (75%)

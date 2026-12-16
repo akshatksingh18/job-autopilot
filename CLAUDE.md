@@ -15,7 +15,8 @@ open goal in `todo.md`.
 - `README.md` — what the app does and a quick start, for GitHub readers.
 - `setup.md` — install, run, configure and test; read before running or changing the toolchain.
 - `features.md` — what the app does now and its accepted scope; read before adding a feature.
-- `posting-facts.md` — what is read from a posting's own words (deadlines, degree, office days,
+- `posting-facts.md` — what is read from a posting's own words (deadlines, degree, graduation,
+  languages, office days,
   relocation, where you may live, travel and on call, job type, pay warnings) and what each one affects; read before changing those rules.
 - `applying.md` — the same for Claude drafts, materials and the form filler; read before changing
   them.
@@ -31,7 +32,7 @@ open goal in `todo.md`.
 - `todo.md` — the iteration roadmap and open work, highest priority first.
 - `package.json`, `package-lock.json`, `tsconfig.json`, `.nvmrc` — Node 24 TypeScript toolchain
   (type stripping, no build step, no runtime dependencies).
-- `src/` — the app: `core/` (types, text, visa, enrichment, calendar days, deadlines, scoring, search, digest, apply queue, cadence, interview questions and stories, availability times, rejection outcomes, employer emails, contacts, history, application import, tuning, board health, boards to watch, source yield, skill gaps, posting snapshot, company view, resume keywords, H-1B cap exemption, pay to name, posting requirements, places to live, working conditions, job type), `sources/`
+- `src/` — the app: `core/` (types, text, visa, enrichment, calendar days, deadlines, scoring, search, digest, apply queue, cadence, interview questions and stories, availability times, rejection outcomes, employer emails, contacts, history, application import, tuning, board health, boards to watch, source yield, skill gaps, posting snapshot, company view, resume keywords, H-1B cap exemption, pay to name, posting requirements, graduation and language eligibility, places to live, working conditions, job type), `sources/`
   (HTTP, ATS boards, feeds, USCIS H-1B files, xlsx reader, DOL LCA rows), `db/store.ts`
   (SQLite), `core/apply.ts` (fill pack), `core/formquestions.ts` (unanswered form questions), `core/preapply.ts` (checks before applying), `refresh.ts`, `employers.ts` (H-1B and LCA import), `notify.ts`, `ai/` (Claude Code
   runner, evidence checks, kit), `config.ts`, `web/` (server, views, static assets) and `cli.ts`.

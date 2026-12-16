@@ -878,13 +878,15 @@ test("the job page quotes the degree, office days and relocation a posting state
   store.upsertListing({
     listingKey: "greenhouse:initech",
     complete: true,
-    jobs: [raw({ externalId: "req", company: "Initech", locationText: "Austin, TX", descriptionText: "PhD preferred. 3 days a week in our Austin office. No relocation is offered. You must reside in Texas. Travel up to 30%. Join the on-call rotation. Weekend shifts apply. We are unable to hire in Alaska." })],
+    jobs: [raw({ externalId: "req", company: "Initech", locationText: "Austin, TX", descriptionText: "PhD preferred. 3 days a week in our Austin office. No relocation is offered. You must reside in Texas. Travel up to 30%. Join the on-call rotation. Weekend shifts apply. We are unable to hire in Alaska. Graduating between May 2025 and June 2026. Fluency in German is required." })],
   });
   store.rescoreAll(PROFILE);
   const job = store.listJobs({ includeInactive: true }).find((j) => j.company === "Initech");
   assert.ok(job);
   const body = await (await fetch(`${base}/job/${job!.id}`)).text();
   assert.match(body, /<dt>Degree<\/dt><dd>PhD preferred/);
+  assert.match(body, /<dt>Graduation<\/dt><dd>May 2025 to Jun 2026/);
+  assert.match(body, /<dt>Language<\/dt><dd>German required/);
   assert.match(body, /<dt>In the office<\/dt><dd>3 days a week or more/);
   assert.match(body, /<dt>Where you can live<\/dt><dd>TX/);
   assert.match(body, /<dt>Relocation<\/dt><dd>Not offered/);

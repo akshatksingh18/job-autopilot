@@ -6,6 +6,7 @@ import { containsTerm, expandTitle, normalizeText } from "./text.ts";
 import { DEGREE_NAMES, DEGREE_RANK, degreeLevel, findDegree } from "./requirements.ts";
 import { PAY_WARNING_NAMES, payWarnings } from "./jobtype.ts";
 import { residencyShortfall } from "./residency.ts";
+import { findGraduationWindow, findLanguages, languageLabel, missingLanguages, outsideWindow, windowLabel } from "./eligibility.ts";
 
 const STOPWORDS = new Set(["and", "or", "the", "of", "for", "a", "an", "to", "in", "with", "&", "-"]);
 /** Title words that say nothing about the kind of work: "Docs Engineer" shares only these with "Backend Engineer". */
@@ -294,13 +295,30 @@ function degreeShortfall(job: Scorable, profile: Profile): string | undefined {
   return `Requires a ${DEGREE_NAMES[asked.level]}`;
 }
 
+/** Set when the profile's graduation date is outside the window the posting requires. */
+function graduationShortfall(job: Scorable, profile: Profile, now: number): string | undefined {
+  const own = profile.contact?.graduationDate;
+  if (!own) return undefined;
+  const asked = findGraduationWindow(`${job.title}\n${job.description}`, now);
+  return asked?.required && outsideWindow(own, asked) ? `Graduation window: ${windowLabel(asked)}` : undefined;
+}
+
+/** Set when the posting requires a language the profile's list lacks. */
+function languageShortfall(job: Scorable, profile: Profile): string | undefined {
+  const own = profile.contact?.languages;
+  if (!own) return undefined;
+  const missing = missingLanguages(own, findLanguages(job.title, job.description));
+  return missing.length ? `Requires ${missing.map(languageLabel).join(" and ")}` : undefined;
+}
+
 /** Mismatches that no amount of keyword overlap should outweigh. */
-function hardCap(job: Scorable, profile: Profile, read?: RequirementRead, degree?: string, noWage?: string, residency?: string): { limit: number; reason: string } | undefined {
+function hardCap(job: Scorable, profile: Profile, read?: RequirementRead, degree?: string, noWage?: string, residency?: string, eligibility: string[] = []): { limit: number; reason: string } | undefined {
   const caps: { limit: number; reason: string }[] = [];
   // Someone who names a minimum salary is looking for a job that pays one.
   if (noWage && profile.minSalary) caps.push({ limit: 40, reason: noWage });
   if (degree) caps.push({ limit: 45, reason: degree });
   if (residency) caps.push({ limit: 45, reason: residency });
+  for (const reason of eligibility) caps.push({ limit: 45, reason });
   if (read && profile.needsSponsorship && read.sponsorship === "not offered" && job.visa.status === "unknown") {
     caps.push({ limit: 40, reason: "No sponsorship (Claude read)" });
   }
@@ -351,7 +369,9 @@ export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), spon
   flags.push(...unwaged);
   const residency = residencyShortfall(job, profile);
   if (residency) flags.push(residency);
-  const cap = hardCap(job, profile, read, degree, unwaged[0], residency);
+  const eligibility = [graduationShortfall(job, profile, now), languageShortfall(job, profile)].filter((r): r is string => !!r);
+  flags.push(...eligibility);
+  const cap = hardCap(job, profile, read, degree, unwaged[0], residency, eligibility);
   if (cap && sum > cap.limit) {
     if (!flags.includes(cap.reason)) flags.push(cap.reason);
     parts.push({ key: "cap", label: "Hard mismatch", points: cap.limit - sum, max: 0, detail: `${cap.reason}: total capped at ${cap.limit}` });

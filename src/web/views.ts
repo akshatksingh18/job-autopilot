@@ -14,6 +14,7 @@ import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.
 import { wasSent, type Check } from "../core/preapply.ts";
 import { DEGREE_NAMES, findDegree, findOfficeDays, findRelocation } from "../core/requirements.ts";
 import { findExcludedStates, findResidency, residencyPlaces } from "../core/residency.ts";
+import { findGraduationWindow, findLanguages, languageLabel, windowLabel } from "../core/eligibility.ts";
 import { findOnCall, findShifts, findTravel } from "../core/conditions.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
 import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
@@ -210,9 +211,11 @@ function typeFacts(job: JobRecord): Raw {
     ${payWarnings(job).map((w) => html`<dt>Pay warning</dt><dd>${PAY_WARNING_NAMES[w.kind]}${quote(w.quote)}</dd>`)}`;
 }
 
-/** The degree, office days, relocation and places to live the posting states, each with its words. */
+/** The degree, graduation window, languages, office, relocation and living limits the posting states. */
 function requirementFacts(job: JobRecord): Raw {
   const degree = findDegree(job.description);
+  const graduation = findGraduationWindow(`${job.title}\n${job.description}`);
+  const languages = findLanguages(job.title, job.description);
   const office = findOfficeDays(job.description);
   const move = findRelocation(job.description);
   const live = findResidency(job.description);
@@ -222,6 +225,8 @@ function requirementFacts(job: JobRecord): Raw {
   const shifts = findShifts(job.description);
   const quote = (text: string) => html`<div class="muted small">“${text}”</div>`;
   return html`${degree ? html`<dt>Degree</dt><dd>${DEGREE_NAMES[degree.level]} ${degree.required ? "required" : "preferred"}${degree.orExperience ? ", or equivalent experience" : ""}${quote(degree.quote)}</dd>` : ""}
+    ${graduation ? html`<dt>Graduation</dt><dd>${windowLabel(graduation)}${graduation.required ? "" : " preferred"}${quote(graduation.quote)}</dd>` : ""}
+    ${languages.map((l) => html`<dt>Language</dt><dd>${languageLabel(l)} ${l.required ? "required" : "preferred"}${quote(l.quote)}</dd>`)}
     ${office ? html`<dt>In the office</dt><dd>${office.days} day${office.days === 1 ? "" : "s"} a week or more${quote(office.quote)}</dd>` : ""}
     ${move ? html`<dt>Relocation</dt><dd>${move.offered ? "Offered" : "Not offered"}${quote(move.quote)}</dd>` : ""}
     ${live ? html`<dt>Where you can live</dt><dd>${live.complete ? residencyPlaces(live) : "Limited, see the wording"}${live.relocatable ? ", or willing to move there" : ""}${quote(live.quote)}</dd>` : ""}
@@ -1312,7 +1317,7 @@ function specFields(spec: SearchSpec): Raw {
     <label>Most office days a week <input type="number" min="0" max="5" name="maxOfficeDays" value="${spec.maxOfficeDays ?? ""}" placeholder="any"></label>
     <label>Most travel (% of time) <input type="number" min="0" max="100" name="maxTravel" value="${spec.maxTravel ?? ""}" placeholder="any"></label>
   </div>
-  <label class="check"><input type="checkbox" name="hideMismatch" ${raw(spec.hideMismatch ? "checked" : "")}> Hide hard mismatches (level, years, degree, country, where you live or remote)</label>
+  <label class="check"><input type="checkbox" name="hideMismatch" ${raw(spec.hideMismatch ? "checked" : "")}> Hide hard mismatches (level, years, degree, graduation, language, country, where you live or remote)</label>
   <label class="check"><input type="checkbox" name="hideOnCall" ${raw(spec.hideOnCall ? "checked" : "")}> Hide jobs that state on-call, night, weekend or shift work</label>
   <label class="check"><input type="checkbox" name="remoteOnly" ${raw(spec.remoteOnly ? "checked" : "")}> Remote only</label>
   <label class="check"><input type="checkbox" name="hideBlocked" ${raw(spec.hideBlocked ? "checked" : "")}> Hide jobs blocked by work authorisation</label>
@@ -1765,6 +1770,8 @@ export function profilePage(ctx: PageContext, p: Profile): string {
         <label>School <input name="c_school" value="${p.contact?.school ?? ""}" maxlength="200" autocomplete="off"></label>
         <label>Degree <input name="c_degree" value="${p.contact?.degree ?? ""}" maxlength="200" placeholder="Master's" autocomplete="off"></label>
         <label>Field of study <input name="c_major" value="${p.contact?.major ?? ""}" maxlength="200" autocomplete="off"></label>
+        <label>Graduation month <input name="c_graduationDate" value="${p.contact?.graduationDate ?? ""}" maxlength="200" placeholder="May 2026" autocomplete="off"></label>
+        <label>Languages you speak <input name="c_languages" value="${p.contact?.languages ?? ""}" maxlength="200" placeholder="English, German" autocomplete="off"></label>
       </div>
       <div class="row">
         <label>Earliest start date <input name="c_startDate" value="${p.contact?.startDate ?? ""}" maxlength="200" placeholder="YYYY-MM-DD, or in words" autocomplete="off"></label>

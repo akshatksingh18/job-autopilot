@@ -16,6 +16,16 @@ unusual phrasing is missed rather than guessed.
   offered; a refusal is a before-you-apply tip for a job that is not remote and not in a preferred
   city. A required degree above the profile's, with no experience alternative, caps the score.
   Sentences about colleagues, recruiting students or needing no degree are ignored.
+- **Graduation window:** the months a posting says you must have graduated in, from "graduating
+  between ... and ...", "by", "or later", "within the last N months", "Class of" and "New Grad
+  2027" wording (seasons become months). A sentence with dates outranks a year in the title. A
+  Profile graduation month wholly outside a required window caps the score and is raised before
+  applying.
+- **Spoken languages:** languages other than English the posting asks you to speak, from fluency,
+  proficiency and "must speak" wording or a "German Speaking" title; "A or B" is met by either,
+  and preferred ones are marked so. When the Profile lists the languages you speak and a required
+  one is missing, the score is capped and it is raised before applying. A profile that names no
+  graduation month or languages is not judged on them.
 - **Where you must live:** US states, cities, metro areas or time zones a posting says you must
   reside, be based or work remotely within are shown on the job page with its words. A remote job
   that leaves out both the home state (from the Profile location) and every preferred location is
