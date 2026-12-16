@@ -31,9 +31,11 @@ form filler. Everything else it does is in [features.md](features.md).
   otherwise the master, and suggests no skill the profile does not list.
 - **Interview prep and thank-you notes (Claude):** a prep brief tuned to the next scheduled round
   (topics they will probe; likely questions, each with the posting phrase behind it and flagged
-  when that phrase is not in the posting; talking points that must quote the resume; honest
-  handling of gaps; questions to ask). Up to 15 [recorded questions](interviews-offers.md) that
-  bear on the round are sent with it to weigh the brief, and a change to them marks it out of date.
+  when that phrase is not in the posting; talking points that must quote the resume or an
+  interview story, marked with which; honest handling of gaps; questions to ask). Up to 15
+  [recorded questions](interviews-offers.md) that bear on the round and all the
+  [interview stories](interviews-offers.md) are sent with it, and a change to either marks it out
+  of date.
   After an interview, a short thank-you note from that
   interview's own notes and the resume, with invented numbers and unmatched claims flagged; it is
   shown for copying, and the app never sends it. Today links each interview awaiting an outcome
@@ -45,7 +47,7 @@ form filler. Everything else it does is in [features.md](features.md).
   `.md` or `.txt` file on this computer (`resume.file` in config) read fresh whenever it changes
   and never copied or edited, with its bullet and skill-list counts, whether LaTeX runs, and the
   text Claude sees; changing either re-scores. Then named resume
-  versions (a new one starts from the master), the answer bank, and the Claude
+  versions (a new one starts from the master), the answer bank, interview stories, and the Claude
   switch and model (Sonnet, Opus or Haiku). Claude runs through the Claude Code CLI on the
   subscription login, never an API key.
 - **Profile page:** edits the targeting profile and re-scores every open job on save. It also

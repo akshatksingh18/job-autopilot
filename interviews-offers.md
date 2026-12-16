@@ -30,6 +30,14 @@ What the app does once an application gets a reply. The rest of the feature set 
   interviewers asked, one a line. A job's page then lists those asked earlier at the same employer
   (name or alias), and those asked elsewhere in the same kind of round as the next one scheduled.
   Insights ranks all of them by how many interviews each came up in, ignoring case and punctuation.
+- **Interview stories (no Claude):** kept on Materials (at most 40): a short name, what happened,
+  and the themes the user ticks (conflict, failure, leading, ownership, unclear requirements,
+  deadlines, trade-offs, learning, working across teams, feedback, proudest work). Materials names
+  the profile skills each shows, the themes with no story and any story without a number. A job's
+  page lists the stories that show a skill the posting names or a theme it stresses, and what none
+  of them shows. Beside each earlier question there and on Insights are up to two stories that
+  answer it: a shared theme read from the question's words, or two telling words in common. A
+  [prep brief](applying.md) may quote them.
 - **What to say about pay (no Claude):** until there is an offer, the job page suggests a base to
   name: the upper half of the posted range, else the median to 75th percentile of the employer's
   similar certified filings (at least three), never under the profile minimum, with where it came

@@ -16,7 +16,7 @@ import { PROJECT_ROOT, normalizeProfile, paths, saveConfig, saveProfile, saveRes
 import { parseResume, resumeFormat, type ResumeDoc } from "../core/resume-doc.ts";
 import { buildTailored, latexAvailable, latexCompiler, sourceDirOf, tailoredFile, type LatexCompiler } from "../core/tailor-build.ts";
 import { cliRunner, type AiRunner } from "../ai/claude.ts";
-import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, readRequirements, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements, type TailorDraft } from "../ai/kit.ts";
+import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, prepExtra, readRequirements, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements, type TailorDraft } from "../ai/kit.ts";
 import type { AtsKind, FeedKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
 import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
 import { DEFAULT_SPEC, inboxSort, matches, sortJobs } from "../core/search.ts";
@@ -40,6 +40,7 @@ import { computeInsights } from "../core/insights.ts";
 import { sourceYields, type WatchedSource } from "../core/sourceyield.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
 import { askedBefore, parseQuestions, questionBank } from "../core/debrief.ts";
+import { MAX_STORIES, storiesForJob, storiesText, storyInput } from "../core/stories.ts";
 import { endings, isRejectionReason, readRejection } from "../core/outcomes.ts";
 import { aliasFor } from "../db/store.ts";
 import { companyKeys, companyView } from "../core/company.ts";
@@ -420,7 +421,7 @@ export function createApp(state: AppState): App {
     const outputs = state.store.kitOutputs(job.id);
     const doc = resumeDoc();
     const k = { model: state.config.ai.model, resume: doc.text, bank: state.store.answerBank() };
-    const stale = KIT_KINDS.filter((kind) => !ONE_OFF_KINDS.includes(kind) && outputs[kind] && outputs[kind].inputHash !== kitInputHash(kind, job, { ...k, model: outputs[kind].model }, kind === "prep" ? askedLines(job).join("\n") : ""));
+    const stale = KIT_KINDS.filter((kind) => !ONE_OFF_KINDS.includes(kind) && outputs[kind] && outputs[kind].inputHash !== kitInputHash(kind, job, { ...k, model: outputs[kind].model }, kind === "prep" ? prepExtra(askedLines(job), storiesText(state.store.stories())) : ""));
     const req = outputs.requirements?.output as Requirements | undefined;
     return {
       aiEnabled: state.config.ai.enabled,
@@ -513,6 +514,8 @@ export function createApp(state: AppState): App {
             interviews: state.store.interviews(job.id),
             schedule: scheduleFor(url.searchParams),
             asked: askedFor(job),
+            stories: state.store.stories(),
+            jobStories: storiesForJob(state.store.stories(), job, state.profile),
             offer: state.store.offer(job.id),
             rejection: state.store.rejections().get(job.id),
             counter: counterFor(job)?.plan,
@@ -589,6 +592,7 @@ export function createApp(state: AppState): App {
             questions: splitQuestions(form.get("questions") ?? ""),
             next: nextInterview(interviews, localStamp(new Date())),
             asked: kind === "prep" ? askedLines(job) : [],
+            stories: kind === "prep" ? storiesText(state.store.stories()) : "",
             interview: interviews.find((i) => i.id === Number(form.get("interview"))),
             negotiate: kind === "negotiate" ? (() => {
               const c = counterFor(job);
@@ -675,6 +679,8 @@ export function createApp(state: AppState): App {
             asked: openQuestions(state.store.formQuestions(), state.store.answerBank()).slice(0, SHOWN_LIMIT),
             askedDismissed: state.store.formQuestions().filter((q) => q.dismissed).length,
             versions: state.store.resumeVersions(),
+            stories: state.store.stories(),
+            profile: state.profile,
           }),
         ),
     },
@@ -813,6 +819,23 @@ export function createApp(state: AppState): App {
         state.store.saveAnswer({ id, question, answer });
         flash = "Answer bank saved.";
         redirect(res, backFrom(form, "/materials"));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/materials\/story$/,
+      fn: ({ res, form }) => {
+        const id = Number(form.get("id")) || undefined;
+        if (id && form.get("delete") === "1") {
+          state.store.deleteStory(id);
+          flash = "Story deleted.";
+          return redirect(res, "/materials#stories");
+        }
+        const input = storyInput(form.get("title") ?? "", form.get("body") ?? "", form.getAll("theme"));
+        if (typeof input === "string") return send(res, 400, errorPage(page("materials"), 400, input));
+        if (!id && state.store.stories().length >= MAX_STORIES) return send(res, 400, errorPage(page("materials"), 400, `No more than ${MAX_STORIES} stories are kept.`));
+        flash = state.store.saveStory({ ...input, id }) ? "Story saved." : "That story is no longer there.";
+        redirect(res, "/materials#stories");
       },
     },
     {
@@ -1207,7 +1230,7 @@ export function createApp(state: AppState): App {
         const insights = computeInsights(histories, { staleDays: state.config.staleDays });
         const yields = sourceYields(watchedSources(state.config), state.store.listingJobs(), histories, { alertScore: state.config.alertScore });
         const reads = state.store.requirementReads().map((r) => ({ ...r, requirements: readRequirements(r.output) }));
-        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, resumeText()), { rows: yields, alertScore: state.config.alertScore }, questionBank(state.store.allInterviews()), endings(histories, state.store.rejections()), wording()));
+        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, resumeText()), { rows: yields, alertScore: state.config.alertScore }, questionBank(state.store.allInterviews()), endings(histories, state.store.rejections()), wording(), state.store.stories()));
       },
     },
     {

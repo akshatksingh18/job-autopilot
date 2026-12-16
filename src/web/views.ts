@@ -38,6 +38,7 @@ import { BUFFER_MINUTES, clockValue, type AvailabilityOptions } from "../core/av
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, whenLabel, type Interview, type UpcomingInterview } from "../core/interviews.ts";
 import { MAIL_KINDS, type MailCandidate, type MailKind, type MailMatches, type MailReading } from "../core/mail.ts";
 import type { AskedBefore, AskedQuestion } from "../core/debrief.ts";
+import { MAX_STORIES, missingThemes, STORY_BODY_LIMIT, STORY_TITLE_LIMIT, storiesForQuestion, storySkills, THEME_KEYS, THEMES, type JobStories, type Story } from "../core/stories.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
 import { dayOf, localDay } from "../core/day.ts";
 import { rangeText, type PayAdvice, type StatedPay } from "../core/salary.ts";
@@ -381,6 +382,8 @@ export interface JobData {
   interviews: Interview[];
   schedule: Schedule;
   asked: AskedBefore;
+  stories: Story[];
+  jobStories: JobStories;
   offer: Offer | undefined;
   rejection: Rejection | undefined;
   /** The reasoned counter for the offer, when there is one. */
@@ -511,17 +514,37 @@ function askedForm(ctx: PageContext, i: Interview): Raw | string {
       <div><button class="small">Save questions</button></div></form></details>`;
 }
 
-function askedList(title: string, items: AskedQuestion[]): Raw | string {
+/** Links to the stories that could answer a question. */
+function answerWith(question: string, stories: Story[]): Raw | string {
+  const fit = storiesForQuestion(question, stories);
+  return fit.length ? html`<div class="muted">Story: ${fit.map((s, i) => html`${i ? " · " : ""}<a href="/materials#story-${s.id}">${s.title}</a>`)}</div>` : "";
+}
+
+function askedList(title: string, items: AskedQuestion[], stories: Story[]): Raw | string {
   if (!items.length) return "";
-  return html`<p class="small"><b>${title}</b></p><ul class="small">${items.map((q) => html`<li>${q.question} <span class="muted">· ${q.times > 1 ? `${q.times} times, last ` : ""}${q.last.company}, ${q.last.at.slice(0, 10)}</span></li>`)}</ul>`;
+  return html`<p class="small"><b>${title}</b></p><ul class="small">${items.map((q) => html`<li>${q.question} <span class="muted">· ${q.times > 1 ? `${q.times} times, last ` : ""}${q.last.company}, ${q.last.at.slice(0, 10)}</span>${answerWith(q.question, stories)}</li>`)}</ul>`;
+}
+
+/** Which of the user's stories bear on this posting, and what it stresses that none shows. */
+function storiesBlock(d: JobData): Raw | string {
+  if (!d.stories.length) {
+    return d.interviews.length ? html`<p class="muted small">Keep a few <a href="/materials#stories">interview stories</a> and the ones that fit this posting are listed here.</p>` : "";
+  }
+  const { matches, uncoveredSkills, uncoveredThemes } = d.jobStories;
+  const uncovered = [...uncoveredSkills, ...uncoveredThemes.map((t) => THEMES[t].label.toLowerCase())];
+  return html`<details id="stories"><summary class="small">Stories to tell (${matches.length})</summary>
+    ${matches.length
+      ? html`<ul class="small">${matches.slice(0, 5).map((m) => html`<li><a href="/materials#story-${m.story.id}">${m.story.title}</a> <span class="muted">· ${[...m.skills, ...m.themes.map((t) => THEMES[t].label.toLowerCase())].join(", ")}</span></li>`)}</ul>`
+      : html`<p class="muted small">None of your stories shows a skill or theme read from this posting.</p>`}
+    ${uncovered.length ? html`<p class="muted small">No story yet for: ${uncovered.join(", ")}.</p>` : ""}</details>`;
 }
 
 function askedBlock(d: JobData): Raw | string {
   const { here, sameKind, kind } = d.asked;
   if (!here.length && !sameKind.length) return "";
   return html`<details id="asked"><summary class="small">Asked in earlier interviews (${here.length + sameKind.length})</summary>
-    ${askedList(`At ${d.job.company}`, here)}
-    ${kind ? askedList(`In other ${INTERVIEW_KINDS[kind].toLowerCase()} rounds`, sameKind) : ""}</details>`;
+    ${askedList(`At ${d.job.company}`, here, d.stories)}
+    ${kind ? askedList(`In other ${INTERVIEW_KINDS[kind].toLowerCase()} rounds`, sameKind, d.stories) : ""}</details>`;
 }
 
 export interface Schedule {
@@ -562,6 +585,7 @@ function interviewsSection(ctx: PageContext, d: JobData): Raw {
       : ""}
     ${availabilityBlock(j.id, d.schedule)}
     ${askedBlock(d)}
+    ${storiesBlock(d)}
     <details><summary class="small">Add an interview</summary>
       <form method="post" action="/job/${j.id}/interviews" class="stack">${csrfField(ctx)}
         <div class="row"><label>Date <input type="date" name="date" required></label><label>Time <input type="time" name="time" required></label><label>Minutes <input type="number" name="minutes" value="45" min="5" max="600" class="narrow"></label></div>
@@ -819,18 +843,18 @@ function prepSection(ctx: PageContext, jobId: number, k: KitData, canDraft: bool
   const thanksFor = thanks ? k.pastInterviews.find((i) => i.id === thanks.interviewId) : undefined;
   return html`<h3 id="prep">Interview prep ${kitButton(ctx, jobId, "prep", prep ? "Draft again" : "Draft a prep brief", canDraft)}</h3>
   ${prep
-    ? html`${madeWith(k.outputs.prep, k.stale.includes("prep"), "your resume, the posting or your recorded questions")}${prep.round ? html` <span class="badge">for the ${prep.round.toLowerCase()}</span>` : ""}
+    ? html`${madeWith(k.outputs.prep, k.stale.includes("prep"), "your resume, the posting, your stories or your recorded questions")}${prep.round ? html` <span class="badge">for the ${prep.round.toLowerCase()}</span>` : ""}
       ${prep.focus.length ? html`<p><b>They will probe:</b> ${prep.focus.join(" · ")}</p>` : ""}
       <details open><summary class="small">Likely questions (${prep.questions.length})</summary>
         <ul class="claims">${prep.questions.map((q) => html`<li>${q.question} <span class="badge">${q.kind}</span>
           <div class="muted small">${q.grounded ? html`From the posting: “${q.basis}”` : html`<b>Not found in the posting:</b> “${q.basis}”`}</div></li>`)}</ul></details>
       <details open><summary class="small">Your talking points (${prep.stories.filter((s) => s.ok).length}/${prep.stories.length} verified)</summary>
         <ul class="claims">${prep.stories.map((s) => html`<li class="${s.ok ? "" : "unverified"}">${s.text}
-          <div class="muted small">${s.ok ? "From your resume" : html`<b>Not verified:</b> ${s.problems.join("; ")}`}: “${s.evidence}”${s.requirement ? ` · for ${s.requirement}` : ""}</div></li>`)}</ul></details>
+          <div class="muted small">${s.ok ? (s.from === "stories" ? "From your stories" : "From your resume") : html`<b>Not verified:</b> ${s.problems.join("; ")}`}: “${s.evidence}”${s.requirement ? ` · for ${s.requirement}` : ""}</div></li>`)}</ul></details>
       ${prep.gaps.length ? html`<details><summary class="small">Gaps and how to handle them honestly (${prep.gaps.length})</summary>
         <ul>${prep.gaps.map((g) => html`<li><b>${g.requirement}</b>: ${g.approach}</li>`)}</ul></details>` : ""}
       ${prep.askThem.length ? html`<details><summary class="small">Questions to ask them (${prep.askThem.length})</summary><ul>${prep.askThem.map((q) => html`<li>${q}</li>`)}</ul></details>` : ""}`
-    : html`<p class="muted small">Likely questions tied to the posting, talking points from your resume (each checked against it), honest answers for gaps and questions to ask, tuned to the next scheduled round.</p>`}
+    : html`<p class="muted small">Likely questions tied to the posting, talking points from your resume and stories (each checked against them), honest answers for gaps and questions to ask, tuned to the next scheduled round.</p>`}
   <h3>Thank-you note</h3>
   ${k.pastInterviews.length
     ? html`<form method="post" action="/job/${jobId}/kit/thanks" class="inline">${csrfField(ctx)}
@@ -868,6 +892,9 @@ export interface MaterialsData {
   asked: FormQuestion[];
   askedDismissed: number;
   versions: ResumeVersion[];
+  stories: Story[];
+  /** For naming the skills each story shows. */
+  profile: Profile;
 }
 
 export const AI_MODELS = ["sonnet", "opus", "haiku"] as const;
@@ -879,6 +906,30 @@ function resumeSourceForm(ctx: PageContext, r: MaterialsData["resumeSource"]): R
     <input name="file" value="${r.file ?? ""}" placeholder="Full path, for example C:\\Users\\you\\resume\\resume.tex">
     <button>Save</button>
   </form>`;
+}
+
+function storyForm(ctx: PageContext, story: Story | undefined): Raw {
+  return html`<form method="post" action="/materials/story" class="stack bank">${csrfField(ctx)}${story ? html`<input type="hidden" name="id" value="${story.id}">` : ""}
+    <input name="title" value="${story?.title ?? ""}" placeholder="Short name, such as Cut training cost" maxlength="${STORY_TITLE_LIMIT}" required>
+    <textarea name="body" rows="${story ? 7 : 5}" maxlength="${STORY_BODY_LIMIT}" placeholder="The situation, what you did, and what came of it" required>${story?.body ?? ""}</textarea>
+    <fieldset><legend>What it shows</legend>${THEME_KEYS.map((k) => html`<label class="check"><input type="checkbox" name="theme" value="${k}" ${raw(story?.themes.includes(k) ? "checked" : "")}> ${THEMES[k].label}</label>`)}</fieldset>
+    <div class="row"><button>${story ? "Save" : "Add story"}</button>${story ? html`<button name="delete" value="1" class="link" formnovalidate>Delete</button>` : ""}</div></form>`;
+}
+
+function storiesPanel(ctx: PageContext, d: MaterialsData): Raw {
+  const missing = missingThemes(d.stories);
+  return html`<section class="panel narrow" id="stories">
+  <h2>Interview stories${d.stories.length ? html` <span class="count">${d.stories.length}</span>` : ""}</h2>
+  <p class="muted small">Things you did, written once. A job's page lists the ones that fit its posting and the questions asked before, and a prep brief may quote them.</p>
+  ${d.stories.map((s) => {
+    const skills = storySkills(s, d.profile);
+    return html`<details id="story-${s.id}"><summary><b>${s.title}</b> <span class="muted small">${[...s.themes.map((t) => THEMES[t].label.toLowerCase()), ...skills].join(", ")}</span></summary>
+      ${/\d/.test(s.body) ? "" : html`<p class="muted small">No number in it yet. A result you can count is easier to remember.</p>`}
+      ${storyForm(ctx, s)}</details>`;
+  })}
+  ${d.stories.length && missing.length ? html`<p class="muted small">No story yet for: ${missing.map((t) => THEMES[t].label.toLowerCase()).join(", ")}.</p>` : ""}
+  ${d.stories.length < MAX_STORIES ? html`<details><summary class="small">Add a story</summary>${storyForm(ctx, undefined)}</details>` : html`<p class="muted small">That is the most kept (${MAX_STORIES}).</p>`}
+</section>`;
 }
 
 /** Under the answer bank: what forms asked that it could not answer. */
@@ -903,7 +954,7 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
   const body = html`
 <section class="panel narrow">
   <h2>Claude drafts</h2>
-  <p class="small">Drafts run through Claude Code on this computer (<code>${d.ai.command}</code>) using your Claude subscription login; API keys in the environment are ignored, so nothing is billed per token. Each draft sends the posting, your master resume and your answer bank to Anthropic, and counts toward your plan's usage limits. Nothing is sent while this is off.</p>
+  <p class="small">Drafts run through Claude Code on this computer (<code>${d.ai.command}</code>) using your Claude subscription login; API keys in the environment are ignored, so nothing is billed per token. Each draft sends the posting, your master resume and your answer bank (a prep brief also your interview stories) to Anthropic, and counts toward your plan's usage limits. Nothing is sent while this is off.</p>
   <form method="post" action="/materials/ai" class="stack">${csrfField(ctx)}
     <label class="check"><input type="checkbox" name="enabled" ${raw(d.ai.enabled ? "checked" : "")}> Use Claude for application-kit drafts</label>
     <label>Model <select name="model">${AI_MODELS.map((m) => html`<option ${raw(d.ai.model === m ? "selected" : "")}>${m}</option>`)}${(AI_MODELS as readonly string[]).includes(d.ai.model) ? "" : html`<option selected>${d.ai.model}</option>`}</select></label>
@@ -961,6 +1012,7 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
   </form>
   ${askedQuestions(ctx, d)}
 </section>
+${storiesPanel(ctx, d)}
 <section class="panel narrow">
   <h2>Browser extension</h2>
   <p class="small">Fills empty fields on Greenhouse, Lever and Ashby application pages from your profile's contact details, work-authorisation answers, this answer bank and checked Claude answers for that job. It never presses submit, and it leaves voluntary self-identification questions, file uploads and captchas to you. The wording of questions it could not answer is listed under the answer bank above.</p>
@@ -1453,16 +1505,16 @@ function endingsPanel(e: Endings): Raw | string {
   </section>`;
 }
 
-function questionsPanel(rows: AskedQuestion[]): Raw | string {
+function questionsPanel(rows: AskedQuestion[], stories: Story[]): Raw | string {
   if (!rows.length) return "";
   return html`<section class="panel" id="questions"><h2>Questions you have been asked <span class="count">${rows.length}</span></h2>
   <p class="muted small">Written down on a job's interviews, the most often asked first${rows.length > 30 ? "; the top 30 are shown" : ""}.</p>
   <table class="list compact"><tr><th>Question</th><th>Times</th><th>Rounds</th><th>Last asked</th></tr>
-  ${rows.slice(0, 30).map((q) => html`<tr><td class="full">${q.question}</td><td>${q.times}</td><td class="small">${q.kinds.map((k) => INTERVIEW_KINDS[k]).join(", ")}</td><td class="small"><a href="/job/${q.last.jobId}#interviews">${q.last.company}</a></td></tr>`)}</table>
+  ${rows.slice(0, 30).map((q) => html`<tr><td class="full">${q.question}<span class="small">${answerWith(q.question, stories)}</span></td><td>${q.times}</td><td class="small">${q.kinds.map((k) => INTERVIEW_KINDS[k]).join(", ")}</td><td class="small"><a href="/job/${q.last.jobId}#interviews">${q.last.company}</a></td></tr>`)}</table>
 </section>`;
 }
 
-export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps, yields: { rows: SourceYield[]; alertScore: number }, questions: AskedQuestion[], ended: Endings, wording: Wording): string {
+export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps, yields: { rows: SourceYield[]; alertScore: number }, questions: AskedQuestion[], ended: Endings, wording: Wording, stories: Story[] = []): string {
   const applied = d.funnel[0]?.count ?? 0;
   const maxWeek = Math.max(1, ...d.weekly.map((w) => w.count));
   const body = html`
@@ -1486,7 +1538,7 @@ ${yieldPanel(yields.rows, yields.alertScore)}
 ${endingsPanel(ended)}
 ${gapsPanel(gaps)}
 ${wordingPanel(wording)}
-${questionsPanel(questions)}
+${questionsPanel(questions, stories)}
 <section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
   <p class="muted small">Applied, unchanged for ${staleDays}+ days and no follow-up date ahead. Send a follow-up or close them out.</p>
   ${d.stale.length

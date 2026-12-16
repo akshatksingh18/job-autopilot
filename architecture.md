@@ -43,6 +43,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/history.ts` | Other applications at the same employer (read by `Store.companyApplications`, matched like contacts) and the focus, reapply and rejection-reason cautions with their thresholds. |
 | `core/company.ts` | One employer's view: open roles, tracked applications, cautions and the posting pattern (from `Store.employerJobs`, keyed like company history), computed per request. |
 | `core/debrief.ts` | Questions recorded on interviews: reading the lines, the ranked list and what to read before the next round; computed on each view. |
+| `core/stories.ts` | Interview stories: validation, themes read from questions and (more strictly) postings by fixed phrases, and matching stories to a posting and a question; only the stories and their ticked themes are stored. |
 | `core/outcomes.ts` | Rejection reasons read from a message by ordered precision-first phrases, and where applications end (by round reached and reason) with the pattern notes and their thresholds; only the reason and its sentence are stored. |
 | `core/mail.ts` | A pasted employer email: its kind and an assessment's due time by precision-first phrases, and which tracked application it names; nothing is stored until the user confirms, and never the message. |
 | `core/contacts.ts` | Contacts from a CSV (RFC 4180 reader; LinkedIn's export has notes above the header) or the `job-autopilot-contacts/1` JSON, validated and clamped, and the referral-note text. |

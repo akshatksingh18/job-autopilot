@@ -925,3 +925,21 @@ test("contract work and pay warnings show on the inbox and job page, and a searc
   assert.equal(saved.spec.permanentOnly, true);
   assert.match(await (await fetch(`${base}/searches?edit=${saved.id}`)).text(), /name="permanentOnly" checked/);
 });
+
+test("interview stories are kept on Materials and matched on the job page and Insights", async () => {
+  assert.equal((await post("/materials/story", { csrf, title: "", body: "x" }, { origin: base })).status, 400);
+  assert.equal((await post("/materials/story", { csrf, title: "Settled a disagreement", body: "Disagreed about a design and ran a Python benchmark.", theme: "conflict" }, { origin: base })).status, 303);
+  const id = store.stories()[0]!.id;
+  const materials = await (await fetch(`${base}/materials`)).text();
+  assert.match(materials, /Settled a disagreement<\/b>[\s\S]*No number in it yet[\s\S]*No story yet for: failure or mistake/);
+  const [job] = store.listJobs({ text: "Data Scientist" });
+  const iv = store.addInterview(job!.id, { at: "2026-01-06T14:30", minutes: 45, kind: "technical", withWhom: "", location: "", notes: "" });
+  store.setInterviewQuestions(job!.id, iv, ["Tell me about a conflict you had"]);
+  const page = await (await fetch(`${base}/job/${job!.id}`)).text();
+  assert.match(page, new RegExp(`Story: <a href="/materials#story-${id}">Settled a disagreement`));
+  assert.match(page, /Stories to tell \(/);
+  assert.match(await (await fetch(`${base}/insights`)).text(), new RegExp(`/materials#story-${id}`));
+  assert.equal((await post("/materials/story", { csrf, id: String(id), delete: "1" }, { origin: base })).status, 303);
+  assert.equal(store.stories().length, 0);
+  store.removeInterview(job!.id, iv);
+});

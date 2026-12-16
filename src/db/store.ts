@@ -43,6 +43,7 @@ import type { EmployerJob } from "../core/company.ts";
 import type { Connection, ContactRow } from "../core/contacts.ts";
 import type { Offer, OfferInput, OfferRow } from "../core/offers.ts";
 import type { StatedPay } from "../core/salary.ts";
+import type { Story, StoryInput } from "../core/stories.ts";
 import type { Interview, InterviewInput, InterviewKind, InterviewOutcome, UpcomingInterview } from "../core/interviews.ts";
 import type { RunStreak } from "../core/boardhealth.ts";
 import { KEEP_STAGES, WATCH_STAGES, type PostingSnapshot, type Repost } from "../core/snapshot.ts";
@@ -321,6 +322,16 @@ const MIGRATIONS: string[] = [
     low integer not null,
     high integer,
     at text not null
+  );
+  `,
+  // The user's own interview stories, with the themes they ticked.
+  `
+  create table stories (
+    id integer primary key,
+    title text not null,
+    body text not null,
+    themes text not null default '[]',
+    updated_at text not null
   );
   `,
 ];
@@ -608,6 +619,29 @@ export class Store {
 
   deleteAnswer(id: number): void {
     this.db.prepare("delete from answers where id = ?").run(id);
+  }
+
+  stories(): Story[] {
+    return (this.db.prepare("select id, title, body, themes from stories order by id").all() as Row[]).map((r) => ({
+      id: Number(r.id),
+      title: String(r.title),
+      body: String(r.body),
+      themes: parseJson<Story["themes"]>(r.themes, []),
+    }));
+  }
+
+  /** Returns false when the id to update is not there. */
+  saveStory(input: StoryInput & { id?: number | undefined }, now = new Date().toISOString()): boolean {
+    const themes = JSON.stringify(input.themes);
+    if (input.id) {
+      return this.db.prepare("update stories set title = ?, body = ?, themes = ?, updated_at = ? where id = ?").run(input.title, input.body, themes, now, input.id).changes > 0;
+    }
+    this.db.prepare("insert into stories (title, body, themes, updated_at) values (?, ?, ?, ?)").run(input.title, input.body, themes, now);
+    return true;
+  }
+
+  deleteStory(id: number): void {
+    this.db.prepare("delete from stories where id = ?").run(id);
   }
 
   formQuestions(): FormQuestion[] {

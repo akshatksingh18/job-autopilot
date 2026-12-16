@@ -36,6 +36,7 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
   outcome (null, `done`, `passed`, `rejected` or `cancelled`), the questions asked (one a line) and
   created time; deleted with the job. Kind `assessment` is an online assessment, whose time is when
   it is due.
+- `stories`: the user's interview stories: title, body, ticked themes (JSON) and updated time.
 - `offers`: one per job: base, bonus, equity per year, sign-on, relocation, paid days off, start
   date, decision deadline, notes and updated time; deleted with the job.
 - `stated_pay`: one per job: the base the user told the employer (low, optional high) and when;
