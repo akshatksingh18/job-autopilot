@@ -1167,3 +1167,16 @@ test("a latest start date flags postings that start later, on the job, the inbox
   assert.equal((await post("/profile", { ...form, startBy: "" }, { origin: base })).status, 303);
   assert.doesNotMatch(await page("/today"), /Your start date/);
 });
+
+test("an accepted offer with a start date gives Today a dated checklist for starting", async () => {
+  const accepted = store.listJobs({ includeInactive: true, stages: ["accepted"] })[0]!;
+  const offer = { base: 150000, bonus: 0, equityPerYear: 0, signOn: 0, relocation: 0, ptoDays: null, startDate: null, deadline: null, notes: "" };
+  store.saveOffer(accepted.id, offer);
+  assert.match(await (await fetch(`${base}/today`)).text(), /Add the start date to the .* offer/);
+  const start = new Date(Date.now() + 20 * 86_400_000);
+  store.saveOffer(accepted.id, { ...offer, startDate: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}` });
+  const today = await (await fetch(`${base}/today`)).text();
+  assert.match(today, /Starting at /);
+  assert.match(today, /Give notice at your current job/);
+  assert.match(today, /in 6 days/);
+});

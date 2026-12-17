@@ -17,6 +17,7 @@ import { waitingToApply, type Waiting } from "./queue.ts";
 import { dayOf, localDay } from "./day.ts";
 import type { ChangedPosting } from "./snapshot.ts";
 import { startLines, startPlan, type StartPlan } from "./startby.ts";
+import { newJob, newJobLines, type NewJob } from "./newjob.ts";
 
 /** Unsaved matches this close to their stated deadline are listed whatever the window. */
 const CLOSING_DAYS = 7;
@@ -63,6 +64,8 @@ export interface Digest {
   closeout: Closeout | undefined;
   /** Where things stand against the latest day you can start, when the profile has one. */
   start: StartPlan | undefined;
+  /** Steps before starting an accepted job, counted from the offer's start date. */
+  newJob: NewJob | undefined;
 }
 
 export interface DigestInput {
@@ -126,6 +129,7 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
     stale: computeInsights(input.histories, { now, staleDays: input.staleDays }).stale.filter((h) => !leaving.has(h.jobId)),
     closeout: leftover,
     start: startPlan(input.startBy, input.today, input.histories, input.offers),
+    newJob: newJob(input.offers, input.today),
     closedTracked: input.tracked.filter((j) => j.closedAt !== null && j.closedAt >= since && j.duplicateOf === null),
     // A finished assessment is no longer ahead, even before its due time.
     interviewsSoon: input.interviews.filter((i) => !(i.kind === "assessment" && i.outcome)),
@@ -181,7 +185,8 @@ export function digestNotice(d: Digest, url?: string): Notice | undefined {
 /** Plain-text digest for the terminal. */
 export function digestText(d: Digest): string {
   const start = d.start ? startLines(d.start, localDay()) : [];
-  if (digestEmpty(d)) return [`Nothing needs you since ${localStamp(new Date(d.since)).replace("T", " ")}.${d.week.goal ? ` This week: ${d.week.applied} of ${d.week.goal} applications.` : ""}`, ...start].join("\n");
+  const starting = d.newJob ? ["", "Starting your new job:", ...newJobLines(d.newJob).map((l) => `  ${l}`)] : [];
+  if (digestEmpty(d)) return [`Nothing needs you since ${localStamp(new Date(d.since)).replace("T", " ")}.${d.week.goal ? ` This week: ${d.week.applied} of ${d.week.goal} applications.` : ""}`, ...start, ...starting].join("\n");
   const out: string[] = [];
   const section = (title: string, rows: string[]) => rows.length && out.push(`${title} (${rows.length})`, ...rows.slice(0, 15).map((r) => `  ${r}`), "");
   section("To withdraw after accepting an offer", (d.closeout?.others ?? []).map((h) => `${h.title} — ${h.company}  #${h.jobId}`));
@@ -200,6 +205,7 @@ export function digestText(d: Digest): string {
   section("Boards to check", d.boards.map((b) => `${b.name} (${b.key}): ${problemText(b)}`));
   if (d.week.goal) out.push(`This week: ${d.week.applied} of ${d.week.goal} applications.`);
   out.push(...start);
+  out.push(...starting);
   return out.join("\n").trimEnd();
 }
 

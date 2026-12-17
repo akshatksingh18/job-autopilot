@@ -193,6 +193,9 @@ signing in to job sites for the user, and solving captchas.
   applying to an offer and from an offer to starting in your own history (two cases or more each),
   else an assumed 8 and 3 weeks, and says which. Offers that start later are flagged there and
   beside the offer, and postings that do in [posting-facts.md](posting-facts.md).
+- **Starting the job:** for the latest accepted offer with a start date, Today and the digest list
+  customary steps (notice, first-day details, identity documents, benefits enrolment), each dated
+  from the start; late ones show until the first day, and it ends 30 days after.
 - **Insights:** funnel, response rates, ghosted applications and skill gaps; see
   [insights.md](insights.md).
 - **Exports:** follow-up dates, interviews, application deadlines and offer decision dates as an `.ics` calendar file (stable event ids, so

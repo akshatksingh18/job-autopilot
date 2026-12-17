@@ -55,6 +55,7 @@ import { rangeText, type PayAdvice, type StatedPay } from "../core/salary.ts";
 import type { EmployerSaid } from "../core/recruiter.ts";
 import { CALL_NOTE_LIMIT, CALL_NOTE_PREFIX, type CallCandidate, type CallQuestion } from "../core/callsheet.ts";
 import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, type CounterPlan } from "../core/offers.ts";
+import { newJobLines, stepWhen } from "../core/newjob.ts";
 import { findStartDate, startLines, startsTooLate } from "../core/startby.ts";
 
 export interface PageContext {
@@ -423,6 +424,10 @@ ${w.goal ? html`<div class="goal"><progress max="${w.goal}" value="${Math.min(w.
 ${digestEmpty(d) ? html`<p class="empty">Nothing needs you. New matches show up here after a refresh.</p>` : ""}
 ${d.closeout ? html`<section class="panel"><h2>Close out your other applications <span class="count">${d.closeout.others.length}</span></h2>
   <p>You accepted ${jobLink(d.closeout.accepted.jobId, d.closeout.accepted.title, d.closeout.accepted.company)}. <a href="/pipeline#closeout">Withdraw from the rest on Pipeline</a>.</p></section>` : ""}
+${d.newJob ? html`<section class="panel"><h2>Starting at ${d.newJob.company}</h2>
+  ${d.newJob.steps.length ? html`<table class="list compact">${d.newJob.steps.map((s) => html`<tr><td class="nowrap">${s.date}</td><td>${s.text}</td><td class="muted nowrap ${s.days < 0 ? "warn" : ""}">${stepWhen(s.days)}</td></tr>`)}</table>
+  <p class="muted small">Customary lead times, not the employer's deadlines; ask them for the real ones.</p>`
+    : html`<p class="small">${newJobLines(d.newJob)[0]} <a href="/job/${d.newJob.jobId}">Open the offer</a>.</p>`}</section>` : ""}
 ${d.start ? html`<section class="panel"><h2>Your start date</h2>
   ${startLines(d.start, localDay()).map((line) => html`<p class="small">${line}</p>`)}</section>` : ""}
 ${d.offerDeadlines.length ? html`<section class="panel"><h2>Offer deadlines <span class="count">${d.offerDeadlines.length}</span></h2>
