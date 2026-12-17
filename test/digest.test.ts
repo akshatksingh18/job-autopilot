@@ -90,6 +90,18 @@ test("nudges pick quiet applications by stage and age, longest first", () => {
   assert.deepEqual(list.map((n) => [n.history.jobId, n.kind]), [[7, "stalled"], [3, "second"], [2, "first"], [5, "status"], [6, "timeline"]]);
 });
 
+test("a slower own wait to the next stage delays the first nudge, never hastens it", () => {
+  const slow = [{ from: "applied", to: "screening", median: 11, cases: 3 }];
+  const apps = [hist(1, "applied", 8), hist(2, "applied", 12), hist(3, "screening", 8)];
+  assert.deepEqual(nudges(apps, { now: NOW, waits: slow }).map((n) => n.history.jobId), [2, 3], "applied waits 11 days; screening unchanged");
+  const few = [{ from: "applied", to: "screening", median: 11, cases: 2 }];
+  assert.equal(nudges(apps, { now: NOW, waits: few }).length, 3, "under 3 cases is ignored");
+  const fast = [{ from: "applied", to: "screening", median: 2, cases: 5 }];
+  assert.equal(nudges([hist(4, "applied", 5)], { now: NOW, waits: fast }).length, 0, "never earlier than the usual 7 days");
+  const huge = [{ from: "applied", to: "screening", median: 60, cases: 5 }];
+  assert.equal(nudges([hist(5, "applied", 15)], { now: NOW, waits: huge }).length, 1, "capped at 14 days");
+});
+
 test("quiet applications reach the digest, its text and notice", () => {
   const d = buildDigest({ ...input, open: [], tracked: [], followUps: [], histories: [hist(2, "applied", 8)] }, daysAgo(1), NOW);
   assert.equal(d.quiet.length, 1);

@@ -2,7 +2,7 @@
 // Pure and deterministic; nothing is sent. Applied jobs quiet for `staleDays` are left to the
 // "likely ghosted" list, so the two never overlap.
 
-import type { AppHistory } from "./insights.ts";
+import type { AppHistory, StageWait } from "./insights.ts";
 import { dayOf, localDay } from "./day.ts";
 import { firstName } from "./recruiter.ts";
 
@@ -26,6 +26,22 @@ const SECOND_NUDGE_AFTER = 14;
 const ENOUGH_FOLLOW_UPS = 2;
 /** Timeline note that records a follow-up the user sent. */
 export const FOLLOW_UP_NOTE = "Followed up";
+
+/** Own-history waits count only from this many cases, and never push the first nudge past two weeks. */
+const MIN_WAIT_CASES = 3;
+const MAX_FIRST_NUDGE = SECOND_NUDGE_AFTER;
+const NEXT_STAGE: Record<string, string> = { applied: "screening", screening: "interviewing", interviewing: "offer" };
+
+/**
+ * Days of quiet before the first nudge at a stage: the usual wait, or longer when the user's own
+ * median wait to the next stage (3+ cases) is longer, so slow employers are not chased early.
+ */
+export function firstNudgeDays(stage: string, waits: StageWait[] = []): number | undefined {
+  const usual = FIRST_NUDGE[stage];
+  if (usual === undefined) return undefined;
+  const own = waits.find((w) => w.from === stage && w.to === NEXT_STAGE[stage] && w.cases >= MIN_WAIT_CASES);
+  return own ? Math.min(MAX_FIRST_NUDGE, Math.max(usual, own.median)) : usual;
+}
 
 /** Whether chasing the employer makes sense at this stage. */
 export const canFollowUp = (stage: string): boolean => Object.hasOwn(FIRST_NUDGE, stage);
@@ -51,15 +67,16 @@ const ADVICE: Record<NudgeKind, string> = {
  * Quiet applications that deserve a nudge today, longest quiet first. Skips jobs with a follow-up
  * date still ahead (the user already scheduled the next move), and applied jobs that are old
  * enough to count as likely ghosted. A day the employer said you would hear by replaces the stage's
- * usual wait, until the application changes after that day.
+ * usual wait, until the application changes after that day. `waits` (the user's own stage waits)
+ * can lengthen the usual wait, never shorten it.
  */
-export function nudges(histories: AppHistory[], opts: { now?: number; staleDays?: number } = {}): Nudge[] {
+export function nudges(histories: AppHistory[], opts: { now?: number; staleDays?: number; waits?: StageWait[] } = {}): Nudge[] {
   const now = opts.now ?? Date.now();
   const staleDays = opts.staleDays ?? 21;
   const today = localDay(new Date(now));
   const out: Nudge[] = [];
   for (const h of histories) {
-    const first = FIRST_NUDGE[h.stage];
+    const first = firstNudgeDays(h.stage, opts.waits);
     if (first === undefined) continue;
     if (h.nextActionAt && h.nextActionAt > today) continue;
     const quietDays = Math.floor((now - Date.parse(h.updatedAt)) / 86_400_000);

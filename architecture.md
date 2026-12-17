@@ -57,7 +57,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/keywords.ts` | Profile skills a posting names against the resume text (not said at all, or only under another alias), for one job or counted across the roles being gone for; computed per request. |
 | `core/capexempt.ts` | Whether an employer may be exempt from the H-1B cap, from the posting's words or an unmistakable employer name (precision first); computed per view, nothing stored or scored. |
 | `core/preapply.ts` | The checks shown before applying (job page and fill pack), from the job, its own and related applications, company history and contacts; computed on request, nothing stored. |
-| `core/cadence.ts` | Quiet-application nudges by stage, days unchanged and follow-ups already recorded (applied jobs past `staleDays` are left to the ghosted list), and the follow-up note text. |
+| `core/cadence.ts` | Quiet-application nudges by stage, days unchanged and follow-ups already recorded (applied jobs past `staleDays` are left to the ghosted list), follow-up note text and `firstNudgeDays` (own stage waits can only lengthen the first wait, to at most 14 days). |
 | `core/closeout.ts` | Live applications to withdraw after a recent acceptance, and their notes. |
 | `core/decision.ts` | An offer's decision date against other live processes: the date to ask for, the two notes and their timeline markers. |
 | `core/newjob.ts` | Dated checklist for starting an accepted job, from the offer's start date; computed per request. |

@@ -4,7 +4,7 @@
 import { closeout, type Closeout } from "./closeout.ts";
 import { decision } from "./decision.ts";
 import type { AppHistory } from "./insights.ts";
-import { computeInsights } from "./insights.ts";
+import { computeInsights, stageWaits } from "./insights.ts";
 import type { JobRecord } from "./types.ts";
 import type { FollowUp } from "./export.ts";
 import type { Notice } from "../notify.ts";
@@ -125,7 +125,7 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
     newMatches,
     closing,
     followUpsDue: input.followUps.filter((f) => f.date <= today && !queued.has(f.jobId) && !leaving.has(f.jobId)),
-    quiet: nudges(input.histories, { now, staleDays: input.staleDays }).filter((n) => !leaving.has(n.history.jobId)),
+    quiet: nudges(input.histories, { now, staleDays: input.staleDays, waits: stageWaits(input.histories) }).filter((n) => !leaving.has(n.history.jobId)),
     stale: computeInsights(input.histories, { now, staleDays: input.staleDays }).stale.filter((h) => !leaving.has(h.jobId)),
     closeout: leftover,
     start: startPlan(input.startBy, input.today, input.histories, input.offers),

@@ -13,7 +13,8 @@ What the app says about the search as a whole. The rest of the feature set is in
 - **Typical wait:** a line under the tiles with the median days from first applying to first
   screening, screening to interviewing and interviewing to offer in your own history, with the
   number of cases; a step nobody has completed in order is left out, as are imported records with
-  no date. `insights` prints it too.
+  no date. `insights` prints it too. With 3+ cases, a longer wait also delays the
+  first quiet-application nudge for that stage (at most 14 days; never earlier than the usual wait).
 - **Week by week:** the last four calendar weeks (Monday start), this week first: applications
   sent, first answers (a screen, interview, offer or rejection after applying), first interviews,
   offers and rejections, each counted in the week it happened (imported records with no date are
