@@ -793,6 +793,7 @@ test("a rejection's reason is read from the message and shown on the job and Ins
   store.setStage(id, "rejected");
   const page = async (path: string) => (await fetch(`${base}${path}`)).text();
   assert.match(await page(`/job/${id}`), /Why it ended[\s\S]*rejected the day you applied/);
+  assert.match(await page("/insights"), /Week by week[\s\S]*This week[\s\S]*Reached an interview/);
   assert.match(await page("/insights"), /Where applications end[\s\S]*No reason recorded yet/);
   assert.equal((await send({ reason: "auto" })).status, 400, "nothing to read");
   assert.equal((await send({ reason: "nope", message: "x" })).status, 400);

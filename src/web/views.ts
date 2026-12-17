@@ -34,6 +34,7 @@ import { html, raw, safeUrl, type Raw } from "./html.ts";
 import type { Board, DiscoveredBoard } from "../sources/ats.ts";
 import type { FetchRun, SponsorLeader } from "../db/store.ts";
 import type { Insights, Segment } from "../core/insights.ts";
+import type { Review } from "../core/review.ts";
 import type { SourceYield } from "../core/sourceyield.ts";
 import type { Config } from "../config.ts";
 import type { AnswerBankEntry, AnswersDraft, CoverDraft, KitKind, NegotiateDraft, PrepBrief, Requirements, TailorDraft, TailorLine, ThanksDraft } from "../ai/kit.ts";
@@ -1867,7 +1868,17 @@ function questionsPanel(rows: AskedQuestion[], stories: Story[]): Raw | string {
 </section>`;
 }
 
-export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps, yields: { rows: SourceYield[]; alertScore: number }, questions: AskedQuestion[], ended: Endings, wording: Wording, stories: Story[] = []): string {
+function reviewPanel(r: Review) {
+  const rows: [string, (w: Review["weeks"][number]) => number][] = [["Applied", (w) => w.applied], ["Heard back", (w) => w.heardBack], ["Reached an interview", (w) => w.interviews], ["Offers", (w) => w.offers], ["Rejections", (w) => w.rejections]];
+  return html`<section class="panel"><h2>Week by week</h2>
+  ${r.reading.length ? html`<p>${r.reading.join(" ")}</p>` : html`<p class="muted small">Nothing recorded in these weeks yet.</p>`}
+  <table class="list compact"><tr><th></th>${r.weeks.map((w, i) => html`<th class="nowrap">${i === 0 ? "This week" : `Week of ${w.week}`}</th>`)}</tr>
+    ${rows.map(([label, get]) => html`<tr><td>${label}</td>${r.weeks.map((w) => html`<td>${get(w)}</td>`)}</tr>`)}</table>
+  <p class="muted small">An answer is the first screen, interview, offer or rejection after applying, counted in the week it came. Weeks start on Monday.</p>
+</section>`;
+}
+
+export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps, yields: { rows: SourceYield[]; alertScore: number }, questions: AskedQuestion[], ended: Endings, wording: Wording, stories: Story[] = [], review?: Review): string {
   const applied = d.funnel[0]?.count ?? 0;
   const maxWeek = Math.max(1, ...d.weekly.map((w) => w.count));
   const body = html`
@@ -1875,6 +1886,7 @@ export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, g
   ${d.funnel.map((f) => html`<div><b>${f.count}</b><span>${f.label}${f.key !== "applied" ? html` · ${pct(f.count, applied)}` : ""}</span></div>`)}
   <div><b>${d.medianDaysToResponse ?? "–"}</b><span>median days to first response${d.responses ? ` (${d.responses})` : ""}</span></div>
 </section>
+${review ? reviewPanel(review) : ""}
 <div class="cols">
   ${segmentTable("By score band", d.byScore)}
   ${segmentTable("By sponsorship signal", d.bySponsorship)}

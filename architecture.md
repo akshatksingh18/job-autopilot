@@ -34,6 +34,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/asks.ts` | What a posting asks applicants to send (cover letter, samples, transcript, wording and its short token, email address), precision first with the sentence, and the wording it aims at AI software; computed on each view, nothing stored. |
 | `core/sourceyield.ts` | What each watched board and enabled feed has led to (jobs seen, matches, tracked, replies) and when to question one; computed on each view of Insights, nothing stored. |
 | `core/watch.ts` | Employers with no watched board that are worth watching (pipeline, contacts, strong feed matches), the watched-name matching and the ranking; only turned-down employers are stored (meta `watch_ignored`). |
+| `core/review.ts` | Last four calendar weeks side by side (applied, first answers, interviews, offers, rejections) and a short reading against the weekly goal; computed on each view of Insights and by `insights`, nothing stored. |
 | `core/skillgaps.ts` | Skills that stored requirement reads keep asking for and the profile and resume do not show, computed on each view of Insights. |
 | `core/export.ts` | iCalendar (RFC 5545 escaping and folding) and CSV (formula-safe) exports. |
 | `sources/http.ts` | `fetch` with timeout, retry on 429/5xx (honouring Retry-After, capped at 30 s), a swappable fetcher for tests, and `mapLimit`. |

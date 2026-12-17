@@ -14,6 +14,7 @@ import { Store } from "./db/store.ts";
 import { refresh, seedSearches } from "./refresh.ts";
 import { discoverBoards, listingKey, validToken } from "./sources/ats.ts";
 import { computeInsights } from "./core/insights.ts";
+import { buildReview } from "./core/review.ts";
 import { sourceYields } from "./core/sourceyield.ts";
 import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
 import { LCA_PAGE } from "./sources/lca.ts";
@@ -252,6 +253,9 @@ async function main(argv: string[]): Promise<number> {
       const applied = ins.funnel[0]?.count ?? 0;
       console.log(ins.funnel.map((f) => `${f.label}: ${f.count}${f.key === "applied" || !applied ? "" : ` (${Math.round(f.rate * 100)}%)`}`).join("  ·  "));
       console.log(`Median days to first response: ${ins.medianDaysToResponse ?? "–"}`);
+      const review = buildReview(histories, { goal: config.weeklyGoal });
+      if (review.reading.length) console.log(review.reading.join(" "));
+      for (const w of review.weeks) console.log(`  week of ${w.week}: applied ${w.applied}, heard back ${w.heardBack}, interviews ${w.interviews}, offers ${w.offers}, rejections ${w.rejections}`);
       for (const [title, segs] of [["Score band", ins.byScore], ["Sponsorship signal", ins.bySponsorship], ["Source", ins.bySource], ["Resume version", ins.byResumeVersion], ["Posting age when applied", ins.byTiming]] as const) {
         if (!segs.length) continue;
         console.log(`\n${title}:`);

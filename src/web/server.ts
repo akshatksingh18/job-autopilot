@@ -42,6 +42,7 @@ import { fillAnswers, fillContact, heardFrom, jobRefFromUrl, workAuth, type Fill
 import { buildDigest, digestDue, digestNotice, digestSince, type Digest } from "../core/digest.ts";
 import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
 import { computeInsights } from "../core/insights.ts";
+import { buildReview } from "../core/review.ts";
 import { sourceYields, type WatchedSource } from "../core/sourceyield.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
 import { askedBefore, parseQuestions, questionBank } from "../core/debrief.ts";
@@ -1441,7 +1442,7 @@ export function createApp(state: AppState): App {
         const insights = computeInsights(histories, { staleDays: state.config.staleDays });
         const yields = sourceYields(watchedSources(state.config), state.store.listingJobs(), histories, { alertScore: state.config.alertScore });
         const reads = state.store.requirementReads().map((r) => ({ ...r, requirements: readRequirements(r.output) }));
-        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, resumeText()), { rows: yields, alertScore: state.config.alertScore }, questionBank(state.store.allInterviews()), endings(histories, state.store.rejections()), wording(), state.store.stories()));
+        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, resumeText()), { rows: yields, alertScore: state.config.alertScore }, questionBank(state.store.allInterviews()), endings(histories, state.store.rejections()), wording(), state.store.stories(), buildReview(histories, { goal: state.config.weeklyGoal })));
       },
     },
     {
