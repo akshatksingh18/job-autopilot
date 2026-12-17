@@ -10,6 +10,10 @@ What the app says about the search as a whole. The rest of the feature set is in
   shown once any application has a posting date). It also lists likely-ghosted applications
   (applied, unchanged for `staleDays`, default 21, with no follow-up ahead), each with a
   one-click "Mark no response". `insights` prints the pipeline figures in the CLI.
+- **Typical wait:** a line under the tiles with the median days from first applying to first
+  screening, screening to interviewing and interviewing to offer in your own history, with the
+  number of cases; a step nobody has completed in order is left out, as are imported records with
+  no date. `insights` prints it too.
 - **Week by week:** the last four calendar weeks (Monday start), this week first: applications
   sent, first answers (a screen, interview, offer or rejection after applying), first interviews,
   offers and rejections, each counted in the week it happened (imported records with no date are

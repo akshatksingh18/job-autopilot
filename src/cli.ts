@@ -253,6 +253,7 @@ async function main(argv: string[]): Promise<number> {
       const applied = ins.funnel[0]?.count ?? 0;
       console.log(ins.funnel.map((f) => `${f.label}: ${f.count}${f.key === "applied" || !applied ? "" : ` (${Math.round(f.rate * 100)}%)`}`).join("  ·  "));
       console.log(`Median days to first response: ${ins.medianDaysToResponse ?? "–"}`);
+      for (const w of ins.stageWaits) console.log(`Median days ${w.from} to ${w.to}: ${w.median} (${w.cases})`);
       const review = buildReview(histories, { goal: config.weeklyGoal });
       if (review.reading.length) console.log(review.reading.join(" "));
       for (const w of review.weeks) console.log(`  week of ${w.week}: applied ${w.applied}, heard back ${w.heardBack}, interviews ${w.interviews}, offers ${w.offers}, rejections ${w.rejections}`);

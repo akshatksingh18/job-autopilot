@@ -48,6 +48,21 @@ test("computeInsights builds the funnel, segments, response time and stale list"
   assert.equal(ins.weekly.reduce((a, w) => a + w.count, 0), 4);
 });
 
+test("stageWaits takes medians between first arrivals at consecutive stages", () => {
+  const ev = (...xs: [string, string][]) => xs.map(([stage, day]) => ({ stage, at: d(day) }));
+  const apps = [
+    app({ jobId: 1, events: ev(["applied", "2026-06-01"], ["screening", "2026-06-05"], ["interviewing", "2026-06-12"]) }),
+    app({ jobId: 2, events: ev(["applied", "2026-06-01"], ["screening", "2026-06-07"]) }),
+    app({ jobId: 3, events: ev(["applied", "2026-06-01"], ["interviewing", "2026-06-03"]) }),
+  ];
+  const w = computeInsights(apps, { now: NOW }).stageWaits;
+  assert.deepEqual(w, [
+    { from: "applied", to: "screening", median: 5, cases: 2 },
+    { from: "screening", to: "interviewing", median: 7, cases: 1 },
+  ]);
+  assert.deepEqual(computeInsights([], { now: NOW }).stageWaits, []);
+});
+
 test("insight helpers", () => {
   assert.equal(weekOf(new Date(2026, 5, 14, 23).toISOString()), "2026-06-08", "Sunday evening, local time");
   assert.equal(weekOf(new Date(2026, 5, 15, 1).toISOString()), "2026-06-15", "Monday early, local time");

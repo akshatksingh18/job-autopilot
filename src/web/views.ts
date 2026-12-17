@@ -1886,6 +1886,7 @@ export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, g
   ${d.funnel.map((f) => html`<div><b>${f.count}</b><span>${f.label}${f.key !== "applied" ? html` · ${pct(f.count, applied)}` : ""}</span></div>`)}
   <div><b>${d.medianDaysToResponse ?? "–"}</b><span>median days to first response${d.responses ? ` (${d.responses})` : ""}</span></div>
 </section>
+${d.stageWaits.length ? html`<p class="muted">Typical wait in your own history: ${d.stageWaits.map((w) => `${w.from} to ${w.to} ${w.median} day${w.median === 1 ? "" : "s"} (${w.cases})`).join("; ")}.</p>` : ""}
 ${review ? reviewPanel(review) : ""}
 <div class="cols">
   ${segmentTable("By score band", d.byScore)}

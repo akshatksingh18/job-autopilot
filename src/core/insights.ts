@@ -55,6 +55,37 @@ export interface Segment {
   interviewed: number;
 }
 
+export interface StageWait {
+  from: string;
+  to: string;
+  median: number;
+  cases: number;
+}
+
+const WAIT_STEPS: [string, string][] = [["applied", "screening"], ["screening", "interviewing"], ["interviewing", "offer"]];
+
+const median = (xs: number[]): number => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m]! : Math.round((s[m - 1]! + s[m]!) / 2);
+};
+
+/** Median days from first reaching one stage to first reaching the next, over applications that did both in order. */
+export function stageWaits(apps: AppHistory[]): StageWait[] {
+  const out: StageWait[] = [];
+  for (const [from, to] of WAIT_STEPS) {
+    const waits: number[] = [];
+    for (const h of apps) {
+      const dated = (stage: string) => h.events.filter((e) => e.stage === stage && e.note !== IMPORT_UNDATED_NOTE).map((e) => e.at).sort()[0];
+      const a = from === "applied" ? firstAppliedAt(h) : dated(from);
+      const b = dated(to);
+      if (a && b && b >= a) waits.push(Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000));
+    }
+    if (waits.length) out.push({ from, to, median: median(waits), cases: waits.length });
+  }
+  return out;
+}
+
 export interface Insights {
   funnel: FunnelStep[];
   bySource: Segment[];
@@ -67,6 +98,8 @@ export interface Insights {
   /** Median whole days from applying to the first response, over applications that got one. */
   medianDaysToResponse: number | null;
   responses: number;
+  /** Median whole days between consecutive stages in your own history; a step with no cases is left out. */
+  stageWaits: StageWait[];
   /** Applications per ISO week (Monday start), oldest first, for the last `weeks` weeks. */
   weekly: { week: string; count: number }[];
   /** Applied with no stage change for `staleDays` and no future follow-up date. */
@@ -186,6 +219,7 @@ export function computeInsights(all: AppHistory[], opts: { now?: number; staleDa
     byTiming: applied.some((h) => timingBand(h) !== "date unknown") ? segments(applied, timingBand, TIMING) : [],
     medianDaysToResponse: median,
     responses: days.length,
+    stageWaits: stageWaits(applied),
     weekly,
     stale,
   };
