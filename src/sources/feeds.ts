@@ -44,8 +44,9 @@ export const FEED_MIN_INTERVAL_HOURS: Record<FeedKind, number> = {
 /** Feeds that carry every profession, so refresh keeps only titles near the profile's targets. */
 export const GENERAL_FEEDS: ReadonlySet<FeedKind> = new Set<FeedKind>(["weworkremotely", "moaijobs", "himalayas", "jobfound"]);
 
-/** Piecework that trains AI models, often listed as "Software Engineer (AI Training)"; not an engineering job. */
-export const isGigTitle = (title: string): boolean => /\bai (?:model )?train(?:ing|er|ers)\b|\bai tutor\b|\bannotat(?:or|ors|ion)\b|\bdata label/i.test(title);
+/** Piecework that trains AI models, often listed as "Software Engineer (AI Training)", and firms that offer little else; not an engineering job. */
+export const isGig = (title: string, company = ""): boolean =>
+  /^(?:alignerr|dataannotation(?:\.tech)?|outlier(?: ai)?|remotasks)$/i.test(company.trim()) || /\bai (?:model )?train(?:ing|er|ers)\b|\bai tutor\b|\bannotat(?:or|ors|ion)\b|\bdata label/i.test(title);
 
 // ---------- Remotive ----------
 

@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { parseAshby, parseGreenhouse, parseLever, fetchBoard, slugCandidates } from "../src/sources/ats.ts";
-import { fetchFeed, isGigTitle, parseArbeitnow, parseHimalayas, parseHnHeader, parseHnThread, parseJobfound, parseMoAIJobs, parseRemotive, parseWeWorkRemotely } from "../src/sources/feeds.ts";
+import { fetchFeed, isGig, parseArbeitnow, parseHimalayas, parseHnHeader, parseHnThread, parseJobfound, parseMoAIJobs, parseRemotive, parseWeWorkRemotely } from "../src/sources/feeds.ts";
 import { fetchJson, HttpError, setFetcher, mapLimit } from "../src/sources/http.ts";
 
 after(() => setFetcher(null));
@@ -130,8 +130,9 @@ test("RSS and Atom feeds: We Work Remotely, MoAIJobs and Jobfound", async () => 
   await assert.rejects(fetchFeed("moaijobs", { enabled: true }), /no jobs/);
   setFetcher(null);
 
-  assert.ok(isGigTitle("Software Engineer (AI Training)"));
-  assert.ok(!isGigTitle("ML Training Infrastructure Engineer"));
+  assert.ok(isGig("Software Engineer (AI Training)"));
+  assert.ok(isGig("Machine Learning Engineer", "Alignerr"));
+  assert.ok(!isGig("ML Training Infrastructure Engineer"));
 });
 
 test("Himalayas: one request per search, expired jobs dropped, places kept", async () => {

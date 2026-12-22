@@ -8,7 +8,7 @@ import type { Store, UpsertStats } from "./db/store.ts";
 import { fetchBoard, listingKey, type BoardContext } from "./sources/ats.ts";
 import { containsTerm } from "./core/text.ts";
 import { inferCountry } from "./core/enrich.ts";
-import { FEED_MIN_INTERVAL_HOURS, GENERAL_FEEDS, fetchFeed, isGigTitle } from "./sources/feeds.ts";
+import { FEED_MIN_INTERVAL_HOURS, GENERAL_FEEDS, fetchFeed, isGig } from "./sources/feeds.ts";
 import { mapLimit } from "./sources/http.ts";
 
 export interface RefreshOutcome {
@@ -103,7 +103,7 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
       run: async () => {
         const listing = await fetchFeed(kind, cfg, http);
         // Feeds that carry every profession keep only titles near the targets.
-        return GENERAL_FEEDS.has(kind) ? { ...listing, jobs: listing.jobs.filter((j) => onTarget(j.title) && !isGigTitle(j.title)) } : listing;
+        return GENERAL_FEEDS.has(kind) ? { ...listing, jobs: listing.jobs.filter((j) => onTarget(j.title) && !isGig(j.title, j.company)) } : listing;
       },
     });
   }
