@@ -1,0 +1,162 @@
+// The page shell every screen shares: the menu, the page heading with Find and the call button, and small drawn parts.
+
+import { html, raw, type Raw } from "./html.ts";
+
+export type Nav =
+  | "today" | "inbox" | "job" | "pipeline" | "call" | "people" | "companies" | "insights" | "find"
+  | "profile" | "materials" | "searches" | "sources" | "linkedin" | "backup";
+
+export interface PageContext {
+  csrf: string;
+  nav: Nav;
+  refreshing: boolean;
+  flash?: string | undefined;
+  /** The move an Undo button beside the message would take back. */
+  undo?: number | undefined;
+  /** Things waiting on each main page, shown beside its menu entry; 0 is left out. */
+  counts?: Partial<Record<Section, number>> | undefined;
+  /** Whether a people folder is connected, which adds the People page. */
+  people?: boolean | undefined;
+}
+
+export type Section = "today" | "jobs" | "applications" | "people" | "companies" | "progress" | "settings";
+
+const MENU: [Section, string, string][] = [
+  ["today", "Today", "/today"],
+  ["jobs", "Jobs", "/"],
+  ["applications", "Applications", "/pipeline"],
+  ["people", "People", "/people"],
+  ["companies", "Companies", "/companies"],
+  ["progress", "Progress", "/insights"],
+];
+
+const SECTION: Record<Nav, Section | undefined> = {
+  today: "today",
+  inbox: "jobs",
+  job: "jobs",
+  pipeline: "applications",
+  call: undefined,
+  find: undefined,
+  people: "people",
+  companies: "companies",
+  insights: "progress",
+  profile: "settings",
+  materials: "settings",
+  searches: "settings",
+  sources: "settings",
+  linkedin: "settings",
+  backup: "settings",
+};
+
+const SETTINGS: [Nav, string, string][] = [
+  ["profile", "You", "/profile"],
+  ["materials", "Resume and answers", "/materials"],
+  ["searches", "Searches", "/searches"],
+  ["sources", "Job sources", "/sources"],
+  ["linkedin", "People and LinkedIn data", "/settings/people"],
+  ["backup", "Backup", "/settings/backup"],
+];
+
+/** Every page a search for a page name can lead to. */
+export function pageLinks(people: boolean): { label: string; href: string }[] {
+  return [
+    ...MENU.filter(([key]) => key !== "people" || people).map(([, label, href]) => ({ label, href })),
+    { label: "Employer calling", href: "/call" },
+    { label: "References", href: "/references" },
+    ...SETTINGS.map(([, label, href]) => ({ label: `Settings: ${label}`, href })),
+  ];
+}
+
+const ICONS = {
+  today: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>',
+  jobs: '<path d="M3 8h18v12H3zM9 8V5h6v3M3 13h18"/>',
+  applications: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 010 6M17 14c2.5.5 4 2.5 4 6"/>',
+  companies: '<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>',
+  progress: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+  settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  find: '<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/>',
+  call: '<path d="M5 4h4l2 5-3 2a11 11 0 005 5l2-3 5 2v4a1 1 0 01-1 1A16 16 0 014 5a1 1 0 011-1z"/>',
+  ok: '<path d="M5 12l5 5 9-10"/>',
+  no: '<path d="M12 8v5M12 16.5v.1M12 3l9.5 17h-19z"/>',
+} as const;
+
+export const icon = (name: keyof typeof ICONS): Raw => raw(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`);
+
+export function csrfField(ctx: PageContext): Raw {
+  return html`<input type="hidden" name="csrf" value="${ctx.csrf}">`;
+}
+
+/** A row of links that switch what the page shows. */
+export function tabs(items: { label: string; href: string; on: boolean; count?: number | undefined }[], label: string): Raw {
+  return html`<nav class="tabs" aria-label="${label}">${items.map(
+    (t) => html`<a class="tab ${t.on ? "on" : ""}" href="${t.href}" ${raw(t.on ? 'aria-current="true"' : "")}>${t.label}${t.count === undefined ? "" : html` <span class="count">${t.count}</span>`}</a>`,
+  )}</nav>`;
+}
+
+const arc = (r: number, share: number) => `${(Math.max(0, Math.min(1, share)) * 2 * Math.PI * r).toFixed(1)} 999`;
+
+/** The fit score as a ring with its number. */
+export function fitRing(score: { total: number; blocked: boolean } | null, size = 44): Raw {
+  if (!score) return html`<span class="badge">Not scored</span>`;
+  return raw(
+    `<svg class="fit${score.blocked ? " blocked" : ""}" width="${size}" height="${size}" viewBox="0 0 44 44" role="img" aria-label="Fit ${score.total} of 100"><circle class="track" cx="22" cy="22" r="18" fill="none" stroke-width="4"/><circle class="value" cx="22" cy="22" r="18" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="${arc(18, score.total / 100)}" transform="rotate(-90 22 22)"/><text x="22" y="26" text-anchor="middle">${score.total}</text></svg>`,
+  );
+}
+
+/** Progress toward a number, as a ring. */
+export function goalRing(n: number, goal: number): Raw {
+  return raw(
+    `<svg class="ring" width="84" height="84" viewBox="0 0 84 84" role="img" aria-label="${n} of ${goal}"><circle class="track" cx="42" cy="42" r="35" fill="none" stroke-width="8"/>${n ? `<circle class="value" cx="42" cy="42" r="35" fill="none" stroke-width="8" stroke-linecap="round" stroke-dasharray="${arc(35, n / goal)}" transform="rotate(-90 42 42)"/>` : ""}<text x="42" y="47" text-anchor="middle">${n}/${goal}</text></svg>`,
+  );
+}
+
+export interface HeadOptions {
+  /** The heading, when it differs from the window title. */
+  heading?: string | undefined;
+  /** One line under the heading. */
+  sub?: string | Raw | undefined;
+  /** Buttons for the page, before Find. */
+  actions?: Raw | undefined;
+}
+
+export function layout(ctx: PageContext, title: string, body: Raw, head: HeadOptions = {}): string {
+  const section = SECTION[ctx.nav];
+  const settings = section === "settings";
+  const link = ([key, label, href]: [Section, string, string]) => {
+    const n = ctx.counts?.[key] ?? 0;
+    return html`<a href="${href}" class="${key === section ? "on" : ""}" ${raw(key === section ? 'aria-current="page"' : "")}>${icon(key)}${label}${n ? html`<span class="n">${n}</span>` : ""}</a>`;
+  };
+  return html`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} · Job Autopilot</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<div class="app">
+<nav class="menu" aria-label="Pages">
+  <a class="brand" href="/today">Job Autopilot</a>
+  ${MENU.filter(([key]) => key !== "people" || ctx.people).map(link)}
+  <span class="gap"></span>
+  ${link(["settings", "Settings", "/profile"])}
+</nav>
+<main>
+<div class="head">
+  <div class="g"><h1>${head.heading ?? (settings ? "Settings" : title)}</h1>${head.sub ? html`<p>${head.sub}</p>` : ""}</div>
+  ${head.actions ?? ""}
+  <form class="find" method="get" action="/find" role="search">${icon("find")}<input name="q" type="search" placeholder="Find a job, ${ctx.people ? "person " : "company "}or page" aria-label="Find" autocomplete="off" maxlength="80" data-find><div class="hits" hidden></div></form>
+  <a class="button" href="/call" data-drawer>${icon("call")}Employer calling</a>
+</div>
+${ctx.flash ? html`<div class="flash" role="status">${ctx.flash}${ctx.undo ? html` <form method="post" action="/undo" class="inline" id="undo">${csrfField(ctx)}<input type="hidden" name="move" value="${ctx.undo}"><button class="small">Undo</button></form>` : ""}</div>` : ""}
+${settings ? tabs(SETTINGS.map(([key, label, href]) => ({ label, href, on: key === ctx.nav })), "Settings") : ""}
+<div id="content">${body}</div>
+</main>
+</div>
+<aside class="drawer" id="drawer" role="dialog" aria-label="Details" hidden></aside>
+</body>
+</html>`.value;
+}

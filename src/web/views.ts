@@ -31,6 +31,7 @@ import type { ExclusionSuggestion } from "../core/tuning.ts";
 import { watchReason, type WatchSuggestion } from "../core/watch.ts";
 import type { SkillGaps } from "../core/skillgaps.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
+import { csrfField, fitRing, goalRing, icon, layout, tabs, type PageContext } from "./layout.ts";
 import type { Board, DiscoveredBoard } from "../sources/ats.ts";
 import type { FetchRun, SponsorLeader } from "../db/store.ts";
 import type { Insights, Segment } from "../core/insights.ts";
@@ -59,28 +60,6 @@ import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, t
 import { newJobLines, stepWhen } from "../core/newjob.ts";
 import { findStartDate, startLines, startsTooLate } from "../core/startby.ts";
 
-export interface PageContext {
-  csrf: string;
-  nav: "today" | "inbox" | "pipeline" | "call" | "insights" | "companies" | "searches" | "sources" | "materials" | "profile" | "job";
-  refreshing: boolean;
-  flash?: string | undefined;
-  /** The move an Undo button beside the message would take back. */
-  undo?: number | undefined;
-}
-
-const NAV: [PageContext["nav"], string, string][] = [
-  ["today", "Today", "/today"],
-  ["inbox", "Inbox", "/"],
-  ["pipeline", "Pipeline", "/pipeline"],
-  ["call", "Call", "/call"],
-  ["insights", "Insights", "/insights"],
-  ["companies", "Companies", "/companies"],
-  ["searches", "Searches", "/searches"],
-  ["sources", "Sources", "/sources"],
-  ["materials", "Materials", "/materials"],
-  ["profile", "Profile", "/profile"],
-];
-
 export const ACTIVE_STAGES: Stage[] = ["saved", "applying", "applied", "screening", "interviewing", "offer"];
 export const STAGE_LABELS: Record<Stage | "new", string> = {
   new: "New",
@@ -96,35 +75,6 @@ export const STAGE_LABELS: Record<Stage | "new", string> = {
   ghosted: "No response",
   dismissed: "Dismissed",
 };
-
-export function layout(ctx: PageContext, title: string, body: Raw): string {
-  return html`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · Job Autopilot</title>
-<link rel="stylesheet" href="/static/app.css">
-<script src="/static/app.js" defer></script>
-</head>
-<body>
-<header class="top">
-  <a class="brand" href="/">Job Autopilot</a>
-  <nav>${NAV.map(([key, label, href]) => html`<a href="${href}" class="${ctx.nav === key ? "on" : ""}">${label}</a>`)}</nav>
-  <form method="post" action="/refresh" class="refresh">
-    <input type="hidden" name="csrf" value="${ctx.csrf}">
-    <button ${raw(ctx.refreshing ? "disabled" : "")}>${ctx.refreshing ? "Refreshing…" : "Refresh now"}</button>
-  </form>
-</header>
-${ctx.flash ? html`<div class="flash">${ctx.flash}${ctx.undo ? html` <form method="post" action="/undo" class="inline" id="undo">${csrfField(ctx)}<input type="hidden" name="move" value="${ctx.undo}"><button class="small">Undo</button></form>` : ""}</div>` : ""}
-<main>${body}</main>
-</body>
-</html>`.value;
-}
-
-function csrfField(ctx: PageContext): Raw {
-  return html`<input type="hidden" name="csrf" value="${ctx.csrf}">`;
-}
 
 /** Hides a company's untriaged postings, or shows them again. */
 function muteForm(ctx: PageContext, name: string, hide: boolean, back: string, label: string): Raw {
@@ -379,7 +329,8 @@ ${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a
 </table>
 ${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${d.total}. Narrow with a search or filter.</p>` : ""}
 ${d.jobs.length ? html`<p class="muted small">Keys: <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>o</kbd> open · <kbd>s</kbd> save · <kbd>d</kbd> dismiss · <kbd>u</kbd> undo</p>` : ""}`;
-  return layout(ctx, "Inbox", body);
+  const refresh = html`<form method="post" action="/refresh" class="inline">${csrfField(ctx)}<button ${raw(ctx.refreshing ? "disabled" : "")}>${ctx.refreshing ? "Refreshing…" : "Refresh now"}</button></form>`;
+  return layout(ctx, "Jobs", body, { actions: refresh });
 }
 
 /** The stories that bear on an upcoming interview's posting, under its row. */
@@ -1350,7 +1301,7 @@ function refereeForm(ctx: PageContext, r: Referee | undefined): Raw {
 }
 
 export function referencesPage(ctx: PageContext, rows: RefereeState[]): string {
-  const body = html`<section class="panel"><h1>References</h1>
+  const body = html`<section class="panel">
   <p class="muted small">Who will speak for you, and which applications have their name. Stored on this computer only.</p>
   ${rows.map(
     (s) => html`<h2>${s.referee.name} <span class="badge">${REFEREE_STATUS_LABELS[s.referee.status]}</span></h2>
@@ -1368,7 +1319,7 @@ export function referencesPage(ctx: PageContext, rows: RefereeState[]): string {
 
 /** Search box and the applications a phone call could be about. */
 export function callsPage(ctx: PageContext, query: string, rows: CallCandidate[], total: number): string {
-  const body = html`<section class="panel"><h1>Who is calling?</h1>
+  const body = html`<section class="panel">
   <form method="get" action="/call" class="stack">
     <label>Company or job title <input type="search" name="q" value="${query}" autofocus></label>
     <button>Find</button>
@@ -1378,7 +1329,7 @@ export function callsPage(ctx: PageContext, query: string, rows: CallCandidate[]
       ${total > rows.length ? html`<p class="muted small">${total - rows.length} more; type more of the name.</p>` : ""}`
     : html`<p class="muted">${query ? html`Nothing in your pipeline matches. <a href="/?${new URLSearchParams({ view: "all", q: query }).toString()}">Search all jobs</a>.` : "Nothing in your pipeline yet."}</p>`}
   </section>`;
-  return layout(ctx, "Call", body);
+  return layout(ctx, "Call", body, { heading: "Who is calling?" });
 }
 
 export interface CallData {

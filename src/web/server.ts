@@ -80,8 +80,8 @@ import {
   searchesPage,
   sourcesPage,
   todayPage,
-  type PageContext,
 } from "./views.ts";
+import type { PageContext } from "./layout.ts";
 
 export interface AppState {
   store: Store;
@@ -118,7 +118,7 @@ const STATIC: Record<string, { type: string; file: string }> = {
 
 const SECURITY_HEADERS = {
   "content-security-policy":
-    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
   // Not "no-referrer": under it browsers send `Origin: null` with the app's own form posts.
   "referrer-policy": "same-origin",
