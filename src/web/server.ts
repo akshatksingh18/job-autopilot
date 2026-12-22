@@ -21,7 +21,7 @@ import { buildTailored, latexAvailable, latexCompiler, sourceDirOf, tailoredFile
 import { cliRunner, type AiRunner } from "../ai/claude.ts";
 import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, prepExtra, readRequirements, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements, type TailorDraft } from "../ai/kit.ts";
 import type { AtsKind, FeedKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
-import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
+import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, FEED_NAMES, LEVELS, STAGES } from "../core/types.ts";
 import { DEFAULT_SPEC, inboxSort, matches, sortJobs } from "../core/search.ts";
 import { splitList } from "../core/text.ts";
 import { suggestExclusions } from "../core/tuning.ts";
@@ -146,8 +146,6 @@ function backFrom(form: URLSearchParams, fallback: string): string {
   const job = form.get("job") ?? "";
   return /^\d+$/.test(job) ? `/job/${job}#kit` : fallback;
 }
-
-const FEED_NAMES: Record<FeedKind, string> = { remotive: "Remotive", arbeitnow: "Arbeitnow", hn: "Hacker News hiring thread" };
 
 /** The boards and feeds a refresh currently fetches. */
 export function watchedSources(config: Config): WatchedSource[] {

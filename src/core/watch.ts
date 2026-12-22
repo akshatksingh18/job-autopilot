@@ -2,9 +2,9 @@
 // match from, whose own job board is not watched. Pure functions; the store supplies the rows.
 
 import { employerKey } from "../sources/h1b.ts";
-import type { Stage } from "./types.ts";
+import { FEED_KINDS, type Stage } from "./types.ts";
 
-export const FEED_SOURCES: readonly string[] = ["remotive", "arbeitnow", "hn"];
+export const FEED_SOURCES: readonly string[] = FEED_KINDS;
 export const WATCH_LIMIT = 25;
 
 /** Contact lists and feeds name some "employers" that have no job board to find. */

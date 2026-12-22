@@ -73,7 +73,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/availability.ts` | Free times to offer around recorded interviews and overlapping rounds, computed per request. |
 | `core/interviews.ts` | Interview kinds and outcomes, form validation, the forward-only stage move, local time stamps and the Monday-start week. |
 | `core/zones.ts` | The zones offered for interview times, wall-clock conversion through `Intl` (no dependency) and the zone an email states. Times are stored local; the given zone is kept only to show theirs. |
-| `sources/feeds.ts` | Remotive, Arbeitnow and HN parsers, with per-feed minimum intervals. |
+| `sources/feeds.ts` | Feed parsers (JSON, RSS and Atom), with per-feed minimum intervals. |
 | `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log, and the job checkpoints behind Undo (refused if the job changed since; the server keeps only the latest, in memory). Job lists are complete (no default limit) and sorted in JavaScript, since ordering in SQL copies every description through SQLite's sorter. |
 | `backup.ts` | `VACUUM INTO` copy of the database plus settings, profile and tailored resumes into a new or empty folder, never inside the repository outside `data/`. |
 | `refresh.ts` | One refresh cycle, the detail-call prefilter, new-match alerts and saved-search seeding. |
@@ -101,11 +101,12 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   and complete per company, which makes closing and repost detection exact. Aggregators are
   secondary feeds with their terms honoured.
 - **Complete versus partial listings.** A `ListingResult` says whether it is a company's full
-  list. Only complete listings close missing jobs; feeds that are read partially (Arbeitnow pages,
-  HN) never close anything.
+  list. Only complete listings close missing jobs. Feeds that are read partially never do, except
+  that one with `expireDays` closes untracked jobs that left it and are older than that; Arbeitnow
+  and HN never close anything.
 - **Cross-source dedupe.** The key is normalised company (suffixes dropped) + normalised title
   (sr→senior, ml→machine learning and similar) + location bucket (remote, or the first location
-  segment). Source priority is any ATS 3, Remotive 2, Arbeitnow 1, HN 0: a higher-priority newcomer
+  segment). Source priority is any ATS 3, Remotive and We Work Remotely 2, HN 0, other feeds 1: a higher-priority newcomer
   demotes the open copy. When a primary closes, its oldest open duplicate is promoted and the
   others point at it.
 - **Reposts.** A new job whose key matches a closed job links to it with `repost_of` and an

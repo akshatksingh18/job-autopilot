@@ -29,6 +29,18 @@ test("upsert inserts, updates on change and closes missing jobs from complete li
   st.close();
 });
 
+test("partial feeds close only old, untracked jobs that left them", () => {
+  const st = new Store(":memory:");
+  const job = (id: string, postedAt: string) => raw({ source: "weworkremotely", externalId: id, title: `Engineer ${id}`, company: `Co ${id}`, postedAt });
+  const listing = (jobs: ReturnType<typeof job>[]) => ({ listingKey: "weworkremotely", complete: false, expireDays: 30, jobs });
+  const [old, tracked, recent, listed] = [job("old", "2026-05-01T00:00:00.000Z"), job("tracked", "2026-05-01T00:00:00.000Z"), job("recent", "2026-06-05T00:00:00.000Z"), job("listed", "2026-05-01T00:00:00.000Z")];
+  const { addedIds } = st.upsertListing(listing([old, tracked, recent, listed]), T1);
+  st.setStage(addedIds[1]!, "saved");
+  assert.equal(st.upsertListing(listing([listed]), T3).closed, 1);
+  assert.deepEqual(st.listJobs().map((j) => j.externalId).sort(), ["listed", "recent", "tracked"]);
+  st.close();
+});
+
 test("cross-source duplicates prefer the ATS copy and survive its closing", () => {
   const st = new Store(":memory:");
   st.upsertListing({ listingKey: "hn:1", complete: false, jobs: [raw({ source: "hn", externalId: "h1", title: "Sr. ML Engineer", company: "Acme Robotics Inc" })] }, T1);

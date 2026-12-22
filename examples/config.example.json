@@ -9,7 +9,11 @@
   "feeds": {
     "remotive": { "enabled": true, "category": "software-dev" },
     "arbeitnow": { "enabled": false, "pages": 3 },
-    "hn": { "enabled": true }
+    "hn": { "enabled": true },
+    "weworkremotely": { "enabled": false },
+    "moaijobs": { "enabled": false },
+    "himalayas": { "enabled": false, "search": "machine learning engineer, backend engineer", "seniority": "Entry-level,Mid-level" },
+    "jobfound": { "enabled": false }
   },
   "searches": [
     {

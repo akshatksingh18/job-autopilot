@@ -1,7 +1,7 @@
 # Job Autopilot
 
 A personal, local-first job-search radar. It watches companies' public job boards (Greenhouse,
-Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Arbeitnow, Hacker News "Who is hiring?"). For each job it:
+Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Arbeitnow, We Work Remotely, MoAIJobs, Himalayas, Jobfound, Hacker News "Who is hiring?"). For each job it:
 
 - scores the fit against your profile and explains every point;
 - flags work-authorisation signals such as "no sponsorship", OPT exclusions, citizenship or
@@ -50,7 +50,9 @@ node src/cli.ts serve     # open http://127.0.0.1:4517 and press "Refresh now"
 See [setup.md](setup.md) for configuration and commands, [features.md](features.md) and
 [applying.md](applying.md) for what it does, and [architecture.md](architecture.md) for how it works.
 
-Data from Remotive is provided by [Remotive](https://remotive.com); Hacker News data comes from
+Feed jobs are provided by [Remotive](https://remotive.com), [Arbeitnow](https://www.arbeitnow.com),
+[We Work Remotely](https://weworkremotely.com), [MoAIJobs](https://www.moaijobs.com),
+[Himalayas](https://himalayas.app) and [Jobfound](https://jobfound.org); Hacker News data comes from
 the [HN Algolia API](https://hn.algolia.com/api). Employer H-1B figures are public
 [USCIS H-1B Employer Data Hub](https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub)
 data; wage filings are public

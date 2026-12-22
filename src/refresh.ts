@@ -8,7 +8,7 @@ import type { Store, UpsertStats } from "./db/store.ts";
 import { fetchBoard, listingKey, type BoardContext } from "./sources/ats.ts";
 import { containsTerm } from "./core/text.ts";
 import { inferCountry } from "./core/enrich.ts";
-import { FEED_MIN_INTERVAL_HOURS, fetchFeed } from "./sources/feeds.ts";
+import { FEED_MIN_INTERVAL_HOURS, GENERAL_FEEDS, fetchFeed, isGigTitle } from "./sources/feeds.ts";
 import { mapLimit } from "./sources/http.ts";
 
 export interface RefreshOutcome {
@@ -56,6 +56,12 @@ export function seedSearches(store: Store, config: Config): number {
 
 const TITLE_STOP = new Set(["and", "the", "for", "with", "of", "senior", "junior", "lead", "staff"]);
 
+/** Whether a title shares a word with one of the profile's target titles (always true without targets). */
+export function titleFilter(profile: Profile): (title: string) => boolean {
+  const words = [...new Set(profile.targetTitles.flatMap((t) => t.toLowerCase().split(/[^a-z0-9+#]+/)).filter((w) => (w.length >= 3 || w === "ai" || w === "ml") && !TITLE_STOP.has(w)))];
+  return (title) => !words.length || words.some((w) => containsTerm(title, w));
+}
+
 /**
  * Detail calls cost one request per job, so paged sources fetch descriptions only for jobs whose
  * title shares a word with a target title and whose location is not clearly outside the profile.
@@ -76,6 +82,7 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
   const tasks: { key: string; run: () => Promise<ListingResult> }[] = [];
 
   const wantDetail = detailFilter(profile);
+  const onTarget = titleFilter(profile);
   for (const board of config.boards) {
     const key = listingKey(board);
     const ctx: BoardContext = { known: store.describedIds(key), wantDetail };
@@ -91,7 +98,14 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
       outcomes.push({ key: kind, ok: true, skipped: `fetched ${last.startedAt}; provider asks for ${FEED_MIN_INTERVAL_HOURS[kind]}h between calls` });
       continue;
     }
-    tasks.push({ key: kind, run: () => fetchFeed(kind, cfg, http) });
+    tasks.push({
+      key: kind,
+      run: async () => {
+        const listing = await fetchFeed(kind, cfg, http);
+        // Feeds that carry every profession keep only titles near the targets.
+        return GENERAL_FEEDS.has(kind) ? { ...listing, jobs: listing.jobs.filter((j) => onTarget(j.title) && !isGigTitle(j.title)) } : listing;
+      },
+    });
   }
 
   const results = await mapLimit(tasks, config.fetch.concurrency, async (t): Promise<RefreshOutcome> => {

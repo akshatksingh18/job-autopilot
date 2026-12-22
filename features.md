@@ -32,7 +32,9 @@ signing in to job sites for the user, and solving captchas.
 - **Feeds:** Remotive (remote jobs; fetched at most every 6 hours per its terms, with a link back
   to Remotive), Arbeitnow (first pages only), and the current Hacker News "Who is hiring?" thread
   through the Algolia HN API. The pipe-separated headers of HN comments are parsed into company,
-  role and location.
+  role and location. Four more are off until enabled: We Work Remotely, MoAIJobs, Himalayas (with
+  its own search words and levels) and Jobfound. They carry every profession, so only titles that
+  share a word with a target title are kept, and AI-training piecework is dropped.
 
 ## Understanding each job
 

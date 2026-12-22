@@ -22,8 +22,8 @@ import { findExcludedStates, findResidency, residencyPlaces } from "../core/resi
 import { findGraduationWindow, findLanguages, languageLabel, windowLabel } from "../core/eligibility.ts";
 import { findOnCall, findShifts, findTravel } from "../core/conditions.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
-import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
-import { ATS_KINDS, FEED_KINDS, LEVELS, STAGES } from "../core/types.ts";
+import type { FeedKind, JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
+import { ATS_KINDS, FEED_KINDS, FEED_NAMES, LEVELS, STAGES } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
 import { ageDays } from "../core/score.ts";
 import type { InboxSort } from "../core/search.ts";
@@ -1233,7 +1233,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
     <p>
       ${j.url ? html`<a class="button" href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">Open posting</a>` : ""}
       ${j.applyUrl ? html`<a class="button primary" href="${safeUrl(j.applyUrl)}" target="_blank" rel="noopener noreferrer">Apply page</a>` : ""}
-      <span class="muted small">Source: ${j.source}${j.source === "remotive" ? " (via Remotive)" : ""} · first seen ${new Date(j.firstSeen).toLocaleDateString()}${j.closedAt ? html` · <b>closed ${new Date(j.closedAt).toLocaleDateString()}</b>` : ""}</span>
+      <span class="muted small">Source: ${j.source}${j.source in FEED_NAMES ? ` (via ${FEED_NAMES[j.source as FeedKind]})` : ""} · first seen ${new Date(j.firstSeen).toLocaleDateString()}${j.closedAt ? html` · <b>closed ${new Date(j.closedAt).toLocaleDateString()}</b>` : ""}</span>
     </p>
     ${d.unwatchedFeed ? html`<p class="muted small">Found through a feed, and you don't watch ${j.company}'s own job board. ${findBoard(j.company)}</p>` : ""}
     ${muteLine(ctx, j.company, d.muted ?? false, `/job/${j.id}`)}
@@ -1774,7 +1774,7 @@ export function sourcesPage(ctx: PageContext, d: SourcesData): string {
       : ""}
     <h2>Feeds</h2>
     <table class="list">${d.feedRuns.map((f) => html`<tr><td>${f.kind}</td><td>${f.enabled ? "enabled" : html`<span class="muted">off</span>`}</td><td>${runCell(f.last)}</td></tr>`)}</table>
-    <p class="muted small">Turn feeds on in data/config.json. Remotive allows a few calls a day, so it is fetched at most every 6 hours.</p>
+    <p class="muted small">Turn feeds on in data/config.json. Each feed is fetched no more often than its provider asks (see sources.md).</p>
     <h2>Notifications</h2>
     <form method="post" action="/notify" class="inline">${csrfField(ctx)}
       <label class="check"><input type="checkbox" name="enabled" ${raw(d.config.notify ? "checked" : "")}> Desktop notification when a refresh finds new jobs scoring ${d.config.alertScore}+</label>

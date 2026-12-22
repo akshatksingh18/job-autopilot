@@ -1,9 +1,9 @@
-// Aggregated feeds with free public APIs. Each one's terms are honoured: Remotive asks for at most
-// a few calls a day and a link back; HN data comes from the official Algolia mirror.
+// Aggregated feeds with free public APIs or RSS. Each one's terms are honoured (sources.md): at most
+// the stated or cached refresh rate, the provider named beside its jobs, and its own links kept.
 
 import type { FeedKind, ListingResult, RawJob } from "../core/types.ts";
-import { htmlToText } from "../core/text.ts";
-import { fetchJson, type HttpOptions } from "./http.ts";
+import { decodeEntities, htmlToText } from "../core/text.ts";
+import { fetchJson, fetchText, type HttpOptions } from "./http.ts";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
@@ -22,17 +22,30 @@ export interface FeedConfig {
   enabled: boolean;
   /** Remotive category slug, e.g. "software-dev" or "data". */
   category?: string | undefined;
+  /** Search words; Himalayas takes several, separated by commas (one request each, five at most). */
   search?: string | undefined;
+  /** Himalayas levels, e.g. "Entry-level,Mid-level". */
+  seniority?: string | undefined;
   /** Arbeitnow pages to read (100 jobs each). */
   pages?: number | undefined;
 }
 
-/** Minimum hours between calls, from each provider's published terms. */
+/** Minimum hours between calls, from each provider's published terms or how long it caches its feed. */
 export const FEED_MIN_INTERVAL_HOURS: Record<FeedKind, number> = {
   remotive: 6,
   arbeitnow: 1,
   hn: 1,
+  weworkremotely: 1,
+  moaijobs: 12,
+  himalayas: 4,
+  jobfound: 1,
 };
+
+/** Feeds that carry every profession, so refresh keeps only titles near the profile's targets. */
+export const GENERAL_FEEDS: ReadonlySet<FeedKind> = new Set<FeedKind>(["weworkremotely", "moaijobs", "himalayas", "jobfound"]);
+
+/** Piecework that trains AI models, often listed as "Software Engineer (AI Training)"; not an engineering job. */
+export const isGigTitle = (title: string): boolean => /\bai (?:model )?train(?:ing|er|ers)\b|\bai tutor\b|\bannotat(?:or|ors|ion)\b|\bdata label/i.test(title);
 
 // ---------- Remotive ----------
 
@@ -158,6 +171,134 @@ async function fetchHn(opts: HttpOptions): Promise<ListingResult> {
   return { listingKey: `hn:${str(story.objectID)}`, complete: false, jobs: parseHnThread(thread) };
 }
 
+// ---------- RSS and Atom feeds ----------
+
+/** The items of an RSS or Atom document; just enough XML for these feeds. */
+function feedItems(xml: string, tag: "item" | "entry"): string[] {
+  const items = xml.match(new RegExp(`<${tag}>[\\s\\S]*?</${tag}>`, "g")) ?? [];
+  // An empty document means the feed broke, not that every job closed.
+  if (!items.length) throw new Error("the feed has no jobs");
+  return items;
+}
+
+function tagText(item: string, name: string): string {
+  const m = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`).exec(item);
+  const body = m?.[1] ?? "";
+  const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(body);
+  return (cdata ? cdata[1]! : decodeEntities(body)).trim();
+}
+
+const day = (v: string): string | undefined => {
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? new Date(t).toISOString() : undefined;
+};
+
+/** We Work Remotely titles read "Company: Role"; `region` and `country` say where one may live. */
+export function parseWeWorkRemotely(xml: string): RawJob[] {
+  return feedItems(xml, "item").flatMap((it) => {
+    const m = /^(.+?):\s+(.+)$/.exec(tagText(it, "title"));
+    const url = tagText(it, "link");
+    if (!m || !url) return [];
+    const region = tagText(it, "region");
+    const countries = tagText(it, "country").replace(/[\u{1F1E6}-\u{1F1FF}]/gu, "").split(/,\s*(?:and\s+)?|\s+and\s+/).map((c) => c.trim()).filter(Boolean);
+    const place = /anywhere/i.test(region) ? "Anywhere in the world" : countries.join("; ") || region;
+    return [{
+      source: "weworkremotely",
+      externalId: tagText(it, "guid") || url,
+      company: m[1]!.trim(),
+      title: m[2]!.trim(),
+      url,
+      locationText: place ? `Remote (${place})` : "Remote",
+      workplace: "remote",
+      employmentType: tagText(it, "type") || undefined,
+      descriptionText: htmlToText(tagText(it, "description")),
+      postedAt: day(tagText(it, "pubDate")),
+    } satisfies RawJob];
+  });
+}
+
+/** MoAIJobs titles read "Role at Company"; the feed holds every job of the last 30 days. */
+export function parseMoAIJobs(xml: string): RawJob[] {
+  return feedItems(xml, "item").flatMap((it) => {
+    const company = tagText(it, "job:company");
+    const full = tagText(it, "title");
+    const url = tagText(it, "link");
+    if (!company || !url) return [];
+    return [{
+      source: "moaijobs",
+      externalId: tagText(it, "guid") || url,
+      company,
+      title: full.endsWith(` at ${company}`) ? full.slice(0, -company.length - 4).trim() : full,
+      url,
+      locationText: tagText(it, "job:location"),
+      descriptionText: htmlToText(tagText(it, "description")),
+      postedAt: day(tagText(it, "pubDate")),
+    } satisfies RawJob];
+  });
+}
+
+export function parseJobfound(xml: string): RawJob[] {
+  return feedItems(xml, "entry").flatMap((it) => {
+    const link = (rel: string) => decodeEntities(new RegExp(`<link(?=[^>]*rel="${rel}")[^>]*href="([^"]+)"`).exec(it)?.[1] ?? "");
+    const labels = [...it.matchAll(/<category term="([^"]*)" label="([^"]*)"/g)].map((m) => [decodeEntities(m[1]!), decodeEntities(m[2]!)] as const);
+    const url = link("alternate");
+    const company = tagText(/<author>[\s\S]*?<\/author>/.exec(it)?.[0] ?? "", "name");
+    if (!url || !company) return [];
+    const pay = labels.find(([t]) => t === "salary")?.[1] ?? "";
+    const text = htmlToText(tagText(it, "content") || tagText(it, "summary"));
+    return [{
+      source: "jobfound",
+      externalId: tagText(it, "id") || url,
+      company,
+      title: tagText(it, "title"),
+      url,
+      applyUrl: link("related") || undefined,
+      locationText: labels.filter(([t]) => t.startsWith("location:")).map(([t]) => t.slice(9)).join("; "),
+      employmentType: labels.find(([, l]) => l.startsWith("Job Type: "))?.[1].slice(10),
+      descriptionText: pay && !/competitive/i.test(pay) ? `${pay}\n\n${text}` : text,
+      postedAt: day(tagText(it, "published")),
+    } satisfies RawJob];
+  });
+}
+
+// ---------- Himalayas ----------
+
+export function parseHimalayas(json: unknown): RawJob[] {
+  return arr(obj(json).jobs).flatMap((j0) => {
+    const j = obj(j0);
+    const url = str(j.applicationLink);
+    if (!url || (typeof j.expiryDate === "number" && j.expiryDate * 1000 < Date.now())) return [];
+    const places = arr(j.locationRestrictions).map(str).filter(Boolean);
+    const min = typeof j.minSalary === "number" ? j.minSalary : undefined;
+    const max = typeof j.maxSalary === "number" ? j.maxSalary : undefined;
+    const interval = ({ annual: "year", monthly: "month", hourly: "hour" } as const)[str(j.salaryPeriod)];
+    return [{
+      source: "himalayas",
+      externalId: str(j.guid) || url,
+      company: str(j.companyName).trim(),
+      title: str(j.title).trim(),
+      url,
+      locationText: `Remote (${places.join("; ") || "Anywhere in the world"})`,
+      workplace: "remote",
+      employmentType: str(j.employmentType) || undefined,
+      descriptionText: htmlToText(str(j.description)),
+      postedAt: iso(j.pubDate),
+      salary: (min || max) && interval && str(j.currency) ? { min, max, currency: str(j.currency), interval, origin: "structured" } : undefined,
+    } satisfies RawJob];
+  });
+}
+
+async function fetchHimalayas(cfg: FeedConfig, opts: HttpOptions): Promise<ListingResult> {
+  const searches = (cfg.search ?? "machine learning engineer").split(",").map((q) => q.trim()).filter(Boolean).slice(0, 5);
+  const byId = new Map<string, RawJob>();
+  for (const search of searches) {
+    const q = new URLSearchParams({ q: search, sort: "recent", ai_training: "hide" });
+    if (cfg.seniority) q.set("seniority", cfg.seniority);
+    for (const j of parseHimalayas(await fetchJson(`https://himalayas.app/jobs/api/search?${q}`, opts))) byId.set(j.externalId, j);
+  }
+  return { listingKey: "himalayas", complete: false, expireDays: 30, jobs: [...byId.values()] };
+}
+
 export async function fetchFeed(kind: FeedKind, cfg: FeedConfig, opts: HttpOptions = {}): Promise<ListingResult> {
   switch (kind) {
     case "remotive":
@@ -166,5 +307,13 @@ export async function fetchFeed(kind: FeedKind, cfg: FeedConfig, opts: HttpOptio
       return fetchArbeitnow(cfg, opts);
     case "hn":
       return fetchHn(opts);
+    case "weworkremotely":
+      return { listingKey: kind, complete: false, expireDays: 30, jobs: parseWeWorkRemotely(await fetchText("https://weworkremotely.com/remote-jobs.rss", opts)) };
+    case "moaijobs":
+      return { listingKey: kind, complete: true, jobs: parseMoAIJobs(await fetchText("https://www.moaijobs.com/ai-jobs.rss", opts)) };
+    case "jobfound":
+      return { listingKey: kind, complete: false, expireDays: 30, jobs: parseJobfound(await fetchText("https://jobfound.org/feeds/jobs", opts)) };
+    case "himalayas":
+      return fetchHimalayas(cfg, opts);
   }
 }

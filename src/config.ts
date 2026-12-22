@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AtsKind, FeedKind, Level, Profile, SearchSpec } from "./core/types.ts";
-import { ATS_KINDS, LEVELS, CONTACT_FIELDS, type Contact } from "./core/types.ts";
+import { ATS_KINDS, FEED_KINDS, LEVELS, CONTACT_FIELDS, type Contact } from "./core/types.ts";
 import type { Board } from "./sources/ats.ts";
 import type { FeedConfig } from "./sources/feeds.ts";
 import { withDefaults } from "./core/search.ts";
@@ -107,11 +107,12 @@ export function normalizeConfig(input: unknown): Config {
   const feeds: Config["feeds"] = {};
   if (isObj(c.feeds)) {
     for (const [k, v] of Object.entries(c.feeds)) {
-      if (!isObj(v) || !["remotive", "arbeitnow", "hn"].includes(k)) continue;
+      if (!isObj(v) || !(FEED_KINDS as readonly string[]).includes(k)) continue;
       feeds[k as FeedKind] = {
         enabled: v.enabled === true,
         category: typeof v.category === "string" ? v.category : undefined,
         search: typeof v.search === "string" ? v.search : undefined,
+        seniority: typeof v.seniority === "string" ? v.seniority : undefined,
         pages: typeof v.pages === "number" ? v.pages : undefined,
       };
     }

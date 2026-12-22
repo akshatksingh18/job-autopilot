@@ -382,6 +382,10 @@ const SOURCE_PRIORITY: Record<SourceKind, number> = {
   recruitee: 3,
   workable: 3,
   remotive: 2,
+  weworkremotely: 2,
+  moaijobs: 1,
+  himalayas: 1,
+  jobfound: 1,
   arbeitnow: 1,
   hn: 0,
   import: -1,
@@ -807,6 +811,7 @@ export class Store {
         touch.run(now, result.listingKey, id);
       }
       if (result.complete) stats.closed = this.closeMissing(result.listingKey, seenIds, now);
+      else if (result.expireDays) stats.closed = this.closeMissing(result.listingKey, seenIds, now, result.expireDays);
     });
     return stats;
   }
@@ -1005,8 +1010,15 @@ export class Store {
       );
   }
 
-  private closeMissing(listingKey: string, seenIds: number[], now: string): number {
-    const open = this.db.prepare("select id from jobs where listing_key = ? and closed_at is null").all(listingKey) as Row[];
+  /** With `olderThanDays` only jobs of that age that the user isn't tracking are closed. */
+  private closeMissing(listingKey: string, seenIds: number[], now: string, olderThanDays?: number): number {
+    const open = (
+      olderThanDays === undefined
+        ? this.db.prepare("select id from jobs where listing_key = ? and closed_at is null").all(listingKey)
+        : this.db
+            .prepare("select id from jobs where listing_key = ? and closed_at is null and coalesce(posted_at, first_seen) < ? and id not in (select job_id from applications)")
+            .all(listingKey, new Date(Date.parse(now) - olderThanDays * 86_400_000).toISOString())
+    ) as Row[];
     const seen = new Set(seenIds);
     const gone = open.map((r) => Number(r.id)).filter((id) => !seen.has(id));
     const close = this.db.prepare("update jobs set closed_at = ? where id = ?");

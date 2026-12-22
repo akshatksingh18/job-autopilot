@@ -3,8 +3,18 @@
 export const ATS_KINDS = ["greenhouse", "lever", "ashby", "smartrecruiters", "recruitee", "workable"] as const;
 export type AtsKind = (typeof ATS_KINDS)[number];
 
-export const FEED_KINDS = ["remotive", "arbeitnow", "hn"] as const;
+export const FEED_KINDS = ["remotive", "arbeitnow", "hn", "weworkremotely", "moaijobs", "himalayas", "jobfound"] as const;
 export type FeedKind = (typeof FEED_KINDS)[number];
+/** Names shown to the user; feed terms ask for the source to be named next to its jobs. */
+export const FEED_NAMES: Record<FeedKind, string> = {
+  remotive: "Remotive",
+  arbeitnow: "Arbeitnow",
+  hn: "Hacker News hiring thread",
+  weworkremotely: "We Work Remotely",
+  moaijobs: "MoAIJobs",
+  himalayas: "Himalayas",
+  jobfound: "Jobfound",
+};
 
 /** "import" marks an application brought in from a CSV; it is not an open posting. */
 export type SourceKind = AtsKind | FeedKind | "import";
@@ -46,6 +56,8 @@ export interface ListingResult {
   listingKey: string;
   /** True when the listing is the full set of open jobs, so absent jobs can be marked closed. */
   complete: boolean;
+  /** For partial listings: untracked jobs that left the feed are closed once they are this many days old. */
+  expireDays?: number | undefined;
   jobs: RawJob[];
 }
 

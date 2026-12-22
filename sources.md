@@ -19,5 +19,10 @@ Every outside source and program the app calls, and the terms kept. Why each was
 | Arbeitnow | `arbeitnow.com/api/job-board-api?page=n` | Free and keyless; first pages only. |
 | Hacker News | `hn.algolia.com/api/v1` (search the `whoishiring` story, then read the item) | Public API; hourly minimum here. |
 
+| We Work Remotely | `weworkremotely.com/remote-jobs.rss` | Public RSS feed, free to use when links go back to We Work Remotely; its links are kept as given. Hourly minimum here. |
+| MoAIJobs | `www.moaijobs.com/ai-jobs.rss` | RSS feed offered without a key, covering the last 30 days; site scraping is not allowed, so only the feed is read. Cached for a day by the provider; 12-hour minimum here. |
+| Himalayas | `himalayas.app/jobs/api/search?q=…` | Public API: name Himalayas with a link, keep its `applicationLink`, never pass jobs on to other boards. Cached for up to 4 hours; 4-hour minimum here, one request per search word, five at most. Only the configured search words are sent. |
+| Jobfound | `jobfound.org/feeds/jobs` | Public Atom feed (named in its robots.txt), no scraping beyond reasonable use; only the feed is read, with its links kept. Hourly minimum here. |
+
 Every request carries the `job-autopilot/0.1` user agent, a timeout and bounded retries, and is
 sent with bounded concurrency (6 by default).

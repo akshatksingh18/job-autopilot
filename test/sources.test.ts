@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { parseAshby, parseGreenhouse, parseLever, fetchBoard, slugCandidates } from "../src/sources/ats.ts";
-import { parseArbeitnow, parseHnHeader, parseHnThread, parseRemotive } from "../src/sources/feeds.ts";
+import { fetchFeed, isGigTitle, parseArbeitnow, parseHimalayas, parseHnHeader, parseHnThread, parseJobfound, parseMoAIJobs, parseRemotive, parseWeWorkRemotely } from "../src/sources/feeds.ts";
 import { fetchJson, HttpError, setFetcher, mapLimit } from "../src/sources/http.ts";
 
 after(() => setFetcher(null));
@@ -108,6 +108,43 @@ test("feed parsers: Remotive, Arbeitnow and HN", () => {
   assert.equal(hn.length, 1);
   assert.equal(hn[0]?.title, "ML Engineer");
   assert.equal(hn[0]?.url, "https://news.ycombinator.com/item?id=1");
+});
+
+test("RSS and Atom feeds: We Work Remotely, MoAIJobs and Jobfound", async () => {
+  const wwr = parseWeWorkRemotely(`<rss><channel><item><title>Acme &amp; Co: ML Engineer: Platform</title><region>Europe Only</region><country>🇩🇪 Germany, 🇫🇷 France, and 🇳🇱 Netherlands</country><type>Full-Time</type><description>&lt;p&gt;Ship &amp;amp; run models&lt;/p&gt;</description><pubDate>Tue, 09 Jun 2026 10:00:00 +0000</pubDate><guid>g1</guid><link>https://weworkremotely.com/remote-jobs/x?utm_source=rss&amp;utm_medium=feed</link></item><item><title>No company here</title><link>https://weworkremotely.com/y</link></item></channel></rss>`);
+  assert.equal(wwr.length, 1);
+  assert.deepEqual([wwr[0]!.company, wwr[0]!.title, wwr[0]!.locationText], ["Acme & Co", "ML Engineer: Platform", "Remote (Germany; France; Netherlands)"]);
+  assert.equal(wwr[0]!.url, "https://weworkremotely.com/remote-jobs/x?utm_source=rss&utm_medium=feed");
+  assert.equal(wwr[0]!.descriptionText, "Ship & run models");
+  assert.equal(wwr[0]!.postedAt, "2026-06-09T10:00:00.000Z");
+
+  const [moai] = parseMoAIJobs(`<item><title><![CDATA[Engineer at Scale at Acme]]></title><description><![CDATA[<p>Hi</p>]]></description><link>https://www.moaijobs.com/job/a</link><guid isPermaLink="false">m1</guid><pubDate>Mon, 08 Jun 2026 23:53:13 GMT</pubDate><job:location>Berlin</job:location><job:company>Acme</job:company></item>`);
+  assert.deepEqual([moai!.title, moai!.company, moai!.locationText, moai!.externalId], ["Engineer at Scale", "Acme", "Berlin", "m1"]);
+
+  const [jf] = parseJobfound(`<entry><id>urn:1</id><title type="text">ML Engineer</title><link href="https://jobfound.org/job/1" rel="alternate" type="text/html"/><link href="https://acme.example/apply?a=1&amp;b=2" rel="related" title="Apply"/><published>2026-06-09T17:23:25.079Z</published><author><name>Acme</name></author><content type="html"><![CDATA[<p>Build it</p>]]></content><category term="location:India" label="Location: India"/><category term="Full-time" label="Job Type: Full-time"/><category term="salary" label="Salary: 18-25 LPA"/></entry>`);
+  assert.deepEqual([jf!.company, jf!.url, jf!.applyUrl, jf!.locationText, jf!.employmentType], ["Acme", "https://jobfound.org/job/1", "https://acme.example/apply?a=1&b=2", "India", "Full-time"]);
+  assert.equal(jf!.descriptionText, "Salary: 18-25 LPA\n\nBuild it");
+
+  // A broken feed is an error, so a complete listing never closes every job.
+  setFetcher(async () => new Response("<rss></rss>"));
+  await assert.rejects(fetchFeed("moaijobs", { enabled: true }), /no jobs/);
+  setFetcher(null);
+
+  assert.ok(isGigTitle("Software Engineer (AI Training)"));
+  assert.ok(!isGigTitle("ML Training Infrastructure Engineer"));
+});
+
+test("Himalayas: one request per search, expired jobs dropped, places kept", async () => {
+  const job = { title: "AI Engineer", companyName: "Acme", locationRestrictions: ["India", "Poland"], minSalary: 50000, maxSalary: 70000, currency: "EUR", salaryPeriod: "annual", description: "<p>Hi</p>", pubDate: 1781000000, expiryDate: 32503680000, applicationLink: "https://himalayas.app/a?utm_source=api", guid: "https://himalayas.app/a" };
+  const [h, anywhere] = parseHimalayas({ jobs: [job, { ...job, guid: "b", locationRestrictions: [] }, { ...job, guid: "c", expiryDate: 1 }] });
+  assert.deepEqual([h!.locationText, h!.url, h!.salary?.max, anywhere!.locationText], ["Remote (India; Poland)", "https://himalayas.app/a?utm_source=api", 70000, "Remote (Anywhere in the world)"]);
+  const urls: string[] = [];
+  setFetcher(async (url) => (urls.push(url), Response.json({ jobs: [job] })));
+  const r = await fetchFeed("himalayas", { enabled: true, search: "ml engineer, mlops", seniority: "Entry-level" });
+  setFetcher(null);
+  assert.equal(urls.length, 2);
+  assert.match(urls[1]!, /q=mlops&sort=recent&ai_training=hide&seniority=Entry-level$/);
+  assert.deepEqual([r.jobs.length, r.complete, r.expireDays], [1, false, 30]);
 });
 
 test("fetchBoard uses the injected fetcher and retries 429", async () => {
