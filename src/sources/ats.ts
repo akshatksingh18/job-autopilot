@@ -12,6 +12,7 @@
 
 import type { AtsKind, ListingResult, RawJob, Salary, Workplace } from "../core/types.ts";
 import { ATS_KINDS } from "../core/types.ts";
+import { inferWorkplace } from "../core/enrich.ts";
 import { htmlToText } from "../core/text.ts";
 import { tagText } from "./feeds.ts";
 import { fetchJson, fetchText, mapLimit, type HttpOptions } from "./http.ts";
@@ -42,18 +43,30 @@ function prettyToken(token: string): string {
 
 // ---------- Greenhouse ----------
 
+/** "Hybrid", "In-Office" or "Distributed; Hybrid": how the work is done, with no place in it. */
+const NO_PLACE = /^\W*(?:(?:hybrid|distributed|remote|flexible|in[- ]?office|on[- ]?site)\W*)+$/i;
+
+/** The places a Greenhouse job gives outside its location field: a custom "location" field, else its offices. */
+function greenhousePlaces(j: Record<string, unknown>): string {
+  const real = (names: string[]) => [...new Set(names.filter((n) => n && !NO_PLACE.test(n)))];
+  const field = arr(j.metadata).map(obj).filter((m) => /\blocations?\b/i.test(str(m.name))).map((m) => real(arr(m.value).map(str))).find((names) => names.length);
+  return (field ?? real(arr(j.offices).map((o) => str(obj(o).name)))).join("; ");
+}
+
 export function parseGreenhouse(json: unknown, board: Board): RawJob[] {
   return arr(obj(json).jobs).map((j0) => {
     const j = obj(j0);
-    const offices = arr(j.offices).map((o) => str(obj(o).name)).filter(Boolean);
-    const location = str(obj(j.location).name) || offices.join("; ");
+    const named = str(obj(j.location).name);
+    const places = !named || NO_PLACE.test(named) ? greenhousePlaces(j) : "";
     return {
       source: "greenhouse",
       externalId: str(j.id),
       company: board.company || str(j.company_name) || prettyToken(board.token),
       title: str(j.title).trim(),
       url: str(j.absolute_url),
-      locationText: location,
+      locationText: places || named,
+      // The location field said how the work is done, so that is kept when a place takes its spot.
+      ...(places && named ? { workplace: inferWorkplace({ locationText: named, title: "" }).workplace } : {}),
       department: arr(j.departments).map((d) => str(obj(d).name)).filter(Boolean).join(", ") || undefined,
       descriptionText: htmlToText(str(j.content)),
       postedAt: iso(j.first_published) ?? iso(j.updated_at),

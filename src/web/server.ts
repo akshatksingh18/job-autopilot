@@ -89,7 +89,8 @@ import { goalStreak } from "../core/streak.ts";
 import { setupSteps } from "../core/setup.ts";
 import type { IePermitsFound } from "../sources/iepermits.ts";
 import type { UkSponsorFound } from "../sources/uksponsors.ts";
-import { countriesOf, COUNTRY_NAMES, countryCounts, visaRoute } from "../core/countries.ts";
+import { countryCounts, visaRoute } from "../core/countries.ts";
+import { countriesOf, COUNTRY_NAMES } from "../core/places.ts";
 import { isPassReason, passNote, passReasonOf, passTallies } from "../core/passreasons.ts";
 import { canFollowUp, followUpDraft } from "../core/cadence.ts";
 import { applicationsPage, needYou, type AppRow } from "./applications.ts";
@@ -98,6 +99,7 @@ import { progressPage } from "./progress.ts";
 import { comparePage, COMPARE_MOST } from "./compare.ts";
 import { marketPay } from "../core/marketpay.ts";
 import { plainMatcher, readPlain, withoutFilter, type PlainKey } from "../core/plainsearch.ts";
+import { onePerRole, otherPlaces, sameRoles } from "../core/roles.ts";
 import { otherJobs } from "../core/similar.ts";
 import { stillOpen } from "../core/stillopen.ts";
 import { findAnything } from "../core/find.ts";
@@ -377,13 +379,15 @@ export function createApp(state: AppState): App {
 
   const persistConfig = () => state.persist && saveConfig(state.config);
   /** Makes a one-click change to a job, says what happened and remembers how to take it back. */
-  const undoable = (jobId: number, back: string, message: string, change: () => unknown): boolean => {
+  const undoable = (jobId: number, back: string, message: string, change: () => unknown, also: number[] = []): boolean => {
+    const others = also.map((id) => ({ id, before: state.store.moveCheckpoint(id) }));
     const before = state.store.moveCheckpoint(jobId);
     if (change() === false) return false;
     const job = state.store.getJob(jobId);
-    flash = job ? `${message}: ${job.title} at ${job.company}.` : `${message}.`;
+    flash = job ? `${message}: ${job.title} at ${job.company}${also.length ? `, in ${also.length + 1} places` : ""}.` : `${message}.`;
     const after = state.store.moveCheckpoint(jobId);
-    lastMove = { id: ++moves, back, message: flash, restore: () => state.store.restoreCheckpoint(jobId, before, after) };
+    const undo = [{ id: jobId, before, after }, ...others.map((o) => ({ ...o, after: state.store.moveCheckpoint(o.id) }))];
+    lastMove = { id: ++moves, back, message: flash, restore: () => undo.map((u) => state.store.restoreCheckpoint(u.id, u.before, u.after)).some(Boolean) };
     return true;
   };
   /** The master resume, read fresh from its file (when one is set) whenever the file changes. */
@@ -427,6 +431,9 @@ export function createApp(state: AppState): App {
       return (alias ? counts.get(employerKey(alias)) : undefined) ?? counts.get(employerKey(company)) ?? 0;
     };
   };
+  /** The untriaged postings of a job's role in other places. */
+  const placesOf = (job: JobRecord): JobRecord[] =>
+    job.stage ? [] : otherPlaces(job, withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config));
   /** How many other roles at a job's employer (or its alias) are already tracked as applications. */
   const appliedFn = () => {
     const rows = state.store.appliedEmployers();
@@ -627,8 +634,8 @@ export function createApp(state: AppState): App {
     };
   };
 
-  const searchCounts = (jobs: JobRecord[]) =>
-    state.store.listSearches().map((search) => ({ search, count: jobs.filter((j) => matches(j, search.spec)).length }));
+  const searchCounts = (jobs: JobRecord[], roles = sameRoles(jobs)) =>
+    state.store.listSearches().map((search) => ({ search, count: onePerRole(jobs.filter((j) => matches(j, search.spec)), roles).length }));
 
   const routes: { method: string; re: RegExp; fn: (c: Ctx, m: RegExpMatchArray) => void | Promise<void> }[] = [
     {
@@ -657,24 +664,28 @@ export function createApp(state: AppState): App {
         const listed = view === "dismissed" ? matching : withoutMuted(matching, state.config);
         const jobs = country ? listed.filter((j) => countriesOf(j.locationText).includes(country)) : listed;
         const all = withoutMuted(open, state.config);
+        // A role posted in several places takes one line; a job you already track keeps its own.
+        const roles = sameRoles(all.filter((j) => !j.stage));
+        const shown = view === "dismissed" ? jobs : onePerRole(sortJobs(jobs, sort), roles);
         const reasons = new Map(passed.flatMap((j) => {
           const r = passReasonOf(state.store.stageEvents(j.id).at(-1)?.note);
           return r ? [[j.id, r] as const] : [];
         }));
-        const size = (v: JobsView) => all.filter(inView(v)).length;
+        const size = (v: JobsView) => onePerRole(all.filter(inView(v)), roles).length;
         send(
           res,
           200,
           jobsPage(page("inbox"), {
-            jobs: sortJobs(jobs, sort).slice(0, 300),
-            total: jobs.length,
+            jobs: (view === "dismissed" ? sortJobs(jobs, sort) : shown).slice(0, 300),
+            roles,
+            total: shown.length,
             views: { new: size("new"), know: size("know"), visa: size("visa"), all: size("all"), dismissed: passed.length },
             hiddenByCompany: matching.length - listed.length,
             sort,
             country,
             countries: countryCounts(listed),
             route: state.profile.needsSponsorship || country ? visaRoute(country) : undefined,
-            searches: searchCounts(all.filter((j) => !j.stage)),
+            searches: searchCounts(all.filter((j) => !j.stage), roles),
             activeSearch,
             view,
             text,
@@ -708,7 +719,7 @@ export function createApp(state: AppState): App {
         const back = url.searchParams.get("back") ?? "/";
         // The pane carries no message: the page it belongs to shows those.
         const ctx: PageContext = { csrf, nav: "job", refreshing: !!refreshing };
-        send(res, 200, jobPane(ctx, { job, needsSponsorship: state.profile.needsSponsorship, knows: knowsFn()(job.company), back: back.startsWith("/?") ? back : "/" }).value);
+        send(res, 200, jobPane(ctx, { job, needsSponsorship: state.profile.needsSponsorship, knows: knowsFn()(job.company), places: placesOf(job), back: back.startsWith("/?") ? back : "/" }).value);
       },
     },
     {
@@ -1100,13 +1111,21 @@ export function createApp(state: AppState): App {
       fn: ({ res, form }, m) => {
         const id = Number(m[1]);
         const stage = form.get("stage") ?? "";
-        if (!state.store.getJob(id)) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        const job = state.store.getJob(id);
+        if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
         if (stage !== "new" && !(STAGES as readonly string[]).includes(stage)) return send(res, 400, errorPage(page("job"), 400, "Unknown stage."));
         const back = form.get("back") ?? `/job/${id}`;
         const why = form.get("why");
         const note = stage === "dismissed" && isPassReason(why) ? passNote(why) : form.get("note")?.trim() || undefined;
-        undoable(id, back, stage === "new" ? "Back in Jobs" : stage === "dismissed" ? "Moved to Not for me" : STAGE_LABELS[stage as Stage], () =>
-          state.store.setStage(id, stage as Stage | "new", note, undefined, { followUpDays: state.config.followUpDays }),
+        const also = stage === "dismissed" && form.get("places") ? placesOf(job).map((j) => j.id) : [];
+        undoable(
+          id,
+          back,
+          stage === "new" ? "Back in Jobs" : stage === "dismissed" ? "Moved to Not for me" : STAGE_LABELS[stage as Stage],
+          () => {
+            for (const one of [id, ...also]) state.store.setStage(one, stage as Stage | "new", note, undefined, { followUpDays: state.config.followUpDays });
+          },
+          also,
         );
         redirect(res, back);
       },

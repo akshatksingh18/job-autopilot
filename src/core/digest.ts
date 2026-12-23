@@ -18,6 +18,7 @@ import { dayOf, localDay } from "./day.ts";
 import type { ChangedPosting } from "./snapshot.ts";
 import { startLines, startPlan, type StartPlan } from "./startby.ts";
 import { newJob, newJobLines, type NewJob } from "./newjob.ts";
+import { alsoIn, onePerRole, sameRoles } from "./roles.ts";
 
 /** Unsaved matches this close to their stated deadline are listed whatever the window. */
 const CLOSING_DAYS = 7;
@@ -30,8 +31,10 @@ export interface Closing {
 
 export interface Digest {
   since: string;
-  /** Open, untriaged jobs first seen since `since`, scoring at least the alert score, best first. */
+  /** Open, untriaged jobs first seen since `since`, scoring at least the alert score, best first, each role once. */
   newMatches: JobRecord[];
+  /** Where else a new match is posted, by job id: "also in Austin, TX". */
+  newAlsoIn: Map<number, string>;
   /** Untriaged matches whose stated deadline is within a week, soonest first, apart from `newMatches`. */
   closing: Closing[];
   /** Saved or started jobs left unapplied, best first. */
@@ -110,8 +113,12 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
   const leftover = closeout(input.histories, now);
   const leaving = new Set(leftover?.others.map((h) => h.jobId));
   const matches = input.open.filter((j) => !j.stage && !j.score?.blocked && (j.score?.total ?? -1) >= input.alertScore);
-  const newMatches = matches.filter((j) => j.firstSeen >= since).sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0));
-  const fresh = new Set(newMatches.map((j) => j.id));
+  const added = matches.filter((j) => j.firstSeen >= since).sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0));
+  // A role you already keep or applied to in one city is not news in another.
+  const roles = sameRoles([...added, ...input.open.filter((j) => j.stage && j.stage !== "dismissed")]);
+  const newMatches = onePerRole(added.filter((j) => !roles.get(j.id)?.some((r) => r.stage)), roles);
+  const newAlsoIn = new Map(newMatches.flatMap((j) => (roles.has(j.id) ? [[j.id, alsoIn(roles.get(j.id)!.filter((r) => r.id !== j.id))] as const] : [])));
+  const fresh = new Set(added.map((j) => j.id));
   const closing = matches
     .flatMap((job) => {
       const deadline = fresh.has(job.id) ? undefined : jobDeadline(job);
@@ -123,6 +130,7 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
     since,
     toApply,
     newMatches,
+    newAlsoIn,
     closing,
     followUpsDue: input.followUps.filter((f) => f.date <= today && !queued.has(f.jobId) && !leaving.has(f.jobId)),
     quiet: nudges(input.histories, { now, staleDays: input.staleDays, waits: stageWaits(input.histories) }).filter((n) => !leaving.has(n.history.jobId)),
@@ -195,7 +203,7 @@ export function digestText(d: Digest): string {
   section("Interviews this week", d.interviewsSoon.map((i) => `${whenLabel(i)}  ${INTERVIEW_KINDS[i.kind]}: ${i.title} — ${i.company}  #${i.jobId}${d.overlapping.has(i.id) ? "  (overlaps another)" : ""}`));
   section("Changed since you applied", d.changed.map((c) => `${c.title} — ${c.company}  #${c.jobId}: ${c.summary}`));
   section("Follow-ups due", d.followUpsDue.map((f) => `${f.date}  ${f.title} — ${f.company}  #${f.jobId}`));
-  section("New matches", d.newMatches.map((j) => `${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company}  #${j.id}`));
+  section("New matches", d.newMatches.map((j) => `${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company}${d.newAlsoIn.has(j.id) ? ` (${d.newAlsoIn.get(j.id)})` : ""}  #${j.id}`));
   section("Closing soon, not saved", d.closing.map((c) => `${c.date}  ${c.job.title} — ${c.job.company}  #${c.job.id}`));
   section("Saved, not applied yet", d.toApply.map((w) => `${w.days}d waiting  ${w.job.title} — ${w.job.company}  #${w.job.id}`));
   section("Quiet applications", d.quiet.map((n) => `${n.quietDays}d quiet  ${n.history.title} — ${n.history.company}  #${n.history.jobId}`));

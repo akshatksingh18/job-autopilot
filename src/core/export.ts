@@ -1,5 +1,5 @@
 // Local exports: follow-up dates as an iCalendar file, applications as CSV, open jobs as exchange JSON.
-import { countriesOf } from "./countries.ts";
+import { countriesOf } from "./places.ts";
 import type { JobRecord } from "./types.ts";
 import { dayOf } from "./day.ts";
 import { INTERVIEW_KINDS, type UpcomingInterview } from "./interviews.ts";

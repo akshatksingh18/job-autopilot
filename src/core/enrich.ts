@@ -1,6 +1,7 @@
 // Deterministic enrichment: seniority, experience, remote/workplace, country, salary, visa.
 
-import type { Country, Enrichment, Level, RawJob, Salary, Workplace } from "./types.ts";
+import type { Enrichment, Level, RawJob, Salary, Workplace } from "./types.ts";
+import { inferCountry } from "./places.ts";
 import { normalizeText } from "./text.ts";
 import { detectVisa } from "./visa.ts";
 
@@ -30,60 +31,47 @@ export function inferSeniority(title: string): Level {
   return numbered ? NUMBER_LEVELS[numbered[1]!]! : "unknown";
 }
 
-/** Smallest "N+ years" figure stated in the posting, ignoring numbers above 20. */
-export function inferMinYears(text: string): number | undefined {
-  const re = /(\d{1,2})\s*\+?\s*(?:(?:-|–|to)\s*\d{1,2}\s*)?\+?\s*(?:years?|yrs?)\b[^.\n]{0,40}?(?:experience|exp\b|industry|professional|working)/gi;
+const NUMBER_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+/** "5+", "3-5", "5 to 8", "five or more", then the word years. */
+const years = (count: string): string => String.raw`(${count})\s*(?:\+|or more\s|(?:-|–|—|to)\s*(?:${count})\s*\+?)?\s*(?:years?|yrs?)\b`;
+const YEARS = years(String.raw`\d{1,2}|${NUMBER_WORDS.join("|")}`);
+/** "Less than two years of experience" asks for none. */
+const AT_MOST = /\b(?:less than|fewer than|under|up to|no more than)\s*$/i;
+const YEAR_PATTERNS = [
+  new RegExp(String.raw`(?<![\w.])${years(String.raw`\d{1,2}`)}[^.\n]{0,40}?(?:experience|exp\b|industry|professional|working)`, "gi"),
   // "4+ years of software development", "3-5 years building ..." say it without "experience".
   // "For 10+ years, building ..." is the employer talking about itself.
-  const work = /(?<!\b(?:for|past|last)\s(?:over\s)?)\b(\d{1,2})\s*(?:\+|(?:-|–|to)\s*\d{1,2}\s*\+?)\s*(?:years?|yrs?)\s+(?:of\s+)?(?:(?:hands-on|relevant|professional)\s+)?(?:software|engineering|development|programming|coding|building|developing|designing|shipping)\b/gi;
-  let best: number | undefined;
-  for (const m of [...text.matchAll(re), ...text.matchAll(work)]) {
-    const n = Number(m[1]);
-    if (n > 0 && n <= 20 && (best === undefined || n < best)) best = n;
-  }
-  return best;
+  /(?<!\b(?:for|past|last)\s(?:over\s)?)\b(\d{1,2})\s*(?:\+|(?:-|–|to)\s*\d{1,2}\s*\+?)\s*(?:years?|yrs?)\s+(?:of\s+)?(?:(?:hands-on|relevant|professional)\s+)?(?:software|engineering|development|programming|coding|building|developing|designing|shipping)\b/gi,
+];
+/**
+ * Other ways to say it, read only when the plain ones find nothing: next to "8+ years of experience" a
+ * line such as "2+ years managing engineers" is a second ask, not a lower one.
+ */
+const LOOSER_YEAR_PATTERNS = [
+  // "At least five years of progressive professional experience".
+  new RegExp(String.raw`(?<![\w.-])${YEARS}[^.\n]{0,40}?(?:experience|exp\b|industry|professional)`, "gi"),
+  // A bullet that opens with it: "- You have 6+ years in site reliability engineering".
+  new RegExp(String.raw`(?:^|\n)[^\w\n]*(?:(?:you|we|have|has|bring|hold|with|need|you['’]ve got|you['’]ll have|a|an?|at least|minimum|min\.?|of|requires?|typically|ideally|around|approximately|experience:)\s+)*${YEARS}(?!['’]?\s*(?:ago|old|of (?:employment|service|age|growth|tenure)|in (?:business|a row)|vest))\s+(?:in|of|as|across|with|on|leading|managing|building|writing|operating|running|working|delivering|supporting|designing)\b`, "gi"),
+  // "Years of Experience: 12+ years", "Experience: 0-2 years".
+  new RegExp(String.raw`\bexperience(?:\s+(?:required|level|needed))?\s*[:–-]\s*(?:at least\s+|minimum\s+)?${YEARS}`, "gi"),
+];
+
+/** Smallest "N+ years" figure stated in the posting, ignoring numbers above 20; 0 for "0-2 years". */
+export function inferMinYears(text: string): number | undefined {
+  return fewestYears(text, YEAR_PATTERNS) ?? fewestYears(text, LOOSER_YEAR_PATTERNS);
 }
 
-const US_STATES = [
-  "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut", "Delaware",
-  "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky",
-  "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota", "Mississippi",
-  "Missouri", "Montana", "Nebraska", "Nevada", "New Hampshire", "New Jersey", "New Mexico",
-  "New York", "North Carolina", "North Dakota", "Ohio", "Oklahoma", "Oregon", "Pennsylvania",
-  "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas", "Utah", "Vermont",
-  "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming", "District of Columbia",
-];
-const US_ABBR =
-  "AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC";
-const US_CITIES = [
-  "San Francisco", "SF", "Bay Area", "NYC", "Seattle", "Austin", "Boston", "Chicago", "Los Angeles",
-  "Denver", "Atlanta", "Palo Alto", "Mountain View", "Menlo Park", "Sunnyvale", "San Jose",
-  "San Mateo", "Redwood City", "Cambridge, MA", "Pittsburgh", "Miami", "Dallas", "Houston",
-  "Philadelphia", "Portland", "Salt Lake City", "San Diego", "Raleigh", "Durham", "Phoenix",
-  "Minneapolis", "Detroit", "Columbus", "Nashville", "Charlotte", "Arlington", "Washington, DC",
-];
-const US_NAME_RE = new RegExp(
-  String.raw`\b(?:United States|U\.S\.A?\.?|USA|Americas|North America|${US_STATES.join("|")}|${US_CITIES.map((c) => c.replace(/[.,]/g, "\\$&")).join("|")})\b`,
-  "i",
-);
-// Case-sensitive so "us" in prose and "Ca" in other words do not count.
-const US_CODE_RE = new RegExp(String.raw`\bUS\b|,\s*(?:${US_ABBR})\b`);
-const OTHER_COUNTRIES_RE =
-  /\b(?:Canada|Toronto|Vancouver|Montreal|United Kingdom|UK|England|London|Ireland|Dublin|Germany|Berlin|Munich|France|Paris|Netherlands|Amsterdam|Spain|Madrid|Barcelona|Portugal|Lisbon|Italy|Poland|Warsaw|Sweden|Stockholm|Denmark|Norway|Finland|Switzerland|Zurich|Austria|Belgium|Czech|Romania|Israel|Tel Aviv|India|Bengaluru|Bangalore|Hyderabad|Pune|Mumbai|Delhi|Gurgaon|Noida|Chennai|Singapore|Japan|Tokyo|Korea|Seoul|China|Shanghai|Beijing|Hong Kong|Taiwan|Australia|Sydney|Melbourne|New Zealand|Brazil|Sao Paulo|Mexico|Argentina|Colombia|Chile|Philippines|Vietnam|Indonesia|Malaysia|EMEA|APAC|LATAM|Europe|EU|Middle East|UAE|United Arab Emirates|Dubai|Abu Dhabi|Saudi Arabia|Riyadh|Qatar|Doha|Kuwait|Bahrain|Oman|Egypt|Cairo|Turkey|Istanbul|Nigeria|Lagos|Kenya|Nairobi|South Africa|Cape Town|Johannesburg|Pakistan|Karachi|Lahore|Bangladesh|Dhaka|Sri Lanka|Thailand|Bangkok|Gurugram|Kolkata|Ahmedabad|Kochi|Jakarta|Manila|Kuala Lumpur|Ho Chi Minh|Hanoi|Taipei|Shenzhen|Osaka|Auckland|Brisbane|Czechia|Prague|Hungary|Budapest|Serbia|Belgrade|Croatia|Zagreb|Bulgaria|Sofia|Greece|Ukraine|Kyiv|Lithuania|Vilnius|Latvia|Riga|Estonia|Tallinn|Slovakia|Bratislava|Slovenia|Ljubljana|Bucharest|Krakow|Wroclaw|Luxembourg|Iceland|Cyprus|Malta|Scotland|Edinburgh|Hamburg|Frankfurt|Cologne|Stuttgart|Lyon|Milan|Valencia|Copenhagen|Oslo|Helsinki|Geneva|Vienna|Brussels|Rotterdam|Eindhoven|Utrecht|Ottawa|Calgary|Edmonton|Waterloo, ON|Quebec|Costa Rica|Peru|Uruguay|Montevideo|Buenos Aires|Bogota|Medellin|Guadalajara)\b/i;
-const WORLDWIDE_RE = /\b(?:anywhere|worldwide|global|globally|any location|international)\b/i;
-
-export function inferCountry(raw: string): Country {
-  // "São Paulo" and "Bogotá" match their plain spellings.
-  const locationText = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  if (!locationText.trim()) return "unknown";
-  const usName = US_NAME_RE.test(locationText);
-  const usCode = US_CODE_RE.test(locationText);
-  const other = OTHER_COUNTRIES_RE.test(locationText);
-  if (usName) return "US";
-  if (other) return "other"; // "Toronto, CA" is Canada, not California
-  if (usCode) return "US";
-  if (WORLDWIDE_RE.test(locationText)) return "US";
-  return "unknown";
+function fewestYears(text: string, patterns: RegExp[]): number | undefined {
+  let best: number | undefined;
+  for (const re of patterns) {
+    for (const m of text.matchAll(re)) {
+      const at = NUMBER_WORDS.indexOf(m[1]!.toLowerCase());
+      const digitsAt = m.index + m[0].indexOf(m[1]!);
+      const n = AT_MOST.test(text.slice(Math.max(0, digitsAt - 15), digitsAt)) ? 0 : at >= 0 ? at + 1 : Number(m[1]);
+      if (n <= 20 && (best === undefined || n < best)) best = n;
+    }
+  }
+  return best;
 }
 
 export function inferWorkplace(job: Pick<RawJob, "workplace" | "locationText" | "title">): {
@@ -98,32 +86,67 @@ export function inferWorkplace(job: Pick<RawJob, "workplace" | "locationText" | 
   return { remote: false, workplace: undefined };
 }
 
+const CODES = "USD|EUR|GBP|CAD|AUD|NZD|SGD|HKD|CHF|SEK|NOK|DKK|PLN";
+const SIGN = String.raw`(?:US|CA|AU|NZ|HK|C|A|S)?\$|€|£`;
+const SIGN_CODES: Record<string, string> = { "€": "EUR", "£": "GBP", CA$: "CAD", C$: "CAD", AU$: "AUD", A$: "AUD", NZ$: "NZD", S$: "SGD", HK$: "HKD" };
+const PER = String.raw`(?:per|/|an?)\s*(?:hour|hr|year|yr|annum|month|mo)\b|annually|monthly|hourly`;
+/** One side of a range: an optional code and sign, the figure, then an optional code and period. */
+const side = (n: number): string =>
+  String.raw`(?:(?<code${n}>${CODES})\s*)?(?<sign${n}>${SIGN})?\s?(?<sum${n}>\d{1,3}(?:[,.]\d{3})+(?:\.\d{1,2})?(?!\d)|\d+(?:\.\d+)?\s?[kK]\b|\d{2,3}(?:\.\d{1,2})?(?![\d,.]*\d))(?!\s?(?:[mMbB]\b|mm\b|million|billion|%))\s*\+?\s*(?<after${n}>${CODES})?\s*(?<per${n}>${PER})?`;
+const PAY_RANGE = new RegExp(String.raw`(?<![\w.,])${side(1)}\s*(?:-|–|—|to|and)\s*${side(2)}`, "gi");
+const PAY_SINGLE = new RegExp(String.raw`\b(?:base salary|base pay|salary|starting salary)\b(?!\s+range)[^.\n$€£\d]{0,40}?${side(1)}`, "gi");
+
+/** "120,000", "46.000" and "$120k" as plain numbers. */
 function parseMoney(raw: string): number | undefined {
-  const s = raw.replace(/[,\s$]/g, "").toLowerCase();
+  const s = raw.replace(/\s/g, "").toLowerCase();
   const k = s.endsWith("k");
-  const n = Number(k ? s.slice(0, -1) : s);
+  const n = Number((k ? s.slice(0, -1) : s).replace(/[,.](?=\d{3}(?!\d))/g, ""));
   if (!Number.isFinite(n)) return undefined;
   return k ? n * 1000 : n;
 }
 
-/** Parses the first USD range or single figure stated in the text. */
+type Side = Record<string, string | undefined>;
+const currencyOf = (g: Side): string | undefined => {
+  const code = g.after2 ?? g.after1 ?? g.code1 ?? g.code2;
+  if (code) return code.toUpperCase();
+  const sign = g.sign1 ?? g.sign2;
+  return sign ? (SIGN_CODES[sign.toUpperCase()] ?? "USD") : undefined;
+};
+const intervalOf = (per: string | undefined, top: number): Salary["interval"] =>
+  !per ? (top < 500 ? "hour" : top < 20_000 ? "month" : "year") : /h(?:ou)?r/i.test(per) ? "hour" : /mo/i.test(per) ? "month" : "year";
+
+function rangeFrom(g: Side): Salary | undefined {
+  const currency = currencyOf(g);
+  let min = parseMoney(g.sum1 ?? "");
+  let max = parseMoney(g.sum2 ?? "");
+  if (!currency || min === undefined || max === undefined) return undefined;
+  // "$120-150k" and "$120k-150" write the thousands once.
+  if (/k$/i.test(g.sum1!) && max < 1000) max *= 1000;
+  if (/k$/i.test(g.sum2!) && min < 1000) min *= 1000;
+  // "$125,000 - $150,000 hourly equivalent" is still a year's pay.
+  const interval = intervalOf(max > 1000 && /h(?:ou)?r/i.test(g.per2 ?? g.per1 ?? "") ? undefined : (g.per2 ?? g.per1), max);
+  if (min > max || (interval === "year" && max < 20_000)) return undefined;
+  // A small sum with no period is taken as an hourly rate only with a dollar sign on it.
+  if (interval === "hour" && !g.per1 && !g.per2 && !g.sign1?.endsWith("$")) return undefined;
+  return { min, max, currency, interval, origin: "text" };
+}
+
+/** The pay the text states: its first range, in US dollars when it gives one, else a single base salary. */
 export function parseSalaryText(text: string): Salary | undefined {
-  const money = String.raw`\$\s?\d{1,3}(?:,\d{3})+(?:\.\d+)?|\$\s?\d+(?:\.\d+)?\s?[kK]\b|\$\s?\d{2,3}(?:\.\d+)?`;
-  const range = new RegExp(
-    String.raw`(${money})\s*(?:/\s*(?:hour|hr|year|yr)\s*)?(?:USD\s*)?(?:-|–|—|to)\s*(${money}|\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?\s?[kK]\b)\s*(?:USD)?\s*(?:(?:per|/|an?)\s*(hour|hr|year|yr|annum|annually|month|mo))?`,
-    "i",
-  );
-  const m = range.exec(text);
-  if (!m || !m[1] || !m[2]) return undefined;
-  const min = parseMoney(m[1]);
-  let max = parseMoney(m[2].startsWith("$") ? m[2] : `$${m[2]}`);
-  if (min === undefined || max === undefined) return undefined;
-  if (/k$/i.test(m[1].trim()) && max < 1000) max *= 1000;
-  const unit = (m[3] ?? "").toLowerCase();
-  let interval: Salary["interval"] = unit.startsWith("h") ? "hour" : unit.startsWith("mo") ? "month" : "year";
-  if (!unit) interval = max < 500 ? "hour" : max < 20000 ? "month" : "year";
-  if (interval === "year" && (max < 20000 || min > max)) return undefined;
-  return { min, max, currency: "USD", interval, origin: "text" };
+  let other: Salary | undefined;
+  for (const m of text.matchAll(PAY_RANGE)) {
+    const s = rangeFrom(m.groups as Side);
+    if (s?.currency === "USD") return s;
+    other ??= s;
+  }
+  if (other) return other;
+  for (const m of text.matchAll(PAY_SINGLE)) {
+    const g = m.groups as Side;
+    const min = parseMoney(g.sum1!);
+    const currency = currencyOf(g);
+    if (currency && min !== undefined && min >= 20_000 && !/\bup to\b/i.test(m[0])) return { min, currency, interval: "year", origin: "text" };
+  }
+  return undefined;
 }
 
 /** Annualised midpoint in the salary's currency, or undefined when unknown. */
@@ -149,18 +172,19 @@ export function annualTop(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 12;
+export const ENRICH_VERSION = 13;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;
   const { remote, workplace } = inferWorkplace(job);
+  const country = inferCountry(job.locationText);
   return {
     remote,
     workplace,
     seniority: inferSeniority(job.title),
     minYears: inferMinYears(job.descriptionText),
-    country: inferCountry(job.locationText),
-    visa: detectVisa(text),
+    country,
+    visa: detectVisa(text, country),
     salary: job.salary ?? parseSalaryText(job.descriptionText),
   };
 }

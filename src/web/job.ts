@@ -2,7 +2,7 @@
 // the script shows one at a time, and without it they follow each other.
 
 import { applicationAsks, coverTips } from "../core/asks.ts";
-import { countriesOf } from "../core/countries.ts";
+import { countriesOf } from "../core/places.ts";
 import { excerpt } from "../core/excerpt.ts";
 import { fitWord } from "../core/fitwords.ts";
 import type { OtherJobs } from "../core/similar.ts";
@@ -11,7 +11,7 @@ import { wasSent } from "../core/preapply.ts";
 import { FEED_NAMES, STAGES, type FeedKind, type JobRecord, type Stage } from "../core/types.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { aiNote, hiringFacts, ieSection, inIreland, successPanel, teamFacts } from "./postingextras.ts";
-import { ageText, breakdown, payText, reasonList } from "./jobs.ts";
+import { ageText, breakdown, payText, placesLine, reasonList } from "./jobs.ts";
 import { csrfField, fitRing, icon, layout, type PageContext } from "./layout.ts";
 import {
   applyingFacts, benefitFacts, capFact, changesPanel, checksSection, companyLink, deadlineFact, endingSection, findBoard, historySection, interviewsSection, kitParts, muteLine,
@@ -94,6 +94,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
 <div class="part" id="overview"><div class="cols side"><div>
   <section class="panel">
     <div class="read-head"><h2 class="g">Why it ${sc && sc.total >= 60 ? "fits" : "scored this way"}: ${sc?.total ?? "–"}/100 <span class="muted small">${fitWord(sc)}</span></h2>${fitRing(sc, 54)}</div>
+    ${placesLine(d.others.places)}
     ${sc ? html`${reasonList(j, d.needsSponsorship, d.contacts.length, 8)}${breakdown(j)}` : html`<p class="muted">${j.source === "import" ? "Imported from your own tracker. There is no posting text to score." : "Not scored yet."}</p>`}
   </section>
   <section class="panel">

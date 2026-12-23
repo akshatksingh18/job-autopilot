@@ -2,7 +2,7 @@
 
 import type { JobRecord, SearchSpec } from "./types.ts";
 import { containsAny, expandTitle, normalizeText } from "./text.ts";
-import { countriesOf } from "./countries.ts";
+import { countriesOf } from "./places.ts";
 import { plainMatcher, readPlain } from "./plainsearch.ts";
 import { ageDays, hasSponsorEvidence } from "./score.ts";
 import { localDay } from "./day.ts";

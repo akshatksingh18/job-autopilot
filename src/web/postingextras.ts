@@ -2,7 +2,7 @@
 // before starting, the team, funding and what success looks like. Also permits issued in Ireland.
 
 import { AI_USE_NAMES, findAiRules } from "../core/airules.ts";
-import { countriesOf } from "../core/countries.ts";
+import { countriesOf } from "../core/places.ts";
 import { findFunding } from "../core/funding.ts";
 import { findHireChecks, HIRE_CHECK_NAMES } from "../core/hirechecks.ts";
 import { findSuccess } from "../core/success.ts";

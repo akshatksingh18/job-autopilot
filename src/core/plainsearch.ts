@@ -1,7 +1,7 @@
 // The Jobs filter box: plain words such as "remote, over 150k, this week, not senior" read as filters,
 // with whatever is left matched against title, company and place. Rules only; nothing is sent anywhere.
 
-import { countriesOf, COUNTRY_NAMES, UNITED_STATES } from "./countries.ts";
+import { countriesOf, COUNTRY_NAMES, UNITED_STATES } from "./places.ts";
 import { annualTop } from "./enrich.ts";
 import { ageDays, hasSponsorEvidence } from "./score.ts";
 import { containsTerm, expandTitle, normalizeText } from "./text.ts";

@@ -21,7 +21,7 @@ test("similar jobs come from other companies, two each at most, and never one pa
   const me = job(1);
   const open = [
     me,
-    job(2, { company: "Globex" }), job(3, { company: "Globex", score: score(80) }), job(4, { company: "Globex", score: score(70) }),
+    job(2, { company: "Globex" }), job(3, { company: "Globex", score: score(80) }), job(4, { company: "Globex", score: score(70), description: "Another team, with another posting text of its own." }),
     job(5, { company: "Initech", stage: "dismissed" }), job(6, { company: "Initech", score: score(90, true) }), job(7, { company: "Initech", title: "Account Executive" }),
     job(8, { title: "Data Analyst", score: score(40) }), job(9, { title: "Recruiter", score: score(20) }),
   ];

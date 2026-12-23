@@ -1,7 +1,7 @@
 // What postings that fit the user pay, by country and currency, from the pay they state themselves.
 // Computed on each view of Progress; nothing stored and nothing converted between currencies.
 
-import { countriesOf } from "./countries.ts";
+import { countriesOf } from "./places.ts";
 import { annualMid } from "./enrich.ts";
 import { companyKey, titleKey } from "./search.ts";
 import type { JobRecord } from "./types.ts";

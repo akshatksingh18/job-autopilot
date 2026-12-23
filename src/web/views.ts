@@ -65,7 +65,7 @@ import { companyFunding, ieSection } from "./postingextras.ts";
 import { findSuccess } from "../core/success.ts";
 import { findReportsTo } from "../core/team.ts";
 import { SKILLED_WORKER, UK_REGISTER_PAGE, type UkSponsorFound } from "../sources/uksponsors.ts";
-import { countriesOf, COUNTRY_NAMES } from "../core/countries.ts";
+import { countriesOf, COUNTRY_NAMES } from "../core/places.ts";
 import { newJobLines, stepWhen } from "../core/newjob.ts";
 import { findStartDate, startLines, startsTooLate } from "../core/startby.ts";
 
@@ -359,7 +359,7 @@ ${d.changed.length ? html`<section class="panel"><h2>Changed since you applied <
 ${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span class="count">${d.followUpsDue.length}</span></h2>
   <table class="list compact">${d.followUpsDue.map((f) => html`<tr><td>${jobLink(f.jobId, f.title, f.company)}</td><td class="muted nowrap">${STAGE_LABELS[f.stage as Stage] ?? f.stage}</td><td class="muted nowrap">due ${f.date}</td><td class="nowrap">${quietActions(ctx, f.jobId, f.stage)}</td></tr>`)}</table></section>` : ""}
 ${d.newMatches.length ? html`<section class="panel"><h2>New matches <span class="count">${d.newMatches.length}</span></h2>
-  <table class="list compact">${d.newMatches.slice(0, 25).map((j) => html`<tr><td>${scoreBar(j.score)}</td><td class="full">${jobLink(j.id, j.title, j.company)}</td><td>${visaBadge(j)}</td><td class="nowrap">${stageButtons(ctx, j, "/today")}</td></tr>`)}</table>
+  <table class="list compact">${d.newMatches.slice(0, 25).map((j) => html`<tr><td>${scoreBar(j.score)}</td><td class="full">${jobLink(j.id, j.title, j.company)}${d.newAlsoIn.has(j.id) ? html`<div class="muted small">${d.newAlsoIn.get(j.id)}</div>` : ""}</td><td>${visaBadge(j)}</td><td class="nowrap">${stageButtons(ctx, j, "/today")}</td></tr>`)}</table>
   ${d.newMatches.length > 25 ? html`<p class="muted small">${d.newMatches.length - 25} more in the <a href="/">Inbox</a>.</p>` : ""}</section>` : ""}
 ${d.closing.length ? html`<section class="panel"><h2>Closing soon, not saved <span class="count">${d.closing.length}</span></h2>
   <table class="list compact">${d.closing.slice(0, 25).map((c) => html`<tr><td>${scoreBar(c.job.score)}</td><td class="full">${jobLink(c.job.id, c.job.title, c.job.company)}</td><td class="muted nowrap">${deadlineLabel(c.days)} · ${c.date}</td><td class="nowrap">${stageButtons(ctx, c.job, "/today")}</td></tr>`)}</table></section>` : ""}

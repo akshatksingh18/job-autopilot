@@ -1217,6 +1217,35 @@ test("passing on a job keeps the reason, and Not for me shows it", async () => {
   await post(`/job/${j.id}/stage`, { csrf, stage: "new" });
 });
 
+test("a role posted in several cities is one line, and can be passed on everywhere in one go", async () => {
+  const descriptionText = "You will plan the harvest of every greenhouse in the region.\nYou will keep the growers informed about what comes next.";
+  store.upsertListing({
+    listingKey: "greenhouse:umbrella-farms",
+    complete: true,
+    jobs: ["Austin, TX", "Denver, CO", "Boston, MA"].map((locationText, n) => raw({ externalId: `farm-${n}`, company: "Umbrella Farms", title: "Harvest Planner", locationText, descriptionText })),
+  });
+  const list = async (view = "new") => (await (await fetch(`${base}/?view=${view}&q=harvest`)).text()).match(/<a class="pick [\s\S]*?<\/a>/g) ?? [];
+  const rows = await list();
+  assert.equal(rows.length, 1);
+  assert.match(rows[0]!, /also in (Austin, TX|Denver, CO|Boston, MA) and 1 more place/);
+  const id = Number(/data-job="(\d+)"/.exec(rows[0]!)![1]);
+  const pane = await (await fetch(`${base}/job/${id}/pane`)).text();
+  assert.equal(pane.match(/<a href="\/job\/\d+">(Austin|Denver|Boston)/g)?.length, 2);
+  assert.match(pane, /Pass on the 2 other places too/);
+  assert.match(await (await fetch(`${base}/job/${id}`)).text(), /Same role in/);
+  await post(`/job/${id}/stage`, { csrf, stage: "dismissed", why: "Pay", places: "1", back: "/" });
+  const home = await (await fetch(`${base}/`)).text();
+  assert.match(home, /Harvest Planner at Umbrella Farms, in 3 places/);
+  assert.equal((await list()).length, 0);
+  assert.equal((await list("dismissed")).length, 3);
+  await post("/undo", { csrf, move: /name="move" value="(\d+)"/.exec(home)![1]! });
+  assert.equal((await list("dismissed")).length, 0);
+  assert.equal((await list()).length, 1);
+  await post(`/job/${id}/stage`, { csrf, stage: "dismissed", why: "Pay", back: "/" });
+  assert.match((await list())[0]!, /also in/, "the other cities stay when only one is passed on");
+  await post(`/job/${id}/stage`, { csrf, stage: "new" });
+});
+
 test("the reading pane, Find and the settings pages answer", async () => {
   const j = store.listJobs({})[0]!;
   const pane = await (await fetch(`${base}/job/${j.id}/pane?back=//evil.example`)).text();

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { countriesOf, countryCounts, visaRoute } from "../src/core/countries.ts";
+import { countryCounts, visaRoute } from "../src/core/countries.ts";
+import { countriesOf } from "../src/core/places.ts";
 import { excerpt } from "../src/core/excerpt.ts";
 import { findAnything } from "../src/core/find.ts";
 import { fitReasons, fitWord } from "../src/core/fitwords.ts";
@@ -17,7 +18,7 @@ import type { JobRecord } from "../src/core/types.ts";
 
 const digest = (d: Partial<Digest>): Digest =>
   ({
-    since: "2026-01-01T00:00:00.000Z", newMatches: [], followUpsDue: [], quiet: [], stale: [], closing: [], toApply: [], changed: [], closedTracked: [],
+    since: "2026-01-01T00:00:00.000Z", newMatches: [], newAlsoIn: new Map(), followUpsDue: [], quiet: [], stale: [], closing: [], toApply: [], changed: [], closedTracked: [],
     interviewsSoon: [], overlapping: new Map(), awaitingOutcome: [], offerDeadlines: [], racing: 0, boards: [], week: { applied: 0, goal: 0 }, ...d,
   }) as unknown as Digest;
 const job = (over: Partial<JobRecord>): JobRecord =>
@@ -26,6 +27,7 @@ const job = (over: Partial<JobRecord>): JobRecord =>
 test("today is one queue: most urgent first, one entry per job", () => {
   const d = digest({
     newMatches: [job({ id: 1 }), job({ id: 2, title: "Analyst" })],
+    newAlsoIn: new Map([[1, "also in Austin, TX"]]),
     interviewsSoon: [{ id: 7, jobId: 1, title: "Data Scientist", company: "Globex", at: "2026-03-02T10:00", kind: "screen", minutes: 30, withWhom: null }] as never,
   });
   const q = todayQueue(d, { today: "2026-03-01", knows: (c) => (c === "Globex" ? 2 : 0) });

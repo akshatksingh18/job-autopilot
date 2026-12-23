@@ -7,7 +7,8 @@ import { FEED_KINDS } from "./core/types.ts";
 import type { Store, UpsertStats } from "./db/store.ts";
 import { fetchBoard, listingKey, type BoardContext } from "./sources/ats.ts";
 import { containsTerm } from "./core/text.ts";
-import { inferCountry } from "./core/enrich.ts";
+import { inferCountry } from "./core/places.ts";
+import { onePerRole } from "./core/roles.ts";
 import { FEED_MIN_INTERVAL_HOURS, GENERAL_FEEDS, fetchFeed, isGig } from "./sources/feeds.ts";
 import { mapLimit } from "./sources/http.ts";
 
@@ -26,6 +27,7 @@ export interface RefreshSummary {
   failed: number;
   rescored: number;
   /** Jobs added in this refresh that scored at least `config.alertScore`, best first. */
+  /** New jobs at or above the alert score, each role once. */
   newMatches: JobRecord[];
 }
 
@@ -127,7 +129,7 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
   const rescored = store.rescoreAll(profile, { employerAliases: config.employerAliases, resume: opts.resume });
   const added = new Set(results.flatMap((r) => r.stats?.addedIds ?? []));
   const newMatches = added.size
-    ? withoutMuted(store.listJobs({ stages: ["new"] }), config).filter((j) => added.has(j.id) && !j.score?.blocked && (j.score?.total ?? 0) >= config.alertScore)
+    ? onePerRole(withoutMuted(store.listJobs({ stages: ["new"] }), config).filter((j) => added.has(j.id) && !j.score?.blocked && (j.score?.total ?? 0) >= config.alertScore))
     : [];
   return {
     newMatches,

@@ -5,6 +5,7 @@ import { excerpt } from "../core/excerpt.ts";
 import { fitReasons, fitWord } from "../core/fitwords.ts";
 import type { PassReason, PassTally } from "../core/passreasons.ts";
 import { PASS_REASONS } from "../core/passreasons.ts";
+import { alsoIn } from "../core/roles.ts";
 import type { InboxSort } from "../core/search.ts";
 import type { JobRecord, SavedSearch } from "../core/types.ts";
 import type { IePermitsFound } from "../sources/iepermits.ts";
@@ -24,7 +25,9 @@ export interface JobsData {
   startBy?: string | undefined;
   /** Jobs left out of this view because their company is hidden. */
   hiddenByCompany: number;
+  /** One posting per role, and the open postings of the same role by job id. */
   jobs: JobRecord[];
+  roles: Map<number, JobRecord[]>;
   total: number;
   views: Record<JobsView, number>;
   searches: { search: SavedSearch; count: number }[];
@@ -59,6 +62,8 @@ export interface PaneData {
   job: JobRecord;
   needsSponsorship: boolean;
   knows: number;
+  /** The same role in other places. */
+  places: JobRecord[];
   back: string;
 }
 
@@ -88,6 +93,14 @@ export function reasonList(job: JobRecord, needsSponsorship: boolean, knows: num
   return reasons.length ? html`<ul class="why">${reasons.map((r) => html`<li><span class="${r.ok ? "ok" : "no"}">${icon(r.ok ? "ok" : "no")}</span><span>${r.text}</span></li>`)}</ul>` : html`<p class="muted small">There is no posting text to score.</p>`;
 }
 
+/** Links to the same role in other places. */
+export function placesLine(places: JobRecord[]): Raw | string {
+  if (!places.length) return "";
+  const link = (j: JobRecord) => html`<a href="/job/${j.id}">${j.locationText || "Place not stated"}</a>`;
+  const joined = (list: JobRecord[]) => list.map((j, n) => html`${n ? " · " : ""}${link(j)}`);
+  return html`<div class="s">Same role in ${joined(places.slice(0, 6))}${places.length > 6 ? html`<details><summary>${places.length - 6} more</summary>${joined(places.slice(6))}</details>` : ""}</div>`;
+}
+
 /** The score's parts, one line each. */
 export function breakdown(job: JobRecord): Raw | string {
   const sc = job.score;
@@ -101,9 +114,10 @@ export function breakdown(job: JobRecord): Raw | string {
 }
 
 /** Passing on a job, with one tap for why. */
-export function passForm(ctx: PageContext, jobId: number, back: string): Raw {
+export function passForm(ctx: PageContext, jobId: number, back: string, places = 0): Raw {
   return html`<details class="pass"><summary class="button">Not for me</summary><form method="post" action="/job/${jobId}/stage" class="box">${csrfField(ctx)}<input type="hidden" name="stage" value="dismissed"><input type="hidden" name="back" value="${back}">
     <b>What put you off?</b> <span class="s">One tap. Jobs keeps count and suggests what to change.</span>
+    ${places ? html`<label class="check"><input type="checkbox" name="places" value="1"> Pass on the ${places === 1 ? "other place" : `${places} other places`} too</label>` : ""}
     <div class="chips">${PASS_REASONS.map((r: PassReason) => html`<button name="why" value="${r}">${r}</button>`)}</div></form></details>`;
 }
 
@@ -115,6 +129,7 @@ export function jobPane(ctx: PageContext, d: PaneData): Raw {
   const about = excerpt(j.description, 420);
   return html`<div class="read-head"><div class="g"><h2 class="big">${j.title}</h2><p class="s">${j.company} · ${j.locationText || "Location not stated"} · ${payText(j)}</p></div>${fitRing(j.score, 54)}</div>
   <p class="s">${fitWord(j.score)}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}</p>
+  ${placesLine(d.places)}
   ${reasonList(j, d.needsSponsorship, d.knows)}
   <div class="acts">
     ${!j.stage
@@ -124,7 +139,7 @@ export function jobPane(ctx: PageContext, d: PaneData): Raw {
         : j.stage === "dismissed"
           ? html`<form method="post" action="/job/${j.id}/stage" class="inline">${csrfField(ctx)}${back}<button name="stage" value="new" class="primary">Bring it back</button></form>`
           : ""}
-    ${j.stage === "dismissed" ? "" : passForm(ctx, j.id, d.back)}
+    ${j.stage === "dismissed" ? "" : passForm(ctx, j.id, d.back, d.places.length)}
     <a class="button ghost open" href="/job/${j.id}">Open full page</a>
   </div>
   <h3>About the job</h3>
@@ -150,6 +165,7 @@ export function jobsPage(ctx: PageContext, d: JobsData): string {
   const checked = d.lastRefresh ? `checked ${sinceText(d.lastRefresh)}` : "never checked";
   const pill = (r: Raw | string) => (typeof r === "string" ? r : raw(r.value.replace(/^\s*·\s*/, "")));
   const first = d.jobs[0];
+  const placesOf = (j: JobRecord) => (d.roles.get(j.id) ?? []).filter((r) => r.id !== j.id);
   const body = html`
 ${tabs([...VIEW_LABELS.map(([v, l]) => tab(v, l)), ...d.searches.filter((s) => s.search.enabled).map((s) => ({ label: s.search.name, href: link({ search: String(s.search.id), view: "new" }), on: d.activeSearch?.id === s.search.id, count: s.count })), tab("all", "All open"), tab("dismissed", "Not for me")], "Which jobs")}
 <form class="filters" method="get" action="/">
@@ -173,9 +189,9 @@ ${!first
 <div class="panel picks" data-picks data-back="${back}">${d.jobs.map((j, n) => {
         const known = d.knows(j.company);
         const why = d.view === "dismissed" ? d.passReason(j.id) : undefined;
-        return html`<a class="pick ${j.score?.blocked ? "dim" : ""} ${n ? "" : "on"}" href="/job/${j.id}" data-job="${j.id}">${fitRing(j.score)}<span class="g"><span class="t">${j.title}</span><span class="s">${[j.company, j.locationText, ageText(j)].filter(Boolean).join(" · ")}</span><span class="pills">${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span>` : ""}${j.stage && j.stage !== "dismissed" ? html`<span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${visaBadge(j)}${ukBadge(j, d.ukSponsor)}${ieBadge(j, d.iePermits)}${pill(knowsBadge(known))}${j.stage ? "" : pill(appliedBadge(d.appliedHere(j)))}${pill(openingBadge(j))}${pill(typeBadge(j))}${pill(deadlineBadge(j))}${pill(startBadge(j, d.startBy))}${d.needsSponsorship ? pill(capBadge(j)) : ""}${officeNote(j)}${why ? html`<span class="badge">${why}</span>` : ""}</span></span></a>`;
+        return html`<a class="pick ${j.score?.blocked ? "dim" : ""} ${n ? "" : "on"}" href="/job/${j.id}" data-job="${j.id}">${fitRing(j.score)}<span class="g"><span class="t">${j.title}</span><span class="s">${[j.company, j.locationText, alsoIn(placesOf(j)), ageText(j)].filter(Boolean).join(" · ")}</span><span class="pills">${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span>` : ""}${j.stage && j.stage !== "dismissed" ? html`<span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${visaBadge(j)}${ukBadge(j, d.ukSponsor)}${ieBadge(j, d.iePermits)}${pill(knowsBadge(known))}${j.stage ? "" : pill(appliedBadge(d.appliedHere(j)))}${pill(openingBadge(j))}${pill(typeBadge(j))}${pill(deadlineBadge(j))}${pill(startBadge(j, d.startBy))}${d.needsSponsorship ? pill(capBadge(j)) : ""}${officeNote(j)}${why ? html`<span class="badge">${why}</span>` : ""}</span></span></a>`;
       })}</div>
-<div class="panel read" id="pane" aria-live="polite">${jobPane(ctx, { job: first, needsSponsorship: d.needsSponsorship, knows: d.knows(first.company), back })}</div>
+<div class="panel read" id="pane" aria-live="polite">${jobPane(ctx, { job: first, needsSponsorship: d.needsSponsorship, knows: d.knows(first.company), places: placesOf(first), back })}</div>
 </div>
 ${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${d.total}. Narrow with a tab or the filter.</p>` : ""}
 <p class="muted small keys">Keys: <kbd>J</kbd> and <kbd>K</kbd> move, <kbd>S</kbd> saves, <kbd>D</kbd> passes, <kbd>O</kbd> opens, <kbd>U</kbd> undoes.${d.duplicates ? ` ${d.duplicates} repeated posting${d.duplicates === 1 ? "" : "s"} merged.` : ""}</p>`}`;

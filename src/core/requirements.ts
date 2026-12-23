@@ -56,7 +56,7 @@ const PREFERRED = /\bprefer(?:red|ably|ence)?\b|\ba plus\b|\bbonus\b|\bnice[- ]t
 const OR_EXPERIENCE =
   /\bor (?:equivalent|comparable)\b|\bor (?:similar |related |relevant )?(?:practical |professional |work |industry )(?:experience)\b|\bequivalent (?:practical |professional |work |industry |relevant )?experience\b|\bin lieu of\b|\bor (?:have )?(?:an? )?(?:equivalent|comparable|(?:\w+ )?(?:research|faculty|industry) experience)\b|\bequivalent track record\b|\bor \d+\+?\s*(?:years?|yrs?)\b|\bin industry or\b/i;
 const EXPERIENCE_ACCEPTED = /\bequivalent (?:\w+ )?experience (?:will be |is |may be )?(?:also )?(?:considered|accepted|welcome)/i;
-const PREFERRED_HEADING = /prefer|nice[- ]to[- ]have|bonus|plus points|extra credit|stand out/i;
+export const PREFERRED_HEADING = /prefer|nice[- ]to[- ]have|bonus|plus points|extra credit|stand out/i;
 const REQUIRED_HEADING = /requirements?|qualifications?|what you(?:['’]?ll)? (?:need|bring)|must[- ]haves?|you have|about you|who you are|minimum|basic/i;
 
 const tidy = (s: string): string => s.replace(/\s+/g, " ").replace(/^[\s•*–—-]+/, "").trim().slice(0, 220);
