@@ -231,7 +231,7 @@ test("application kit drafts are checked, and sent records are permanent", async
   assert.match(store.getJob(id)!.score!.parts.find((p) => p.key === "skills")!.detail, /Claude read: 1\/2 must-have skills; missing Rust/, "reading requirements re-scores the job");
   assert.ok(aiCalls[1]!.prompt.includes("<resume>"));
   const body = await (await fetch(`${base}/job/${id}`)).text();
-  assert.match(body, /Application kit/);
+  assert.match(body, /Fit your resume to it/);
   assert.match(body, /gap<\/span> Rust/);
   assert.match(body, /Tailored resume/);
   assert.match(body, /Kept your wording<\/b> because it adds the number 90%/);
@@ -668,7 +668,7 @@ test("companies suggests unwatched boards and lets one be turned down", async ()
   store.setStage(job.id, "saved");
 
   const page = await (await fetch(`${base}/companies`)).text();
-  assert.match(page, /Boards worth watching/);
+  assert.match(page, /Worth following/);
   assert.match(page, /<strong>Vandelay<\/strong>/);
   assert.match(page, /\/sources\?discover=Vandelay/);
   assert.match(await (await fetch(`${base}/job/${job.id}`)).text(), /Found through a feed/);
@@ -1139,7 +1139,7 @@ test("a one-click change can be undone from the message that reports it, once", 
   const events = store.stageEvents(id).length;
   assert.equal((await post(`/job/${id}/stage`, { csrf, stage: "dismissed", back: "/?view=all" })).status, 303);
   const page = await (await fetch(`${base}/?view=all`)).text();
-  assert.match(page, /Dismissed: Data Scientist at /);
+  assert.match(page, /Moved to Not for me: Data Scientist at /);
   const moveId = /name="move" value="(\d+)"/.exec(page)?.[1];
   assert.ok(moveId);
   const undone = await post("/undo", { csrf, move: moveId });
@@ -1148,7 +1148,7 @@ test("a one-click change can be undone from the message that reports it, once", 
   assert.equal(store.stageEvents(id).length, events);
   await post("/undo", { csrf, move: moveId });
   assert.match(await (await fetch(`${base}/`)).text(), /Nothing was undone/);
-  assert.match(await (await fetch(`${base}/static/app.js`)).text(), /data-keys/);
+  assert.match(await (await fetch(`${base}/static/app.js`)).text(), /data-picks/);
 });
 
 test("a latest start date flags postings that start later, on the job, the inbox and Today", async () => {
@@ -1180,4 +1180,54 @@ test("an accepted offer with a start date gives Today a dated checklist for star
   assert.match(today, /Starting at /);
   assert.match(today, /Give notice at your current job/);
   assert.match(today, /in 6 days/);
+});
+
+test("today's one thing can be done, put off and brought back", async () => {
+  const page = async () => (await fetch(`${base}/today`)).text();
+  const first = async () => /name="key" value="([^"]+)"/.exec(await page())?.[1];
+  const key = await first();
+  assert.ok(key);
+  assert.equal((await post("/today/done", { csrf, key, how: "later" })).headers.get("location"), "/today");
+  const after = await page();
+  assert.match(after, /Back in 3 days/);
+  assert.doesNotMatch(after, new RegExp(`name="key" value="${key}"`));
+  await post("/undo", { csrf, move: /name="move" value="(\d+)"/.exec(after)![1]! });
+  assert.equal(await first(), key);
+  await post("/today/done", { csrf, key: "nothing:1", how: "done" });
+  assert.match(await page(), /already off the list/);
+});
+
+test("a job pasted in is scored, saved once and shown on its own page", async () => {
+  const form = { csrf, title: "Forecasting Lead", company: "Tyrell Paste", location: "Austin, TX", url: "https://jobs.example.com/77", text: "We build Python forecasts <b>daily</b>. 3+ years of experience." };
+  assert.equal((await post("/jobs/add", { ...form, title: "" })).status, 400);
+  assert.equal((await post("/jobs/add", { ...form, url: "javascript:alert(1)" })).status, 400);
+  const to = (await post("/jobs/add", form)).headers.get("location")!;
+  const page = await (await fetch(`${base}${to}`)).text();
+  assert.match(page, /&lt;b&gt;daily/);
+  assert.match(page, /\/100 /);
+  assert.equal(store.getJob(Number(to.split("/").pop()))?.stage, "saved");
+  assert.equal((await post("/jobs/add", form)).headers.get("location"), to);
+});
+
+test("passing on a job keeps the reason, and Not for me shows it", async () => {
+  const j = store.listJobs({ stages: ["new"] })[0]!;
+  await post(`/job/${j.id}/stage`, { csrf, stage: "dismissed", why: "Pay", back: "/?view=dismissed" });
+  assert.equal(store.stageEvents(j.id).at(-1)?.note, "Not for me: Pay");
+  assert.match(await (await fetch(`${base}/?view=dismissed`)).text(), /What put you off[\s\S]*<b>Pay<\/b>/);
+  await post(`/job/${j.id}/stage`, { csrf, stage: "new" });
+});
+
+test("the reading pane, Find and the settings pages answer", async () => {
+  const j = store.listJobs({})[0]!;
+  const pane = await (await fetch(`${base}/job/${j.id}/pane?back=//evil.example`)).text();
+  assert.match(pane, /name="back" value="\/"/);
+  assert.doesNotMatch(pane, /<html/);
+  assert.equal((await fetch(`${base}/job/999999/pane`)).status, 404);
+  const hits = (await (await fetch(`${base}/find?q=progress`, { headers: { accept: "application/json" } })).json()) as { href: string }[];
+  assert.equal(hits[0]!.href, "/insights");
+  assert.match(await (await fetch(`${base}/find?q=%3Cnone%3E`)).text(), /Nothing is called (?:"|&#?\w+;)&lt;none&gt;/);
+  assert.match(await (await fetch(`${base}/settings/people`)).text(), /Not connected/);
+  assert.match(await (await fetch(`${base}/settings/backup`)).text(), /Back up now/);
+  await post("/settings/backup", { csrf });
+  assert.match(await (await fetch(`${base}/settings/backup`)).text(), /keeps no files to back up/);
 });

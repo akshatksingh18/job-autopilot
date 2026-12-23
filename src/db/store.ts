@@ -563,6 +563,29 @@ export function aliasFor(company: string, aliases?: Record<string, string>): str
 /** What a stage change, snooze or follow-up writes to, besides the timeline. */
 const MOVE_TABLES = ["applications", "rejections", "posting_snapshots"] as const;
 
+/** On the timeline of a job the user pasted in. */
+const PASTED_NOTE = "Added by you";
+
+function toConnection(r: Row): Connection {
+  return {
+    id: Number(r.id),
+    name: String(r.name),
+    company: String(r.company),
+    companyKey: String(r.company_key),
+    title: (r.title as string | null) ?? null,
+    url: (r.url as string | null) ?? null,
+    email: (r.email as string | null) ?? null,
+    connectedOn: (r.connected_on as string | null) ?? null,
+    strength: r.strength === null || r.strength === undefined ? null : Number(r.strength),
+    lastContact: (r.last_contact as string | null) ?? null,
+    tier: (r.tier as string | null) ?? null,
+    referral: (r.referral as string | null) ?? null,
+    alumni: Number(r.alumni) === 1,
+    source: String(r.source),
+    addedAt: String(r.added_at),
+  };
+}
+
 export class Store {
   readonly db: DatabaseSync;
   /** True after enrichment rules changed, until the next full re-score. */
@@ -915,6 +938,36 @@ export class Store {
     return out;
   }
 
+  /**
+   * Saves a job the user found elsewhere. One already listed, by its link or by the same role, company and
+   * place, is saved instead of added twice.
+   */
+  addPastedJob(job: Pick<RawJob, "title" | "company" | "locationText" | "url" | "descriptionText">, now = new Date().toISOString()): { jobId: number; known: boolean } {
+    const raw: RawJob = { source: "import", externalId: "", ...job };
+    const key = dedupeKey(raw.company, raw.title, raw.locationText, enrich(raw).remote);
+    const { role, place } = splitDedupeKey(key);
+    const link = linkKey(raw.url);
+    const rows = this.db.prepare("select id, url, apply_url, dedupe_key, duplicate_of from jobs where closed_at is null order by duplicate_of is not null, id").all() as Row[];
+    const same =
+      (link ? rows.find((r) => [linkKey(s(r.url)), linkKey(s(r.apply_url))].includes(link)) : undefined) ??
+      rows.find((r) => {
+        const k = splitDedupeKey(String(r.dedupe_key));
+        return k.role === role && samePlace(k.place, place);
+      });
+    if (same) {
+      const jobId = Number(same.duplicate_of ?? same.id);
+      if (!this.application(jobId)) this.setStage(jobId, "saved", PASTED_NOTE, now);
+      return { jobId, known: true };
+    }
+    raw.externalId = createHash("sha1").update(`${role}|${place}|${link}`).digest("hex");
+    // The same posting pasted again after its first copy was closed takes that copy back up.
+    const before = this.db.prepare("select id from jobs where source = 'import' and external_id = ?").get(raw.externalId) as Row | undefined;
+    if (before) return { jobId: Number(before.id), known: true };
+    const jobId = this.insertJob(raw, "import", hashContent(raw), now);
+    this.setStage(jobId, "saved", PASTED_NOTE, now);
+    return { jobId, known: false };
+  }
+
   private insertJob(raw: RawJob, listingKey: string, hash: string, now: string): number {
     const e = enrich(raw);
     const key = dedupeKey(raw.company, raw.title, raw.locationText, e.remote);
@@ -1042,7 +1095,7 @@ export class Store {
   rescoreAll(profile: Profile, opts: RescoreOptions = {}): number {
     const now = opts.now ?? Date.now();
     const ids = opts.ids ? new Set(opts.ids) : undefined;
-    const rows = (this.db.prepare("select * from jobs where closed_at is null and source != 'import'").all() as Row[]).filter((r) => !ids || ids.has(Number(r.id)));
+    const rows = (this.db.prepare("select * from jobs where closed_at is null and (source != 'import' or description != '')").all() as Row[]).filter((r) => !ids || ids.has(Number(r.id)));
     const upd = this.db.prepare("update jobs set score = ?, score_detail = ? where id = ?");
     const loaded = this.h1bLoaded();
     const reads = new Map<number, RequirementRead | undefined>();
@@ -1325,23 +1378,12 @@ export class Store {
     const rows = this.db
       .prepare(`select * from contacts where company_key in (${keys.map(() => "?").join(", ")}) order by strength is null, strength desc, last_contact is null, last_contact desc, name`)
       .all(...keys) as Row[];
-    return rows.map((r) => ({
-      id: Number(r.id),
-      name: String(r.name),
-      company: String(r.company),
-      companyKey: String(r.company_key),
-      title: (r.title as string | null) ?? null,
-      url: (r.url as string | null) ?? null,
-      email: (r.email as string | null) ?? null,
-      connectedOn: (r.connected_on as string | null) ?? null,
-      strength: r.strength === null || r.strength === undefined ? null : Number(r.strength),
-      lastContact: (r.last_contact as string | null) ?? null,
-      tier: (r.tier as string | null) ?? null,
-      referral: (r.referral as string | null) ?? null,
-      alumni: Number(r.alumni) === 1,
-      source: String(r.source),
-      addedAt: String(r.added_at),
-    }));
+    return rows.map(toConnection);
+  }
+
+  /** Everyone in the contact list, by name. */
+  connections(): Connection[] {
+    return (this.db.prepare("select * from contacts order by name").all() as Row[]).map(toConnection);
   }
 
   addInterview(jobId: number, i: InterviewInput, now = new Date().toISOString()): number {

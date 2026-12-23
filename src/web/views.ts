@@ -12,7 +12,7 @@ import type { KeywordCheck, Wording } from "../core/keywords.ts";
 import { capExempt } from "../core/capexempt.ts";
 import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "../core/jobtype.ts";
 import { openingStatus, OPENING_NAMES } from "../core/opening.ts";
-import { applicationAsks, askLabel, coverTips } from "../core/asks.ts";
+import { applicationAsks, askLabel } from "../core/asks.ts";
 import { headsUpNote, MAX_REFEREES, REFEREE_STATUS_LABELS, REFEREE_STATUSES, type Referee, type RefereeState } from "../core/referees.ts";
 import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
@@ -22,19 +22,18 @@ import { findExcludedStates, findResidency, residencyPlaces } from "../core/resi
 import { findGraduationWindow, findLanguages, languageLabel, windowLabel } from "../core/eligibility.ts";
 import { findOnCall, findShifts, findTravel } from "../core/conditions.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
-import type { FeedKind, JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
-import { ATS_KINDS, FEED_KINDS, FEED_NAMES, LEVELS, STAGES } from "../core/types.ts";
+import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
+import { ATS_KINDS, FEED_KINDS, LEVELS } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
 import { ageDays } from "../core/score.ts";
 import type { InboxSort } from "../core/search.ts";
 import type { ExclusionSuggestion } from "../core/tuning.ts";
-import { watchReason, type WatchSuggestion } from "../core/watch.ts";
 import type { SkillGaps } from "../core/skillgaps.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
-import { csrfField, fitRing, goalRing, icon, layout, tabs, type PageContext } from "./layout.ts";
+import { csrfField, layout, type PageContext } from "./layout.ts";
 import type { Board, DiscoveredBoard } from "../sources/ats.ts";
-import type { FetchRun, SponsorLeader } from "../db/store.ts";
-import type { Insights, Segment } from "../core/insights.ts";
+import type { FetchRun } from "../db/store.ts";
+import type { Segment } from "../core/insights.ts";
 import type { Review } from "../core/review.ts";
 import type { SourceYield } from "../core/sourceyield.ts";
 import type { Config } from "../config.ts";
@@ -73,7 +72,7 @@ export const STAGE_LABELS: Record<Stage | "new", string> = {
   rejected: "Rejected",
   withdrawn: "Withdrawn",
   ghosted: "No response",
-  dismissed: "Dismissed",
+  dismissed: "Not for me",
 };
 
 /** Hides a company's untriaged postings, or shows them again. */
@@ -81,7 +80,7 @@ function muteForm(ctx: PageContext, name: string, hide: boolean, back: string, l
   return html`<form method="post" action="/company/mute" class="inline">${csrfField(ctx)}<input type="hidden" name="name" value="${name}"><input type="hidden" name="hide" value="${hide ? "1" : "0"}"><input type="hidden" name="back" value="${back}"><button class="small ghost">${label}</button></form>`;
 }
 
-function muteLine(ctx: PageContext, name: string, muted: boolean, back: string): Raw {
+export function muteLine(ctx: PageContext, name: string, muted: boolean, back: string): Raw {
   return muted
     ? html`<p class="small warn">You hid this company: its new postings stay out of your inbox, Today and alerts. ${muteForm(ctx, name, false, back, "Show it again")}</p>`
     : html`<p class="small">${muteForm(ctx, name, true, back, "Hide this company")}</p>`;
@@ -103,27 +102,27 @@ export function scoreBar(score: ScoreResult | null): Raw {
     <span class="num">${score ? total : "–"}</span><span class="bar"><span style="width:${total}%"></span></span></span>`;
 }
 
-function age(job: JobRecord): string {
+export function age(job: JobRecord): string {
   const d = ageDays(job);
   if (d >= 999) return "";
   if (d < 1) return "today";
   return `${Math.floor(d)}d`;
 }
 
-function sponsorBadge(job: JobRecord): Raw | string {
+export function sponsorBadge(job: JobRecord): Raw | string {
   const sp = job.score?.sponsor;
   if (!sp) return "";
   const cls = sp.initial > 0 ? "good" : "muted";
   return html` <span class="badge ${cls}" title="USCIS FY${sp.year}: ${sp.initial} new, ${sp.continuing} continuing approvals (${sp.name})">H-1B ${sp.initial} new</span>`;
 }
 
-function visaBadge(job: JobRecord): Raw {
+export function visaBadge(job: JobRecord): Raw {
   const st = job.visa.status;
   const cls = st === "sponsors" ? "good" : st === "unknown" ? "muted" : "bad";
   return html`<span class="badge ${cls}" title="${job.visa.evidence.join(" | ")}">${VISA_LABELS[st]}</span>${job.visa.everify ? html` <span class="badge good" title="Posting mentions E-Verify">E-Verify</span>` : ""}${sponsorBadge(job)}`;
 }
 
-function stageButtons(ctx: PageContext, job: JobRecord, back: string): Raw {
+export function stageButtons(ctx: PageContext, job: JobRecord, back: string): Raw {
   return html`<form method="post" action="/job/${job.id}/stage" class="inline">
     ${csrfField(ctx)}<input type="hidden" name="back" value="${back}">
     <button name="stage" value="saved" class="small">Save</button>
@@ -131,32 +130,8 @@ function stageButtons(ctx: PageContext, job: JobRecord, back: string): Raw {
   </form>`;
 }
 
-export interface InboxData {
-  needsSponsorship: boolean;
-  startBy?: string | undefined;
-  /** Jobs left out of this view because their company is hidden. */
-  hiddenByCompany?: number | undefined;
-  jobs: JobRecord[];
-  total: number;
-  searches: { search: SavedSearch; count: number }[];
-  activeSearch: SavedSearch | undefined;
-  view: string;
-  text: string;
-  sort: InboxSort;
-  counts: { open: number; closed: number; duplicates: number; companies: number; newToday: number };
-  pipelineCounts: Record<string, number>;
-  lastRefresh: string | undefined;
-  /** Jobs first seen after this time are marked new until the user marks them seen. */
-  seenAt: string;
-  newSinceSeen: number;
-  /** How many imported contacts work at a company. */
-  knows: (company: string) => number;
-  /** How many other roles at the job's employer are already tracked as applications. */
-  appliedHere: (job: JobRecord) => number;
-}
-
 /** Flags a stated deadline that is close or past on the inbox row. */
-function deadlineBadge(job: JobRecord): Raw | string {
+export function deadlineBadge(job: JobRecord): Raw | string {
   const d = jobDeadline(job);
   if (!d) return "";
   const days = daysUntil(d.date, localDay());
@@ -164,40 +139,40 @@ function deadlineBadge(job: JobRecord): Raw | string {
   return html` <span class="badge ${days < 0 ? "bad" : "accent"}" title="${d.quote}">${deadlineLabel(days)}</span>`;
 }
 
-function deadlineFact(job: JobRecord): Raw | string {
+export function deadlineFact(job: JobRecord): Raw | string {
   const d = jobDeadline(job);
   if (!d) return "";
   const days = daysUntil(d.date, localDay());
   return html`<dt>Apply by</dt><dd>${d.date} (${days < 0 ? "passed" : deadlineLabel(days).toLowerCase()})<div class="muted small">“${d.quote}”</div></dd>`;
 }
 
-function startBadge(job: JobRecord, startBy: string | undefined): Raw | string {
+export function startBadge(job: JobRecord, startBy: string | undefined): Raw | string {
   const s = startsTooLate(job, startBy);
   return s ? html` · <span class="badge bad" title="${s.quote}">Starts after ${startBy}</span>` : "";
 }
 
 /** The start date the posting states, flagged when it is after the latest day you can start. */
-function startFact(job: JobRecord, startBy: string | undefined): Raw | string {
+export function startFact(job: JobRecord, startBy: string | undefined): Raw | string {
   const s = findStartDate(job.description);
   if (!s) return "";
   const late = startBy && s.from > startBy;
   return html`<dt>Starts</dt><dd>${late ? html`<span class="warn">After the latest date you can (${startBy})</span>` : "As the posting says"}<div class="muted small">“${s.quote}”</div></dd>`;
 }
 
-function capBadge(job: Parameters<typeof capExempt>[0]): Raw | string {
+export function capBadge(job: Parameters<typeof capExempt>[0]): Raw | string {
   const c = capExempt(job);
   return c ? html` · <span class="badge" title="${c.reason}. Confirm with the employer.">May be cap-exempt</span>` : "";
 }
 
 /** For someone who needs sponsorship: an employer that may file outside the H-1B lottery. */
-function capFact(job: JobRecord): Raw | string {
+export function capFact(job: JobRecord): Raw | string {
   const c = capExempt(job);
   if (!c) return "";
   return html`<dt>H-1B cap</dt><dd>May be exempt: such an employer can file at any time of year, without the lottery.<div class="muted small">${c.reason}${c.quote ? `: “${c.quote}”` : ""}. Confirm with the employer.</div></dd>`;
 }
 
 /** Contract, temporary or part-time work, on an inbox row; internships show in the title and level. */
-function typeBadge(job: JobRecord): Raw | string {
+export function typeBadge(job: JobRecord): Raw | string {
   const t = jobType(job);
   const kinds = t?.kinds.filter((k) => k !== "internship") ?? [];
   if (!kinds.length) return "";
@@ -205,7 +180,7 @@ function typeBadge(job: JobRecord): Raw | string {
 }
 
 /** A talent pool, evergreen listing or closed posting, on an inbox row. */
-function openingBadge(job: JobRecord): Raw | string {
+export function openingBadge(job: JobRecord): Raw | string {
   const o = openingStatus(job);
   if (!o) return "";
   const short = o.kind === "pool" ? "Talent pool" : OPENING_NAMES[o.kind];
@@ -213,7 +188,7 @@ function openingBadge(job: JobRecord): Raw | string {
 }
 
 /** Whether this is a live opening and what it asks you to send, each with the posting's words. */
-function applyingFacts(job: JobRecord): Raw {
+export function applyingFacts(job: JobRecord): Raw {
   const o = openingStatus(job);
   const quote = (text: string) => html`<div class="muted small">“${text}”</div>`;
   return html`${o ? html`<dt>Opening</dt><dd>${OPENING_NAMES[o.kind]}${quote(o.quote)}</dd>` : ""}
@@ -221,7 +196,7 @@ function applyingFacts(job: JobRecord): Raw {
 }
 
 /** The kind of job and any sign it pays no wage, each with the posting's words. */
-function typeFacts(job: JobRecord): Raw {
+export function typeFacts(job: JobRecord): Raw {
   const t = jobType(job);
   const quote = (text: string) => html`<div class="muted small">“${text}”</div>`;
   const kind = t && (t.kinds.length ? `${t.kinds.map((k) => KIND_NAMES[k]).join(", ")}${t.toHire ? " to hire" : ""}` : "Full-time");
@@ -230,7 +205,7 @@ function typeFacts(job: JobRecord): Raw {
 }
 
 /** The degree, graduation window, languages, office, relocation and living limits the posting states. */
-function requirementFacts(job: JobRecord): Raw {
+export function requirementFacts(job: JobRecord): Raw {
   const degree = findDegree(job.description);
   const graduation = findGraduationWindow(`${job.title}\n${job.description}`);
   const languages = findLanguages(job.title, job.description);
@@ -254,83 +229,25 @@ function requirementFacts(job: JobRecord): Raw {
     ${shifts ? html`<dt>Nights, weekends or shifts</dt><dd>Mentioned${quote(shifts.quote)}</dd>` : ""}`;
 }
 
-function appliedBadge(n: number): Raw | string {
+export function appliedBadge(n: number): Raw | string {
   return n ? html` · <span class="badge" title="You have tracked ${n} other application${n === 1 ? "" : "s"} at this employer">Applied here${n > 1 ? ` ×${n}` : ""}</span>` : "";
 }
 
-function knowsBadge(n: number): Raw | string {
+export function knowsBadge(n: number): Raw | string {
   return n ? html` · <span class="badge" title="People you know there">${n} contact${n === 1 ? "" : "s"}</span>` : "";
 }
 
-const SORT_LABELS: [InboxSort, string][] = [
+export const SORT_LABELS: [InboxSort, string][] = [
   ["fit", "Best fit"],
   ["new", "Newest first"],
   ["pay", "Highest posted pay"],
 ];
 
 /** The days a week a posting states at the workplace, under the row's location. */
-function officeNote(job: JobRecord): Raw | string {
+export function officeNote(job: JobRecord): Raw | string {
   if (job.remote) return "";
   const d = findOfficeDays(job.description);
   return d ? html`<div class="muted small" title="${d.quote}">${d.days} day${d.days === 1 ? "" : "s"} a week in office</div>` : "";
-}
-
-export function inboxPage(ctx: PageContext, d: InboxData): string {
-  const sorted: Record<string, string> = d.sort === "fit" ? {} : { sort: d.sort };
-  const back = `/?${new URLSearchParams({ ...(d.activeSearch ? { search: String(d.activeSearch.id) } : {}), view: d.view, q: d.text, ...sorted })}`;
-  const views: [string, string][] = [
-    ["new", "New"],
-    ["all", "All open"],
-    ["dismissed", "Dismissed"],
-  ];
-  const tab = (params: Record<string, string>, label: string, on: boolean, count?: number) =>
-    html`<a class="tab ${on ? "on" : ""}" href="/?${new URLSearchParams({ ...params, ...sorted }).toString()}">${label}${count !== undefined ? html` <span class="count">${count}</span>` : ""}</a>`;
-  const body = html`
-<section class="stats">
-  <div><b>${d.counts.open}</b><span>open jobs</span></div>
-  <div><b>${d.counts.newToday}</b><span>new in 24h</span></div>
-  <div><b>${d.counts.companies}</b><span>companies</span></div>
-  <div><b>${d.pipelineCounts.applied ?? 0}</b><span>applied</span></div>
-  <div><b>${(d.pipelineCounts.screening ?? 0) + (d.pipelineCounts.interviewing ?? 0)}</b><span>interviewing</span></div>
-  <div><b>${d.counts.duplicates}</b><span>duplicates merged</span></div>
-</section>
-<div class="row between">
-  <p class="muted small">Last refresh: ${d.lastRefresh ? new Date(d.lastRefresh).toLocaleString() : "never"}${d.newSinceSeen ? html` · <b>${d.newSinceSeen} new since ${new Date(d.seenAt).toLocaleString()}</b>` : ""}</p>
-  ${d.newSinceSeen ? html`<form method="post" action="/inbox/seen" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="${back}"><button class="small ghost">Mark all seen</button></form>` : ""}
-</div>
-<div class="tabs">
-  ${tab({ view: d.view }, "All matches", !d.activeSearch)}
-  ${d.searches.filter((s) => s.search.enabled).map((s) => tab({ search: String(s.search.id), view: d.view }, s.search.name, d.activeSearch?.id === s.search.id, s.count))}
-</div>
-<form class="filters" method="get" action="/">
-  ${d.activeSearch ? html`<input type="hidden" name="search" value="${d.activeSearch.id}">` : ""}
-  <select name="view" data-autosubmit>${views.map(([v, l]) => html`<option value="${v}" ${raw(v === d.view ? "selected" : "")}>${l}</option>`)}</select>
-  <input type="search" name="q" value="${d.text}" placeholder="Filter by title, company or location">
-  <select name="sort" data-autosubmit aria-label="Sort by">${SORT_LABELS.map(([v, l]) => html`<option value="${v}" ${raw(v === d.sort ? "selected" : "")}>${l}</option>`)}</select>
-  <button>Filter</button>
-</form>
-${d.hiddenByCompany ? html`<p class="muted small">${d.hiddenByCompany} job${d.hiddenByCompany === 1 ? "" : "s"} from <a href="/searches#hidden">hidden companies</a> not shown.</p>` : ""}
-${d.jobs.length === 0 ? html`<p class="empty">No jobs here yet. Add boards on <a href="/sources">Sources</a>, set your <a href="/profile">Profile</a>, then press Refresh now.</p>` : ""}
-<table class="jobs" data-keys>
-  <thead><tr><th>Fit</th><th>Role</th><th>Location</th><th>Posted</th><th>Work authorisation</th><th></th></tr></thead>
-  <tbody>
-  ${d.jobs.map(
-    (j) => html`<tr class="${j.score?.blocked ? "dim" : ""}">
-      <td>${scoreBar(j.score)}</td>
-      <td>${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span> ` : ""}<a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.company} · ${j.source}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${j.stage ? "" : appliedBadge(d.appliedHere(j))}${openingBadge(j)}${typeBadge(j)}${deadlineBadge(j)}${startBadge(j, d.startBy)}${d.needsSponsorship ? capBadge(j) : ""}${knowsBadge(d.knows(j.company))}</div>
-        ${j.score?.flags.length ? html`<div class="flags">${j.score.flags.map((f) => html`<span class="flag">${f}</span>`)}</div>` : ""}</td>
-      <td>${j.remote ? html`<span class="badge">Remote</span> ` : j.workplace === "hybrid" ? html`<span class="badge">Hybrid</span> ` : ""}<span class="muted">${j.locationText}</span>${officeNote(j)}</td>
-      <td class="nowrap">${age(j)}</td>
-      <td>${visaBadge(j)}</td>
-      <td class="nowrap">${j.stage ? "" : stageButtons(ctx, j, back)}</td>
-    </tr>`,
-  )}
-  </tbody>
-</table>
-${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${d.total}. Narrow with a search or filter.</p>` : ""}
-${d.jobs.length ? html`<p class="muted small">Keys: <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>o</kbd> open · <kbd>s</kbd> save · <kbd>d</kbd> dismiss · <kbd>u</kbd> undo</p>` : ""}`;
-  const refresh = html`<form method="post" action="/refresh" class="inline">${csrfField(ctx)}<button ${raw(ctx.refreshing ? "disabled" : "")}>${ctx.refreshing ? "Refreshing…" : "Refresh now"}</button></form>`;
-  return layout(ctx, "Jobs", body, { actions: refresh });
 }
 
 /** The stories that bear on an upcoming interview's posting, under its row. */
@@ -344,10 +261,11 @@ function quietActions(ctx: PageContext, jobId: number, stage: string): Raw {
   return html`${canFollowUp(stage) ? html`<form method="post" action="/job/${jobId}/followed-up" class="inline">${csrfField(ctx)}<button class="small">I followed up</button></form> ` : ""}<form method="post" action="/job/${jobId}/snooze" class="inline">${csrfField(ctx)}<span class="muted small">Snooze</span> ${[3, 7, 14].map((n) => html`<button name="days" value="${n}" class="small ghost">${n}d</button> `)}</form>`;
 }
 
-const companyLink = (name: string) => html`<a href="/company?${new URLSearchParams({ name }).toString()}">${name}</a>`;
-const findBoard = (name: string) => html`<a class="small" href="/sources?${new URLSearchParams({ discover: name }).toString()}">Find board</a>`;
+export const companyLink = (name: string) => html`<a href="/company?${new URLSearchParams({ name }).toString()}">${name}</a>`;
+export const findBoard = (name: string) => html`<a class="small" href="/sources?${new URLSearchParams({ discover: name }).toString()}">Find board</a>`;
 
-export function todayPage(ctx: PageContext, d: Digest, days: number, senderName?: string, toTell: Map<number, Story[]> = new Map()): string {
+/** Every list behind Today, in full. */
+export function todayLists(ctx: PageContext, d: Digest, days: number, senderName?: string, toTell: Map<number, Story[]> = new Map()): Raw {
   const choices: [number, string][] = [
     [1, "Past day"],
     [3, "Past 3 days"],
@@ -370,9 +288,6 @@ export function todayPage(ctx: PageContext, d: Digest, days: number, senderName?
   ${d.closeout ? html`<div><b>${d.closeout.others.length}</b><span>to withdraw</span></div>` : ""}
 </section>
 <div class="tabs">${choices.map(([n, label]) => html`<a class="tab ${n === days ? "on" : ""}" href="/today?days=${n}">${label}</a>`)}</div>
-${w.goal ? html`<div class="goal"><progress max="${w.goal}" value="${Math.min(w.applied, w.goal)}"></progress> <span class="muted small">${w.applied >= w.goal ? "Weekly goal reached." : `${w.goal - w.applied} more application${w.goal - w.applied === 1 ? "" : "s"} to reach this week's goal.`}</span></div>` : ""}
-<form method="post" action="/goal" class="inline small">${csrfField(ctx)}<label class="small">Weekly goal <input type="number" name="weeklyGoal" min="0" max="200" value="${w.goal}" class="narrow"></label> <button class="small ghost">Save</button> <span class="muted small">applications from Monday; 0 hides it</span></form>
-<p class="muted small">Heard back from an employer? <a href="/pipeline#mail">Update from their email</a>.</p>
 ${digestEmpty(d) ? html`<p class="empty">Nothing needs you. New matches show up here after a refresh.</p>` : ""}
 ${d.closeout ? html`<section class="panel"><h2>Close out your other applications <span class="count">${d.closeout.others.length}</span></h2>
   <p>You accepted ${jobLink(d.closeout.accepted.jobId, d.closeout.accepted.title, d.closeout.accepted.company)}. <a href="/pipeline#closeout">Withdraw from the rest on Pipeline</a>.</p></section>` : ""}
@@ -418,7 +333,7 @@ ${d.stale.length ? html`<section class="panel"><h2>Likely ghosted <span class="c
 ${d.boards.length ? html`<section class="panel"><h2>Boards to check <span class="count">${d.boards.length}</span></h2>
   <table class="list compact">${d.boards.map((b) => html`<tr><td>${b.name} <span class="muted">· ${b.key}</span></td><td class="muted small" title="${b.error ?? ""}">${problemText(b)}</td><td class="nowrap">${findBoard(b.name)}</td></tr>`)}</table>
   <p class="muted small">The company may have moved to another job board. Find the new one, then remove the old one on <a href="/sources">Sources</a>.</p></section>` : ""}`;
-  return layout(ctx, "Today", body);
+  return body;
 }
 
 export interface JobData {
@@ -466,7 +381,7 @@ export interface JobData {
 
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
 
-function endingSection(ctx: PageContext, d: JobData): Raw | string {
+export function endingSection(ctx: PageContext, d: JobData): Raw | string {
   if (d.application?.stage !== "rejected") return "";
   const history = { stage: d.application.stage, appliedAt: d.application.appliedAt, events: d.events };
   const days = daysToRejection(history);
@@ -515,7 +430,7 @@ function saidForm(ctx: PageContext, jobId: number, s: EmployerSaid | undefined, 
       <div><button>Save</button>${s ? html` <span class="muted small">Recorded ${new Date(s.updatedAt).toLocaleDateString()}.</span>` : ""}</div></form>`;
 }
 
-function saidSection(ctx: PageContext, d: JobData): Raw {
+export function saidSection(ctx: PageContext, d: JobData): Raw {
   return html`<details id="told"><summary class="small">What they told you${d.said ? html`: <b>${saidSummary(d.said)}</b>` : ""}</summary>
     ${d.said?.contact ? html`<p class="muted small">Reach them at ${d.said.contact}.</p>` : ""}
     ${saidForm(ctx, d.job.id, d.said, "job")}
@@ -523,7 +438,7 @@ function saidSection(ctx: PageContext, d: JobData): Raw {
 }
 
 /** What to say about pay, until there is an offer to judge instead; what was said stays visible. */
-function payAskSection(ctx: PageContext, d: JobData): Raw | string {
+export function payAskSection(ctx: PageContext, d: JobData): Raw | string {
   const told = d.statedPay;
   const stage = d.application?.stage;
   if (!told && (d.offer || (stage && ["offer", "accepted", "rejected", "withdrawn", "ghosted", "dismissed"].includes(stage)))) return "";
@@ -539,7 +454,7 @@ function payAskSection(ctx: PageContext, d: JobData): Raw | string {
   </details>`;
 }
 
-function offerSection(ctx: PageContext, d: JobData): Raw | string {
+export function offerSection(ctx: PageContext, d: JobData): Raw | string {
   const o = d.offer;
   if (!o && !["interviewing", "offer", "accepted"].includes(d.application?.stage ?? "")) {
     return html`<details id="offer"><summary class="small">Record an offer</summary>${offerForm(ctx, d.job.id, undefined)}</details>`;
@@ -668,7 +583,7 @@ function availabilityBlock(jobId: number, s: Schedule): Raw {
   </details>`;
 }
 
-function interviewsSection(ctx: PageContext, d: JobData): Raw {
+export function interviewsSection(ctx: PageContext, d: JobData): Raw {
   const j = d.job;
   const place = (loc: string) => (/^https?:\/\//i.test(loc) ? html`<a href="${safeUrl(loc)}" target="_blank" rel="noopener noreferrer">join link</a>` : loc);
   return html`<h3 id="interviews">Interviews${d.interviews.length ? html` <span class="count">${d.interviews.length}</span>` : ""}</h3>
@@ -704,7 +619,7 @@ function interviewsSection(ctx: PageContext, d: JobData): Raw {
 const CHECK_LABELS = { stop: "Stop", warn: "Check", tip: "Tip" } as const;
 const CHECK_BADGES = { stop: "bad", warn: "", tip: "accent" } as const;
 
-function checksSection(d: JobData): Raw | string {
+export function checksSection(d: JobData): Raw | string {
   if (wasSent(d.application) || !d.checks.length) return "";
   return html`<h3>Before you apply</h3>
     <ul class="reqs">${d.checks.map((c) => html`<li class="small"><span class="badge ${CHECK_BADGES[c.level]}">${CHECK_LABELS[c.level]}</span> ${c.text}</li>`)}</ul>`;
@@ -722,7 +637,7 @@ function changeList(title: string, lines: string[]): Raw | string {
 const seenForm = (ctx: PageContext, jobId: number, signature: string, back?: string) =>
   html`<form method="post" action="/job/${jobId}/posting-seen" class="inline">${csrfField(ctx)}<input type="hidden" name="signature" value="${signature}">${back ? html`<input type="hidden" name="back" value="${back}">` : ""}<button class="small ghost">Seen</button></form>`;
 
-function changesPanel(ctx: PageContext, jobId: number, c: PostingChanges | undefined, kept: string | undefined): Raw | string {
+export function changesPanel(ctx: PageContext, jobId: number, c: PostingChanges | undefined, kept: string | undefined): Raw | string {
   if (!c) return "";
   const on = new Date(c.takenAt).toLocaleDateString();
   return html`<section class="panel" id="changed">
@@ -736,7 +651,7 @@ function changesPanel(ctx: PageContext, jobId: number, c: PostingChanges | undef
   </section>`;
 }
 
-function historySection(d: JobData): Raw | string {
+export function historySection(d: JobData): Raw | string {
   const h = d.history;
   if (!h.rows.length) return "";
   return html`<h3>Your history with this company <span class="count">${h.rows.length}</span></h3>
@@ -746,7 +661,7 @@ function historySection(d: JobData): Raw | string {
     )}</ul>`;
 }
 
-function peopleSection(ctx: PageContext, d: JobData): Raw | string {
+export function peopleSection(ctx: PageContext, d: JobData): Raw | string {
   const j = d.job;
   if (!d.contactTotal) return html`<h3>People you know here</h3><p class="muted small">Import your contacts on <a href="/companies">Companies</a> to see who you know at each employer.</p>`;
   if (!d.contacts.length) return "";
@@ -806,7 +721,18 @@ function jobQuestions(ctx: PageContext, jobId: number, asked: FormQuestion[]): R
     <div class="row"><button class="small">Add to answer bank</button><button class="link" formaction="/materials/question" formnovalidate>Not this one</button></div></form>`)}</div>`;
 }
 
-function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolean, asked: FormQuestion[], tips: string[]): Raw {
+export interface KitParts {
+  intro: Raw | string;
+  requirements: Raw;
+  resume: Raw;
+  cover: Raw;
+  questions: Raw;
+  prep: Raw;
+  sent: Raw;
+}
+
+/** The application kit, in the parts the steps of applying show. */
+export function kitParts(ctx: PageContext, jobId: number, k: KitData, applied: boolean, asked: FormQuestion[], tips: string[]): KitParts {
   const can = k.aiEnabled;
   const canDraft = can && k.hasResume;
   const req = k.outputs.requirements?.output as Requirements | undefined;
@@ -817,14 +743,13 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
   // The last draft's questions, then whatever the form asked that is not among them.
   const drafted = answers?.answers.map((a) => a.question) ?? [];
   const toDraft = [...drafted, ...asked.map((q) => q.question).filter((q) => !drafted.includes(q))];
-  return html`<section class="panel" id="kit">
-  <h2>Application kit</h2>
-  ${!can
+  return {
+    intro: !can
     ? html`<p class="muted small">Claude drafts are off. Turn them on under <a href="/materials">Materials</a>; they run through Claude Code on this computer with your Claude subscription.</p>`
     : !k.hasResume
       ? html`<p class="muted small">Add your master resume under <a href="/materials">Materials</a> to tailor it, draft a cover note and answers. Every claim is checked against it.</p>`
-      : ""}
-  <h3>Requirements ${kitButton(ctx, jobId, "requirements", req ? "Read again" : "Read requirements", can)}</h3>
+      : "",
+    requirements: html`<h3>What it asks for ${kitButton(ctx, jobId, "requirements", req ? "Read again" : "Read requirements", can)}</h3>
   ${req
     ? html`${madeWith(k.outputs.requirements, isStale("requirements"))}
       <p>${req.summary}</p>
@@ -840,13 +765,13 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
         req.onCall ? "on-call" : "",
       ].filter(Boolean).join(" · ")}</p>
       <p class="muted small">"have" means a profile skill or your resume mentions it.${(req.mustSkills ?? []).length + (req.niceSkills ?? []).length ? " The fit score's skills part uses this list." : " Read again to get the skill list the fit score uses."}</p>`
-    : html`<p class="muted small">Splits the posting into must-haves and nice-to-haves and marks which ones you already cover.</p>`}
-  <h3>Tailored resume ${kitButton(ctx, jobId, "tailor", tailor ? "Tailor again" : "Tailor my resume", canDraft && k.canTailor)}</h3>
+    : html`<p class="muted small">Splits the posting into must-haves and nice-to-haves and marks which ones you already cover.</p>`}`,
+    resume: html`<h3>Tailored resume ${kitButton(ctx, jobId, "tailor", tailor ? "Tailor again" : "Tailor my resume", canDraft && k.canTailor)}</h3>
   ${keywordLines(k.keywords)}
   ${tailor
     ? tailoredSection(ctx, jobId, k, tailor, isStale("tailor"), applied)
-    : html`<p class="muted small">${k.hasResume && !k.canTailor ? "No bullet points were found in your master resume, so there is nothing to tailor." : "Reorders and rewords your master resume's bullets toward this job and puts its skills first. A rewording is used only if it adds no number, skill or tool its bullet lacks; gaps stay gaps. LaTeX resumes come back as a PDF in your own template."}</p>`}
-  <h3>Cover note ${kitButton(ctx, jobId, "cover", cover ? "Draft again" : "Draft cover note", canDraft)}</h3>
+    : html`<p class="muted small">${k.hasResume && !k.canTailor ? "No bullet points were found in your master resume, so there is nothing to tailor." : "Reorders and rewords your master resume's bullets toward this job and puts its skills first. A rewording is used only if it adds no number, skill or tool its bullet lacks; gaps stay gaps. LaTeX resumes come back as a PDF in your own template."}</p>`}`,
+    cover: html`<h3>Cover note ${kitButton(ctx, jobId, "cover", cover ? "Draft again" : "Draft cover note", canDraft)}</h3>
   ${tips.map((t) => html`<p class="small">${t}</p>`)}
   ${cover
     ? html`${madeWith(k.outputs.cover, isStale("cover"))}
@@ -854,8 +779,8 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
       ${sentForm(ctx, jobId, "cover note", cover.text, applied, k.versions)}
       <details><summary class="small">Claims and their sources (${cover.claims.filter((c) => c.ok).length}/${cover.claims.length} verified)</summary>
         <ul class="claims">${cover.claims.map((c) => html`<li class="${c.ok ? "" : "unverified"}">${c.text}<div class="muted small">${c.ok ? "" : html`<b>${c.problems.join("; ")}</b> `}“${c.evidence}”</div></li>`)}</ul></details>`
-    : ""}
-  <h3>Application questions</h3>
+    : ""}`,
+    questions: html`<h3>Application questions</h3>
   ${jobQuestions(ctx, jobId, asked)}
   <form method="post" action="/job/${jobId}/kit/answers" class="stack">${csrfField(ctx)}
     <label>Paste the form's questions, one per line <textarea name="questions" rows="4">${toDraft.join("\n")}</textarea></label>
@@ -866,14 +791,14 @@ function kitSection(ctx: PageContext, jobId: number, k: KitData, applied: boolea
       <ul class="claims">${answers.answers.map((a) => html`<li class="${a.ok ? "" : "unverified"}"><b>${a.question}</b><div>${a.answer || html`<span class="muted">Answer this one yourself.</span>`}</div>
         ${a.answer ? html`<div class="muted small">${a.ok ? `From your ${a.basis}` : html`<b>Not verified:</b> ${a.problems.join("; ")}`}: “${a.evidence}”</div>` : ""}</li>`)}</ul>
       ${sentForm(ctx, jobId, "answers", answers.answers.map((a) => `${a.question}\n${a.answer}`).join("\n\n"), applied, k.versions)}`
-    : html`<p class="muted small">Answers come from your answer bank first, then your resume. Salary, demographic and criminal-history questions are always left to you.</p>`}
-  ${prepSection(ctx, jobId, k, canDraft)}
-  <h3>What was sent</h3>
+    : html`<p class="muted small">Answers come from your answer bank first, then your resume. Salary, demographic and criminal-history questions are always left to you.</p>`}`,
+    prep: prepSection(ctx, jobId, k, canDraft),
+    sent: html`<h3>What was sent</h3>
   ${k.sent.length
     ? html`<ul class="sent">${k.sent.map((s) => html`<li><details><summary><b>${s.kind}</b>${s.version ? html` · ${s.version}` : ""} <span class="muted small">${new Date(s.createdAt).toLocaleString()} · ${s.contentHash.slice(0, 10)}</span></summary><pre class="sentbody">${s.content}</pre></details></li>`)}</ul>`
     : html`<p class="muted small">Nothing recorded yet. Records are permanent, so you can see later exactly what each company received.</p>`}
-  <details><summary class="small">Record something else</summary>${sentForm(ctx, jobId, "other", "", applied, k.versions)}</details>
-</section>`;
+  <details><summary class="small">Record something else</summary>${sentForm(ctx, jobId, "other", "", applied, k.versions)}</details>`,
+  };
 }
 
 function keywordLines(k: KitData["keywords"]): Raw | string {
@@ -940,7 +865,7 @@ function tags(l: TailorLine): Raw {
   return html`${out}`;
 }
 
-function prepSection(ctx: PageContext, jobId: number, k: KitData, canDraft: boolean): Raw {
+export function prepSection(ctx: PageContext, jobId: number, k: KitData, canDraft: boolean): Raw {
   const prep = k.outputs.prep?.output as PrepBrief | undefined;
   const thanks = k.outputs.thanks?.output as ThanksDraft | undefined;
   const thanksFor = thanks ? k.pastInterviews.find((i) => i.id === thanks.interviewId) : undefined;
@@ -1139,7 +1064,7 @@ function aliasForm(ctx: PageContext, jobId: number, alias: string | undefined): 
     <button class="small ghost">${alias ? "Update alias" : "Set alias"}</button></form>`;
 }
 
-function sponsorSection(ctx: PageContext, jobId: number | null, sp: SponsorHistory | null | undefined, alias: string | undefined): Raw | string {
+export function sponsorSection(ctx: PageContext, jobId: number | null, sp: SponsorHistory | null | undefined, alias: string | undefined): Raw | string {
   if (sp === undefined) return html`<p class="muted small">Load USCIS H-1B employer data on <a href="/sources">Sources</a> to see this employer's sponsorship history.</p>`;
   if (sp === null) return html`<p class="muted small">No matching employer in the loaded H-1B data. The legal name may differ; set the USCIS name ${jobId === null ? "on one of this company's job pages" : "below"}.</p>${jobId === null ? "" : aliasForm(ctx, jobId, alias)}`;
   return html`<h3>H-1B history <span class="muted small">USCIS, matched to ${sp.name}${sp.state ? `, ${sp.state}` : ""}${sp.match ? ` ${MATCH_LABELS[sp.match]}` : ""}</span></h3>
@@ -1156,7 +1081,7 @@ const VERDICT = {
   unstated: "",
 } as const;
 
-function paySection(pay: PayBenchmark | null | undefined): Raw | string {
+export function paySection(pay: PayBenchmark | null | undefined): Raw | string {
   if (pay === undefined) return html`<p class="muted small">Load DOL LCA filings on <a href="/sources">Sources</a> to compare pay with the wages this employer files for H-1B workers.</p>`;
   if (pay === null) return html`<p class="muted small">No matching employer in the loaded LCA filings. A USCIS name set above also applies here.</p>`;
   const fy = `FY${pay.years.join(", FY")}`;
@@ -1173,99 +1098,10 @@ function paySection(pay: PayBenchmark | null | undefined): Raw | string {
     <p class="muted small">25th percentile · median · 75th percentile of annualised base wages the employer attested to, for titles like: ${pay.titles.join("; ")}. Bonus and equity are not included.</p>`;
 }
 
-export function jobPage(ctx: PageContext, d: JobData): string {
-  const j = d.job;
-  const sc = j.score;
-  const body = html`
-<article class="job">
-  <header>
-    <h1>${j.title}</h1>
-    <p class="muted">${companyLink(j.company)} · ${j.locationText || "Location not stated"}${j.department ? ` · ${j.department}` : ""}${j.employmentType ? ` · ${j.employmentType}` : ""}</p>
-    <p>
-      ${j.url ? html`<a class="button" href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">Open posting</a>` : ""}
-      ${j.applyUrl ? html`<a class="button primary" href="${safeUrl(j.applyUrl)}" target="_blank" rel="noopener noreferrer">Apply page</a>` : ""}
-      <span class="muted small">Source: ${j.source}${j.source in FEED_NAMES ? ` (via ${FEED_NAMES[j.source as FeedKind]})` : ""} · first seen ${new Date(j.firstSeen).toLocaleDateString()}${j.closedAt ? html` · <b>closed ${new Date(j.closedAt).toLocaleDateString()}</b>` : ""}</span>
-    </p>
-    ${d.unwatchedFeed ? html`<p class="muted small">Found through a feed, and you don't watch ${j.company}'s own job board. ${findBoard(j.company)}</p>` : ""}
-    ${muteLine(ctx, j.company, d.muted ?? false, `/job/${j.id}`)}
-  </header>
-  <div class="cols">
-    <section class="panel">
-      <h2>Why it ${sc && sc.total >= 60 ? "fits" : "scored this way"}: ${sc?.total ?? "–"}/100</h2>
-      ${sc
-        ? html`<table class="breakdown">${sc.parts.map(
-            (p) => html`<tr><th>${p.label}</th><td class="pts">${p.points}${p.max ? `/${p.max}` : ""}</td>
-              <td class="barcell">${p.max ? html`<span class="bar"><span style="width:${Math.max(0, (p.points / p.max) * 100)}%"></span></span>` : html`<span class="bar neg"><span style="width:${Math.min(100, -p.points * 4)}%"></span></span>`}</td>
-              <td class="muted">${p.detail}</td></tr>`,
-          )}</table>
-          ${sc.flags.length ? html`<div class="flags">${sc.flags.map((f) => html`<span class="flag">${f}</span>`)}</div>` : ""}`
-        : html`<p class="muted">${j.source === "import" ? "Imported from your own tracker. There is no posting text to score." : "Not scored yet."}</p>`}
-      <h3>Work authorisation</h3>
-      <p>${visaBadge(j)}</p>
-      ${j.visa.evidence.length ? html`<ul class="quotes">${j.visa.evidence.map((e) => html`<li>“${e}”</li>`)}</ul>` : html`<p class="muted small">The posting does not mention sponsorship, citizenship or clearance.</p>`}
-      ${sponsorSection(ctx, j.id, d.sponsor, d.alias)}
-      ${paySection(d.pay)}
-      <h3>Facts</h3>
-      <dl class="facts">
-        <dt>Level</dt><dd>${j.seniority}${j.minYears !== null ? ` · asks ${j.minYears}+ years` : ""}</dd>
-        <dt>Workplace</dt><dd>${j.remote ? "Remote" : j.workplace ?? "Not stated"}</dd>
-        <dt>Pay</dt><dd>${j.salary ? `${j.salary.currency ?? ""} ${j.salary.min ?? "?"} – ${j.salary.max ?? "?"} per ${j.salary.interval ?? "year"} (${j.salary.origin})` : "Not stated"}</dd>
-        ${deadlineFact(j)}
-        ${startFact(j, d.startBy)}
-        ${applyingFacts(j)}
-        ${typeFacts(j)}
-        ${requirementFacts(j)}
-        ${d.needsSponsorship ? capFact(j) : ""}
-        <dt>Reposts</dt><dd>${j.repostCount ? `Reposted ${j.repostCount} time(s) after closing` : "None seen"}</dd>
-      </dl>
-    </section>
-    <section class="panel">
-      <h2>Pipeline</h2>
-      ${d.application ? html`<p class="small"><a href="/call/${j.id}">Call sheet</a></p>` : ""}
-      ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href="#changed">changed since you applied</a>.</p>` : ""}
-      ${checksSection(d)}
-      <form method="post" action="/job/${j.id}/stage" class="stack">
-        ${csrfField(ctx)}<input type="hidden" name="back" value="/job/${j.id}">
-        <label>Stage
-          <select name="stage">
-            <option value="new" ${raw(!d.application ? "selected" : "")}>New (not in pipeline)</option>
-            ${STAGES.map((st) => html`<option value="${st}" ${raw(d.application?.stage === st ? "selected" : "")}>${STAGE_LABELS[st]}</option>`)}
-          </select></label>
-        <label>Note for this change <input name="note" maxlength="500"></label>
-        <button>Update stage</button>
-      </form>
-      ${endingSection(ctx, d)}
-      <form method="post" action="/job/${j.id}/notes" class="stack">
-        ${csrfField(ctx)}
-        <label>Next follow-up <input type="date" name="nextActionAt" value="${d.application?.nextActionAt?.slice(0, 10) ?? ""}"></label>
-        <label>Notes <textarea name="notes" rows="5">${d.application?.notes ?? ""}</textarea></label>
-        <button>Save notes</button>
-      </form>
-      ${interviewsSection(ctx, d)}
-      ${d.application || d.said ? saidSection(ctx, d) : ""}
-      ${payAskSection(ctx, d)}
-      ${offerSection(ctx, d)}
-      ${refereeSection(ctx, d)}
-      ${historySection(d)}
-      ${peopleSection(ctx, d)}
-      ${d.events.length ? html`<h3>Timeline</h3><ol class="timeline">${d.events.map((e) => html`<li><b>${STAGE_LABELS[e.stage as Stage] ?? e.stage}</b> <span class="muted">${new Date(e.at).toLocaleString()}</span>${e.note ? html`<div>${e.note}</div>` : ""}</li>`)}</ol>` : ""}
-      ${d.related.length ? html`<h3>Same role elsewhere</h3><ul class="related">${d.related.map((r) => html`<li><a href="/job/${r.id}">${r.source}</a> <span class="muted">${r.closedAt ? `closed ${new Date(r.closedAt).toLocaleDateString()}` : r.duplicateOf ? "duplicate" : "open"} · first seen ${new Date(r.firstSeen).toLocaleDateString()}</span></li>`)}</ul>` : ""}
-    </section>
-  </div>
-  ${kitSection(ctx, j.id, d.kit, !!d.application && !["saved", "applying"].includes(d.application.stage), d.formAsked, coverTips(applicationAsks(j)))}
-  ${changesPanel(ctx, j.id, d.changes, d.keptDescription)}
-  ${j.description ? html`<section class="panel">
-    <h2>Description</h2>
-    <div class="desc">${j.description}</div>
-  </section>` : ""}
-</article>`;
-  return layout(ctx, j.title, body);
-}
-
 /** Stages at which an employer may ask who can speak for you. */
 const REFEREE_STAGES: ReadonlySet<Stage> = new Set<Stage>(["applied", "screening", "interviewing", "offer"]);
 
-function refereeSection(ctx: PageContext, d: JobData): Raw | string {
+export function refereeSection(ctx: PageContext, d: JobData): Raw | string {
   const j = d.job;
   const given = d.referees.filter((s) => s.uses.some((u) => u.jobId === j.id));
   if (!given.length && !(d.application && REFEREE_STAGES.has(d.application.stage))) return "";
@@ -1359,7 +1195,6 @@ export function callPage(ctx: PageContext, d: CallData): string {
   const upcoming = d.interviews.filter((i) => i.at >= localStamp(new Date()) && i.outcome !== "cancelled");
   const body = html`<article class="job">
   <header>
-    <h1>${j.company}: ${j.title}</h1>
     <p class="muted">${d.application ? html`<b>${STAGE_LABELS[d.application.stage]}</b>${d.application.appliedAt ? html` · applied ${new Date(d.application.appliedAt).toLocaleDateString()}` : ""}` : "Not in your pipeline"} · <a href="/job/${j.id}">full job page</a>${j.url ? html` · <a href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">posting</a>` : ""}${j.closedAt ? html` · <b>posting closed</b>` : ""}</p>
   </header>
   <div class="cols">
@@ -1398,10 +1233,10 @@ export function callPage(ctx: PageContext, d: CallData): string {
     </section>
   </div>
 </article>`;
-  return layout(ctx, `Call: ${j.company}`, body);
+  return layout(ctx, `Call: ${j.company}`, body, { heading: `${j.company}: ${j.title}` });
 }
 
-function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undefined }[], startBy?: string): Raw | string {
+export function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undefined }[], startBy?: string): Raw | string {
   if (!offers.length) return "";
   const today = localDay();
   const best = Math.max(...offers.map((x) => yearly(x.offer)));
@@ -1423,7 +1258,7 @@ function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null | undef
   <p class="muted small">Usual year is base, bonus and equity; first year adds one-time payments. Filed wages are the employer's certified LCA filings for similar titles.</p></section>`;
 }
 
-const daysLeft = (n: number) => (n === 0 ? "today" : `in ${n} day${n === 1 ? "" : "s"}`);
+export const daysLeft = (n: number) => (n === 0 ? "today" : `in ${n} day${n === 1 ? "" : "s"}`);
 
 /** A button that puts a note on the timeline once the user has sent it, or the day it was noted. */
 function sentControl(ctx: PageContext, jobId: number, kind: "asked" | "told", at: string | undefined): Raw {
@@ -1433,7 +1268,7 @@ function sentControl(ctx: PageContext, jobId: number, kind: "asked" | "told", at
 }
 
 /** An offer waiting for an answer: asking for more time, and telling the others still deciding. */
-function decisionPanel(ctx: PageContext, d: Decision | undefined, contacts: Map<number, string>, senderName?: string): Raw | string {
+export function decisionPanel(ctx: PageContext, d: Decision | undefined, contacts: Map<number, string>, senderName?: string): Raw | string {
   if (!d) return "";
   return html`<section class="panel" id="decide"><h2>Before your offer deadline</h2>
   <p>Your nearest decision date is <b>${d.deadline}</b> (${daysLeft(d.days)}).</p>
@@ -1453,7 +1288,7 @@ function decisionPanel(ctx: PageContext, d: Decision | undefined, contacts: Map<
 }
 
 /** The applications still live after an acceptance, each with a note to send and a button to record it. */
-function closeoutPanel(ctx: PageContext, c: Closeout | undefined, senderName?: string): Raw | string {
+export function closeoutPanel(ctx: PageContext, c: Closeout | undefined, senderName?: string): Raw | string {
   if (!c) return "";
   return html`<section class="panel" id="closeout"><h2>Close out your other applications <span class="count">${c.others.length}</span></h2>
   <p>You accepted <a href="/job/${c.accepted.jobId}">${c.accepted.title}</a> <span class="muted">· ${c.accepted.company}</span>. These were still open when you did.</p>
@@ -1465,7 +1300,7 @@ function closeoutPanel(ctx: PageContext, c: Closeout | undefined, senderName?: s
 }
 
 /** Where to paste an employer's email; nothing is saved until the reading is confirmed. */
-function mailPanel(ctx: PageContext): Raw {
+export function mailPanel(ctx: PageContext): Raw {
   return html`<details class="panel" id="mail"><summary>Update from an employer's email</summary>
   <p class="muted small">Paste the message, with its subject and sender if you have them. The app reads it on this computer, suggests which application it is about and what to record, and saves nothing until you confirm. The message itself is not kept.</p>
   <form method="post" action="/mail/read" class="stack">
@@ -1487,7 +1322,6 @@ export function mailPreviewPage(ctx: PageContext, message: string, r: MailReadin
   const job = (anchor: string) => (suggested ? html`<a href="/job/${suggested.jobId}#${anchor}">${suggested.company}: ${suggested.title}</a>` : "the job's page");
   const warnings = scamWarnings(message);
   const body = html`<section class="panel">
-  <h1>From their email</h1>
   <p>Read as: <b>${MAIL_KINDS[r.kind]}</b>${r.quote ? html` <span class="muted">“${r.quote}”</span>` : ""}</p>
   ${warnings.length
     ? html`<div class="warn"><p><b>Check before you reply.</b> Confirm the sender on the company's own site before paying, replying or sending documents.</p>
@@ -1509,13 +1343,13 @@ export function mailPreviewPage(ctx: PageContext, message: string, r: MailReadin
       <div class="row"><label>Assessment due <input type="date" name="date" value="${r.due?.date ?? ""}"></label><label>Time <input type="time" name="time" value="${r.due?.time ?? "23:59"}"></label></div>
       <button>Record</button> <a href="/pipeline">Cancel</a>
     </form>`
-    : html`<p>There is no application in your pipeline to update. <a href="/pipeline">Back to Pipeline</a></p>`}
+    : html`<p>There is no application in your pipeline to update. <a href="/pipeline">Back to Applications</a></p>`}
 </section>`;
   return layout(ctx, "From their email", body);
 }
 
 /** Where to paste applications tracked elsewhere; nothing is saved until the preview is confirmed. */
-function importPanel(ctx: PageContext): Raw {
+export function importPanel(ctx: PageContext): Raw {
   return html`<details class="panel" id="import"><summary>Import applications you tracked elsewhere</summary>
   <p class="muted small">Paste a CSV with company and job title columns. It may also have status, date applied, last update, link, location and notes. Dates are read as YYYY-MM-DD, month/day/year or "5 Mar 2026". You see what would happen before anything is saved, and applications already in your pipeline are not changed.</p>
   <form method="post" action="/applications/import" class="stack">
@@ -1534,7 +1368,6 @@ const IMPORT_RESULTS: Record<ImportOutcome["result"], string> = {
 export function importPreviewPage(ctx: PageContext, csv: string, outcomes: ImportOutcome[], parsed: ParsedApplications): string {
   const adding = outcomes.filter((o) => o.result !== "tracked").length;
   const body = html`<section class="panel">
-  <h1>Import preview</h1>
   <p>${adding} to add, ${outcomes.length - adding} already in your pipeline, ${parsed.skipped.length} skipped.${parsed.truncated ? ` Only the first ${MAX_APPLICATION_ROWS} rows were read.` : ""}</p>
   ${parsed.skipped.length
     ? html`<h3>Skipped</h3><ul class="small">${parsed.skipped.slice(0, 50).map((x) => html`<li>Row ${x.row}: ${x.reason}</li>`)}</ul>${parsed.skipped.length > 50 ? html`<p class="muted small">and ${parsed.skipped.length - 50} more</p>` : ""}`
@@ -1546,39 +1379,9 @@ export function importPreviewPage(ctx: PageContext, csv: string, outcomes: Impor
     : ""}
   ${adding
     ? html`<form method="post" action="/applications/import">${csrfField(ctx)}<input type="hidden" name="confirm" value="yes"><textarea name="csv" hidden>${"\n" + csv}</textarea><button>Import ${adding}</button> <a href="/pipeline">Cancel</a></form>`
-    : html`<p><a href="/pipeline">Back to Pipeline</a></p>`}
+    : html`<p><a href="/pipeline">Back to Applications</a></p>`}
 </section>`;
   return layout(ctx, "Import preview", body);
-}
-
-export function pipelinePage(
-  ctx: PageContext,
-  byStage: Map<Stage, JobRecord[]>,
-  due: { job: JobRecord; nextActionAt: string }[],
-  offers: { offer: OfferRow; pay: PayBenchmark | null | undefined }[] = [],
-  closing?: Closeout,
-  senderName?: string,
-  deciding?: { decision: Decision | undefined; contacts: Map<number, string> },
-  startBy?: string,
-): string {
-  const closedStages: Stage[] = ["accepted", "rejected", "withdrawn", "ghosted"];
-  const body = html`
-${closeoutPanel(ctx, closing, senderName)}
-${decisionPanel(ctx, deciding?.decision, deciding?.contacts ?? new Map(), senderName)}
-${offersPanel(offers, startBy)}
-<p class="muted small">Export: <a href="/export/follow-ups.ics">follow-up dates (.ics)</a> · <a href="/export/applications.csv">applications (.csv)</a> · <a href="/references">References</a></p>
-${mailPanel(ctx)}
-${importPanel(ctx)}
-${due.length ? html`<section class="panel"><h2>Follow-ups due</h2><ul>${due.map((x) => html`<li><a href="/job/${x.job.id}">${x.job.title}</a> · ${x.job.company} <span class="muted">due ${x.nextActionAt.slice(0, 10)}</span></li>`)}</ul></section>` : ""}
-<div class="board">
-  ${ACTIVE_STAGES.map(
-    (st) => html`<section class="column"><h2>${STAGE_LABELS[st]} <span class="count">${byStage.get(st)?.length ?? 0}</span></h2>
-      ${(byStage.get(st) ?? []).map((j) => html`<a class="card" href="/job/${j.id}"><b>${j.title}</b><span>${j.company}</span>${scoreBar(j.score)}</a>`)}
-    </section>`,
-  )}
-</div>
-<section class="panel"><h2>Outcomes</h2><p>${closedStages.map((st) => html`<span class="badge muted">${STAGE_LABELS[st]}: ${byStage.get(st)?.length ?? 0}</span> `)}</p></section>`;
-  return layout(ctx, "Pipeline", body);
 }
 
 function specFields(spec: SearchSpec): Raw {
@@ -1751,9 +1554,9 @@ export function sourcesPage(ctx: PageContext, d: SourcesData): string {
   return layout(ctx, "Sources", body);
 }
 
-const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "–");
+export const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "–");
 
-function segmentTable(title: string, segs: Segment[]): Raw {
+export function segmentTable(title: string, segs: Segment[]): Raw {
   return html`<section class="panel"><h2>${title}</h2>
     ${segs.length
       ? html`<table class="list compact"><thead><tr><th></th><th>Applied</th><th>Heard back</th><th>Interviewed</th></tr></thead>
@@ -1762,7 +1565,7 @@ function segmentTable(title: string, segs: Segment[]): Raw {
   </section>`;
 }
 
-function gapsPanel(g: SkillGaps): Raw {
+export function gapsPanel(g: SkillGaps): Raw {
   return html`<section class="panel" id="gaps"><h2>Skills postings ask that you lack</h2>
   ${g.gaps.length
     ? html`<p class="muted small">From ${g.read} roles Claude has read, leaving out dismissed ones: skills named by two or more that neither your profile nor your master resume mentions. If you have one, add it to your <a href="/profile">profile</a>.</p>
@@ -1774,7 +1577,7 @@ function gapsPanel(g: SkillGaps): Raw {
   </section>`;
 }
 
-function wordingPanel(w: Wording): Raw | string {
+export function wordingPanel(w: Wording): Raw | string {
   if (!w.checked) return "";
   return html`<section class="panel" id="wording"><h2>Skills your resume leaves unsaid</h2>
   ${w.gaps.length
@@ -1785,7 +1588,7 @@ function wordingPanel(w: Wording): Raw | string {
   </section>`;
 }
 
-function yieldPanel(rows: SourceYield[], alertScore: number) {
+export function yieldPanel(rows: SourceYield[], alertScore: number) {
   if (!rows.length) return "";
   return html`<section class="panel"><h2>What each board and feed has led to</h2>
   <p class="muted small">Every job seen from the sources you watch now, closed ones included. "Only here" leaves out roles shown from another source. Change what is watched on <a href="/sources">Sources</a>.</p>
@@ -1794,7 +1597,7 @@ function yieldPanel(rows: SourceYield[], alertScore: number) {
 </section>`;
 }
 
-function endingsPanel(e: Endings): Raw | string {
+export function endingsPanel(e: Endings): Raw | string {
   if (!e.byStage.some((s) => s.rejected || s.ghosted || s.withdrawn)) return "";
   return html`<section class="panel" id="endings"><h2>Where applications end</h2>
   ${e.notes.map((n) => html`<p class="small">${n}</p>`)}
@@ -1810,7 +1613,7 @@ function endingsPanel(e: Endings): Raw | string {
   </section>`;
 }
 
-function questionsPanel(rows: AskedQuestion[], stories: Story[]): Raw | string {
+export function questionsPanel(rows: AskedQuestion[], stories: Story[]): Raw | string {
   if (!rows.length) return "";
   return html`<section class="panel" id="questions"><h2>Questions you have been asked <span class="count">${rows.length}</span></h2>
   <p class="muted small">Written down on a job's interviews, the most often asked first${rows.length > 30 ? "; the top 30 are shown" : ""}.</p>
@@ -1819,7 +1622,7 @@ function questionsPanel(rows: AskedQuestion[], stories: Story[]): Raw | string {
 </section>`;
 }
 
-function reviewPanel(r: Review) {
+export function reviewPanel(r: Review) {
   const rows: [string, (w: Review["weeks"][number]) => number][] = [["Applied", (w) => w.applied], ["Heard back", (w) => w.heardBack], ["Reached an interview", (w) => w.interviews], ["Offers", (w) => w.offers], ["Rejections", (w) => w.rejections]];
   return html`<section class="panel"><h2>Week by week</h2>
   ${r.reading.length ? html`<p>${r.reading.join(" ")}</p>` : html`<p class="muted small">Nothing recorded in these weeks yet.</p>`}
@@ -1827,109 +1630,6 @@ function reviewPanel(r: Review) {
     ${rows.map(([label, get]) => html`<tr><td>${label}</td>${r.weeks.map((w) => html`<td>${get(w)}</td>`)}</tr>`)}</table>
   <p class="muted small">An answer is the first screen, interview, offer or rejection after applying, counted in the week it came. Weeks start on Monday.</p>
 </section>`;
-}
-
-export function insightsPage(ctx: PageContext, d: Insights, staleDays: number, gaps: SkillGaps, yields: { rows: SourceYield[]; alertScore: number }, questions: AskedQuestion[], ended: Endings, wording: Wording, stories: Story[] = [], review?: Review): string {
-  const applied = d.funnel[0]?.count ?? 0;
-  const maxWeek = Math.max(1, ...d.weekly.map((w) => w.count));
-  const body = html`
-<section class="stats">
-  ${d.funnel.map((f) => html`<div><b>${f.count}</b><span>${f.label}${f.key !== "applied" ? html` · ${pct(f.count, applied)}` : ""}</span></div>`)}
-  <div><b>${d.medianDaysToResponse ?? "–"}</b><span>median days to first response${d.responses ? ` (${d.responses})` : ""}</span></div>
-</section>
-${d.stageWaits.length ? html`<p class="muted">Typical wait in your own history: ${d.stageWaits.map((w) => `${w.from} to ${w.to} ${w.median} day${w.median === 1 ? "" : "s"} (${w.cases})`).join("; ")}.</p>` : ""}
-${review ? reviewPanel(review) : ""}
-<div class="cols">
-  ${segmentTable("By score band", d.byScore)}
-  ${segmentTable("By sponsorship signal", d.bySponsorship)}
-</div>
-<div class="cols">
-  ${segmentTable("By source", d.bySource)}
-  ${d.byTiming.length ? segmentTable("By how soon you applied after posting", d.byTiming) : ""}
-  ${d.byResumeVersion.length ? segmentTable("By resume version", d.byResumeVersion) : ""}
-  <section class="panel"><h2>Applications per week</h2>
-    <table class="list compact">${d.weekly.map((w) => html`<tr><td class="nowrap">${w.week}</td><td class="full"><span class="bar wide"><span style="width:${Math.round((w.count / maxWeek) * 100)}%"></span></span></td><td>${w.count}</td></tr>`)}</table>
-  </section>
-</div>
-${yieldPanel(yields.rows, yields.alertScore)}
-${endingsPanel(ended)}
-${gapsPanel(gaps)}
-${wordingPanel(wording)}
-${questionsPanel(questions, stories)}
-<section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
-  <p class="muted small">Applied, unchanged for ${staleDays}+ days and no follow-up date ahead. Send a follow-up or close them out.</p>
-  ${d.stale.length
-    ? html`<table class="list compact">${d.stale.map((h) => html`<tr><td><a href="/job/${h.jobId}">${h.title}</a> <span class="muted">· ${h.company}</span></td><td class="muted nowrap">since ${dayOf(h.updatedAt)}</td>
-        <td><form method="post" action="/job/${h.jobId}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="stage" value="ghosted"><input type="hidden" name="back" value="/insights"><button class="small ghost">Mark no response</button></form></td></tr>`)}</table>`
-    : ""}
-</section>`;
-  return layout(ctx, "Insights", body);
-}
-
-export interface CompaniesData {
-  needsSponsorship: boolean;
-  companies: { company: string; open: number; best: number; tracked: number; sponsor: { year: number; initial: number; continuing: number } | null; sponsorName: string | null }[];
-  leaders: SponsorLeader[];
-  h1bLoaded: boolean;
-  knows: (company: string) => number;
-  contactTotal: number;
-  watch: WatchSuggestion[];
-  watchIgnored: number;
-}
-
-function watchPanel(ctx: PageContext, watch: WatchSuggestion[], ignored: number): Raw | string {
-  if (!watch.length && !ignored) return "";
-  return html`<section class="panel" id="watch">
-  <h2>Boards worth watching</h2>
-  <p class="muted small">Employers you applied to, saved, know people at or have a strong feed match from, whose own job board you don't watch. Watching it shows their new roles and when yours closes.</p>
-  ${watch.length
-    ? html`<table class="list compact">${watch.map((s) => html`<tr><td><strong>${s.company}</strong><div class="muted small">${watchReason(s)}</div></td><td class="nowrap">${findBoard(s.company)}
-      <form method="post" action="/companies/watch" class="inline">${csrfField(ctx)}<input type="hidden" name="key" value="${s.key}"><button class="small ghost">Not this one</button></form></td></tr>`)}</table>`
-    : html`<p class="muted">Nothing to suggest.</p>`}
-  ${ignored ? html`<form method="post" action="/companies/watch">${csrfField(ctx)}<input type="hidden" name="action" value="reset"><button class="small ghost">Offer turned-down employers again (${ignored})</button></form>` : ""}
-</section>`;
-}
-
-export function companiesPage(ctx: PageContext, d: CompaniesData): string {
-  const body = html`
-${watchPanel(ctx, d.watch, d.watchIgnored)}
-<div class="cols">
-  <section class="panel">
-    <h2>Companies with open jobs <span class="count">${d.companies.length}</span></h2>
-    <table class="list">
-      <thead><tr><th>Company</th><th>Open</th><th>Best fit</th><th>In pipeline</th><th>People</th><th>H-1B (latest year)</th></tr></thead>
-      ${d.companies.slice(0, 400).map(
-        (c) => html`<tr><td>${companyLink(c.company)}${d.needsSponsorship ? capBadge({ company: c.company, title: "", description: "", visa: { status: "unknown", evidence: [], everify: false } }) : ""}</td><td>${c.open}</td><td>${c.best}</td><td>${c.tracked || ""}</td><td>${d.knows(c.company) || ""}</td>
-          <td>${c.sponsor ? html`<span title="${c.sponsorName ?? ""}">FY${c.sponsor.year}: ${c.sponsor.initial} new · ${c.sponsor.continuing} cont.</span>` : html`<span class="muted">${d.h1bLoaded ? "no match" : "–"}</span>`}</td></tr>`,
-      )}
-    </table>
-  </section>
-  <section class="panel">
-    <h2>Frequent sponsors you don't watch</h2>
-    ${d.h1bLoaded
-      ? d.leaders.length
-        ? html`<p class="muted small">Tech and professional-services employers (NAICS 51 and 54) with the most new-employment H-1B approvals in the latest loaded year, minus companies you already see jobs from.</p>
-          <table class="list compact"><thead><tr><th>Employer</th><th>New</th><th>Cont.</th><th></th></tr></thead>
-          ${d.leaders.map((l) => html`<tr><td>${l.name}<div class="muted small">FY${l.year}${l.state ? ` · ${l.state}` : ""}</div></td><td>${l.initial}</td><td>${l.continuing}</td>
-            <td><a class="small" href="/sources?${new URLSearchParams({ discover: l.key }).toString()}">Find board</a></td></tr>`)}</table>`
-        : html`<p class="muted">Every frequent sponsor already shows up in your jobs.</p>`
-      : html`<p class="muted">Load H-1B employer data on <a href="/sources">Sources</a> to see which employers sponsor most.</p>`}
-  </section>
-</div>
-<section class="panel" id="contacts">
-  <h2>Your contacts <span class="count">${d.contactTotal}</span></h2>
-  <p class="muted small">Paste a CSV of people you know to see them on matching jobs, with a referral note to copy. From LinkedIn: Settings, Data privacy, Get a copy of your data, Connections; then paste the contents of <code>Connections.csv</code>. Any CSV with name and company columns works, as does a <code>job-autopilot-contacts/1</code> JSON export from a local networking tool: it puts people with recorded activity first, and replaces the whole list so anyone the tool leaves out is removed here too. Contacts stay in this computer's database and are never sent anywhere.</p>
-  <form method="post" action="/contacts/import" class="stack">
-    ${csrfField(ctx)}
-    <label>CSV or JSON <textarea name="csv" rows="6" required placeholder="First Name,Last Name,URL,Email Address,Company,Position,Connected On"></textarea></label>
-    <label class="small"><input type="checkbox" name="replace" value="yes"> Replace all contacts (otherwise a CSV adds to them)</label>
-    <button>Import contacts</button>
-  </form>
-  ${d.contactTotal
-    ? html`<form method="post" action="/contacts/remove" class="inline">${csrfField(ctx)}<label class="small"><input type="checkbox" name="confirm" value="yes" required> Remove all ${d.contactTotal} imported contacts</label> <button class="small ghost">Remove</button></form>`
-    : ""}
-</section>`;
-  return layout(ctx, "Companies", body);
 }
 
 export interface CompanyData {
@@ -1971,13 +1671,12 @@ function companyCapLine(name: string, v: CompanyView): Raw | string {
 export function companyPage(ctx: PageContext, d: CompanyData): string {
   const v = d.view;
   const body = html`
-<header>
-  <h1>${d.name}</h1>
-  <p class="muted">${v.open.length} open role${v.open.length === 1 ? "" : "s"} · ${v.tracked.length} in your pipeline${v.dismissed ? ` · ${v.dismissed} dismissed` : ""} · <a href="/?${new URLSearchParams({ view: "all", q: d.name }).toString()}">Search the inbox</a></p>
+<div class="company-lines">
+  <p class="muted">${v.open.length} open role${v.open.length === 1 ? "" : "s"} · ${v.tracked.length} in your pipeline${v.dismissed ? ` · ${v.dismissed} dismissed` : ""} · <a href="/?${new URLSearchParams({ view: "all", q: d.name }).toString()}">See them in Jobs</a></p>
   ${d.needsSponsorship ? companyCapLine(d.name, v) : ""}
   ${d.watched ? "" : html`<p class="muted small">You don't watch this company's own job board. ${findBoard(d.name)}</p>`}
   ${muteLine(ctx, d.name, d.muted ?? false, `/company?${new URLSearchParams({ name: d.name })}`)}
-</header>
+</div>
 <div class="cols">
   <section class="panel">
     <h2>Open roles <span class="count">${v.open.length}</span></h2>

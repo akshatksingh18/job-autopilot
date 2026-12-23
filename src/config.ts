@@ -44,6 +44,11 @@ export interface Config {
    * `latexCommand` compiles tailored LaTeX resumes to PDF.
    */
   resume: { file: string | null; latexCommand: string };
+  /**
+   * A folder on this computer with separate people pages, served under /people/; null leaves that page out.
+   * The app starts a program from it, so it is set only in config.json, never through a web form.
+   */
+  people: { folder: string | null };
 }
 
 export const PROJECT_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -78,6 +83,7 @@ const DEFAULT_CONFIG: Config = {
   staleDays: 21,
   ai: DEFAULT_AI,
   resume: { file: null, latexCommand: "pdflatex" },
+  people: { folder: null },
 };
 
 export const DEFAULT_PROFILE: Profile = {
@@ -157,6 +163,7 @@ export function normalizeConfig(input: unknown): Config {
       file: typeof rs.file === "string" && rs.file.trim() ? rs.file.trim() : null,
       latexCommand: typeof rs.latexCommand === "string" && rs.latexCommand.trim() ? rs.latexCommand.trim() : "pdflatex",
     },
+    people: { folder: isObj(c.people) && typeof c.people.folder === "string" && c.people.folder.trim() ? c.people.folder.trim() : null },
   };
 }
 

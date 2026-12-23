@@ -12,15 +12,16 @@ import { changedPostings, postingChanges } from "../core/snapshot.ts";
 import { parseApplications } from "../core/applications.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { backupData, backupName } from "../backup.ts";
 import { extname, isAbsolute, join } from "node:path";
 import type { Config } from "../config.ts";
-import { PROJECT_ROOT, normalizeProfile, paths, saveConfig, saveProfile, saveResume } from "../config.ts";
+import { dataDir, PROJECT_ROOT, normalizeProfile, paths, saveConfig, saveProfile, saveResume } from "../config.ts";
 import { parseResume, resumeFormat, type ResumeDoc } from "../core/resume-doc.ts";
 import { buildTailored, latexAvailable, latexCompiler, sourceDirOf, tailoredFile, type LatexCompiler } from "../core/tailor-build.ts";
 import { cliRunner, type AiRunner } from "../ai/claude.ts";
 import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, prepExtra, readRequirements, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements, type TailorDraft } from "../ai/kit.ts";
-import type { AtsKind, FeedKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
+import type { AtsKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
 import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, FEED_NAMES, LEVELS, STAGES } from "../core/types.ts";
 import { DEFAULT_SPEC, inboxSort, matches, sortJobs } from "../core/search.ts";
 import { splitList } from "../core/text.ts";
@@ -56,13 +57,11 @@ import { parseStatedPay, payAdvice, rangeText } from "../core/salary.ts";
 import { CALL_NOTE_LIMIT, CALL_NOTE_PREFIX, callQuestions, findCalls } from "../core/callsheet.ts";
 import { MAX_REFEREES, parseReferee, refereeStates } from "../core/referees.ts";
 import { availabilityOptions, availabilityText, clashes, freeTimes, inZone, zoneName } from "../core/availability.ts";
-import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, parseInterview, stageAfterScheduling, type InterviewInput, type InterviewOutcome } from "../core/interviews.ts";
+import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, parseInterview, stageAfterScheduling, type Interview, type InterviewInput, type InterviewOutcome } from "../core/interviews.ts";
 import { MAIL_STAGES, matchApplications, readMail } from "../core/mail.ts";
 import { isZone } from "../core/zones.ts";
 import {
-  companiesPage,
   companyPage,
-  insightsPage,
   materialsPage,
   AI_MODELS,
   SENT_KINDS,
@@ -70,18 +69,33 @@ import {
   importPreviewPage,
   mailPreviewPage,
   STAGE_LABELS,
-  inboxPage,
-  jobPage,
   referencesPage,
-  pipelinePage,
   callPage,
   callsPage,
   profilePage,
   searchesPage,
   sourcesPage,
-  todayPage,
 } from "./views.ts";
-import type { PageContext } from "./layout.ts";
+import { pageLinks, type PageContext } from "./layout.ts";
+import { addJobPage, jobPane, jobsPage, type JobsView } from "./jobs.ts";
+import { jobPage } from "./job.ts";
+import { todayPage } from "./today.ts";
+import { backupPage, findPage, peopleSettingsPage } from "./settings.ts";
+import { parseAside, remaining, setAside, todayQueue, type TodayItem } from "../core/todayqueue.ts";
+import { goalStreak } from "../core/streak.ts";
+import { setupSteps } from "../core/setup.ts";
+import { countriesOf, countryCounts, visaRoute } from "../core/countries.ts";
+import { isPassReason, passNote, passReasonOf, passTallies } from "../core/passreasons.ts";
+import { canFollowUp, followUpDraft } from "../core/cadence.ts";
+import { applicationsPage } from "./applications.ts";
+import { companiesPage } from "./companies.ts";
+import { progressPage } from "./progress.ts";
+import { findAnything } from "../core/find.ts";
+
+/** How far back the weekly goal streak looks. */
+const STREAK_WEEKS = 52;
+/** Bars on Progress. */
+const WEEKS_SHOWN = 12;
 
 export interface AppState {
   store: Store;
@@ -194,7 +208,7 @@ export function createApp(state: AppState): App {
   let refreshing: Promise<RefreshSummary> | undefined;
   let flash: string | undefined;
   /** The last one-click change to a job, kept until it is undone or another takes its place. */
-  let lastMove: { id: number; jobId: number; before: string; after: string; back: string; message: string } | undefined;
+  let lastMove: { id: number; back: string; message: string; restore: () => boolean } | undefined;
   let moves = 0;
   let h1bBusy = false;
   const kitBusy = new Set<number>();
@@ -224,13 +238,50 @@ export function createApp(state: AppState): App {
       flash = `Refresh failed: ${(err as Error).message}`;
       return undefined;
     } finally {
+      counted = undefined;
       refreshing = undefined;
     }
   };
 
+  const peopleOn = () => !!state.config.people.folder;
+  /** Applications in each of the last weeks, this week first. */
+  const weeksOf = () => buildReview(state.store.applicationHistories(), { goal: state.config.weeklyGoal, weeks: STREAK_WEEKS }).weeks.map((w) => w.applied);
+  const asideNow = () => parseAside(state.store.meta("today_aside"));
+  /** What still needs the user, most urgent first, without what they set aside. */
+  const queueFrom = (digest: Digest): TodayItem[] =>
+    remaining(
+      todayQueue(digest, { today: localDay(), knows: knowsFn(), histories: state.store.applicationHistories(), senderName: senderName() }),
+      asideNow(),
+      localDay(),
+    );
+  const todayDigest = (days: number) => digestFrom(state.store, state.config, new Date(Date.now() - days * 86_400_000).toISOString(), Date.now(), state.profile.startBy);
+  const seenSince = () => {
+    let seenAt = state.store.meta("inbox_seen_at");
+    if (!seenAt) state.store.setMeta("inbox_seen_at", (seenAt = new Date().toISOString()));
+    return seenAt;
+  };
+  const isUnseen = (seenAt: string) => (j: JobRecord) => j.firstSeen > seenAt && !j.stage && !j.score?.blocked;
+
+  /** The numbers beside the menu, recounted after any change and at least once a minute. */
+  let counted: { at: number; counts: PageContext["counts"] } | undefined;
+  const menuCounts = (): PageContext["counts"] => {
+    if (!counted || Date.now() - counted.at > 60_000) {
+      const queue = queueFrom(todayDigest(1));
+      counted = {
+        at: Date.now(),
+        counts: {
+          today: queue.length,
+          jobs: withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config).filter(isUnseen(seenSince())).length,
+          applications: queue.filter((i) => i.jobId !== undefined && !/^(new|closing):/.test(i.key)).length,
+        },
+      };
+    }
+    return counted.counts;
+  };
+
   const page = (nav: PageContext["nav"]): PageContext => {
     // Undo is offered only beside the message about that very change.
-    const ctx: PageContext = { csrf, nav, refreshing: !!refreshing, flash, undo: lastMove && lastMove.message === flash ? lastMove.id : undefined };
+    const ctx: PageContext = { csrf, nav, refreshing: !!refreshing, flash, counts: menuCounts(), people: peopleOn(), undo: lastMove && lastMove.message === flash ? lastMove.id : undefined };
     flash = undefined;
     return ctx;
   };
@@ -263,7 +314,8 @@ export function createApp(state: AppState): App {
     if (change() === false) return false;
     const job = state.store.getJob(jobId);
     flash = job ? `${message}: ${job.title} at ${job.company}.` : `${message}.`;
-    lastMove = { id: ++moves, jobId, before, after: state.store.moveCheckpoint(jobId), back, message: flash };
+    const after = state.store.moveCheckpoint(jobId);
+    lastMove = { id: ++moves, back, message: flash, restore: () => state.store.restoreCheckpoint(jobId, before, after) };
     return true;
   };
   /** The master resume, read fresh from its file (when one is set) whenever the file changes. */
@@ -498,54 +550,91 @@ export function createApp(state: AppState): App {
       method: "GET",
       re: /^\/$/,
       fn: ({ res, url }) => {
-        const view = url.searchParams.get("view") ?? "new";
+        const asked = url.searchParams.get("view");
+        const view: JobsView = asked === "know" || asked === "visa" || asked === "all" || asked === "dismissed" ? asked : "new";
         const text = url.searchParams.get("q") ?? "";
+        const country = url.searchParams.get("country") ?? "";
         const sort = inboxSort(url.searchParams.get("sort"));
-        const stages: (Stage | "new")[] | undefined = view === "new" ? ["new"] : view === "dismissed" ? ["dismissed"] : undefined;
-        // One read of the open postings serves the list and the counts; dismissed and filtered views query their own.
-        const open = state.store.listJobs({});
-        const all = withoutMuted(open, state.config);
-        let jobs = text.trim() ? state.store.listJobs({ stages, text }) : stages ? open.filter((j) => (view === "new" ? !j.stage : j.stage === "dismissed")) : open;
-        if (view === "all") jobs = jobs.filter((j) => j.stage !== "dismissed");
         const sid = Number(url.searchParams.get("search"));
         const activeSearch = sid ? state.store.getSearch(sid) : undefined;
-        if (activeSearch) jobs = jobs.filter((j) => matches(j, activeSearch.spec));
-        else jobs = jobs.filter((j) => matches(j, { ...DEFAULT_SPEC, hideBlocked: false }));
-        const shown = withoutMuted(jobs, state.config);
-        const hiddenByCompany = jobs.length - shown.length;
-        jobs = shown;
-        const pipelineCounts: Record<string, number> = {};
-        for (const j of state.store.listJobs({ includeInactive: true, stages: [...STAGES] })) if (j.stage) pipelineCounts[j.stage] = (pipelineCounts[j.stage] ?? 0) + 1;
-        const lastRefresh = state.store.lastRun("")?.startedAt;
-        let seenAt = state.store.meta("inbox_seen_at");
-        if (!seenAt) {
-          seenAt = new Date().toISOString();
-          state.store.setMeta("inbox_seen_at", seenAt);
-        }
-        const newSinceSeen = all.filter((j) => j.firstSeen > (seenAt as string) && !j.stage && !j.score?.blocked).length;
+        const spec = activeSearch?.spec ?? { ...DEFAULT_SPEC, hideBlocked: false };
+        const knows = knowsFn();
+        const seenAt = seenSince();
+        const inView = (v: JobsView) => (j: JobRecord) =>
+          v === "dismissed" ? j.stage === "dismissed" : v === "all" ? j.stage !== "dismissed" : !j.stage && (v === "new" || (v === "know" ? knows(j.company) > 0 : j.visa.status === "sponsors"));
+        const open = state.store.listJobs({});
+        const passed = state.store.listJobs({ includeInactive: true, stages: ["dismissed"] });
+        const pool = view === "dismissed" ? passed : open;
+        const found = text.trim() ? new Set(state.store.listJobs({ ...(view === "dismissed" ? { includeInactive: true, stages: ["dismissed" as const] } : {}), text }).map((j) => j.id)) : undefined;
+        const matching = pool.filter((j) => inView(view)(j) && (!found || found.has(j.id)) && matches(j, spec));
+        // Jobs the user passed on stay reachable even after their company was hidden.
+        const listed = view === "dismissed" ? matching : withoutMuted(matching, state.config);
+        const jobs = country ? listed.filter((j) => countriesOf(j.locationText).includes(country)) : listed;
+        const all = withoutMuted(open, state.config);
+        const reasons = new Map(passed.flatMap((j) => {
+          const r = passReasonOf(state.store.stageEvents(j.id).at(-1)?.note);
+          return r ? [[j.id, r] as const] : [];
+        }));
+        const size = (v: JobsView) => all.filter(inView(v)).length;
         send(
           res,
           200,
-          inboxPage(page("inbox"), {
+          jobsPage(page("inbox"), {
             jobs: sortJobs(jobs, sort).slice(0, 300),
-            hiddenByCompany,
-            sort,
             total: jobs.length,
+            views: { new: size("new"), know: size("know"), visa: size("visa"), all: size("all"), dismissed: passed.length },
+            hiddenByCompany: matching.length - listed.length,
+            sort,
+            country,
+            countries: countryCounts(listed),
+            route: state.profile.needsSponsorship || country ? visaRoute(country) : undefined,
             searches: searchCounts(all.filter((j) => !j.stage)),
             activeSearch,
             view,
             text,
-            counts: state.store.counts(),
-            pipelineCounts,
-            lastRefresh,
+            duplicates: state.store.counts().duplicates,
+            lastRefresh: state.store.lastRun("")?.startedAt,
             seenAt,
-            newSinceSeen,
-            knows: knowsFn(),
+            newSinceSeen: all.filter(isUnseen(seenAt)).length,
+            knows,
             appliedHere: appliedFn(),
             needsSponsorship: state.profile.needsSponsorship,
             startBy: state.profile.startBy,
+            passed: passTallies(reasons.values()),
+            passReason: (id) => reasons.get(id),
           }),
         );
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/job\/(\d+)\/pane$/,
+      fn: ({ res, url }, m) => {
+        const job = state.store.getJob(Number(m[1]));
+        if (!job) return send(res, 404, "Job not found.", "text/plain; charset=utf-8");
+        const back = url.searchParams.get("back") ?? "/";
+        // The pane carries no message: the page it belongs to shows those.
+        const ctx: PageContext = { csrf, nav: "job", refreshing: !!refreshing };
+        send(res, 200, jobPane(ctx, { job, needsSponsorship: state.profile.needsSponsorship, knows: knowsFn()(job.company), back: back.startsWith("/?") ? back : "/" }).value);
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/jobs\/add$/,
+      fn: ({ res }) => send(res, 200, addJobPage(page("inbox"), { title: "", company: "", location: "", url: "", text: "" })),
+    },
+    {
+      method: "POST",
+      re: /^\/jobs\/add$/,
+      fn: ({ res, form }) => {
+        const field = (k: string, max: number) => (form.get(k) ?? "").trim().slice(0, max);
+        const given = { title: field("title", 300), company: field("company", 200), location: field("location", 200), url: field("url", 2000), text: field("text", 100_000) };
+        const bad = !given.title || !given.company ? "Give the job a title and a company." : given.url && !/^https?:\/\//i.test(given.url) ? "The link should start with http:// or https://." : "";
+        if (bad) return send(res, 400, addJobPage(page("inbox"), given, bad));
+        const { jobId, known } = state.store.addPastedJob({ title: given.title, company: given.company, locationText: given.location, url: given.url, descriptionText: given.text });
+        rescore([jobId]);
+        flash = known ? "You already have this job. Here it is." : "Added and saved.";
+        redirect(res, `/job/${jobId}`);
       },
     },
     {
@@ -917,8 +1006,10 @@ export function createApp(state: AppState): App {
         if (!state.store.getJob(id)) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
         if (stage !== "new" && !(STAGES as readonly string[]).includes(stage)) return send(res, 400, errorPage(page("job"), 400, "Unknown stage."));
         const back = form.get("back") ?? `/job/${id}`;
-        undoable(id, back, stage === "new" ? "Removed from the pipeline" : STAGE_LABELS[stage as Stage], () =>
-          state.store.setStage(id, stage as Stage | "new", form.get("note")?.trim() || undefined, undefined, { followUpDays: state.config.followUpDays }),
+        const why = form.get("why");
+        const note = stage === "dismissed" && isPassReason(why) ? passNote(why) : form.get("note")?.trim() || undefined;
+        undoable(id, back, stage === "new" ? "Back in Jobs" : stage === "dismissed" ? "Moved to Not for me" : STAGE_LABELS[stage as Stage], () =>
+          state.store.setStage(id, stage as Stage | "new", note, undefined, { followUpDays: state.config.followUpDays }),
         );
         redirect(res, back);
       },
@@ -1132,7 +1223,7 @@ export function createApp(state: AppState): App {
           return redirect(res, "/");
         }
         lastMove = undefined;
-        flash = state.store.restoreCheckpoint(move.jobId, move.before, move.after) ? `Undone. ${move.message}` : "That job has changed since, so nothing was undone.";
+        flash = move.restore() ? `Undone. ${move.message}` : "That job has changed since, so nothing was undone.";
         redirect(res, move.back);
       },
     },
@@ -1156,9 +1247,81 @@ export function createApp(state: AppState): App {
       re: /^\/today$/,
       fn: ({ res, url }) => {
         const days = [1, 3, 7].includes(Number(url.searchParams.get("days"))) ? Number(url.searchParams.get("days")) : 1;
-        const since = new Date(Date.now() - days * 86_400_000).toISOString();
-        const digest = digestFrom(state.store, state.config, since, Date.now(), state.profile.startBy);
-        send(res, 200, todayPage(page("today"), digest, days, senderName(), storiesAhead(digest)));
+        const digest = todayDigest(days);
+        const ctx = page("today");
+        send(
+          res,
+          200,
+          todayPage(ctx, {
+            digest,
+            // The queue always covers the past day; the full lists cover the period picked there.
+            queue: queueFrom(days === 1 ? digest : todayDigest(1)),
+            days,
+            listsOpen: url.searchParams.has("days"),
+            senderName: senderName(),
+            toTell: storiesAhead(digest),
+            streak: goalStreak(weeksOf(), state.config.weeklyGoal),
+            newJobs: ctx.counts?.jobs ?? 0,
+            setup: setupSteps({
+              titles: state.profile.targetTitles.length,
+              resume: !!resumeText().trim(),
+              sources: watchedSources(state.config).length,
+              needsSponsorship: state.profile.needsSponsorship,
+              sponsorData: state.store.h1bLoaded(),
+              people: state.store.contactTotal() > 0,
+              answers: state.store.answerBank().length,
+              alerts: state.config.notify,
+            }),
+          }),
+        );
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/today\/done$/,
+      fn: ({ res, form }) => {
+        const key = form.get("key") ?? "";
+        const how = form.get("how") === "later" ? "later" : "done";
+        const item = queueFrom(todayDigest(1)).find((i) => i.key === key);
+        if (!item) {
+          flash = "That was already off the list.";
+          return redirect(res, "/today");
+        }
+        const id = item.jobId;
+        const kind = how === "later" ? "aside" : item.done.kind;
+        if (id !== undefined && kind === "applied") {
+          undoable(id, "/today", STAGE_LABELS.applied, () => state.store.setStage(id, "applied", undefined, undefined, { followUpDays: state.config.followUpDays }));
+        } else if (id !== undefined && kind === "no-response") {
+          undoable(id, "/today", STAGE_LABELS.ghosted, () => state.store.setStage(id, "ghosted"));
+        } else if (id !== undefined && kind === "followed-up") {
+          undoable(id, "/today", "Follow-up recorded", () => !!state.store.recordFollowUp(id, state.config.followUpDays || 7));
+        } else {
+          const before = state.store.meta("today_aside") ?? "{}";
+          state.store.setMeta("today_aside", JSON.stringify(setAside(asideNow(), key, how, localDay())));
+          const after = state.store.meta("today_aside");
+          flash = how === "later" ? `Back in 3 days: ${item.title}.` : `Done: ${item.title}.`;
+          lastMove = {
+            id: ++moves,
+            back: "/today",
+            message: flash,
+            restore: () => {
+              if (state.store.meta("today_aside") !== after) return false;
+              state.store.setMeta("today_aside", before);
+              return true;
+            },
+          };
+        }
+        redirect(res, "/today");
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/find$/,
+      fn: ({ req, res, url }) => {
+        const query = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
+        const hits = findAnything(query, { jobs: () => state.store.listJobs({ includeInactive: true, text: query }), pages: pageLinks(peopleOn()), people: query ? state.store.connections() : [], stageLabel: (st) => STAGE_LABELS[st] });
+        if (/\bapplication\/json\b/.test(req.headers.accept ?? "")) return sendJson(res, 200, hits.slice(0, 6));
+        send(res, 200, findPage(page("find"), query, hits));
       },
     },
     {
@@ -1251,16 +1414,7 @@ export function createApp(state: AppState): App {
       method: "GET",
       re: /^\/pipeline$/,
       fn: ({ res }) => {
-        const jobs = state.store.listJobs({ includeInactive: true, stages: [...STAGES] });
-        const byStage = new Map<Stage, JobRecord[]>();
-        const due: { job: JobRecord; nextActionAt: string }[] = [];
-        const today = localDay();
-        for (const j of jobs) {
-          if (!j.stage) continue;
-          byStage.set(j.stage, [...(byStage.get(j.stage) ?? []), j]);
-          const app = state.store.application(j.id);
-          if (app?.nextActionAt && app.nextActionAt <= today) due.push({ job: j, nextActionAt: app.nextActionAt });
-        }
+        const jobs = state.store.listJobs({ includeInactive: true, stages: STAGES.filter((st) => st !== "dismissed") });
         const pay = (o: OfferRow) => {
           if (!state.store.lcaLoaded()) return undefined;
           const job = state.store.getJob(o.jobId);
@@ -1268,9 +1422,34 @@ export function createApp(state: AppState): App {
         };
         const offers = state.store.offers().map((o) => ({ offer: o, pay: pay(o) }));
         const histories = state.store.applicationHistories();
-        const closing = closeout(histories);
-        const deciding = { decision: currentDecision(histories), contacts: new Map(histories.flatMap((h) => (h.contactName ? [[h.jobId, h.contactName] as const] : []))) };
-        send(res, 200, pipelinePage(page("pipeline"), byStage, due, offers, closing, senderName(), deciding, state.profile.startBy));
+        const byJob = new Map(histories.map((h) => [h.jobId, h]));
+        const today = localDay();
+        const interviews = new Map<number, Interview>();
+        // The round still to come, else the last one with nothing recorded about it.
+        for (const iv of state.store.allInterviews().sort((a, b) => a.at.localeCompare(b.at))) {
+          const have = interviews.get(iv.jobId);
+          if (!iv.outcome && (!have || have.at.slice(0, 10) < today)) interviews.set(iv.jobId, iv);
+        }
+        const deadlines = new Map(offers.map((o) => [o.offer.jobId, o.offer.deadline]));
+        const rows = jobs.flatMap((job) => {
+          const app = state.store.application(job.id);
+          const h = byJob.get(job.id);
+          if (!app) return [];
+          return [{ job, ...app, interview: interviews.get(job.id), deadline: deadlines.get(job.id), draft: h && canFollowUp(h.stage) ? followUpDraft(h, senderName()) : undefined }];
+        });
+        send(
+          res,
+          200,
+          applicationsPage(page("pipeline"), {
+            rows,
+            offers,
+            closing: closeout(histories),
+            decision: currentDecision(histories),
+            contacts: new Map(histories.flatMap((h) => (h.contactName ? [[h.jobId, h.contactName] as const] : []))),
+            senderName: senderName(),
+            startBy: state.profile.startBy,
+          }),
+        );
       },
     },
     {
@@ -1440,7 +1619,26 @@ export function createApp(state: AppState): App {
         const insights = computeInsights(histories, { staleDays: state.config.staleDays });
         const yields = sourceYields(watchedSources(state.config), state.store.listingJobs(), histories, { alertScore: state.config.alertScore });
         const reads = state.store.requirementReads().map((r) => ({ ...r, requirements: readRequirements(r.output) }));
-        send(res, 200, insightsPage(page("insights"), insights, state.config.staleDays, skillGaps(reads, state.profile, resumeText()), { rows: yields, alertScore: state.config.alertScore }, questionBank(state.store.allInterviews()), endings(histories, state.store.rejections()), wording(), state.store.stories(), buildReview(histories, { goal: state.config.weeklyGoal })));
+        const goal = state.config.weeklyGoal;
+        const weeks = weeksOf();
+        send(
+          res,
+          200,
+          progressPage(page("insights"), {
+            insights,
+            staleDays: state.config.staleDays,
+            gaps: skillGaps(reads, state.profile, resumeText()),
+            yields: { rows: yields, alertScore: state.config.alertScore },
+            questions: questionBank(state.store.allInterviews()),
+            ended: endings(histories, state.store.rejections()),
+            wording: wording(),
+            stories: state.store.stories(),
+            review: buildReview(histories, { goal }),
+            goal,
+            streak: goalStreak(weeks, goal),
+            weeks: weeks.slice(0, WEEKS_SHOWN).reverse(),
+          }),
+        );
       },
     },
     {
@@ -1679,6 +1877,39 @@ export function createApp(state: AppState): App {
     },
     {
       method: "GET",
+      re: /^\/settings\/people$/,
+      fn: ({ res }) => {
+        const folder = state.config.people.folder;
+        send(res, 200, peopleSettingsPage(page("linkedin"), { folder, found: !!folder && existsSync(join(folder, "bridge.py")), contacts: state.store.contactTotal() }));
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/settings\/backup$/,
+      fn: ({ res }) => {
+        const folder = join(dataDir(), "backups");
+        const copies = state.persist && existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? [e.name] : [])).sort().reverse() : [];
+        send(res, 200, backupPage(page("backup"), { available: state.persist, folder, copies, resumeFile: state.config.resume.file }));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/settings\/backup$/,
+      fn: ({ res }) => {
+        if (state.persist) {
+          try {
+            const name = backupName(new Date());
+            backupData({ dataDir: dataDir(), dest: join(dataDir(), "backups", name), projectRoot: PROJECT_ROOT });
+            flash = "Backed up. The new copy is at the top of the list.";
+          } catch (err) {
+            flash = `The backup failed: ${(err as Error).message}`;
+          }
+        } else flash = "This copy of the app keeps no files to back up.";
+        redirect(res, "/settings/backup");
+      },
+    },
+    {
+      method: "GET",
       re: /^\/profile$/,
       fn: ({ res }) => send(res, 200, profilePage(page("profile"), state.profile)),
     },
@@ -1777,6 +2008,7 @@ export function createApp(state: AppState): App {
         form = new URLSearchParams(await readBody(req));
         if (form.get("csrf") !== csrf) return send(res, 403, errorPage(page("inbox"), 403, "This form expired (the app restarted). Go back, reload and try again."));
       }
+      if (req.method === "POST") counted = undefined;
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = url.pathname.match(r.re);
