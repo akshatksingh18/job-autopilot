@@ -228,7 +228,8 @@ function salaryPart(job: Scorable, profile: Profile, flags: string[], pay?: PayB
 
 /** Latest year with any approvals, within the three most recent loaded years. */
 export function recentSponsorYear(h: SponsorHistory): SponsorHistory["years"][number] | undefined {
-  return h.years.slice(0, 3).find((y) => y.initial + y.continuing > 0);
+  const latest = h.latest ?? h.years[0]?.year ?? 0;
+  return h.years.find((y) => y.year > latest - 3 && y.initial + y.continuing > 0);
 }
 
 export function sponsorSnapshot(h: SponsorHistory | null | undefined): SponsorSnapshot | undefined {
@@ -239,7 +240,8 @@ export function sponsorSnapshot(h: SponsorHistory | null | undefined): SponsorSn
 
 function sponsorDetail(h: SponsorHistory): { points: number; detail: string } {
   const y = recentSponsorYear(h);
-  if (!y) return { points: 1, detail: `${h.name} has no H-1B approvals in recent years on file` };
+  const last = h.years.find((x) => x.initial + x.continuing > 0);
+  if (!y) return { points: 1, detail: last ? `${h.name} last had H-1B approvals in FY${last.year}` : `${h.name} has no H-1B approvals on file` };
   const what = `${y.initial} new and ${y.continuing} continuing H-1B approvals in FY${y.year} (${h.name})`;
   if (y.initial >= 10) return { points: 4, detail: `employer had ${what}` };
   if (y.initial >= 1) return { points: 3, detail: `employer had ${what}` };

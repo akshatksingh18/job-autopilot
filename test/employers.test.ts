@@ -1,6 +1,11 @@
 // Synthetic test data only; employer names and counts are invented.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { downloadH1b } from "../src/employers.ts";
 import { decodeText, employerKey, employerKeys, parseDelimited, parseH1bExport, sameBusiness, yearFromFileName } from "../src/sources/h1b.ts";
 import { fetchBoard, parseRecruitee, parseSmartRecruitersDetail, parseSmartRecruitersList, parseWorkable, validToken } from "../src/sources/ats.ts";
 import { setFetcher } from "../src/sources/http.ts";
@@ -27,7 +32,7 @@ test("parseDelimited handles quotes, embedded commas, tabs and CRLF", () => {
 test("parseH1bExport reads the FY2023 file layout", () => {
   const rows = parseH1bExport(FY2023);
   assert.equal(rows.length, 4);
-  assert.deepEqual(rows[0], { year: 2023, employer: "ACME ROBOTICS INC", initial: 12, continuing: 30, denials: 1, naics: "54", state: "NY", city: "NEW YORK" });
+  assert.deepEqual(rows[0], { year: 2023, employer: "ACME ROBOTICS INC", initial: 12, continuing: 30, transfers: null, denials: 1, naics: "54", state: "NY", city: "NEW YORK" });
 });
 
 test("parseH1bExport reads a UTF-16 tab export with renamed columns and a title row", () => {
@@ -39,6 +44,7 @@ test("parseH1bExport reads a UTF-16 tab export with renamed columns and a title 
   assert.equal(rows[0]?.year, 2025);
   assert.equal(rows[0]?.initial, 1204);
   assert.equal(rows[0]?.continuing, 15);
+  assert.equal(rows[0]?.transfers, 5);
   assert.equal(rows[0]?.denials, 2);
   assert.throws(() => parseH1bExport("Name,Count\nx,1"), /employer and approval/);
   assert.throws(() => parseH1bExport("Employer,Initial Approval\nx,1"), /fiscal year/);
@@ -62,7 +68,7 @@ test("store imports H-1B data, aggregates sites and matches company names", () =
   const acme = st.sponsorHistory("Acme Robotics");
   assert.equal(acme?.name, "ACME ROBOTICS INC");
   assert.equal(acme?.state, "NY");
-  assert.deepEqual(acme?.years, [{ year: 2023, initial: 15, continuing: 35, denials: 2 }]);
+  assert.deepEqual(acme?.years, [{ year: 2023, initial: 15, continuing: 35, transfers: null, denials: 2 }]);
   // Prefix match ("Quillwork" -> "quillwork holdings") and DBA name.
   assert.equal(st.sponsorHistory("Quillwork")?.years[0]?.continuing, 4);
   assert.equal(st.sponsorHistory("Quill AI")?.years[0]?.continuing, 4);
@@ -72,8 +78,112 @@ test("store imports H-1B data, aggregates sites and matches company names", () =
   st.importH1b(parseH1bExport(FY2023));
   assert.equal(st.sponsorHistory("Acme Robotics")?.years[0]?.initial, 15);
   assert.deepEqual(st.topSponsors({ naicsPrefixes: ["51", "54"] }).map((l) => l.key), ["acme robotics", "quillwork holdings", "quill ai"]);
-  assert.equal(st.h1bYears()[0]?.year, 2023);
+  // "Quillwork Holdings DBA Quill AI" is one employer.
+  assert.deepEqual(st.h1bYears(), [{ year: 2023, employers: 3, initial: 55, full: false }]);
   st.close();
+});
+
+/** The hub's own CSV: one row per count, twelve to an employer line. */
+const hub = (year: number, lines: [name: string, state: string, counts: Record<string, string>][]): string => {
+  const kinds = ["New Employment", "Continuation", "Change with Same Employer", "New Concurrent", "Change of Employer", "Amended"].flatMap((k) => [`${k} Approval`, `${k} Denial`]);
+  const cell = (v: string) => (/[,"]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
+  return ["Employer (Petitioner) Name,Fiscal Year   ,Industry (NAICS) Code,Measure Names,Petitioner City,Petitioner State,Petitioner Zip Code,Tax ID,Line by line,Measure Values"]
+    .concat(lines.flatMap(([name, state, counts], i) => kinds.map((k) => [name, String(year), "54 - Professional, Scientific, and Technical Services", k, "TOWN", state, "10001", "1234", String(i + 1), counts[k] ?? "0"].map(cell).join(","))))
+    .join("\r\n");
+};
+
+test("parseH1bExport reads the hub's one-row-per-count CSV", () => {
+  const rows = parseH1bExport(hub(2026, [
+    ["GLOBEX, INC.", "NY", { "New Employment Approval": "1,508", "Continuation Approval": "7", "Change of Employer Approval": "20", "Amended Approval": "3", "New Employment Denial": "2", "Amended Denial": "1" }],
+    ["GLOBEX, INC.", "NY", { "New Employment Approval": "4" }],
+    ["", "TX", { "New Employment Approval": "9" }],
+  ]));
+  assert.deepEqual(rows, [
+    { year: 2026, employer: "GLOBEX, INC.", initial: 1508, continuing: 30, transfers: 20, denials: 3, naics: "54 - Professional, Scientific, and Technical Services", state: "NY", city: "TOWN" },
+    { year: 2026, employer: "GLOBEX, INC.", initial: 4, continuing: 0, transfers: 0, denials: 0, naics: "54 - Professional, Scientific, and Technical Services", state: "NY", city: "TOWN" },
+  ]);
+  assert.throws(() => parseH1bExport(hub(2026, [["GLOBEX", "NY", {}]])), /no approvals/);
+});
+
+test("a sponsor keeps its history when the files spell or name it differently", () => {
+  const st = new Store(":memory:");
+  const one = { "New Employment Approval": "1" };
+  st.importH1b(parseH1bExport(FY2023.replace("BIGBANK NA", "SMITH & SONS LLP").replaceAll("ACME ROBOTICS INC", "INITECH LLC")));
+  st.importH1b(parseH1bExport(hub(2026, [
+    ["SMITH AND SONS LLP", "NY", { "New Employment Approval": "5", "Change of Employer Approval": "2" }],
+    ["INITECH OPCO LLC", "NY", { "New Employment Approval": "9" }],
+    ["INITECH HEALTH INC", "NY", { "New Employment Approval": "90" }],
+    ["QUILLWORK HOLDINGS LLC", "WA", one],
+    ["QUILLWORK LABS INC", "TX", { "New Employment Approval": "3" }],
+  ])));
+  const years = (c: string) => st.sponsorHistory(c)?.years.map((y) => [y.year, y.initial]);
+  assert.deepEqual(years("Smith & Sons"), [[2026, 5], [2023, 40]]);
+  assert.deepEqual(years("Smith and Sons"), [[2026, 5], [2023, 40]]);
+  assert.equal(st.sponsorHistory("Smith & Sons")?.years[0]?.transfers, 2);
+  // Renamed with a corporate word: carried on. "Initech Health" is someone else.
+  assert.deepEqual(years("Initech"), [[2026, 9], [2023, 15]]);
+  assert.equal(st.sponsorHistory("Initech")?.match, "prefix");
+  // A trade name dropped in the next year still leads to its owner, and one record under both names counts once.
+  assert.deepEqual(years("Quill AI"), [[2026, 1], [2023, 0]]);
+  assert.equal(st.sponsorHistory("Quill AI")?.years[1]?.continuing, 4);
+  assert.equal(st.sponsorHistory("Quill AI")?.latest, 2026);
+  st.close();
+});
+
+test("the download loads the newest year and fills the three before it once", async () => {
+  const st = new Store(":memory:");
+  st.importH1b(parseH1bExport(FY2023));
+  const asked: string[] = [];
+  let wrong = false;
+  setFetcher(async (url) => {
+    const year = new URL(url).searchParams.get("Fiscal Year   ");
+    asked.push(year ?? "newest");
+    return new Response(hub(wrong && year ? 2026 : Number(year ?? 2026), [["ACME ROBOTICS INC", "NY", { "New Employment Approval": "6" }]]));
+  });
+  const first = await downloadH1b(st);
+  assert.deepEqual(asked, ["newest", "2025", "2024", "2023"]);
+  assert.deepEqual(first.years, [2023, 2024, 2025, 2026]);
+  // The part-year FY2023 file is replaced.
+  assert.deepEqual(st.h1bYears().map((y) => [y.year, y.initial, y.full]), [[2026, 6, true], [2025, 6, true], [2024, 6, true], [2023, 6, true]]);
+  asked.length = 0;
+  await downloadH1b(st);
+  assert.deepEqual(asked, ["newest"]);
+  wrong = true;
+  const bad = await downloadH1b(st, [2025]);
+  assert.match(bad.files[0]?.error ?? "", /sent FY2026 when asked for FY2025/);
+  assert.equal(st.h1bYears().length, 4);
+  setFetcher(null);
+  st.close();
+});
+
+test("H-1B rows stored before keys left out AND are kept and merged", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jap-h1b-"));
+  try {
+    const file = join(dir, "jobs.db");
+    new Store(file).close();
+    const db = new DatabaseSync(file);
+    const version = Number((db.prepare("pragma user_version").get() as { user_version: number }).user_version);
+    db.exec(`drop table h1b;
+      create table h1b (employer_key text not null, year integer not null, name text not null, initial integer not null, continuing integer not null,
+        denials integer not null, naics text, state text, city text, primary key (employer_key, year));
+      insert into h1b values ('smith and sons', 2022, 'SMITH AND SONS LLP', 1, 2, 0, null, 'NJ', null), ('smith sons', 2022, 'SMITH & SONS LLP', 10, 20, 1, null, 'NY', null);
+      pragma user_version = ${version - 1}`);
+    db.close();
+    const st = new Store(file);
+    const h = st.sponsorHistory("Smith & Sons");
+    assert.deepEqual([h?.name, h?.state, h?.years], ["SMITH & SONS LLP", "NY", [{ year: 2022, initial: 11, continuing: 22, transfers: null, denials: 1 }]]);
+    st.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("approvals from long ago are not counted as recent", () => {
+  const silent = record({ descriptionText: "Python." });
+  const r = scoreJob(silent, PROFILE, NOW, { name: "ACME", state: "NY", latest: 2026, years: [{ year: 2021, initial: 15, continuing: 0, denials: 0 }] });
+  const visa = r.parts.find((p) => p.key === "visa");
+  assert.equal(visa?.points, 1);
+  assert.match(visa?.detail ?? "", /last had H-1B approvals in FY2021/);
 });
 
 test("sponsor history fills the work-authorisation score when the posting is silent", () => {

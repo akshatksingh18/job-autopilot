@@ -41,7 +41,7 @@ import { companyHistory } from "../core/history.ts";
 import { parseSaid } from "../core/recruiter.ts";
 import { keywordCheck, wordingGaps } from "../core/keywords.ts";
 import { newerQuarterLikely } from "../core/filings.ts";
-import { defaultDownloadYears, downloadH1b, downloadIePermits, downloadLca, downloadUkSponsors, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
+import { downloadH1b, downloadIePermits, downloadLca, downloadUkSponsors, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
 import { fillAnswers, fillContact, heardFrom, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
 import { buildDigest, digestDue, digestNotice, digestSince, type Digest } from "../core/digest.ts";
@@ -2207,8 +2207,8 @@ export function createApp(state: AppState): App {
       method: "POST",
       re: /^\/h1b\/download$/,
       fn: ({ res }) => {
-        h1bTask("H-1B download", () => downloadH1b(state.store, defaultDownloadYears(), { userAgent: state.config.fetch.userAgent }));
-        flash = flash ?? "Downloading H-1B data from USCIS. Reload in a minute.";
+        h1bTask("H-1B download", () => downloadH1b(state.store, [], { userAgent: state.config.fetch.userAgent }, (l) => console.log(`[h1b] ${l}`)));
+        flash = flash ?? "Downloading H-1B approvals from USCIS. This takes about a minute a year; reload later.";
         redirect(res, "/sources");
       },
     },

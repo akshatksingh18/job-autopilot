@@ -1243,9 +1243,9 @@ export interface SponsorRecord {
 export function sponsorSection(ctx: PageContext, jobId: number | null, rec: SponsorRecord): Raw | string {
   const { history: sp, filings, alias } = rec;
   if (sp === undefined && filings === undefined) return html`<p class="muted small">Load employer visa data on <a href="/sources#visa-filings">Job sources</a> to see whether this employer sponsors.</p>`;
-  const load = filings === undefined ? html` <a href="/sources#visa-filings">Load the newer visa filings</a> to cover the years since.` : "";
+  const load = filings === undefined ? html` <a href="/sources#visa-filings">Load visa filings</a> to see what it has asked for lately.` : "";
   if (!sp && !filings)
-    return html`<p class="small">${filings === undefined ? "No H-1B approvals found under this name. Those files stop a few years back, so a young company may be missing." : "No visa filings or H-1B approvals found under this name."}${load}</p>
+    return html`<p class="small">${filings === undefined ? "No H-1B approvals found under this name. It may file under another, or be new to sponsoring." : "No visa filings or H-1B approvals found under this name."}${load}</p>
     ${rec.similar.length
       ? html`<p class="small">It may file under another name:</p><ul class="related">${rec.similar.map(
           (e) => html`<li>${e.name} <span class="muted">${[e.state ?? "", e.filings ? `${e.filings.toLocaleString("en-US")} ${e.filings === 1 ? "filing" : "filings"}` : "", e.approvals ? `${e.approvals.toLocaleString("en-US")} ${e.approvals === 1 ? "approval" : "approvals"}` : ""].filter(Boolean).join(" · ")}</span>${jobId === null
@@ -1255,7 +1255,7 @@ export function sponsorSection(ctx: PageContext, jobId: number | null, rec: Spon
       : ""}
     ${jobId === null ? html`<p class="muted small">Set the name on one of this company's job pages.</p>` : aliasForm(ctx, jobId, alias)}`;
   const guess = (sp ?? filings)!.match === "prefix" || !!alias;
-  return html`${filings ? filingsPart(filings) : ""}${sp ? historyPart(sp) : filings ? html`<p class="muted small">It has no H-1B approvals in the older USCIS files.</p>` : ""}${sp && !filings ? html`<p class="muted small">${filings === null ? "It made no visa filings in the newest year loaded." : ""}${load}</p>` : ""}
+  return html`${filings ? filingsPart(filings) : ""}${sp ? historyPart(sp) : filings ? html`<p class="muted small">No H-1B approvals found under this name.</p>` : ""}${sp && !filings ? html`<p class="muted small">${filings === null ? "It made no visa filings in the newest year loaded." : ""}${load}</p>` : ""}
     ${guess && jobId !== null ? aliasForm(ctx, jobId, alias) : ""}`;
 }
 
@@ -1269,10 +1269,17 @@ function filingsPart(f: FilingHistory): Raw {
 }
 
 function historyPart(sp: SponsorHistory): Raw {
+  const n = (v: number) => v.toLocaleString("en-US");
+  const moved = sp.years.find((y) => (y.transfers ?? 0) > 0);
+  const newest = sp.years[0]?.year ?? 0;
+  // One quiet year is common for a small employer.
+  const gone = sp.latest !== undefined && newest < sp.latest - 1;
   return html`<h3>H-1B history <span class="muted small">USCIS, matched to ${sp.name}${sp.state ? `, ${sp.state}` : ""}${sp.match ? ` ${MATCH_LABELS[sp.match]}` : ""}</span></h3>
-    <table class="list compact"><thead><tr><th>Fiscal year</th><th>New employment</th><th>Continuing</th><th>Denials</th></tr></thead>
-    ${sp.years.slice(0, 6).map((y) => html`<tr><td>FY${y.year}</td><td>${y.initial}</td><td>${y.continuing}</td><td>${y.denials}</td></tr>`)}</table>
-    <p class="muted small">Approvals are first decisions; new employment includes cap-subject petitions for new hires.</p>`;
+    <table class="list compact"><thead><tr><th>Fiscal year</th><th>New</th><th>Continuing</th><th>Denials</th></tr></thead>
+    ${sp.years.slice(0, 6).map((y) => html`<tr><td>FY${y.year}</td><td>${n(y.initial)}</td><td>${n(y.continuing)}</td><td>${n(y.denials)}</td></tr>`)}</table>
+    ${moved ? html`<p class="small">In FY${moved.year}, ${n(moved.transfers ?? 0)} of the ${n(moved.continuing)} continuing approvals brought someone over from another employer.</p>` : ""}
+    ${gone ? html`<p class="small warn">Nothing under this name since FY${newest}. It may have stopped, or file under a new name.</p>` : ""}
+    <p class="muted small">Approvals are first decisions. New means new employment, including cap-subject petitions for new hires.</p>`;
 }
 
 const VERDICT = {
@@ -1697,7 +1704,7 @@ export interface SourcesData {
   boardRuns: { board: Board; key: string; open: number; last: FetchRun | undefined; problem?: BoardProblem | undefined }[];
   feedRuns: { kind: string; name: string; hours: number; enabled: boolean; last: FetchRun | undefined }[];
   discovered?: (Discovery & { query: string }) | undefined;
-  h1b: { years: { year: number; employers: number; initial: number }[]; files: string[]; busy: boolean };
+  h1b: { years: { year: number; employers: number; initial: number; full: boolean }[]; files: string[]; busy: boolean };
   lca: { years: { year: number; employers: number; quarters: number[] }[]; files: string[]; newer: boolean };
   uk: { at: string; names: number } | undefined;
   ie: { at: string; names: number; period: string } | undefined;
@@ -1766,11 +1773,11 @@ ${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer re
     <p class="muted small">Shown by Windows, macOS or Linux while the app is running with scheduled refresh (<code>serve --refresh</code>) or after <code>fetch</code>. Clicking it opens the inbox. The daily digest (what the Today page shows) comes once a day after the chosen hour while <code>serve</code> runs, or from <code>digest --notify</code>. Nothing leaves this computer.</p>
     <h2>Employer H-1B data</h2>
     ${d.h1b.years.length
-      ? html`<table class="list compact"><thead><tr><th>Fiscal year</th><th>Employers</th><th>New-employment approvals</th></tr></thead>${d.h1b.years.map((y) => html`<tr><td>FY${y.year}</td><td>${y.employers}</td><td>${y.initial}</td></tr>`)}</table>`
+      ? html`<table class="list compact"><thead><tr><th>Fiscal year</th><th>Employers</th><th>New-employment approvals</th></tr></thead>${d.h1b.years.map((y) => html`<tr><td>FY${y.year}</td><td>${y.employers.toLocaleString("en-US")}</td><td>${y.initial.toLocaleString("en-US")}</td></tr>`)}</table>`
       : html`<p class="muted">Not loaded. Sponsorship history fills in the work-authorisation score when a posting says nothing.</p>`}
-    <form method="post" action="/h1b/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>Download FY2021–FY2023 from USCIS</button></form>
+    <form method="post" action="/h1b/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.h1b.years.some((y) => y.full) ? "Check for newer approvals" : "Download from USCIS"}</button></form>
     <form method="post" action="/h1b/import" class="inline">${csrfField(ctx)}<button class="ghost" ${raw(d.h1b.busy || !d.h1b.files.length ? "disabled" : "")}>Import ${d.h1b.files.length} file(s) in data/h1b</button></form>
-    <p class="muted small">For FY2024 and later, use the <a href="https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub" target="_blank" rel="noopener noreferrer">H-1B Employer Data Hub</a> download (CSV), save it in data/h1b with the year in its name, then import.</p>
+    <p class="muted small">Reads the newest fiscal year and the three before it, about 100 MB each; they are not kept. A CSV saved from the <a href="https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub" target="_blank" rel="noopener noreferrer">H-1B Employer Data Hub</a> works too: put it in data/h1b with the year in its name, then import.</p>
     <h2>UK licensed sponsors</h2>
     <p class="muted">${d.uk ? `Loaded ${new Date(d.uk.at).toLocaleDateString()}: ${d.uk.names.toLocaleString("en-US")} names.` : "Not loaded. UK jobs then show whether the employer may sponsor workers there."}</p>
     <form method="post" action="/uk/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.uk ? "Update" : "Download"} from GOV.UK</button></form>

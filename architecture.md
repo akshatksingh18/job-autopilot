@@ -9,7 +9,7 @@ One Node process and one SQLite file. Data flows in one direction:
 ```
 sources/ (ATS boards, feeds) --RawJob--> db/store.ts upsertListing --enrich--> jobs table
 refresh.ts: fetch all listings (bounded concurrency) -> upsert -> close missing -> rescoreAll(profile, H-1B history, visa filings)
-employers.ts: USCIS H-1B files (download or data/h1b/) -> sources/h1b.ts parse -> h1b table
+employers.ts: USCIS H-1B files (hub CSV or data/h1b/) -> sources/h1b.ts read row by row -> h1b table
 employers.ts: DOL LCA workbooks (download or data/lca/) -> sources/xlsx.ts stream -> sources/lca.ts rows -> LcaAggregate -> lca table
 web/server.ts and cli.ts: read the store, change pipeline / searches / profile / config
 ```
@@ -69,7 +69,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/refreshstate.ts` | How the last full refresh went, and the line shown when many sources did not answer or the check never finished. |
 | `sources/http.ts` | `fetch` with a limit on each wait and on the whole download, retry on 429/5xx (sitting out a Retry-After of up to 30 s; a longer one is reported at once, not cut short), network errors and stalled bodies, version tags (`fetchTextIfChanged`), a swappable fetcher for tests, and `mapLimit`. |
 | `sources/ats.ts` | Parsers for seven ATSs, per-ATS token rules, board URLs, listing keys, SmartRecruiters paging and detail calls (`BoardContext`), unchanged boards (`BOARD_READING` goes up when a parser reads differently), slug discovery. |
-| `sources/h1b.ts` | Format-tolerant H-1B Employer Data Hub parser (delimiter, encoding and column-name detection), employer-name keys, direct-download URLs. |
+| `sources/h1b.ts` | Format-tolerant H-1B Employer Data Hub reader (delimiter, encoding and column-name detection; a column or a row per count), employer-name keys, download URLs. |
 | `sources/uksponsors.ts` | UK register of licensed sponsors: finding the current file, parsing it by employer name, and how well a name fits a company. |
 | `sources/xlsx.ts` | Dependency-free streaming `.xlsx` reader: zip central directory, raw inflate, shared strings, rows as string arrays; no zip64. |
 | `sources/lca.ts` | The files linked from the DOL page and which are newest, LCA disclosure rows (certified, full-time, annualised wages, new hire or not, placed elsewhere or not), title cores, US-state detection, `LcaAggregate`. |
@@ -173,16 +173,24 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   the store passes the ids it already has text for and upserts keep a stored description when
   the incoming copy has none; the content hash is computed on the kept text, so nothing churns.
   A list cut short by the page limit is partial and closes nothing.
+- **The hub CSV is read as it arrives and not kept.** The dashboard USCIS embeds on its hub page serves
+  one fiscal year as plain CSV, twelve rows an employer. The separate FY2023 file stops part-way through
+  the year, so files of their own are used only up to FY2022. A reply for another year than the one
+  asked for, or with no approvals in it, replaces nothing.
 - **H-1B history is a scoring input, not a filter by default.** USCIS counts first decisions per
   petitioner and fiscal year, which cannot show whether a given team sponsors, so it only fills
   the work-authorisation part when the posting is silent (4 for 10+ new-employment approvals in
-  a recent year, 3 for 1–9, 2 for continuing only, 1 when nothing recent; no match drops it to
+  the newest of the last three loaded years with any, 3 for 1–9, 2 for continuing only, 1 when nothing recent; no match drops it to
   1 and flags it). An explicit "no sponsorship" in the posting still blocks. Sponsorship evidence
   becomes a filter only when a saved search asks for it.
 - **Employer matching prefers false negatives.** Names normalise to keys without legal suffixes;
   a job's company matches its alias, then the exact key, then the petitioner with the most
   approvals whose key starts with the company key plus a space (keys of three or more
-  characters). Each fiscal year a file contains replaces that year, so re-imports are safe. The
+  characters). Each fiscal year a file contains replaces that year, so re-imports are safe. H-1B keys
+  leave out "and", because newer files write it for "&". Approvals under the business's other names (a
+  checked legal name, a trade name on the same record, or corporate words added in the same state) are
+  added up, except a record with the same name and year, which is one employer stored under two keys. Other
+  states are tried only when nothing is found for the newest year. The
   match type is shown, and a wrong or missing match is fixed with an alias from the job page.
 - **Analytics read the stage timeline.** A stage reached at any point counts, so a rejection
   after an interview still counts as an interview; "heard back" means screening, interviewing,
@@ -215,8 +223,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   waits past its lock timeout. A year is replaced whole, because the stored lists do not say which quarter a
   wage came from. The app asks under its own name; if the site ever refuses that, the files are
   saved by hand instead of working around it.
-- **Filings are read beside approvals, not instead.** H-1B files count petitions decided but stop
-  years back; filings are current but come before the petition. The work-authorisation part takes the
+- **Filings are read beside approvals, not instead.** H-1B files count petitions decided; filings come
+  before the petition and cover jobs not decided yet. The work-authorisation part takes the
   stronger (4 for 10+ filings for new hires, 3 for 1–9, 2 for others) and only an employer in neither
   is flagged.
 - **LCA wages inform, they do not decide.** Filings show attested base pay for H-1B workers, not

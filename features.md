@@ -23,9 +23,12 @@ signing in to job sites for the user, and solving captchas.
   added from the Sources page, `add-board`, or `discover`, which probes likely slugs on all seven
   ATSs and says when one asked for a pause instead of answering; boards of many sponsors at once come
   from [Companies](companies.md).
-- **Employer H-1B history:** USCIS H-1B Employer Data Hub files, downloaded for the newest years
-  USCIS serves directly (FY2021–FY2023) or imported from a hub download saved in `data/h1b/`
-  (any year; comma or tab separated, UTF-8 or UTF-16, renamed columns tolerated).
+- **Employer H-1B history:** the USCIS H-1B Employer Data Hub, downloaded on request for the
+  newest fiscal year and the three before it, or imported from a file saved in `data/h1b/` (any year;
+  comma or tab separated, UTF-8 or UTF-16, renamed columns tolerated). Each year gives new-employment
+  approvals, all others, how many of those moved someone from another employer, and denials. An
+  employer that changed its spelling or legal name keeps one history; one with nothing for two years
+  is said to have stopped or renamed.
 - **UK licensed sponsors:** the UK register of employers licensed to sponsor workers, downloaded
   from GOV.UK on request. UK jobs whose employer is on it for the Skilled Worker route get a badge;
   the job and company pages say which entry matched, its town and any other route or B rating. The

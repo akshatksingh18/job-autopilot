@@ -42,8 +42,9 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
   not a key, so deleting a version keeps history); an update trigger makes rows permanent.
 - `resume_versions`: named resume copies for outcome tracking.
 - `h1b`: one row per (employer key, fiscal year) with the busiest establishment's name, state and
-  city, NAICS code, and summed new-employment and continuing approvals and denials; "X DBA Y"
-  rows are stored under both names.
+  city, NAICS code, and summed new-employment and other approvals, how many of the others
+  moved someone from another employer (null when the file does not say) and denials; "X DBA Y" rows are
+  stored under both names, and keys leave out "and".
 - `contacts`: people the user knows: name, company and its employer key, title, profile URL,
   email, connected date, strength (0–100), last contact, tier, referral status, alumni flag,
   source (`csv` or `exchange`) and added time.

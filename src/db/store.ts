@@ -39,7 +39,7 @@ import type { FollowUp } from "../core/export.ts";
 import type { BoardFind } from "../boardfinder.ts";
 import { replyPromise } from "../core/reviewing.ts";
 import { canFollowUp, FOLLOW_UP_NOTE } from "../core/cadence.ts";
-import { employerKey, employerKeys, sameBusiness, type H1bRow } from "../sources/h1b.ts";
+import { employerKey, employerKeys, sameBusiness, sameSpelling, type H1bRow } from "../sources/h1b.ts";
 import { IE_TAIL, type IePermits, type IePermitsFound } from "../sources/iepermits.ts";
 import { armMatch, ukMatch, type UkSponsor, type UkSponsorFound } from "../sources/uksponsors.ts";
 import { readRequirements, requirementRead, type AnswerBankEntry, type KitKind } from "../ai/kit.ts";
@@ -431,6 +431,31 @@ const MIGRATIONS: string[] = [
     refused integer not null default 0,
     looked_at text not null
   ) without rowid;
+  `,
+  // Newer H-1B files write AND where older ones wrote "&", so keys leave it out, and they say how many
+  // approvals moved someone from another employer.
+  `
+  create table h1b_new (
+    employer_key text not null,
+    year integer not null,
+    name text not null,
+    initial integer not null,
+    continuing integer not null,
+    transfers integer,
+    denials integer not null,
+    naics text,
+    state text,
+    city text,
+    primary key (employer_key, year)
+  );
+  insert into h1b_new (employer_key, year, name, initial, continuing, denials, naics, state, city)
+    select k, year, name, i, c, d, naics, state, city from (
+      select replace(employer_key, ' and ', ' ') as k, year, name, sum(initial) as i, sum(continuing) as c, sum(denials) as d,
+        naics, state, city, max(initial + continuing) from h1b group by k, year);
+  drop table h1b;
+  alter table h1b_new rename to h1b;
+  create index h1b_year on h1b (year, initial desc);
+  insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from h1b);
   `,
 ];
 
@@ -1254,19 +1279,20 @@ export class Store {
 
   /** Replaces the stored rows for every fiscal year present in `rows`; returns what was loaded. */
   importH1b(rows: H1bRow[]): { years: number[]; employers: number } {
-    type Agg = { name: string; best: number; initial: number; continuing: number; denials: number; naics: string | null; state: string | null; city: string | null };
+    type Agg = { name: string; best: number; initial: number; continuing: number; transfers: number | null; denials: number; naics: string | null; state: string | null; city: string | null };
     const agg = new Map<string, Agg>();
     for (const r of rows) {
       const total = r.initial + r.continuing;
-      for (const key of employerKeys(r.employer)) {
+      for (const key of new Set(employerKeys(r.employer).map(sameSpelling))) {
         const id = `${key}\u0000${r.year}`;
         const a = agg.get(id);
         if (!a) {
-          agg.set(id, { name: r.employer, best: total, initial: r.initial, continuing: r.continuing, denials: r.denials, naics: r.naics, state: r.state, city: r.city });
+          agg.set(id, { name: r.employer, best: total, initial: r.initial, continuing: r.continuing, transfers: r.transfers ?? null, denials: r.denials, naics: r.naics, state: r.state, city: r.city });
           continue;
         }
         a.initial += r.initial;
         a.continuing += r.continuing;
+        if (typeof r.transfers === "number") a.transfers = (a.transfers ?? 0) + r.transfers;
         a.denials += r.denials;
         // The establishment with most approvals names the employer and gives its main location.
         if (total > a.best) Object.assign(a, { name: r.employer, best: total, naics: r.naics ?? a.naics, state: r.state ?? a.state, city: r.city ?? a.city });
@@ -1274,12 +1300,12 @@ export class Store {
     }
     const years = [...new Set(rows.map((r) => r.year))].sort();
     const del = this.db.prepare("delete from h1b where year = ?");
-    const ins = this.db.prepare("insert into h1b (employer_key, year, name, initial, continuing, denials, naics, state, city) values (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    const ins = this.db.prepare("insert into h1b (employer_key, year, name, initial, continuing, transfers, denials, naics, state, city) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     this.tx(() => {
       for (const y of years) del.run(y);
       for (const [id, a] of agg) {
         const [key, year] = id.split("\u0000");
-        ins.run(key as string, Number(year), a.name, a.initial, a.continuing, a.denials, a.naics, a.state, a.city);
+        ins.run(key as string, Number(year), a.name, a.initial, a.continuing, a.transfers, a.denials, a.naics, a.state, a.city);
       }
     });
     return { years, employers: new Set([...agg.keys()].map((k) => k.split("\u0000")[0])).size };
@@ -1425,10 +1451,11 @@ export class Store {
    */
   private employerIn(table: "h1b" | "lca", company: string, aliases?: Record<string, string>): { key: string; match: NonNullable<SponsorHistory["match"]> } | undefined {
     const alias = aliasFor(company, aliases);
-    const key = employerKey(alias ?? company);
+    const spelled = table === "h1b" ? sameSpelling : (k: string) => k;
+    const key = spelled(employerKey(alias ?? company));
     if (key.length < 3) return undefined;
     const size = table === "h1b" ? "sum(initial + continuing)" : "sum(n)";
-    const legal = alias ? undefined : legalKeys(company);
+    const legal = alias ? undefined : legalKeys(company)?.map(spelled);
     if (legal) {
       const best = this.db
         .prepare(`select employer_key from ${table} where employer_key in (${legal.map(() => "?").join(", ")}) group by employer_key order by ${size} desc limit 1`)
@@ -1439,7 +1466,7 @@ export class Store {
     // Keys sort with a space right after the shared prefix, so [key + " ", key + "!") is the prefix range.
     const best = (
       this.db
-        .prepare(`select employer_key from ${table} where employer_key >= ? and employer_key < ? group by employer_key order by ${size} desc limit 20`)
+        .prepare(`select employer_key from ${table} where employer_key >= ? and employer_key < ? group by employer_key order by ${size} desc limit 200`)
         .all(`${key} `, `${key}!`) as Row[]
     ).find((r) => sameBusiness(key, String(r.employer_key)));
     return best && { key: String(best.employer_key), match: "prefix" };
@@ -1462,17 +1489,19 @@ export class Store {
     const key = employerKey(company);
     if (key.length < 3) return [];
     const found = new Map<string, SimilarEmployer>();
-    const joined = key.replaceAll(" ", "");
-    const args = [`${key} `, `${key}!`, joined.slice(0, 3), `${joined.slice(0, 3)}{`, joined];
+    const near4 = (k: string) => {
+      const joined = k.replaceAll(" ", "");
+      return [`${k} `, `${k}!`, joined.slice(0, 3), `${joined.slice(0, 3)}{`, joined];
+    };
     const near = "(employer_key >= ? and employer_key < ?) or (employer_key >= ? and employer_key < ? and replace(employer_key, ' ', '') = ?)";
     const add = (r: Row, extra: Partial<SimilarEmployer>) => {
       const k = String(r.employer_key);
       const name = String(r.name);
       // A trade name's key is not the key of the whole "X d/b/a Y" name.
-      if (k !== key) found.set(k, { name, alias: employerKey(name) === k ? name : k, state: s(r.state), approvals: 0, filings: 0, ...found.get(k), ...extra });
+      if (k !== key && k !== sameSpelling(key)) found.set(k, { name, alias: sameSpelling(employerKey(name)) === sameSpelling(k) ? name : k, state: s(r.state), approvals: 0, filings: 0, ...found.get(k), ...extra });
     };
-    for (const r of this.db.prepare(`select employer_key, max(name) as name, max(state) as state, sum(initial + continuing) as total from h1b where ${near} group by employer_key order by total desc limit 20`).all(...args) as Row[]) add(r, { approvals: Number(r.total) });
-    for (const r of this.db.prepare(`select employer_key, max(employer) as name, max(state) as state, sum(n) as total from lca where ${near} group by employer_key order by total desc limit 20`).all(...args) as Row[]) add(r, { filings: Number(r.total) });
+    for (const r of this.db.prepare(`select employer_key, max(name) as name, max(state) as state, sum(initial + continuing) as total from h1b where ${near} group by employer_key order by total desc limit 20`).all(...near4(sameSpelling(key))) as Row[]) add(r, { approvals: Number(r.total) });
+    for (const r of this.db.prepare(`select employer_key, max(employer) as name, max(state) as state, sum(n) as total from lca where ${near} group by employer_key order by total desc limit 20`).all(...near4(key)) as Row[]) add(r, { filings: Number(r.total) });
     return [...found.values()].sort((a, b) => b.approvals + b.filings - (a.approvals + a.filings)).slice(0, limit);
   }
 
@@ -1558,11 +1587,13 @@ export class Store {
     }));
   }
 
-  h1bYears(): { year: number; employers: number; initial: number }[] {
-    return (this.db.prepare("select year, count(*) as n, sum(initial) as i from h1b group by year order by year desc").all() as Row[]).map((r) => ({
+  /** The loaded years, newest first, each employer once though a trade name stores it twice; `full` when it came from a file that tells transfers apart. */
+  h1bYears(): { year: number; employers: number; initial: number; full: boolean }[] {
+    return (this.db.prepare("select year, count(*) as n, sum(i) as i, sum(t) as t from (select year, max(initial) as i, count(transfers) as t from h1b group by year, name) group by year order by year desc").all() as Row[]).map((r) => ({
       year: Number(r.year),
       employers: Number(r.n),
       initial: Number(r.i ?? 0),
+      full: Number(r.t) > 0,
     }));
   }
 
@@ -1570,15 +1601,65 @@ export class Store {
   sponsorHistory(company: string, aliases?: Record<string, string>): SponsorHistory | null {
     const found = this.employerIn("h1b", company, aliases);
     if (!found) return null;
-    const rows = this.db.prepare("select * from h1b where employer_key = ? order by year desc").all(found.key) as Row[];
+    const rowsOf = (key: string) => this.db.prepare("select * from h1b where employer_key = ? order by year desc").all(key) as Row[];
+    const rows = rowsOf(found.key);
+    const latest = Number((this.db.prepare("select max(year) as y from h1b").get() as Row).y);
+    // Legal names change ("OpenAI LP" became "OpenAI OpCo LLC") and one business can use two in a year. An
+    // employer with a trade name is stored under both, which the same `name` in a year gives away.
+    const add = (keys: string[]) => {
+      for (const r of keys.flatMap(rowsOf)) {
+        const same = rows.filter((x) => x.year === r.year);
+        if (same.some((x) => x.name === r.name)) continue;
+        rows.push(r);
+      }
+    };
+    const state = s(rows[0]?.state);
+    const others = this.otherNames(company, found, aliases);
+    add(others.filter((o) => o.checked || o.state === state).map((o) => o.key));
+    if (!rows.some((r) => Number(r.year) === latest)) add(others.map((o) => o.key));
+    const sure = new Set([found.key, ...others.filter((o) => o.checked).map((o) => o.key)]);
+    const size = (r: Row) => Number(r.initial) + Number(r.continuing);
+    rows.sort((x, y) => Number(y.year) - Number(x.year) || size(y) - size(x));
+    const years = new Map<number, SponsorHistory["years"][number]>();
+    for (const r of rows) {
+      const y = years.get(Number(r.year)) ?? { year: Number(r.year), initial: 0, continuing: 0, transfers: null, denials: 0 };
+      y.initial += Number(r.initial);
+      y.continuing += Number(r.continuing);
+      if (r.transfers !== null) y.transfers = (y.transfers ?? 0) + Number(r.transfers);
+      y.denials += Number(r.denials);
+      years.set(y.year, y);
+    }
     const top = rows[0];
     if (!top) return null;
     return {
       name: String(top.name),
       state: s(top.state),
-      years: rows.map((r) => ({ year: Number(r.year), initial: Number(r.initial), continuing: Number(r.continuing), denials: Number(r.denials) })),
-      match: found.match,
+      years: [...years.values()],
+      latest,
+      match: sure.has(String(top.employer_key)) ? found.match : "prefix",
     };
+  }
+
+  /** Other keys the same business has H-1B rows under, busiest first: its checked legal names, or its name plus corporate words. */
+  private otherNames(company: string, found: { key: string; match: string }, aliases?: Record<string, string>): { key: string; state: string | null; checked: boolean }[] {
+    if (found.match === "legal") return (legalKeys(company) ?? []).map(sameSpelling).filter((k) => k !== found.key).map((key) => ({ key, state: null, checked: true }));
+    const own = sameSpelling(employerKey(company));
+    const names = new Set([found.key, sameSpelling(employerKey(aliasFor(company, aliases) ?? company))]);
+    if (own.length >= 3 && sameBusiness(own, found.key)) names.add(own);
+    const out = new Map<string, { key: string; state: string | null; checked: boolean }>();
+    // "X d/b/a Y" in one year and "X" in the next are the same employer.
+    for (const r of this.db.prepare("select name from h1b where employer_key = ?").all(found.key) as Row[])
+      for (const key of employerKeys(String(r.name)).map(sameSpelling)) if (key !== found.key) out.set(key, { key, state: null, checked: true });
+    for (const name of names) {
+      const near = this.db
+        .prepare("select employer_key, state, max(year) from h1b where employer_key = ? or (employer_key >= ? and employer_key < ?) group by employer_key order by sum(initial + continuing) desc limit 200")
+        .all(name, `${name} `, `${name}!`) as Row[];
+      for (const r of near) {
+        const key = String(r.employer_key);
+        if (key !== found.key && !out.has(key) && sameBusiness(name, key)) out.set(key, { key, state: s(r.state), checked: false });
+      }
+    }
+    return [...out.values()];
   }
 
   /** Busiest H-1B petitioners in the latest loaded year, optionally limited to NAICS prefixes. */

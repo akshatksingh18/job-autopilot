@@ -18,7 +18,7 @@ import { listingKey, refusedText, validToken } from "./sources/ats.ts";
 import { computeInsights } from "./core/insights.ts";
 import { buildReview } from "./core/review.ts";
 import { sourceYields } from "./core/sourceyield.ts";
-import { defaultDownloadYears, downloadH1b, importH1bFiles, downloadIePermits, downloadLca, downloadUkSponsors, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
+import { downloadH1b, importH1bFiles, downloadIePermits, downloadLca, downloadUkSponsors, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
 import { LCA_PAGE } from "./sources/lca.ts";
 import { desktopNotifier, matchNotice } from "./notify.ts";
 import { openBrowser, whatRuns } from "./open.ts";
@@ -58,8 +58,8 @@ Commands
   ai-read [--min-score n] [--limit n]
                                Read requirements for the best open matches that lack a
                                current read (default: score 70+, 10 jobs, one at a time)
-  h1b-download [year...]       Download USCIS H-1B employer data (default: the
-                               latest three direct years) into data/h1b and load it
+  h1b-download [year...]       Download USCIS H-1B employer data and load it (default:
+                               the newest year, and any of the three before not loaded)
   h1b-import [file...]         Load H-1B Employer Data Hub exports (default: every
                                CSV in data/h1b), then re-score
   lca-download                 Download the newest year of employer visa filings (LCAs)
@@ -342,9 +342,12 @@ async function main(argv: string[]): Promise<number> {
       const config = loadConfig();
       let result: H1bImportResult;
       if (cmd === "h1b-download") {
-        const years = rest.length ? rest.map(Number) : defaultDownloadYears();
-        console.log(`Downloading FY${years.join(", FY")} from USCIS…`);
-        result = await downloadH1b(store, years, { userAgent: config.fetch.userAgent });
+        const years = rest.map(Number);
+        if (!years.every((y) => Number.isInteger(y) && y > 2000 && y < 2100)) {
+          store.close();
+          return usage("give fiscal years, e.g. h1b-download 2025 2026");
+        }
+        result = await downloadH1b(store, years, { userAgent: config.fetch.userAgent }, (line) => console.log(line));
       } else {
         const files = rest.length ? rest : listH1bFiles();
         if (!files.length) {

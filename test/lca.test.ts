@@ -305,7 +305,7 @@ test("an unmatched company is offered longer and differently spaced names", () =
   const shown = text(sponsorSection(ctx, 7, rec));
   assert.match(shown, /No visa filings or H-1B approvals found under this name[\s\S]*Globex Insights Inc[\s\S]*CA · 14 filings[\s\S]*value="Globex Insights Inc"[\s\S]*This is them/);
   assert.doesNotMatch(text(sponsorSection(ctx, null, rec)), /<form/, "a company page has no job to save it on");
-  assert.match(text(sponsorSection(ctx, 7, { ...rec, similar: [], filings: undefined })), /stop a few years back[\s\S]*Load the newer visa filings/);
+  assert.match(text(sponsorSection(ctx, 7, { ...rec, similar: [], filings: undefined })), /new to sponsoring[\s\S]*Load visa filings/);
   store.close();
 });
 

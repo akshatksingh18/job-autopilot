@@ -189,8 +189,10 @@ export interface SponsorYear {
   year: number;
   /** First decisions approving new employment (initial petitions, including cap-subject ones). */
   initial: number;
-  /** Approvals for continuing employment (extensions, amendments, transfers). */
+  /** Every other approval (extensions, amendments, people moving from another employer). */
   continuing: number;
+  /** Those of `continuing` that brought someone from another employer; null when that year's file does not say. */
+  transfers?: number | null | undefined;
   denials: number;
 }
 
@@ -199,6 +201,8 @@ export interface SponsorHistory {
   name: string;
   state: string | null;
   years: SponsorYear[];
+  /** The newest fiscal year loaded for anyone. */
+  latest?: number | undefined;
   /** How the company was matched: a configured alias, the exact normalised name, or a name prefix. */
   match?: "alias" | "exact" | "legal" | "prefix" | undefined;
 }

@@ -45,11 +45,12 @@ roles like yours, 120 at a time; follow the finds on Companies.
 node src/cli.ts h1b-download
 ```
 
-This downloads FY2021–FY2023 from USCIS into `data/h1b/` (about 10 MB) and re-scores. USCIS
-serves later years only through the
-[H-1B Employer Data Hub](https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub)
-download: save the CSV in `data/h1b/` with the fiscal year in its name (for example
-`h1b-2025.csv`), then run `node src/cli.ts h1b-import`. **Job sources** in Settings has the same two
+This reads the newest fiscal year from the
+[H-1B Employer Data Hub](https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub), and
+any of the three before it not loaded yet, then re-scores. Each is about 100 MB and is not kept. Run it
+again for newer figures; add years (`h1b-download 2021 2022`) for older ones, whose small files stay in
+`data/h1b/`. A CSV you saved from the hub works too: put it in `data/h1b/` with the fiscal year in its
+name, then run `node src/cli.ts h1b-import`. **Job sources** in Settings has the same two
 buttons.
 
 ## UK licensed sponsors

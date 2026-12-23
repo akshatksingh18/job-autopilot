@@ -1,4 +1,4 @@
-// Loading employer data into the store: USCIS H-1B counts (from data/h1b/ or USCIS directly), DOL LCA
+// Loading employer data into the store: USCIS H-1B counts (from USCIS directly or data/h1b/), DOL LCA
 // wage filings (from dol.gov, or workbooks the user saves to data/lca/), the UK register of licensed sponsors and
 // the employment permits Ireland issued by employer.
 
@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { paths } from "./config.ts";
 import type { Store } from "./db/store.ts";
-import { H1B_DIRECT_YEARS, decodeText, h1bUrl, parseH1bExport, yearFromFileName, type H1bRow } from "./sources/h1b.ts";
+import { decodeText, delimitedRows, H1B_DIRECT_YEARS, H1bReader, h1bHubUrl, h1bUrl, parseH1bExport, yearFromFileName, type H1bRow } from "./sources/h1b.ts";
 import { fetchBytes, fetchJson, fetchText, HttpError, type HttpOptions } from "./sources/http.ts";
 import { iePermitsFile, iePermitsPage, parseIePermits } from "./sources/iepermits.ts";
 import { fiscalYearFromFileName, LCA_PAGE, LcaAggregate, lcaLinks, lcaRows, quarterFromFileName, recentLca } from "./sources/lca.ts";
@@ -45,29 +45,60 @@ export function importH1bFiles(store: Store, files: string[]): H1bImportResult {
   return { files: report, ...loaded };
 }
 
-/** Recent fiscal years USCIS still serves as direct downloads. */
-export function defaultDownloadYears(): number[] {
-  return [H1B_DIRECT_YEARS.last - 2, H1B_DIRECT_YEARS.last - 1, H1B_DIRECT_YEARS.last];
+/** How many of the hub's fiscal years to have. */
+const H1B_YEARS = 4;
+
+/** One year of the hub's CSV (about 100 MB), read as it is and not kept. Without a year, the newest. */
+async function hubYear(store: Store, year: number | undefined, http: HttpOptions): Promise<{ year: number; rows: number; employers: number }> {
+  const bytes = await fetchBytes(h1bHubUrl(year), { ...http, timeoutMs: Math.max(http.timeoutMs ?? 0, 60_000), totalMs: 10 * 60_000 });
+  const reader = new H1bReader();
+  let n = 0;
+  for (const row of delimitedRows(decodeText(bytes))) {
+    reader.add(row);
+    // Pages are still answered while the file is read.
+    if (++n % 10_000 === 0) await new Promise((r) => setImmediate(r));
+  }
+  const rows = reader.rows();
+  const got = [...new Set(rows.map((r) => r.year))];
+  if (got.length !== 1 || (year !== undefined && got[0] !== year)) throw new Error(`USCIS sent ${got.length ? `FY${got.join(", FY")}` : "no employers"}${year ? ` when asked for FY${year}` : ""}`);
+  return { year: got[0] as number, rows: rows.length, employers: store.importH1b(rows).employers };
 }
 
-/** Downloads the given fiscal years into data/h1b/ (kept for offline re-imports), then imports them. */
-export async function downloadH1b(store: Store, years: number[], http: HttpOptions = {}): Promise<H1bImportResult> {
-  const dir = paths.h1bDir();
-  mkdirSync(dir, { recursive: true });
-  const saved: string[] = [];
-  const failed: H1bImportResult["files"] = [];
-  for (const year of years) {
-    const file = join(dir, `h1b_datahubexport-${year}.csv`);
+/**
+ * Downloads fiscal years from USCIS and loads each as it arrives. Without a list: the newest year, and
+ * those of the three before it that are not fully loaded yet. Small files of years up to FY2022 are kept in
+ * data/h1b/ for offline re-imports.
+ */
+export async function downloadH1b(store: Store, years: number[] = [], http: HttpOptions = {}, log: (line: string) => void = () => {}): Promise<H1bImportResult> {
+  const res: H1bImportResult = { files: [], years: [], employers: 0 };
+  const load = async (year: number | undefined): Promise<number | undefined> => {
+    log(`Downloading ${year ? `FY${year}` : "the newest fiscal year"}…`);
     try {
-      const text = await fetchText(h1bUrl(year), { ...http, timeoutMs: Math.max(http.timeoutMs ?? 0, 120_000) });
-      writeFileSync(file, text);
-      saved.push(file);
+      let got: { year: number; rows: number; employers: number };
+      if (year !== undefined && year <= H1B_DIRECT_YEARS.last) {
+        const text = await fetchText(h1bUrl(year), { ...http, timeoutMs: Math.max(http.timeoutMs ?? 0, 120_000) });
+        const rows = parseH1bExport(text, year);
+        mkdirSync(paths.h1bDir(), { recursive: true });
+        writeFileSync(join(paths.h1bDir(), `h1b_datahubexport-${year}.csv`), text);
+        got = { year, rows: rows.length, employers: store.importH1b(rows).employers };
+      } else got = await hubYear(store, year, http);
+      res.files.push({ file: `FY${got.year}`, rows: got.rows });
+      res.years.push(got.year);
+      res.employers = Math.max(res.employers, got.employers);
+      return got.year;
     } catch (err) {
-      failed.push({ file: basename(file), rows: 0, error: (err as Error).message });
+      res.files.push({ file: year ? `FY${year}` : "newest year", rows: 0, error: (err as Error).message });
+      return undefined;
     }
+  };
+  if (years.length) for (const y of years) await load(y);
+  else {
+    const newest = await load(undefined);
+    const full = new Set(store.h1bYears().filter((y) => y.full).map((y) => y.year));
+    if (newest) for (let y = newest - 1; y > newest - H1B_YEARS; y--) if (!full.has(y)) await load(y);
   }
-  const res = importH1bFiles(store, saved);
-  return { ...res, files: [...res.files, ...failed] };
+  res.years.sort((a, b) => a - b);
+  return res;
 }
 
 // ---------- UK register of licensed sponsors ----------

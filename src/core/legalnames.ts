@@ -6,6 +6,7 @@ import { employerKey } from "../sources/h1b.ts";
 
 const LEGAL: Record<string, string[]> = {
   "6sense": ["6sense insights"],
+  adyen: ["adyen", "adyen n v"],
   anduril: ["anduril industries"],
   centurylink: ["centurylink communications"],
   cohere: ["cohere us"],
@@ -13,6 +14,7 @@ const LEGAL: Record<string, string[]> = {
   elevenlabs: ["eleven labs"],
   "general dynamics it": ["general dynamics information technology"],
   gdit: ["general dynamics information technology"],
+  "ge healthcare": ["ge healthcare", "ge healthcare iits usa", "ge precision healthcare"],
   "google deepmind": ["google"],
   // The legal AI company; "Harvey & Company" in the files is a consultancy.
   harvey: ["counsel ai"],
@@ -25,6 +27,7 @@ const LEGAL: Record<string, string[]> = {
   ramp: ["ramp business"],
   "together ai": ["together computer"],
   torc: ["torc robotics"],
+  turing: ["turing enterprises"],
   upstart: ["upstart network"],
   writer: ["writer", "writer f k a qordoba"],
   xpeng: ["xmotors ai", "xmotors usa"],

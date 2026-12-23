@@ -65,5 +65,5 @@ watches. The rest of the feature set is in [features.md](features.md).
   that searches for the company's new board; removing the old one stays the user's click.
 - **Job sources (Settings):** any service left alone because it asked for fewer requests, and until when; each board's open count and last fetch result (failures shown with their
   error), feed status, board discovery, adding or removing boards, the notification switch and a
-  test button, the loaded H-1B years with download and import buttons, the UK register and the Irish permits with their dates and download buttons, and the loaded years and quarters
+  test button, the loaded H-1B years with a button for newer ones and one to import saved files, the UK register and the Irish permits with their dates and download buttons, and the loaded years and quarters
   of visa filings with download and import buttons.
