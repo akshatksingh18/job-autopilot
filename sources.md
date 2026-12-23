@@ -5,7 +5,7 @@ Every outside source and program the app calls, and the terms kept. Why each was
 
 | Source | Endpoint | Terms kept |
 |---|---|---|
-| Greenhouse | `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true` | Public job-board API; read only. When the location only says "Hybrid" or the like, the place comes from the posting's own location field or offices. |
+| Greenhouse | `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true` | Public job-board API; read only. When the location only says "Hybrid" or the like, the place comes from the posting's own location field or offices. A job's form questions come from `…/jobs/{id}?questions=true`, one request each time the user presses the button; [the docs](https://docs.greenhouse.io/job-board.html) require no key for reading, and nothing is ever posted to a form. |
 | Lever | `api.lever.co/v0/postings/{site}?mode=json` | Public postings API; read only. |
 | Ashby | `api.ashbyhq.com/posting-api/job-board/{name}?includeCompensation=true` | Public posting API; board names are case-sensitive. `workplaceType` says where the work happens; `isRemote` is also true for hybrid jobs, so it counts only when no type is given. |
 | SmartRecruiters | `api.smartrecruiters.com/v1/companies/{id}/postings?limit=100&offset=n`, then `/postings/{id}` for descriptions | Public Posting API; read only; at most 20 list pages and 40 detail calls (4 at a time) per fetch. |

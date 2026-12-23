@@ -30,11 +30,10 @@ test("today is one queue: most urgent first, one entry per job", () => {
     newAlsoIn: new Map([[1, "also in Austin, TX"]]),
     interviewsSoon: [{ id: 7, jobId: 1, title: "Data Scientist", company: "Globex", at: "2026-03-02T10:00", kind: "screen", minutes: 30, withWhom: null }] as never,
   });
-  const q = todayQueue(d, { today: "2026-03-01", knows: (c) => (c === "Globex" ? 2 : 0) });
+  const q = todayQueue(d, { today: "2026-03-01" });
   assert.deepEqual(q.map((i) => [i.jobId, i.tag]), [[1, "Interview tomorrow"], [2, "New job"]]);
-  assert.match(q[1]!.text, /^Fit \d+ of 100\. (Visa sponsorship not stated|Sponsors visas)\./);
+  assert.deepEqual([q[1]!.look?.id, q[1]!.done.label], [q[1]!.jobId, "Leave it in Jobs"]);
   assert.equal(q[0]!.go.href, "/job/1#prep");
-  assert.match(q[1]!.text, /You know 2 people there/);
 });
 
 test("entries set aside come back in three days, or stay gone when done", () => {
@@ -107,10 +106,11 @@ test("find looks through pages, companies, people and jobs", () => {
 });
 
 test("setup steps ask for sponsor data only when it matters, and a long text is cut at a sentence", () => {
-  const f = { titles: 1, resume: false, sources: 0, needsSponsorship: false, sponsorData: false, people: false, answers: 0, alerts: false };
-  assert.equal(setupSteps(f).length, 6);
-  assert.equal(setupSteps({ ...f, needsSponsorship: true }).length, 7);
-  assert.equal(setupSteps(f).find((s) => !s.done)!.href, "/materials");
+  const f = { titles: 1, resume: false, sources: 0, needsSponsorship: false, sponsorData: false, people: false, answers: 0, contact: false, alerts: false };
+  assert.equal(setupSteps(f).length, 7);
+  assert.equal(setupSteps({ ...f, needsSponsorship: true }).length, 8);
+  assert.equal(setupSteps(f).find((s) => !s.done)!.href, "/materials#resume");
+  assert.equal(setupSteps({ ...f, resume: true, sources: 1, people: true }).find((s) => !s.done)!.href, "/profile#contact");
   assert.equal(excerpt("First sentence here. Second one is longer than the rest.", 30), "First sentence here.");
   assert.equal(excerpt("short", 30), "short");
 });

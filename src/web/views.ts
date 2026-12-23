@@ -15,7 +15,9 @@ import { openingStatus, OPENING_NAMES } from "../core/opening.ts";
 import { findApplyRules, limitLabel, limitUse } from "../core/applylimits.ts";
 import { applicationAsks, askLabel } from "../core/asks.ts";
 import { headsUpNote, MAX_REFEREES, REFEREE_STATUS_LABELS, REFEREE_STATUSES, type Referee, type RefereeState } from "../core/referees.ts";
+import type { CommonQuestion } from "../core/commonquestions.ts";
 import type { FormQuestion } from "../core/formquestions.ts";
+import type { ReadField } from "../core/formread.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { referralAdvice, wasSent, type Check } from "../core/preapply.ts";
 import { DEGREE_NAMES, findDegree, findOfficeDays, findRelocation } from "../core/requirements.ts";
@@ -444,6 +446,15 @@ ${d.boards.length ? html`<section class="panel"><h2>Boards to check <span class=
   return body;
 }
 
+/** This job's own application form, read before opening it. */
+export interface FormView {
+  /** Its board publishes the questions. */
+  readable: boolean;
+  fields?: ReadField[] | undefined;
+  voluntary: number;
+  readAt?: string | undefined;
+}
+
 export interface JobData {
   needsSponsorship: boolean;
   prefersEVerify?: boolean | undefined;
@@ -485,6 +496,7 @@ export interface JobData {
   contactTotal: number;
   /** Questions this job's application form asked that no saved answer matches. */
   formAsked: FormQuestion[];
+  form: FormView;
   referees: RefereeState[];
   /** The user's name, to sign referral notes. */
   senderName: string;
@@ -828,11 +840,40 @@ const madeWith = (o: StoredKit | undefined, stale: boolean, inputs = "your resum
   o ? html`<span class="muted small">Drafted ${new Date(o.createdAt).toLocaleString()} with ${o.model}${stale ? html` · <b>${inputs} changed since</b>` : ""}</span>` : "";
 
 /** On the job page: answer what this form asked once, and the filler and drafts have it. */
-function jobQuestions(ctx: PageContext, jobId: number, asked: FormQuestion[]): Raw | string {
+const FIELD_STATES: Record<ReadField["state"], [title: string, cls: string]> = {
+  ready: ["Filled from your details", "good"],
+  saved: ["Filled from your saved answers", "good"],
+  detail: ["Missing from your details", "bad"],
+  answer: ["Yours to answer", "bad"],
+  form: ["Do these on the form itself", ""],
+};
+
+/** What the form asks, in the order things need doing, and the button that reads it. */
+export function formPanel(ctx: PageContext, jobId: number, f: FormView): Raw | string {
+  if (!f.readable && !f.fields) return "";
+  const read = (label: string, cls = "") => html`<form method="post" action="/job/${jobId}/form" class="inline">${csrfField(ctx)}<button class="${cls}">${label}</button></form>`;
+  if (!f.fields)
+    return html`<div id="form"><h3>What the form asks</h3><p class="s">This job's board publishes its application form, so you can see the questions before you open it.</p>${read("Read the form's questions")}</div>`;
+  const group = (state: ReadField["state"]) => {
+    const list = f.fields!.filter((x) => x.state === state);
+    if (!list.length) return "";
+    const [title, cls] = FIELD_STATES[state];
+    return html`<li><span class="badge ${cls}">${list.length}</span> <b>${title}</b>${state === "detail" ? html` <a class="small" href="/profile#contact">Add them</a>` : ""}
+      <details><summary class="small">Show ${list.length === 1 ? "it" : "them"}</summary><ul class="quotes">${list.map((x) => html`<li>${x.label}${x.required ? "" : html` <span class="muted small">(optional)</span>`}${x.value ? html`: <b>${x.value}</b>` : x.options.length > 1 ? html` <span class="muted small">Choices: ${x.options.slice(0, 6).join(", ")}${x.options.length > 6 ? ", …" : ""}</span>` : ""}</li>`)}</ul></details></li>`;
+  };
+  return html`<div id="form"><h3>What the form asks <span class="count">${f.fields.length}</span></h3>
+    ${f.fields.length ? html`<ul class="reqs">${(["detail", "answer", "ready", "saved", "form"] as const).map(group)}</ul>` : html`<p class="s">The board lists no questions for this job.</p>`}
+    ${f.voluntary ? html`<p class="muted small">It also has ${f.voluntary} voluntary question${f.voluntary === 1 ? "" : "s"} about you, which are always left to you.</p>` : ""}
+    <p class="muted small">Read ${f.readAt ? new Date(f.readAt).toLocaleDateString() : ""}. "Filled" means the browser extension can put it in for you to check.</p><div class="row">${read("Read again", "small")}</div></div>`;
+}
+
+function jobQuestions(ctx: PageContext, jobId: number, asked: FormQuestion[], form: FormView): Raw | string {
   if (!asked.length) return "";
+  const choices = new Map((form.fields ?? []).filter((x) => x.options.length > 1).map((x) => [x.label.replace(/\s*\*$/, ""), x.options]));
   return html`<div id="asked-here"><p class="small">Its form asked ${asked.length === 1 ? "a question" : `${asked.length} questions`} with no saved answer:</p>
   ${asked.map((q) => html`<form method="post" action="/materials/answer" class="stack bank">${csrfField(ctx)}<input type="hidden" name="question" value="${q.question}"><input type="hidden" name="key" value="${q.key}"><input type="hidden" name="job" value="${jobId}">
     <label>${q.question}<textarea name="answer" rows="2" maxlength="5000" required></textarea></label>
+    ${choices.has(q.question) ? html`<p class="muted small">The form's choices: ${choices.get(q.question)!.slice(0, 12).join(", ")}</p>` : ""}
     <div class="row"><button class="small">Add to answer bank</button><button class="link" formaction="/materials/question" formnovalidate>Not this one</button></div></form>`)}</div>`;
 }
 
@@ -847,7 +888,7 @@ export interface KitParts {
 }
 
 /** The application kit, in the parts the steps of applying show. */
-export function kitParts(ctx: PageContext, jobId: number, k: KitData, applied: boolean, asked: FormQuestion[], tips: string[]): KitParts {
+export function kitParts(ctx: PageContext, jobId: number, k: KitData, applied: boolean, asked: FormQuestion[], tips: string[], form: FormView): KitParts {
   const can = k.aiEnabled;
   const canDraft = can && k.hasResume;
   const req = k.outputs.requirements?.output as Requirements | undefined;
@@ -896,7 +937,8 @@ export function kitParts(ctx: PageContext, jobId: number, k: KitData, applied: b
         <ul class="claims">${cover.claims.map((c) => html`<li class="${c.ok ? "" : "unverified"}">${c.text}<div class="muted small">${c.ok ? "" : html`<b>${c.problems.join("; ")}</b> `}“${c.evidence}”</div></li>`)}</ul></details>`
     : ""}`,
     questions: html`<h3>Application questions</h3>
-  ${jobQuestions(ctx, jobId, asked)}
+  ${formPanel(ctx, jobId, form)}
+  ${jobQuestions(ctx, jobId, asked, form)}
   <form method="post" action="/job/${jobId}/kit/answers" class="stack">${csrfField(ctx)}
     <label>Paste the form's questions, one per line <textarea name="questions" rows="4">${toDraft.join("\n")}</textarea></label>
     <button ${raw(canDraft ? "" : "disabled")}>Draft answers</button>
@@ -1033,6 +1075,8 @@ export interface MaterialsData {
   bank: AnswerBankEntry[];
   /** Questions forms asked that no saved answer matches. */
   asked: FormQuestion[];
+  /** Common questions with no saved answer yet. */
+  common: CommonQuestion[];
   askedDismissed: number;
   versions: ResumeVersion[];
   stories: Story[];
@@ -1105,7 +1149,7 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
     <button>Save</button>
   </form>
 </section>
-<section class="panel narrow">
+<section class="panel narrow" id="resume">
   <h2>Master resume</h2>
   <p class="muted small">Everything you might claim: roles, projects, numbers, skills. Tailored resumes and drafts may only use facts found here.</p>
   ${resumeSourceForm(ctx, d.resumeSource)}
@@ -1139,7 +1183,7 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
     <button>Add version</button>
   </form>
 </section>
-<section class="panel narrow">
+<section class="panel narrow" id="answers">
   <h2>Answer bank</h2>
   <p class="muted small">Your own answers to questions forms keep asking (why this field, work authorisation, notice period, relocation). Drafted answers quote these first.</p>
   ${d.bank.map(
@@ -1154,6 +1198,13 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
     <button>Add to answer bank</button>
   </form>
   ${askedQuestions(ctx, d)}
+  ${d.common.length
+    ? html`<details id="common" ${raw(d.bank.length ? "" : "open")}><summary>Questions forms often ask (${d.common.length} without an answer)</summary>
+    <p class="muted small">Answer the ones you like, in your own words. Each is used the next time a form asks it.</p>
+    ${d.common.map((q) => html`<form method="post" action="/materials/answer" class="stack bank">${csrfField(ctx)}<input type="hidden" name="question" value="${q.question}">
+      <label>${q.question}<textarea name="answer" rows="2" maxlength="5000" placeholder="${q.hint}" required></textarea></label>
+      <div><button class="small">Add to answer bank</button></div></form>`)}</details>`
+    : ""}
 </section>
 ${storiesPanel(ctx, d)}
 <section class="panel narrow">
@@ -1864,7 +1915,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
   return layout(ctx, d.name, body);
 }
 
-export function profilePage(ctx: PageContext, p: Profile): string {
+export function profilePage(ctx: PageContext, p: Profile, inResume: string[] = []): string {
   const skills = p.skills.map((s) => `${s.name}${s.aliases?.length ? ` | ${s.aliases.join(" | ")}` : ""}${s.weight && s.weight !== 1 ? ` *${s.weight}` : ""}`).join("\n");
   const body = html`
 <section class="panel narrow">
@@ -1892,8 +1943,9 @@ export function profilePage(ctx: PageContext, p: Profile): string {
       <option value="" ${raw(p.authorizedToWork === undefined ? "selected" : "")}>Leave the question to me</option>
       <option value="yes" ${raw(p.authorizedToWork === true ? "selected" : "")}>Yes</option>
       <option value="no" ${raw(p.authorizedToWork === false ? "selected" : "")}>No</option></select></label>
-    <fieldset><legend>Contact details for form filling</legend>
+    <fieldset id="contact"><legend>Contact details for form filling</legend>
       <p class="muted small">Used only by the browser extension to fill application forms you open; never sent anywhere else.</p>
+      ${inResume.length ? html`<p class="small">Your resume has details that are empty here: ${inResume.join(", ")}. <button class="small" form="from-resume">Copy them in</button></p>` : ""}
       <div class="row">
         <label>First name <input name="c_firstName" value="${p.contact?.firstName ?? ""}" maxlength="200" autocomplete="off"></label>
         <label>Last name <input name="c_lastName" value="${p.contact?.lastName ?? ""}" maxlength="200" autocomplete="off"></label>
@@ -1928,6 +1980,7 @@ export function profilePage(ctx: PageContext, p: Profile): string {
     </fieldset>
     <button class="primary">Save profile</button>
   </form>
+  ${inResume.length ? html`<form method="post" action="/profile/from-resume" id="from-resume">${csrfField(ctx)}</form>` : ""}
 </section>`;
   return layout(ctx, "Profile", body);
 }

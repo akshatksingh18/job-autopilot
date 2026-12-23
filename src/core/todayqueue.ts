@@ -6,7 +6,7 @@ import type { Digest } from "./digest.ts";
 import type { AppHistory } from "./insights.ts";
 import { interviewWhen, type InterviewKind } from "./interviews.ts";
 import { daysUntil } from "./offers.ts";
-import { VISA_LABELS } from "./visa.ts";
+import type { JobRecord } from "./types.ts";
 
 /** What pressing the "done" button does: record it on the application, or only take the entry off the list. */
 export type DoneKind = "aside" | "followed-up" | "applied" | "no-response";
@@ -24,6 +24,8 @@ export interface TodayItem {
   done: { label: string; kind: DoneKind };
   /** A message ready to copy. */
   draft?: string | undefined;
+  /** A job not decided on yet, so the entry can show it and offer the choice. */
+  look?: JobRecord | undefined;
   /** Lower comes first. */
   rank: number;
 }
@@ -53,8 +55,6 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export interface QueueOptions {
   today: string;
-  /** People known at a company. */
-  knows?: ((company: string) => number) | undefined;
   histories?: AppHistory[] | undefined;
   senderName?: string | undefined;
   /** Entries from outside the job list, such as messages waiting for an answer. */
@@ -64,6 +64,7 @@ export interface QueueOptions {
 export function todayQueue(d: Digest, o: QueueOptions): TodayItem[] {
   const out: TodayItem[] = [...(o.extra ?? [])];
   const seenIt = { label: "Done", kind: "aside" } as const;
+  const undecided = { label: "Leave it in Jobs", kind: "aside" } as const;
   const histories = new Map((o.histories ?? []).map((h) => [h.jobId, h]));
   const draftFor = (jobId: number) => {
     const h = histories.get(jobId);
@@ -143,7 +144,8 @@ export function todayQueue(d: Digest, o: QueueOptions): TodayItem[] {
       who: c.job.company,
       text: `You have not saved it yet, and the posting closes ${c.date}.`,
       go: { label: "Look at it", href: `/job/${c.job.id}` },
-      done: seenIt,
+      done: undecided,
+      look: c.job,
       rank: 14 + c.days * 2,
     });
   d.toApply.slice(0, MOST_TO_APPLY).forEach((w, n) => {
@@ -199,16 +201,16 @@ export function todayQueue(d: Digest, o: QueueOptions): TodayItem[] {
       rank: 38,
     });
   d.newMatches.slice(0, MOST_NEW).forEach((j, n) => {
-    const known = o.knows?.(j.company) ?? 0;
     out.push({
       key: `new:${j.id}`,
       jobId: j.id,
       tag: "New job",
       title: j.title,
       who: j.company,
-      text: `Fit ${j.score?.total ?? 0} of 100. ${j.visa.status === "unknown" ? "Visa sponsorship not stated" : VISA_LABELS[j.visa.status]}.${known ? ` You know ${known === 1 ? "someone" : `${known} people`} there.` : ""}${d.newAlsoIn.has(j.id) ? ` It is ${d.newAlsoIn.get(j.id)}.` : ""}`,
+      text: d.newAlsoIn.has(j.id) ? `It is ${d.newAlsoIn.get(j.id)}.` : "",
       go: { label: "Look at it", href: `/job/${j.id}` },
-      done: seenIt,
+      done: undecided,
+      look: j,
       rank: 26 + n * 3,
     });
   });

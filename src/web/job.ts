@@ -64,7 +64,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
   const sc = j.score;
   const stage = d.application?.stage;
   const sent = wasSent(d.application);
-  const kit = kitParts(ctx, id, d.kit, sent, d.formAsked, coverTips(applicationAsks(j)));
+  const kit = kitParts(ctx, id, d.kit, sent, d.formAsked, coverTips(applicationAsks(j)), d.form);
   const form = j.applyUrl || j.url;
   const about = excerpt(j.description, 600);
   const setStage = (to: string, label: string, back: string, cls = "") =>

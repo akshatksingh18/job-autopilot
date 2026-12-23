@@ -29,6 +29,8 @@ export interface FormQuestion {
 
 // Answered afresh each time, or not something to keep on file.
 const PERSONAL = /\b(salary|compensation|pay expectations?|criminal|convicted|conviction|felony|background check)\b/i;
+/** About pay or a record, which is answered afresh each time. */
+export const isPersonal = (question: string): boolean => PERSONAL.test(question);
 const UPLOADS = /\b(resume|cv|cover letter)\b/i;
 
 /** The reusable questions in a report: tidied, without repeats, profile facts or personal ones. */

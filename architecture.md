@@ -115,6 +115,10 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `ai/kit.ts` | Kit prompts, JSON schemas, reply validation (tailored resume, cover note, answers, interview prep brief, thank-you note, counter-offer email), requirement coverage and input hashes (`KIT_VERSION`). |
 | `core/apply.ts` | The fill pack for the extension: application-page URL to stored job, the answers allowed into forms. |
 | `core/formquestions.ts` | Questions forms asked without a saved answer: which wordings are kept and which still lack one (matched by the extension's own classifier). |
+| `core/formread.ts` | A form's published questions sorted by what is saved, what is missing and what only the applicant should answer. |
+| `core/commonquestions.ts` | Common form questions offered as a start for the answer bank. |
+| `core/resumecontact.ts` | Contact details read from the top of the resume, for empty profile fields. |
+| `sources/jobform.ts` | A job's form questions from Greenhouse's public API, on request. |
 | `open.ts` | For `serve --open` (`start.cmd`): whether the app already runs at its address, and opening it in the browser. |
 | `people.ts` | Passes `/people/` through to the people folder's own local server: refuses other sites, finds or starts that server, forwards. |
 | `web/` | HTTP server, escaped HTML templates (`html.ts`), the page shell (`layout.ts`), one file per screen (`today`, `jobs`, `job`, `applications`, `compare`, `companies`, `progress`, `settings`), the forms and panels they share (`views.ts`) and static CSS/JS. |

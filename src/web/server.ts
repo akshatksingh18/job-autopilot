@@ -53,6 +53,10 @@ import { MAX_STORIES, storiesForJob, storiesText, storyInput, type Story } from 
 import { endings, isRejectionReason, readRejection } from "../core/outcomes.ts";
 import { aliasFor } from "../db/store.ts";
 import { companyKeys, companyView, postingPattern } from "../core/company.ts";
+import { unanswered } from "../core/commonquestions.ts";
+import { readForm } from "../core/formread.ts";
+import { contactReady, FOUND_NAMES, missingFromProfile } from "../core/resumecontact.ts";
+import { fetchJobForm, publishesForm } from "../sources/jobform.ts";
 import { cleanQuestions, askedBy, openQuestions, pageKey, SHOWN_LIMIT } from "../core/formquestions.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
 import { parseStatedPay, payAdvice, rangeText } from "../core/salary.ts";
@@ -65,6 +69,7 @@ import { isZone } from "../core/zones.ts";
 import {
   companyPage,
   materialsPage,
+  type FormView,
   AI_MODELS,
   SENT_KINDS,
   errorPage,
@@ -316,7 +321,7 @@ export function createApp(state: AppState): App {
   /** What still needs the user, most urgent first, without what they set aside. */
   const queueFrom = (digest: Digest): TodayItem[] =>
     remaining(
-      todayQueue(digest, { today: localDay(), extra: peopleItems(peopleNow?.value, localDay()), knows: knowsFn(), histories: state.store.applicationHistories(), senderName: senderName() }),
+      todayQueue(digest, { today: localDay(), extra: peopleItems(peopleNow?.value, localDay()), histories: state.store.applicationHistories(), senderName: senderName() }),
       asideNow(),
       localDay(),
     );
@@ -491,6 +496,20 @@ export function createApp(state: AppState): App {
       state.profile,
       resumeText(),
     );
+
+  /** What a form can be filled with, for the extension and for reading a form ahead. */
+  const fillFacts = (job: JobRecord | undefined) => ({
+    contact: fillContact(state.profile.contact, localDay()),
+    yearsExperience: state.profile.yearsExperience ?? null,
+    heard: heardFrom(!!job, !!job && [job, ...state.store.relatedJobs(job)].some((j) => state.store.stageEvents(j.id).some((e) => isReferralAsk(e.note)))),
+    workAuth: workAuth(state.profile),
+    answers: fillAnswers(state.store.answerBank(), job ? (state.store.kitOutputs(job.id).answers?.output as AnswersDraft | undefined)?.answers : undefined),
+  });
+
+  const formView = (job: JobRecord): FormView => {
+    const kept = state.store.jobForm(job.id);
+    return { readable: publishesForm(job) && !job.closedAt, fields: kept && readForm(kept.form, fillFacts(job)), voluntary: kept?.form.voluntary ?? 0, readAt: kept?.readAt };
+  };
 
   const checksFor = (job: JobRecord): Check[] => {
     const aliases = state.config.employerAliases;
@@ -817,6 +836,7 @@ export function createApp(state: AppState): App {
             contacts: state.store.contactsAt(job.company, state.config.employerAliases),
             contactTotal: state.store.contactTotal(),
             referees: refereeStates(state.store.referees(), state.store.refereeUses()),
+            form: formView(job),
             formAsked: askedBy(openQuestions(state.store.formQuestions(), state.store.answerBank()), [job, ...state.store.relatedJobs(job)]),
             senderName: senderName(),
             stillOpen: stillOpen(job, job.source === "import" ? undefined : postingPattern(state.store.employerJobs(companyKeys(job.company, undefined)).map((r) => r.job), state.store.listingSince())),
@@ -970,6 +990,7 @@ export function createApp(state: AppState): App {
             resumeSource: resumeSourceInfo(await (latexOk ??= latexAvailable(state.config.resume.latexCommand))),
             bank: state.store.answerBank(),
             asked: openQuestions(state.store.formQuestions(), state.store.answerBank()).slice(0, SHOWN_LIMIT),
+            common: unanswered(state.store.answerBank()),
             askedDismissed: state.store.formQuestions().filter((q) => q.dismissed).length,
             versions: state.store.resumeVersions(),
             stories: state.store.stories(),
@@ -1016,14 +1037,9 @@ export function createApp(state: AppState): App {
         if (!tokenOk(req)) return sendJson(res, 401, { error: "Pairing token missing or wrong; copy it from the Materials page." });
         const ref = jobRefFromUrl(url.searchParams.get("url") ?? "");
         const job = ref ? state.store.jobByExternal(ref.source, ref.externalId) : undefined;
-        const drafts = job ? (state.store.kitOutputs(job.id).answers?.output as AnswersDraft | undefined)?.answers : undefined;
         const pack: FillPack = {
+          ...fillFacts(job),
           job: job ? { id: job.id, title: job.title, company: job.company, link: `http://${req.headers.host}/job/${job.id}` } : null,
-          contact: fillContact(state.profile.contact, localDay()),
-          yearsExperience: state.profile.yearsExperience ?? null,
-          heard: heardFrom(!!job, !!job && [job, ...state.store.relatedJobs(job)].some((j) => state.store.stageEvents(j.id).some((e) => isReferralAsk(e.note)))),
-          workAuth: workAuth(state.profile),
-          answers: fillAnswers(state.store.answerBank(), drafts),
           checks: job ? checksFor(job) : [],
           pay: job ? payLine(job) : null,
         };
@@ -1111,7 +1127,7 @@ export function createApp(state: AppState): App {
         if (!question) return send(res, 400, errorPage(page("materials"), 400, "A question is required."));
         state.store.saveAnswer({ id, question, answer });
         flash = "Answer bank saved.";
-        redirect(res, backFrom(form, "/materials"));
+        redirect(res, backFrom(form, "/materials#answers"));
       },
     },
     {
@@ -1163,6 +1179,23 @@ export function createApp(state: AppState): App {
           also,
         );
         redirect(res, back);
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/form$/,
+      fn: async ({ res }, m) => {
+        const job = state.store.getJob(Number(m[1]));
+        if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        try {
+          const form = await fetchJobForm(job, { userAgent: state.config.fetch.userAgent });
+          state.store.saveJobForm(job.id, form);
+          const open = cleanQuestions(readForm(form, fillFacts(job)).filter((f) => f.state === "answer").map((f) => f.label));
+          if (open.length) state.store.recordFormQuestions(open, { page: `${job.source}:${job.externalId}`, company: job.company });
+        } catch (e) {
+          flash = `The form's questions could not be read: ${(e as Error).message}. You can still paste them below.`;
+        }
+        redirect(res, `/job/${job.id}#form`);
       },
     },
     {
@@ -1400,6 +1433,8 @@ export function createApp(state: AppState): App {
         await askPeople();
         const days = [1, 3, 7].includes(Number(url.searchParams.get("days"))) ? Number(url.searchParams.get("days")) : 1;
         const digest = todayDigest(days);
+        const queue = queueFrom(days === 1 ? digest : todayDigest(1));
+        const look = queue[0]?.look;
         const ctx = page("today");
         send(
           res,
@@ -1407,7 +1442,7 @@ export function createApp(state: AppState): App {
           todayPage(ctx, {
             digest,
             // The queue always covers the past day; the full lists cover the period picked there.
-            queue: queueFrom(days === 1 ? digest : todayDigest(1)),
+            queue,
             days,
             listsOpen: url.searchParams.has("days"),
             senderName: senderName(),
@@ -1415,7 +1450,11 @@ export function createApp(state: AppState): App {
             streak: goalStreak(weeksOf(), state.config.weeklyGoal),
             newJobs: ctx.counts?.jobs ?? 0,
             peopleWeek: peopleWeekText(peopleNow?.value),
+            needsSponsorship: state.profile.needsSponsorship,
+            knows: look ? knowsFn()(look.company) : 0,
+            places: look ? placesOf(look).length : 0,
             setup: setupSteps({
+              contact: contactReady(state.profile.contact),
               titles: state.profile.targetTitles.length,
               resume: !!resumeText().trim(),
               sources: watchedSources(state.config).length,
@@ -2132,7 +2171,21 @@ export function createApp(state: AppState): App {
     {
       method: "GET",
       re: /^\/profile$/,
-      fn: ({ res }) => send(res, 200, profilePage(page("profile"), state.profile)),
+      fn: ({ res }) => send(res, 200, profilePage(page("profile"), state.profile, Object.keys(missingFromProfile(state.profile.contact, resumeText())).map((k) => FOUND_NAMES[k as keyof typeof FOUND_NAMES]))),
+    },
+    {
+      method: "POST",
+      re: /^\/profile\/from-resume$/,
+      fn: ({ res }) => {
+        const found = missingFromProfile(state.profile.contact, resumeText());
+        const names = Object.keys(found).map((k) => FOUND_NAMES[k as keyof typeof FOUND_NAMES]);
+        if (names.length) {
+          state.profile = normalizeProfile({ ...state.profile, contact: { ...state.profile.contact, ...found } });
+          if (state.persist) saveProfile(state.profile);
+        }
+        flash = names.length ? `Copied from your resume: ${names.join(", ")}. Check them before you use them on a form.` : "Your resume has nothing that is missing here.";
+        redirect(res, "/profile#contact");
+      },
     },
     {
       method: "POST",

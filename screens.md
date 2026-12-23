@@ -8,7 +8,8 @@ has the Find box and the "Employer calling" button, and follows the system's lig
 - **Today:** one thing at a time from one list of jobs and people, most urgent first, one entry per
   job: interviews, offers to decide, outcomes to record, follow-ups, closing dates, at most five
   strong new jobs and five saved ones still to apply to. Each entry says why it is there and has one
-  main button. **Done** records what it stands for (a follow-up, an application sent, no response) or
+  main button. A job not decided on yet also shows its place, pay, age, fit and reasons, with **Save**,
+  **Not for me** (and why) and **Leave it in Jobs** beside it. **Done** records what it stands for (a follow-up, an application sent, no response) or
   takes it off the list; **Later** brings it back in three days. **Everything on Today, as full
   lists** holds the whole digest for the past day, three days or week. Beside it: applications this
   week against the weekly goal (`weeklyGoal`, default 10, 0 hides it), the weeks in a row that

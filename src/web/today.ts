@@ -5,8 +5,10 @@ import type { SetupStep } from "../core/setup.ts";
 import type { Story } from "../core/stories.ts";
 import { streakText, type Streak } from "../core/streak.ts";
 import type { TodayItem } from "../core/todayqueue.ts";
+import type { JobRecord } from "../core/types.ts";
 import { html, raw, type Raw } from "./html.ts";
-import { csrfField, goalRing, layout, type PageContext } from "./layout.ts";
+import { ageText, passForm, payText, reasonList } from "./jobs.ts";
+import { csrfField, fitRing, goalRing, layout, type PageContext } from "./layout.ts";
 import { todayLists } from "./views.ts";
 
 export interface TodayData {
@@ -22,11 +24,34 @@ export interface TodayData {
   newJobs: number;
   /** One line on messages and answers this week, when the people pages are connected. */
   peopleWeek?: string | undefined;
+  needsSponsorship: boolean;
+  /** For the first entry, when it is a job to decide on: people known there, and other places it is open in. */
+  knows: number;
+  places: number;
 }
 
 const asideForm = (ctx: PageContext, key: string, buttons: Raw) => html`<form method="post" action="/today/done" class="inline">${csrfField(ctx)}<input type="hidden" name="key" value="${key}">${buttons}</form>`;
 
-function current(ctx: PageContext, i: TodayItem, total: number): Raw {
+const facts = (j: JobRecord) => [j.locationText || "Location not stated", payText(j), ageText(j)].filter(Boolean).join(" · ");
+
+/** A job not decided on yet: what it is, why it fits or not, and the choice. */
+function decide(ctx: PageContext, i: TodayItem, j: JobRecord, d: TodayData): Raw {
+  return html`<section class="panel now">
+  <p class="s">1 of ${d.queue.length} · ${i.tag}</p>
+  <div class="read-head"><div class="g"><h2 class="big"><a class="title" href="/job/${j.id}">${j.title}</a></h2>
+  <p class="s">${i.who} · ${facts(j)}</p></div>${fitRing(j.score, 54)}</div>
+  ${reasonList(j, d.needsSponsorship, d.knows, 5)}
+  ${i.text ? html`<p class="say">${i.text}</p>` : ""}
+  <div class="acts"><a class="button primary" href="${i.go.href}">${i.go.label}</a>
+  <form method="post" action="/job/${j.id}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="/today"><button name="stage" value="saved">Save</button></form>
+  ${passForm(ctx, j.id, "/today", d.places)}
+  ${asideForm(ctx, i.key, html`<button name="how" value="later" class="ghost">Later</button> <button name="how" value="done" class="ghost">${i.done.label}</button>`)}</div>
+</section>`;
+}
+
+function current(ctx: PageContext, i: TodayItem, d: TodayData): Raw {
+  if (i.look) return decide(ctx, i, i.look, d);
+  const total = d.queue.length;
   return html`<section class="panel now">
   <p class="s">1 of ${total} · ${i.tag}</p>
   <h2 class="big">${i.jobId === undefined ? i.title : html`<a class="title" href="/job/${i.jobId}">${i.title}</a>`}</h2>
@@ -46,8 +71,8 @@ export function todayPage(ctx: PageContext, d: TodayData): string {
   const done = d.setup.filter((s) => s.done).length;
   const body = html`<div class="cols side"><div>
 ${first
-    ? html`${current(ctx, first, d.queue.length)}
-<section class="panel"><h2>After this</h2>${rest.length ? rest.map((i) => html`<div class="item"><div class="g"><a class="title" href="${i.jobId === undefined ? i.go.href : `/job/${i.jobId}`}">${i.title}</a> <span class="s">${i.who}</span></div><span class="s">${i.tag}</span></div>`) : html`<p class="s">Nothing else today.</p>`}</section>`
+    ? html`${current(ctx, first, d)}
+<section class="panel"><h2>After this</h2>${rest.length ? rest.map((i) => html`<div class="item"><div class="g"><a class="title" href="${i.jobId === undefined ? i.go.href : `/job/${i.jobId}`}">${i.title}</a> <span class="s">${i.look ? `${i.who} · ${facts(i.look)}` : i.who}</span></div><span class="s">${i.tag}</span></div>`) : html`<p class="s">Nothing else today.</p>`}</section>`
     : html`<section class="panel now"><h2 class="big">You're done for today</h2><p>${d.newJobs ? `${d.newJobs} new job${d.newJobs === 1 ? "" : "s"} that may fit came in, if you want to keep going.` : "Nothing needs you. New matches show up here after a refresh."}</p><div class="acts"><a class="button primary" href="/">${d.newJobs ? "Look at new jobs" : "Look at jobs"}</a></div></section>`}
 <p class="muted small">Heard back from an employer? <a href="/pipeline#mail">Update from their email</a>.</p>
 <details class="panel lists" ${raw(d.listsOpen ? "open" : "")}><summary>Everything on Today, as full lists</summary>${todayLists(ctx, d.digest, d.days, d.senderName, d.toTell)}</details>

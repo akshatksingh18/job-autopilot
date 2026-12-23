@@ -2,6 +2,7 @@
 
 import type { Rejection, RejectionReason } from "../core/outcomes.ts";
 import { STORED_LIMIT, type FormQuestion } from "../core/formquestions.ts";
+import type { JobForm } from "../core/formread.ts";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { addDays, dayOf } from "../core/day.ts";
 import { IMPORT_NOTE, IMPORT_UNDATED_NOTE, linkKey, samePlace, splitDedupeKey, type ApplicationRow } from "../core/applications.ts";
@@ -399,6 +400,14 @@ const MIGRATIONS: string[] = [
   create index jobs_copies on jobs (duplicate_of) where duplicate_of is not null;
   create index jobs_employer on jobs (company);
   create index jobs_listing_since on jobs (listing_key, first_seen);
+  `,
+  // The questions on a job's own application form, as its board published them when asked.
+  `
+  create table job_forms (
+    job_id integer primary key references jobs (id) on delete cascade,
+    form text not null,
+    read_at text not null
+  );
   `,
 ];
 
@@ -1645,6 +1654,17 @@ export class Store {
   statedPay(jobId: number): StatedPay | undefined {
     const r = this.db.prepare("select * from stated_pay where job_id = ?").get(jobId) as Row | undefined;
     return r ? { low: Number(r.low), high: r.high === null ? null : Number(r.high), at: String(r.at) } : undefined;
+  }
+
+  saveJobForm(jobId: number, form: JobForm, now = new Date().toISOString()): void {
+    this.db
+      .prepare("insert into job_forms (job_id, form, read_at) values (?, ?, ?) on conflict (job_id) do update set form = excluded.form, read_at = excluded.read_at")
+      .run(jobId, JSON.stringify(form), now);
+  }
+
+  jobForm(jobId: number): { form: JobForm; readAt: string } | undefined {
+    const r = this.db.prepare("select * from job_forms where job_id = ?").get(jobId) as Row | undefined;
+    return r ? { form: parseJson<JobForm>(r.form, { fields: [], voluntary: 0 }), readAt: String(r.read_at) } : undefined;
   }
 
   removeStatedPay(jobId: number): boolean {
