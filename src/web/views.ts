@@ -1629,14 +1629,14 @@ ${d.missed ? html`<p class="warn small">${d.missed}</p>` : ""}
   <section class="panel">
     <h2>Company boards <span class="count">${d.boardRuns.length}</span></h2>
     <p class="muted small">Each board is a company's public ATS job list (Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee, Workable or Personio). A posting that disappears from its board is marked closed.</p>
-    <table class="list">
-      <thead><tr><th>Company</th><th>ATS</th><th>Open</th><th>Last fetch</th><th></th></tr></thead>
+    <div class="scroll"><table class="list compact">
+      <thead><tr><th>Company</th><th>Open</th><th>Last fetch</th></tr></thead>
       ${d.boardRuns.map(
-        (b) => html`<tr><td>${b.board.company ?? b.board.token}</td><td>${b.board.ats}:${b.board.token}</td><td>${b.open}</td><td>${runCell(b.last)}${b.problem ? html`<div class="warn small">${problemText(b.problem)} · ${findBoard(b.problem.name)}</div>` : ""}</td>
-          <td><form method="post" action="/boards/remove" class="inline" data-confirm="Stop watching this board? Its stored jobs stay.">${csrfField(ctx)}
-            <input type="hidden" name="key" value="${b.key}"><button class="small ghost">Remove</button></form></td></tr>`,
+        (b) => html`<tr><td>${b.board.company ?? b.board.token}<div class="muted small">${b.board.ats}:${b.board.token}</div>
+          <form method="post" action="/boards/remove" class="inline" data-confirm="Stop watching this board? Its stored jobs stay.">${csrfField(ctx)}
+            <input type="hidden" name="key" value="${b.key}"><button class="small ghost">Remove</button></form></td><td>${b.open}</td><td>${runCell(b.last)}${b.problem ? html`<div class="warn small">${problemText(b.problem)} · ${findBoard(b.problem.name)}</div>` : ""}</td></tr>`,
       )}
-    </table>
+    </table></div>
     <h3>Add a board</h3>
     <form method="post" action="/boards/add" class="row">
       ${csrfField(ctx)}
