@@ -49,6 +49,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/excerpt.ts` | The start of a posting, cut at a sentence. |
 | `core/passreasons.ts` | The one-tap reasons for passing on a job (kept as the timeline note) and the setting a repeated one suggests. |
 | `core/plainsearch.ts` | The Jobs filter box: plain words read as filters by rules, what was understood in words, and taking one filter out again; runs in memory over the open list, nothing stored. |
+| `core/places.ts` | One table of countries, states and cities behind both the US-or-elsewhere split and the country filter. |
+| `core/roles.ts` | Groups one role posted once per city: same employer, title and visa status with matching text; computed per request, stored nowhere. |
 | `core/similar.ts` | Similar open jobs elsewhere (weighted title words, level, place, recency) and the best others at the same company; computed per job page. |
 | `core/stillopen.ts` | Whether a posting still looks open, from its last sighting, age, the company's posting pattern, reposts and `core/opening.ts`; computed per view. |
 | `core/marketpay.ts` | Stated yearly pay of open jobs that fit, by country and currency, with a minimum sample; computed per view of Progress. |
@@ -144,7 +146,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   save, and the JSON breakdown is kept for the job page.
 - **Visa detection favours precision.** A false "blocked" would hide real options, so patterns
   need explicit phrasing. Ranking: clearance > citizenship > no sponsorship > sponsors > unknown.
-  "Sponsors" is ignored when a negation appears just before it.
+  "Sponsors" is ignored when a negation appears just before it or the line is about another
+  country, and a clearance or citizenship that is only preferred does not block.
 - **Hard caps instead of weights for deal-breakers.** Keyword overlap could otherwise lift a Staff
   role or a London onsite role to the top for an early-career, US-based profile. Caps (45 for a
   level two or more steps off, 40 for outside the countries, 50 for not remote when remote-only)

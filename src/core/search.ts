@@ -121,6 +121,11 @@ export function sortJobs<T extends Pick<JobRecord, "postedAt" | "firstSeen" | "s
   return jobs;
 }
 
+/** Jobs you cannot take (a clearance, no sponsorship) after the ones you can, each in the order given. */
+export function blockedLast<T extends Pick<JobRecord, "score">>(jobs: T[]): T[] {
+  return [...jobs.filter((j) => !j.score?.blocked), ...jobs.filter((j) => j.score?.blocked)];
+}
+
 export function matches(job: MatchableJob, spec: SearchSpec, now = Date.now()): boolean {
   return rejectReason(job, spec, now) === undefined;
 }

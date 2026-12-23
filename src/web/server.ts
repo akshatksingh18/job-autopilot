@@ -25,7 +25,7 @@ import { cliRunner, type AiRunner } from "../ai/claude.ts";
 import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, prepExtra, readRequirements, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements, type TailorDraft } from "../ai/kit.ts";
 import type { AtsKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
 import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, FEED_NAMES, LEVELS, STAGES } from "../core/types.ts";
-import { DEFAULT_SPEC, inboxSort, matches, sortJobs } from "../core/search.ts";
+import { DEFAULT_SPEC, inboxSort, matches, blockedLast, sortJobs } from "../core/search.ts";
 import { splitList } from "../core/text.ts";
 import { suggestExclusions } from "../core/tuning.ts";
 import { FEED_SOURCES, watchChecker, watchSuggestions, WATCH_LIMIT } from "../core/watch.ts";
@@ -666,7 +666,7 @@ export function createApp(state: AppState): App {
         const all = withoutMuted(open, state.config);
         // A role posted in several places takes one line; a job you already track keeps its own.
         const roles = sameRoles(all.filter((j) => !j.stage));
-        const shown = view === "dismissed" ? jobs : onePerRole(sortJobs(jobs, sort), roles);
+        const shown = view === "dismissed" ? jobs : onePerRole(view === "new" && sort === "fit" ? blockedLast(jobs) : sortJobs(jobs, sort), roles);
         const reasons = new Map(passed.flatMap((j) => {
           const r = passReasonOf(state.store.stageEvents(j.id).at(-1)?.note);
           return r ? [[j.id, r] as const] : [];

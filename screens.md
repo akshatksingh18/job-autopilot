@@ -17,8 +17,9 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   and Not for me; a country and a sort choice; a filter box that reads plain words, with one-tap filters below and a way to keep the filter as a tab. The list sits beside a reading pane
   with the fit in reasons (what counts most first, anything against it always shown), the start of
   the posting, the full posting and the score table; on a phone a job opens its own page. Rows show
-  the fit, sponsorship, E-Verify, contacts, "Applied here", office days, deadlines and warnings. Keys:
+  the fit, other places the role is open in, sponsorship, E-Verify, contacts, "Applied here", office days, deadlines and warnings. Keys:
   `j` / `k` move, `o` opens, `s` saves, `d` passes, `u` undoes, and the place in the list is kept.
+  In best-fit order on For you, jobs you cannot take (a clearance, no sponsorship) come last. On a phone the tabs are one row that slides.
 - **Filter box:** reads "ml engineer, remote, over 150k, this week, not senior" as filters and says how
   it read them. It knows remote and not remote, pay ("over 150k", only jobs that state it in US
   dollars), "pay stated", age ("today", "last 3 days", "this week"), sponsorship, "fit over 60",
@@ -28,7 +29,7 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   take their words out again.
 - **Not for me:** asks what put you off, one tap (too senior, wrong kind of work, location, pay, visa,
   this company, just no). The reason is kept on the timeline; one given often enough suggests a
-  setting to change. Passed jobs stay in their tab and can be brought back.
+  setting to change. A tick passes on the same role in its other places too. Passed jobs stay in their tab and can be brought back.
 - **Countries:** a posting is filed under every country its location names. Choosing one other than
   the United States shows a common visa route there with a link to the official page: general facts,
   not advice, and not whether that employer sponsors.

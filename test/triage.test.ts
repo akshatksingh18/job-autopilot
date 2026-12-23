@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matches, inboxSort, rejectReason, sortJobs, withDefaults } from "../src/core/search.ts";
+import { matches, inboxSort, rejectReason, sortJobs, blockedLast, withDefaults } from "../src/core/search.ts";
 import { officeDaysNeeded } from "../src/core/requirements.ts";
 import { annualTop } from "../src/core/enrich.ts";
 import { scoreJob } from "../src/core/score.ts";
@@ -55,4 +55,6 @@ test("the inbox sorts by newest or posted pay and otherwise keeps fit order", ()
   assert.deepEqual(ids("nonsense"), ["mid", "old", "fresh"]);
   assert.deepEqual(ids("new"), ["fresh", "mid", "old"]);
   assert.deepEqual(ids("pay"), ["old", "mid", "fresh"]);
+  const blocked = { ...mid, score: { total: 90, blocked: true, parts: [], flags: [] } };
+  assert.deepEqual(blockedLast([blocked, old, fresh]).map((j) => j.externalId), ["old", "fresh", "mid"]);
 });

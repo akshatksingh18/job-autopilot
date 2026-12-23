@@ -11,6 +11,9 @@ document.addEventListener("submit", (e) => {
   if (form instanceof HTMLFormElement && form.dataset.confirm && !window.confirm(form.dataset.confirm)) e.preventDefault();
 });
 
+// On a phone the tabs are one row that slides: start it at the tab you are on.
+for (const on of all(".tabs .on")) if (on.offsetLeft + on.offsetWidth > on.parentElement.clientWidth) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 40;
+
 // One part of a page at a time, chosen by the address: a link to anything inside a part opens that part.
 const partLinks = all("[data-parts] a");
 const parts = partLinks.map((a) => document.getElementById(a.hash.slice(1)));

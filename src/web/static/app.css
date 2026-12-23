@@ -278,6 +278,8 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line2); border-rad
   .menu .brand, .menu .gap, .menu .n { display: none; }
   .menu a:not(.brand) { flex: 1; min-width: 0; flex-direction: column; gap: 2px; font-size: 10px; padding: 6px 0; }
   main { padding: 16px 16px 96px; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -16px; }
+  .tab { flex: none; white-space: nowrap; }
   .item { flex-wrap: wrap; }
   .panel { overflow-x: auto; }
   .item > .g { flex-basis: 200px; }

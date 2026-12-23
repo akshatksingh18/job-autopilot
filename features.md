@@ -50,9 +50,10 @@ signing in to job sites for the user, and solving captchas.
 
 - **Enrichment:** seniority from the title (intern to director, including L3–L7 codes), minimum
   years asked, remote / hybrid / onsite, US or other country, and salary from structured fields
-  or from the text (ranges, k-suffixes, hourly, monthly). A number after the job noun ("Engineer 2",
+  or from the text (ranges, a single base salary, k-suffixes, hourly, monthly, other currencies; the US
+  dollar range wins when several are given). A number after the job noun ("Engineer 2",
   "SDE 3") reads like I, II and III, and years are read from "N+ years of software development" as
-  well as "years of experience".
+  well as "years of experience"; number words and looser wording count only when no plain figure is given.
 - **Stated conditions:** application deadlines, degree, graduation window, spoken languages, office days, relocation, where you may or
   may not live, travel, on-call and shift work, job type (contract, temporary, part-time,
   internship), unpaid or commission-only wording, whether it is a live opening and what it asks you
@@ -61,7 +62,8 @@ signing in to job sites for the user, and solving captchas.
   F-1 exclusions and "without current or future sponsorship"), "sponsors visas", "citizenship
   required" (including ITAR and US-person rules) and "clearance required", plus E-Verify
   mentions, which matter for STEM OPT. The bare word "sponsorship" is ignored, to avoid false
-  hits.
+  hits. Export-licence sentences, a clearance or citizenship that is only preferred, and
+  sponsorship offered in another country are left out.
 - **Sponsorship history:** each company is matched to a USCIS petitioner (alias from config, then
   the exact normalised name, then the busiest petitioner whose name is it plus corporate words
   such as Labs or Technologies, so "Cohere" never matches "Cohere Health", and "DBA" trade names). When a posting says nothing about sponsorship, recent new-employment approvals
@@ -100,6 +102,10 @@ signing in to job sites for the user, and solving captchas.
   level, the most-filed titles, and whether the posted range is below, within or above them.
   For a profile that needs sponsorship it adds how many entries that level gets in the H-1B draw
   (one to four), with the USCIS page.
+- **One role in several cities:** postings by one employer with the same title, visa status and nearly the
+  same text are one line on Jobs, Today and in new-match alerts, showing the best-fitting place and
+  "also in ...". The job page links each place, and Not for me can pass on all of them at once
+  (undo brings them all back). Each posting stays its own record.
 - **Duplicates and reposts:** the same role from several sources is merged, preferring the ATS
   copy. When that copy closes, the next one takes over. A role that closes and reappears is
   linked to its earlier posting and flagged "Reposted Nx", a ghost-job signal.

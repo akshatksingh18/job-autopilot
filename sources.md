@@ -5,7 +5,7 @@ Every outside source and program the app calls, and the terms kept. Why each was
 
 | Source | Endpoint | Terms kept |
 |---|---|---|
-| Greenhouse | `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true` | Public job-board API; read only. |
+| Greenhouse | `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true` | Public job-board API; read only. When the location only says "Hybrid" or the like, the place comes from the posting's own location field or offices. |
 | Lever | `api.lever.co/v0/postings/{site}?mode=json` | Public postings API; read only. |
 | Ashby | `api.ashbyhq.com/posting-api/job-board/{name}?includeCompensation=true` | Public posting API; board names are case-sensitive. |
 | SmartRecruiters | `api.smartrecruiters.com/v1/companies/{id}/postings?limit=100&offset=n`, then `/postings/{id}` for descriptions | Public Posting API; read only; at most 20 list pages and 40 detail calls (4 at a time) per fetch. |
