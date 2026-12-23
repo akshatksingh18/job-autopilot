@@ -4,11 +4,13 @@
 import { applicationAsks, coverTips } from "../core/asks.ts";
 import { excerpt } from "../core/excerpt.ts";
 import { fitWord } from "../core/fitwords.ts";
+import type { OtherJobs } from "../core/similar.ts";
+import type { StillOpen } from "../core/stillopen.ts";
 import { wasSent } from "../core/preapply.ts";
-import { FEED_NAMES, STAGES, type FeedKind, type Stage } from "../core/types.ts";
+import { FEED_NAMES, STAGES, type FeedKind, type JobRecord, type Stage } from "../core/types.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
-import { breakdown, payText, reasonList } from "./jobs.ts";
-import { csrfField, fitRing, layout, type PageContext } from "./layout.ts";
+import { ageText, breakdown, payText, reasonList } from "./jobs.ts";
+import { csrfField, fitRing, icon, layout, type PageContext } from "./layout.ts";
 import {
   applyingFacts, capFact, changesPanel, checksSection, companyLink, deadlineFact, endingSection, findBoard, historySection, interviewsSection, kitParts, muteLine,
   offerSection, payAskSection, paySection, peopleSection, refereeSection, requirementFacts, saidSection, sponsorSection, STAGE_LABELS, startFact, typeFacts, visaBadge,
@@ -35,6 +37,24 @@ function stagePath(stage: Stage | undefined, events: JobData["events"]): Raw {
 
 const step = (n: number, title: string, state: "done" | "now" | "", body: Raw) =>
   html`<div class="step ${state}"><span class="num-dot">${n}</span><div class="g"><h2>${title}</h2>${body}</div></div>`;
+
+function openPanel(o: StillOpen | undefined): Raw | string {
+  if (!o) return "";
+  return html`<section class="panel" id="open"><h2>Is it still open?</h2><p>${o.verdict}</p>
+    <ul class="why">${o.signs.map((s) => html`<li><span class="${s.ok ? "ok" : "no"}">${icon(s.ok ? "ok" : "no")}</span><span>${s.text}</span></li>`)}</ul></section>`;
+}
+
+const jobLine = (j: JobRecord, company: boolean) =>
+  html`<div class="item">${fitRing(j.score)}<div class="g"><a class="title" href="/job/${j.id}">${j.title}</a><div class="s">${[company ? j.company : "", j.locationText, j.salary ? payText(j) : "", ageText(j)].filter(Boolean).join(" · ")}</div></div></div>`;
+
+/** Where to look next: the same work elsewhere, and the best of what else this company has. */
+function othersPanel(j: JobRecord, others: OtherJobs): Raw | string {
+  if (!others.similar.length && !others.sameCompany.length) return "";
+  return html`<section class="panel" id="similar">
+    ${others.similar.length ? html`<h2>${j.closedAt ? "This one closed. Similar jobs still open" : "Similar jobs"}</h2>${others.similar.map((x) => jobLine(x, true))}` : ""}
+    ${others.sameCompany.length ? html`<details ${raw(others.similar.length ? "" : "open")}><summary>Also open at ${j.company}</summary>${others.sameCompany.map((x) => jobLine(x, false))}</details>` : ""}
+  </section>`;
+}
 
 export function jobPage(ctx: PageContext, d: JobData): string {
   const j = d.job;
@@ -89,7 +109,9 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     ${d.unwatchedFeed ? html`<p class="muted small">Found through a feed, and you don't watch ${j.company}'s own job board. ${findBoard(j.company)}</p>` : ""}
   </section>
   ${changesPanel(ctx, id, d.changes, d.keptDescription)}
+  ${othersPanel(j, d.others)}
 </div><div>
+  ${openPanel(d.stillOpen)}
   <section class="panel"><h2>Visa</h2>
     <p>${visaBadge(j)}</p>
     ${j.visa.evidence.length ? html`<ul class="quotes">${j.visa.evidence.map((e) => html`<li>“${e}”</li>`)}</ul>` : html`<p class="muted small">The posting does not mention sponsorship, citizenship or clearance.</p>`}

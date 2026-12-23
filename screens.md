@@ -14,11 +14,18 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   week against the weekly goal (`weeklyGoal`, default 10, 0 hides it), the weeks in a row that
   reached it and the best run, the people pages' own week, and what is left to set up.
 - **Jobs:** tabs For you (untriaged), I know someone, Likely sponsors, one per saved search, All open
-  and Not for me; a country and a sort choice; a text filter. The list sits beside a reading pane
+  and Not for me; a country and a sort choice; a filter box that reads plain words, with one-tap filters below. The list sits beside a reading pane
   with the fit in reasons (what counts most first, anything against it always shown), the start of
   the posting, the full posting and the score table; on a phone a job opens its own page. Rows show
   the fit, sponsorship, E-Verify, contacts, "Applied here", office days, deadlines and warnings. Keys:
   `j` / `k` move, `o` opens, `s` saves, `d` passes, `u` undoes, and the place in the list is kept.
+- **Filter box:** reads "ml engineer, remote, over 150k, this week, not senior" as filters and says how
+  it read them. It knows remote and not remote, pay ("over 150k", only jobs that state it in US
+  dollars), "pay stated", age ("today", "last 3 days", "this week"), sponsorship, "fit over 60",
+  entry or mid level, a country, `company:"Name"`, words the title must not have ("not", "no", "-word") and quoted
+  words the posting must contain. Every other word must be in the title, company or place. The
+  one-tap filters (Posted this week, Remote, Pay stated, Signs of sponsorship) write into the box and
+  take their words out again.
 - **Not for me:** asks what put you off, one tap (too senior, wrong kind of work, location, pay, visa,
   this company, just no). The reason is kept on the timeline; one given often enough suggests a
   setting to change. Passed jobs stay in their tab and can be brought back.
@@ -28,12 +35,18 @@ has the Find box and the "Employer calling" button, and follows the system's lig
 - **Paste a job:** a job found anywhere else, from its link and text. It is scored and saved like the
   rest; one already listed (same link, or same role, company and place) is saved, not added twice.
 - **Job page:** a line of stages, then Overview (reasons, posting, facts, visa evidence and H-1B
-  history, pay on file, people you know, other postings of the role), Apply, Interviews, and Notes
+  history, pay on file, people you know, other postings of the role, whether it is still open, similar
+  jobs), Apply, Interviews, and Notes
   and history. **Apply** is four steps: check it, fit your resume, prepare your answers, send it
-  yourself. Without JavaScript the parts follow each other on the page.
+  yourself. **Is it still open?** gathers the signs already stored: when the company's own board last
+  listed it, its age against how long roles there stay up, reposts and the posting's own words.
+  **Similar jobs** names the same work at other companies (two each at most, recent ones first) and
+  the best others at this one. Without JavaScript the parts follow each other on the page.
 - **Applications:** everything under way grouped by stage, closest to an offer first, each with its
   next step (compare an offer, prepare, write a check-in, apply). Below: ended applications, offer
   comparison, references, import and exports. **Update from an email** opens the pasted-email reader.
+- **Compare:** up to four saved or started jobs side by side (fit, pay, place, office, level, visa,
+  people you know, age, still open or not, closing date, for and against), opened from "To apply" once two are saved.
 - **People:** the pages of a separate people folder on this computer (`people.folder` in
   `config.json`), shown inside this app; see [security.md](security.md). Its waiting replies,
   follow-ups and target companies join Today and Companies when the folder offers them, with the

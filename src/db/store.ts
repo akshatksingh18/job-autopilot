@@ -1305,20 +1305,21 @@ export class Store {
   }
 
   /** Open, primary jobs grouped by company, for the Companies page. */
-  companySummaries(): { company: string; open: number; best: number; tracked: number; sponsor: SponsorHistory["years"][number] | null; sponsorName: string | null }[] {
+  companySummaries(now = Date.now()): { company: string; open: number; fresh: number; best: number; tracked: number; sponsor: SponsorHistory["years"][number] | null; sponsorName: string | null }[] {
     const rows = this.db
       .prepare(
-        `select j.company, count(*) as open, max(coalesce(j.score, 0)) as best, sum(case when a.stage is not null and a.stage != 'dismissed' then 1 else 0 end) as tracked,
+        `select j.company, count(*) as open, sum(case when j.posted_at >= ? then 1 else 0 end) as fresh, max(coalesce(j.score, 0)) as best, sum(case when a.stage is not null and a.stage != 'dismissed' then 1 else 0 end) as tracked,
            (select score_detail from jobs j2 where j2.company = j.company and j2.score_detail is not null and j2.closed_at is null limit 1) as detail
          from jobs j left join applications a on a.job_id = j.id
          where j.closed_at is null and j.duplicate_of is null and j.source != 'import' group by j.company order by best desc`,
       )
-      .all() as Row[];
+      .all(new Date(now - 7 * 86_400_000).toISOString()) as Row[];
     return rows.map((r) => {
       const sp = parseJson<ScoreResult | null>(r.detail, null)?.sponsor;
       return {
         company: String(r.company),
         open: Number(r.open),
+        fresh: Number(r.fresh ?? 0),
         best: Number(r.best),
         tracked: Number(r.tracked ?? 0),
         sponsor: sp ? { year: sp.year, initial: sp.initial, continuing: sp.continuing, denials: 0 } : null,

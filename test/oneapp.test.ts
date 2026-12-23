@@ -85,6 +85,8 @@ test("locations are filed by country, without mistaking US places for others", (
   assert.deepEqual(countriesOf("Paris, TX"), ["United States"]);
   assert.deepEqual(countriesOf("Toronto, CA"), ["Canada"]);
   assert.deepEqual(countriesOf("New York or London, United Kingdom"), ["United States", "United Kingdom"]);
+  assert.deepEqual(countriesOf("London; New York; Toronto"), ["United States", "United Kingdom", "Canada"]);
+  assert.deepEqual(countriesOf("Remote - US; Paris, TX"), ["United States"]);
   assert.deepEqual(countriesOf(""), []);
   assert.deepEqual(countryCounts([{ locationText: "Dublin" }, { locationText: "Galway" }, { locationText: "Tokyo" }]), [{ name: "Ireland", count: 2 }, { name: "Japan", count: 1 }]);
   assert.match(visaRoute("Germany")!.text, /Blue Card/);

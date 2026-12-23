@@ -1,5 +1,6 @@
 // Jobs: the list with a reading pane beside it, and that pane on its own for the script to swap in.
 
+import type { PlainKey } from "../core/plainsearch.ts";
 import { excerpt } from "../core/excerpt.ts";
 import { fitReasons, fitWord } from "../core/fitwords.ts";
 import type { PassReason, PassTally } from "../core/passreasons.ts";
@@ -27,6 +28,10 @@ export interface JobsData {
   activeSearch: SavedSearch | undefined;
   view: JobsView;
   text: string;
+  /** What the filter box was understood to ask for, in words; empty for plain words only. */
+  read: string[];
+  /** One-tap filters: each writes its words into the filter box, or takes them out again. */
+  quick: { label: string; key: PlainKey; on: boolean; text: string }[];
   sort: InboxSort;
   country: string;
   countries: { name: string; count: number }[];
@@ -127,6 +132,7 @@ export function jobPane(ctx: PageContext, d: PaneData): Raw {
 export function jobsPage(ctx: PageContext, d: JobsData): string {
   const keep: Record<string, string> = { ...(d.sort === "fit" ? {} : { sort: d.sort }), ...(d.country ? { country: d.country } : {}) };
   const link = (params: Record<string, string>) => `/?${new URLSearchParams({ ...params, ...keep })}`;
+  const filtered = (q: string) => `/?${new URLSearchParams({ ...(d.activeSearch ? { search: String(d.activeSearch.id) } : {}), view: d.view, ...(q ? { q } : {}), ...keep })}`;
   const back = `/?${new URLSearchParams({ ...(d.activeSearch ? { search: String(d.activeSearch.id) } : {}), view: d.view, q: d.text, ...keep })}`;
   const tab = (view: JobsView, label: string) => ({ label, href: link({ view }), on: !d.activeSearch && d.view === view, count: d.views[view] });
   const checked = d.lastRefresh ? `checked ${sinceText(d.lastRefresh)}` : "never checked";
@@ -138,10 +144,12 @@ ${tabs([...VIEW_LABELS.map(([v, l]) => tab(v, l)), ...d.searches.filter((s) => s
   ${d.activeSearch ? html`<input type="hidden" name="search" value="${d.activeSearch.id}">` : ""}<input type="hidden" name="view" value="${d.view}">
   <select name="country" data-autosubmit aria-label="Country"><option value="">All countries</option>${d.countries.map((c) => html`<option value="${c.name}" ${raw(c.name === d.country ? "selected" : "")}>${c.name} (${c.count})</option>`)}</select>
   <select name="sort" data-autosubmit aria-label="Sort by">${SORT_LABELS.map(([v, l]) => html`<option value="${v}" ${raw(v === d.sort ? "selected" : "")}>${l}</option>`)}</select>
-  <input type="search" name="q" value="${d.text}" placeholder="Title, company or place" aria-label="Filter">
+  <input type="search" name="q" value="${d.text}" placeholder="Try: remote, over 150k, this week, not senior" aria-label="Filter by title, company, place or plain words">
   <button>Filter</button>
   ${d.newSinceSeen ? html`<button class="ghost" form="seen">Mark all seen</button>` : ""}
 </form>
+<nav class="chips quick" aria-label="Quick filters">${d.quick.map((c) => html`<a class="chip ${c.on ? "on" : ""}" href="${filtered(c.text)}" ${raw(c.on ? 'aria-current="true"' : "")}>${c.label}</a>`)}</nav>
+${d.read.length ? html`<p class="s read-as">Read as: ${d.read.join("; ")}. <a href="${filtered("")}">Clear</a></p>` : ""}
 <form method="post" action="/inbox/seen" id="seen">${csrfField(ctx)}<input type="hidden" name="back" value="${back}"></form>
 ${d.route ? html`<section class="panel"><h2>Working in ${d.route.country}</h2><p>${d.route.text}</p><p class="s"><a href="${d.route.url}" target="_blank" rel="noopener noreferrer">${d.route.source}</a>. Rules change, so read the official page before you plan on it.</p></section>` : ""}
 ${d.view === "dismissed" && d.passed.length ? html`<section class="panel"><h2>What put you off</h2>${d.passed.map((p) => html`<div class="item"><div class="g"><b>${p.reason}</b> <span class="s">${p.count} job${p.count === 1 ? "" : "s"}</span>${p.advice ? html`<div class="s">${p.advice}</div>` : ""}</div>${p.advice ? html`<a class="button small" href="${p.href}">${p.label}</a>` : ""}</div>`)}</section>` : ""}

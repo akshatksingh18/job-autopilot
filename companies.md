@@ -21,7 +21,8 @@ watches. The rest of the feature set is in [features.md](features.md).
   pay for a year; the latest one per reason. Deterministic; nothing is sent anywhere.
 - **Target companies:** first on Companies when the people pages list any: how many of the five steps
   are done for each and the next one. They belong to the people pages and are never stored here.
-- **Companies page:** every company with open jobs, its best score, pipeline count and latest
+- **Companies page:** every company with open jobs, how many were posted in the last week (the list
+  can be ordered by that instead of fit), its best score, pipeline count and latest
   H-1B year; and the busiest tech and professional-services sponsors (NAICS 51 and 54) not yet
   seen in the jobs, each with a "Find board" link into discovery.
 - **Company page:** one employer (name or alias), opened from the Companies list or a job page:

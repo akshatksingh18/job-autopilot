@@ -20,6 +20,10 @@ What the app says about the search as a whole. The rest of the feature set is in
   offers and rejections, each counted in the week it happened (imported records with no date are
   skipped), with up to three plain sentences on last week against the weekly goal and the week
   before. `insights` prints the same.
+- **What jobs that fit you pay:** the lower quarter, middle and upper quarter of the yearly pay stated
+  by open jobs with a fit of 50 or more, by country and currency, never converted, and how many
+  reach the profile's minimum. It uses the middle of each range, counts a role posted in several
+  cities once, and leaves out jobs open in several countries and groups under five.
 - **Unsaid skills:** across the open roles saved, started or untriaged at `alertScore` or above
   (blocked ones left out, one role once), the profile skills that two or more postings name and the
   master resume never states, or states only under another name, with how many roles and linked

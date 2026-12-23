@@ -1231,3 +1231,26 @@ test("the reading pane, Find and the settings pages answer", async () => {
   await post("/settings/backup", { csrf });
   assert.match(await (await fetch(`${base}/settings/backup`)).text(), /keeps no files to back up/);
 });
+
+test("the Jobs filter box reads plain words, and quick filters write into it and out of it", async () => {
+  const page = async (path: string) => (await fetch(`${base}${path}`)).text();
+  const on = await page("/?view=all&q=data%2C+remote");
+  assert.match(on, /Read as: “data” in the title, company or place; remote\./);
+  assert.match(on, /class="chip on" href="\/\?view=all&amp;q=data" aria-current="true">Remote</);
+  assert.doesNotMatch(await page("/?view=all&q=scientist"), /Read as:/);
+  assert.match(await page("/?view=all&q=%3Cscript%3E+remote"), /Read as:/);
+  assert.ok(!(await page("/?view=all&q=%22%3Cscript%3Ex%22")).includes("<script>x"));
+});
+
+test("compare, the company order and the job page's new panels open", async () => {
+  const page = async (path: string) => {
+    const r = await fetch(`${base}${path}`);
+    assert.equal(r.status, 200, path);
+    return r.text();
+  };
+  assert.match(await page("/compare"), /Compare saved jobs/);
+  assert.match(await page("/compare?job=999999&job=x"), /Pick two or more|Save at least two/);
+  assert.match(await page("/companies?sort=new"), /Most new jobs this week first/);
+  assert.match(await page("/insights"), /What jobs that fit you pay/);
+  assert.match(await page("/job/1"), /Is it still open\?/);
+});

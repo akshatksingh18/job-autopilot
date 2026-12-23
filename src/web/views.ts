@@ -50,6 +50,8 @@ import { MAIL_KINDS, type MailCandidate, type MailKind, type MailMatches, type M
 import { SCAM_SIGNS, scamWarnings } from "../core/scam.ts";
 import type { AskedBefore, AskedQuestion } from "../core/debrief.ts";
 import { MAX_STORIES, missingThemes, STORY_BODY_LIMIT, STORY_TITLE_LIMIT, storiesForQuestion, storySkills, THEME_KEYS, THEMES, type JobStories, type Story } from "../core/stories.ts";
+import type { OtherJobs } from "../core/similar.ts";
+import type { StillOpen } from "../core/stillopen.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
 import { dayOf, localDay } from "../core/day.ts";
 import { rangeText, type PayAdvice, type StatedPay } from "../core/salary.ts";
@@ -377,6 +379,8 @@ export interface JobData {
   senderName: string;
   /** The job came from a feed and the employer's own board is not watched. */
   unwatchedFeed: boolean;
+  stillOpen: StillOpen | undefined;
+  others: OtherJobs;
 }
 
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -1672,7 +1676,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
   const v = d.view;
   const body = html`
 <div class="company-lines">
-  <p class="muted">${v.open.length} open role${v.open.length === 1 ? "" : "s"} · ${v.tracked.length} in your pipeline${v.dismissed ? ` · ${v.dismissed} dismissed` : ""} · <a href="/?${new URLSearchParams({ view: "all", q: d.name }).toString()}">See them in Jobs</a></p>
+  <p class="muted">${v.open.length} open role${v.open.length === 1 ? "" : "s"} · ${v.tracked.length} in your pipeline${v.dismissed ? ` · ${v.dismissed} dismissed` : ""} · <a href="/?${new URLSearchParams({ view: "all", q: `company:"${d.name.replaceAll('"', "")}"` }).toString()}">See them in Jobs</a></p>
   ${d.needsSponsorship ? companyCapLine(d.name, v) : ""}
   ${d.watched ? "" : html`<p class="muted small">You don't watch this company's own job board. ${findBoard(d.name)}</p>`}
   ${muteLine(ctx, d.name, d.muted ?? false, `/company?${new URLSearchParams({ name: d.name })}`)}

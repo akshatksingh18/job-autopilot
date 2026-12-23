@@ -98,7 +98,12 @@ td details, li details, details details { border-top: 0; padding: 4px 0; }
 .row.between > * { flex: 0 1 auto; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .chips button { border-radius: 999px; padding: 3px 12px; min-height: 30px; font-size: 13px; }
-.chips button:hover { border-color: var(--accent); }
+.chips button:hover, .chip:hover { border-color: var(--accent); }
+.chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; min-height: 30px; font-size: 13px; color: var(--text2); background: var(--surface); }
+.chip:hover { text-decoration: none; }
+.chip.on { background: var(--asoft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.chips.quick { margin: 0 0 14px; }
+.read-as { margin: 0 0 14px; }
 
 /* Blocks. */
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
@@ -205,6 +210,10 @@ th { color: var(--text2); font-weight: 600; font-size: 13px; }
 table tr:first-child > *, thead tr > * { border-top: 0; }
 thead + tbody tr:first-child > * { border-top: 1px solid var(--line); }
 td:first-child, th:first-child { padding-left: 0; }
+table.compare th[scope=row] { width: 120px; white-space: nowrap; }
+table.compare td, table.compare thead th { min-width: 190px; }
+table.compare ul.plain { margin: 0; padding-left: 16px; }
+.fit-line { display: flex; align-items: center; gap: 10px; }
 table.compact td, table.compact th { padding-top: 6px; padding-bottom: 6px; }
 td.full { width: 100%; }
 tr.dim td { opacity: .6; }
@@ -256,6 +265,8 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line2); border-rad
 .cover .bar i { display: block; height: 100%; }
 
 @media (max-width: 900px) {
+  table.compare th[scope=row] { width: 84px; white-space: normal; }
+  table.compare td, table.compare thead th { min-width: 160px; }
   .cols, .cols.side, .jobs-split { grid-template-columns: minmax(0, 1fr); }
   .menu { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: auto; height: auto; flex-direction: row; justify-content: space-around; border-right: 0; border-top: 1px solid var(--line); padding: 4px; z-index: 15; }
   .menu .brand, .menu .gap, .menu .n { display: none; }

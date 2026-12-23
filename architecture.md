@@ -41,7 +41,11 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/streak.ts` | Weeks in a row at the weekly goal, and the best run. |
 | `core/excerpt.ts` | The start of a posting, cut at a sentence. |
 | `core/passreasons.ts` | The one-tap reasons for passing on a job (kept as the timeline note) and the setting a repeated one suggests. |
-| `core/countries.ts` | Every country a posting's location names, and a common visa route per country with its official page; computed per request. |
+| `core/plainsearch.ts` | The Jobs filter box: plain words read as filters by rules, what was understood in words, and taking one filter out again; runs in memory over the open list, nothing stored. |
+| `core/similar.ts` | Similar open jobs elsewhere (weighted title words, level, place, recency) and the best others at the same company; computed per job page. |
+| `core/stillopen.ts` | Whether a posting still looks open, from its last sighting, age, the company's posting pattern, reposts and `core/opening.ts`; computed per view. |
+| `core/marketpay.ts` | Stated yearly pay of open jobs that fit, by country and currency, with a minimum sample; computed per view of Progress. |
+| `core/countries.ts` | Every country a posting's location names (each place in a list read by itself), and a common visa route per country with its official page; computed per request. |
 | `core/setup.ts` | What is left to set up, in order. |
 | `core/find.ts` | The Find box: jobs, companies, contacts and pages by name. |
 | `core/whattochange.ts` | What the user's own results suggest changing, silent on thin evidence. |
@@ -97,7 +101,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/formquestions.ts` | Questions forms asked without a saved answer: which wordings are kept and which still lack one (matched by the extension's own classifier). |
 | `open.ts` | For `serve --open` (`start.cmd`): whether the app already runs at its address, and opening it in the browser. |
 | `people.ts` | Passes `/people/` through to the people folder's own local server: refuses other sites, finds or starts that server, forwards. |
-| `web/` | HTTP server, escaped HTML templates (`html.ts`), the page shell (`layout.ts`), one file per screen (`today`, `jobs`, `job`, `applications`, `companies`, `progress`, `settings`), the forms and panels they share (`views.ts`) and static CSS/JS. |
+| `web/` | HTTP server, escaped HTML templates (`html.ts`), the page shell (`layout.ts`), one file per screen (`today`, `jobs`, `job`, `applications`, `compare`, `companies`, `progress`, `settings`), the forms and panels they share (`views.ts`) and static CSS/JS. |
 | `extension/` (outside `src/`) | Manifest V3 browser extension: `classify.js` (pure field classifier, also loaded by the tests), `content.js` (button, filling, panel in a closed shadow root), `background.js` (the only part that calls the app), `options.*`. |
 
 ## Decisions

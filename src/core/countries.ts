@@ -39,14 +39,28 @@ const PLACES: [string, string][] = [
   ["Israel", "israel|tel aviv|haifa|jerusalem"],
   ["United Arab Emirates", "united arab emirates|uae|dubai|abu dhabi"],
 ];
+export const COUNTRY_NAMES: readonly string[] = [UNITED_STATES, ...PLACES.map(([name]) => name)];
 const MATCHERS = PLACES.map(([name, words]) => ({ name, re: new RegExp(String.raw`\b(?:${words})\b`, "i") }));
 
 /** State codes that are no country's code too, so "Paris, TX" is certain while "Toronto, CA" is not. */
 const STATE_CODE = /,\s*(?:AK|AZ|CT|DC|FL|HI|IA|KS|MA|MI|MN|MO|MS|NC|ND|NH|NJ|NM|NV|NY|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VA|VT|WA|WI|WV|WY)\b/;
 
+const seen = new Map<string, string[]>();
+
 /** Every country a location names; empty when it names none that is known. */
 export function countriesOf(locationText: string): string[] {
-  const text = locationText.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const known = seen.get(locationText);
+  if (known) return [...known];
+  // Each place in a list is read by itself, so "London; New York" is in both countries.
+  const all = new Set(locationText.split(/[;|]|\s+or\s+|\s\/\s/).flatMap(placeCountries));
+  const found = COUNTRY_NAMES.filter((c) => all.has(c));
+  if (seen.size > 20_000) seen.clear();
+  seen.set(locationText, found);
+  return [...found];
+}
+
+function placeCountries(place: string): string[] {
+  const text = place.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   // "New Mexico" and "Paris, TX" are in the United States.
   const us = STATE_CODE.test(text) || (inferCountry(text) === "US" && !/\b(?:anywhere|worldwide|global|globally|any location|international)\b/i.test(text));
   const named = MATCHERS.filter((m) => m.re.test(text.replace(/\bnew mexico\b/gi, ""))).map((m) => m.name);

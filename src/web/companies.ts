@@ -10,7 +10,7 @@ import { capBadge, companyLink, findBoard } from "./views.ts";
 
 export interface CompaniesData {
   needsSponsorship: boolean;
-  companies: { company: string; open: number; best: number; tracked: number; sponsor: { year: number; initial: number; continuing: number } | null; sponsorName: string | null }[];
+  companies: { company: string; open: number; fresh: number; best: number; tracked: number; sponsor: { year: number; initial: number; continuing: number } | null; sponsorName: string | null }[];
   leaders: SponsorLeader[];
   h1bLoaded: boolean;
   knows: (company: string) => number;
@@ -19,6 +19,8 @@ export interface CompaniesData {
   watchIgnored: number;
   /** Companies being worked on through people, when the people pages are connected. */
   targets?: PeopleTarget[] | undefined;
+  /** Busiest this week first, rather than best fit. */
+  byFresh?: boolean | undefined;
 }
 
 const SHOWN = 400;
@@ -40,10 +42,10 @@ function watchPanel(ctx: PageContext, watch: WatchSuggestion[], ignored: number)
 }
 
 function hiringTable(d: CompaniesData, rows: CompaniesData["companies"], mark: boolean): Raw {
-  return html`<div class="scroll"><table class="list"><thead><tr><th>Company</th><th>Open jobs</th><th>Best fit</th><th>H-1B, latest year</th><th>You</th></tr></thead>
+  return html`<div class="scroll"><table class="list"><thead><tr><th>Company</th><th>Open jobs</th><th>New this week</th><th>Best fit</th><th>H-1B, latest year</th><th>You</th></tr></thead>
   ${rows.slice(0, SHOWN).map((c) => {
     const known = d.knows(c.company);
-    return html`<tr><td>${companyLink(c.company)}${mark ? capBadge(alone(c.company)) : ""}</td><td>${c.open}</td><td>${c.best}</td>
+    return html`<tr><td>${companyLink(c.company)}${mark ? capBadge(alone(c.company)) : ""}</td><td>${c.open}</td><td>${c.fresh || html`<span class="muted">0</span>`}</td><td>${c.best}</td>
       <td>${c.sponsor ? html`<span title="${c.sponsorName ?? ""}">FY${c.sponsor.year}: ${c.sponsor.initial} new · ${c.sponsor.continuing} cont.</span>` : html`<span class="muted">${d.h1bLoaded ? "No record found" : "Not loaded"}</span>`}</td>
       <td>${[known ? `You know ${known}` : "", c.tracked ? `${c.tracked} in Applications` : ""].filter(Boolean).join(", ")}</td></tr>`;
   })}</table></div>${rows.length > SHOWN ? html`<p class="muted small">The first ${SHOWN} of ${rows.length}. Use Find for the others.</p>` : ""}`;
@@ -60,7 +62,7 @@ ${d.targets?.length
     : ""}
 <div class="part" id="hiring">
   ${watchPanel(ctx, d.watch, d.watchIgnored)}
-  <section class="panel"><h2>Companies with open jobs <span class="count">${d.companies.length}</span></h2>${d.companies.length ? hiringTable(d, d.companies, d.needsSponsorship) : html`<p class="muted">None yet. <a href="/sources">Add a job source</a> first.</p>`}</section>
+  <section class="panel" id="hiring-list"><h2>Companies with open jobs <span class="count">${d.companies.length}</span></h2>${d.companies.length ? html`<p class="s">${d.byFresh ? html`Most new jobs this week first. <a href="/companies#hiring-list">Best fit first</a>` : html`Best fit first. <a href="/companies?sort=new#hiring-list">Most new jobs this week first</a>`}</p>` : ""}${d.companies.length ? hiringTable(d, d.companies, d.needsSponsorship) : html`<p class="muted">None yet. <a href="/sources">Add a job source</a> first.</p>`}</section>
 </div>
 <div class="part" id="sponsors"><section class="panel">
   <h2>Frequent sponsors you don't follow</h2>

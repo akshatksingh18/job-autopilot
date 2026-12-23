@@ -3,6 +3,7 @@
 import type { Insights, Segment } from "../core/insights.ts";
 import type { AskedQuestion } from "../core/debrief.ts";
 import type { Wording } from "../core/keywords.ts";
+import { PAY_FIT, PAY_SAMPLE, type marketPay } from "../core/marketpay.ts";
 import type { Endings } from "../core/outcomes.ts";
 import type { Review } from "../core/review.ts";
 import type { SkillGaps } from "../core/skillgaps.ts";
@@ -29,6 +30,19 @@ export interface ProgressData {
   streak: Streak;
   /** Applications in each of the last weeks, oldest first. */
   weeks: number[];
+  pay: ReturnType<typeof marketPay>;
+  minSalary: number | null | undefined;
+}
+
+function payPanel(p: ProgressData): Raw {
+  const money = (n: number, currency: string) => `${currency === "USD" ? "$" : `${currency} `}${n.toLocaleString("en-US")}`;
+  const reach = p.pay.rows.some((r) => r.reach !== null);
+  return html`<p class="s">${p.pay.stated} of the ${p.pay.fitting} open jobs with a fit of ${PAY_FIT} or more state their pay. Figures are the middle of each stated range, per year.</p>
+  ${p.pay.rows.length
+    ? html`<div class="scroll"><table class="list compact"><thead><tr><th>Country</th><th>Jobs</th><th>Lower quarter</th><th>Middle</th><th>Upper quarter</th>${reach ? html`<th>Reach your minimum</th>` : ""}</tr></thead>
+    ${p.pay.rows.map((r) => html`<tr><td>${r.country}</td><td>${r.count}</td><td>${money(r.low, r.currency)}</td><td><b>${money(r.middle, r.currency)}</b></td><td>${money(r.high, r.currency)}</td>${reach ? html`<td>${r.reach === null ? "–" : `${r.reach} of ${r.count}`}</td>` : ""}</tr>`)}</table></div>
+    <p class="muted small">One role posted in several cities counts once. Countries with fewer than ${PAY_SAMPLE} such jobs are left out, and so are jobs open in several countries. Ranges cover every level the job allows, so an offer can sit well off the middle.${p.minSalary ? ` Your minimum is ${money(p.minSalary, "USD")}.` : ""}</p>`
+    : html`<p class="muted">Too few to say anything yet.</p>`}`;
 }
 
 const fold = (title: string, body: Raw | string, open = false): Raw | string => (body ? html`<details class="panel fold" ${open ? "open" : ""}><summary>${title}</summary>${body}</details>` : "");
@@ -66,6 +80,7 @@ export function progressPage(ctx: PageContext, p: ProgressData): string {
 ${fold("Week by week", reviewPanel(p.review))}
 ${fold("By fit, sponsorship, source and timing", html`<div class="cols">${segmentTable("By score band", d.byScore)}${segmentTable("By sponsorship signal", d.bySponsorship)}${segmentTable("By source", d.bySource)}${table("By how soon you applied after posting", d.byTiming)}${table("By resume version", d.byResumeVersion)}
   <section class="panel"><h2>Every week</h2><table class="list compact">${d.weekly.map((w) => html`<tr><td class="nowrap">${w.week}</td><td class="full"><span class="bar wide"><span style="width:${Math.round((w.count / maxWeek) * 100)}%"></span></span></td><td>${w.count}</td></tr>`)}</table></section></div>`)}
+${fold("What jobs that fit you pay", payPanel(p))}
 ${fold("Why applications ended", endingsPanel(p.ended))}
 ${fold("Skills to add or say", html`${gapsPanel(p.gaps)}${wordingPanel(p.wording)}`)}
 ${fold("What each board and feed has led to", yieldPanel(p.yields.rows, p.yields.alertScore))}

@@ -52,7 +52,7 @@ import { askedBefore, parseQuestions, questionBank } from "../core/debrief.ts";
 import { MAX_STORIES, storiesForJob, storiesText, storyInput, type Story } from "../core/stories.ts";
 import { endings, isRejectionReason, readRejection } from "../core/outcomes.ts";
 import { aliasFor } from "../db/store.ts";
-import { companyKeys, companyView } from "../core/company.ts";
+import { companyKeys, companyView, postingPattern } from "../core/company.ts";
 import { cleanQuestions, askedBy, openQuestions, pageKey, SHOWN_LIMIT } from "../core/formquestions.ts";
 import { parseOffer, stageAfterOffer, type OfferRow, counterPlan, offerInput } from "../core/offers.ts";
 import { parseStatedPay, payAdvice, rangeText } from "../core/salary.ts";
@@ -92,12 +92,25 @@ import { canFollowUp, followUpDraft } from "../core/cadence.ts";
 import { applicationsPage, needYou, type AppRow } from "./applications.ts";
 import { companiesPage } from "./companies.ts";
 import { progressPage } from "./progress.ts";
+import { comparePage, COMPARE_MOST } from "./compare.ts";
+import { marketPay } from "../core/marketpay.ts";
+import { plainMatcher, readPlain, withoutFilter, type PlainKey } from "../core/plainsearch.ts";
+import { otherJobs } from "../core/similar.ts";
+import { stillOpen } from "../core/stillopen.ts";
 import { findAnything } from "../core/find.ts";
 
 /** How far back the weekly goal streak looks. */
 const STREAK_WEEKS = 52;
 /** Bars on Progress. */
 const WEEKS_SHOWN = 12;
+
+/** The one-tap filters on Jobs, each the words it writes into the filter box. */
+const QUICK: { key: PlainKey; label: string; words: string }[] = [
+  { key: "age", label: "Posted this week", words: "this week" },
+  { key: "remote", label: "Remote", words: "remote" },
+  { key: "payStated", label: "Pay stated", words: "pay stated" },
+  { key: "sponsor", label: "Signs of sponsorship", words: "sponsors visas" },
+];
 
 export interface AppState {
   store: Store;
@@ -617,8 +630,9 @@ export function createApp(state: AppState): App {
         const open = state.store.listJobs({});
         const passed = state.store.listJobs({ includeInactive: true, stages: ["dismissed"] });
         const pool = view === "dismissed" ? passed : open;
-        const found = text.trim() ? new Set(state.store.listJobs({ ...(view === "dismissed" ? { includeInactive: true, stages: ["dismissed" as const] } : {}), text }).map((j) => j.id)) : undefined;
-        const matching = pool.filter((j) => inView(view)(j) && (!found || found.has(j.id)) && matches(j, spec));
+        const asks = readPlain(text);
+        const fits = text.trim() ? plainMatcher(asks) : undefined;
+        const matching = pool.filter((j) => inView(view)(j) && (!fits || fits(j)) && matches(j, spec));
         // Jobs the user passed on stay reachable even after their company was hidden.
         const listed = view === "dismissed" ? matching : withoutMuted(matching, state.config);
         const jobs = country ? listed.filter((j) => countriesOf(j.locationText).includes(country)) : listed;
@@ -644,6 +658,11 @@ export function createApp(state: AppState): App {
             activeSearch,
             view,
             text,
+            read: asks.read,
+            quick: QUICK.filter((c) => c.key !== "sponsor" || state.profile.needsSponsorship).map((c) => {
+              const on = asks.taken.some((t) => t.key === c.key);
+              return { ...c, on, text: on ? withoutFilter(text, c.key) : [text.trim(), c.words].filter(Boolean).join(", ") };
+            }),
             duplicates: state.store.counts().duplicates,
             lastRefresh: state.store.lastRun("")?.startedAt,
             seenAt,
@@ -730,6 +749,8 @@ export function createApp(state: AppState): App {
             referees: refereeStates(state.store.referees(), state.store.refereeUses()),
             formAsked: askedBy(openQuestions(state.store.formQuestions(), state.store.answerBank()), [job, ...state.store.relatedJobs(job)]),
             senderName: senderName(),
+            stillOpen: stillOpen(job, job.source === "import" ? undefined : postingPattern(state.store.employerJobs(companyKeys(job.company, undefined)).map((r) => r.job), state.store.listingSince())),
+            others: otherJobs(job, withoutMuted(state.store.listJobs({}), state.config)),
             unwatchedFeed: FEED_SOURCES.includes(job.source) && !watchChecker(watchedNames(), state.config.employerAliases)(job.company),
           }),
         );
@@ -1492,6 +1513,19 @@ export function createApp(state: AppState): App {
     },
     {
       method: "GET",
+      re: /^\/compare$/,
+      fn: ({ res, url }) => {
+        const choices = state.store
+          .listJobs({ includeInactive: true, stages: ["saved", "applying"] })
+          .filter((j) => !j.closedAt);
+        const asked = new Set(url.searchParams.getAll("job").map(Number));
+        const picked = choices.filter((j) => asked.has(j.id));
+        const chosen = (asked.size ? picked : choices).slice(0, COMPARE_MOST);
+        send(res, 200, comparePage(page("pipeline"), { choices, chosen, needsSponsorship: state.profile.needsSponsorship, knows: knowsFn() }));
+      },
+    },
+    {
+      method: "GET",
       re: /^\/searches$/,
       fn: ({ res, url }) => {
         const all = state.store.listJobs({ stages: ["new"] });
@@ -1675,6 +1709,8 @@ export function createApp(state: AppState): App {
             goal,
             streak: goalStreak(weeks, goal),
             weeks: weeks.slice(0, WEEKS_SHOWN).reverse(),
+            pay: marketPay(withoutMuted(state.store.listJobs({}), state.config), state.profile.minSalary),
+            minSalary: state.profile.minSalary,
           }),
         );
       },
@@ -1740,14 +1776,16 @@ export function createApp(state: AppState): App {
     {
       method: "GET",
       re: /^\/companies$/,
-      fn: async ({ res }) => {
+      fn: async ({ res, url }) => {
         await askPeople();
         const companies = state.store.companySummaries();
+        const byFresh = url.searchParams.get("sort") === "new";
+        if (byFresh) companies.sort((a, b) => b.fresh - a.fresh || b.best - a.best);
         const h1bLoaded = state.store.h1bLoaded();
         const seen = companies.map((c) => employerKey(c.company)).filter((k) => k.length >= 3);
         const watched = (key: string) => seen.some((k) => key === k || key.startsWith(`${k} `));
         const leaders = h1bLoaded ? state.store.topSponsors({ naicsPrefixes: ["51", "54"], limit: 120 }).filter((l) => !watched(l.key)).slice(0, 40) : [];
-        send(res, 200, companiesPage(page("companies"), { companies, needsSponsorship: state.profile.needsSponsorship, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: toWatch().slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length, targets: peopleNow?.value.targets }));
+        send(res, 200, companiesPage(page("companies"), { companies, needsSponsorship: state.profile.needsSponsorship, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: toWatch().slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length, targets: peopleNow?.value.targets, byFresh }));
       },
     },
     {

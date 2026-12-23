@@ -89,7 +89,7 @@ export function applicationsPage(ctx: PageContext, d: ApplicationsData): string 
   const body = html`${closeoutPanel(ctx, d.closing, d.senderName)}
 ${GROUPS.map((g) => {
   const rows = d.rows.filter((r) => g.stages.includes(r.job.stage!));
-  return rows.length ? html`<section class="panel"><h2>${g.title} <span class="count">${rows.length}</span></h2>${rows.map(row)}</section>` : "";
+  return rows.length ? html`<section class="panel"><h2>${g.title} <span class="count">${rows.length}</span></h2>${rows.map(row)}${g.stages.includes("saved") && rows.filter((r) => !r.job.closedAt).length > 1 ? html`<div class="acts"><a class="button" href="/compare">Compare them side by side</a></div>` : ""}</section>` : "";
 })}
 ${live.length ? "" : html`<section class="panel"><h2>Nothing under way</h2><p>Save a job and it shows up here under To apply.</p><div class="acts"><a class="button primary" href="/">Look at jobs</a></div></section>`}
 ${decisionPanel(ctx, d.decision, d.contacts, d.senderName)}
