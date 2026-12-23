@@ -299,6 +299,23 @@ test("LCA pay panel and notification settings", async () => {
   const companies = await (await fetch(`${base}/companies`)).text();
   assert.match(companies, /files for 2 new/);
   assert.match(companies, /Sponsoring roles like yours[\s\S]*Quillwork Inc[\s\S]*Find board/);
+  assert.match(companies, /Job boards you could follow[\s\S]*Look up all of them/);
+
+  // The search runs behind the page; its finds are followed, or turned down, by the user.
+  const find = { ats: "ashby", jobs: 3, fits: 1, bestTitle: "Data Scientist", bestScore: 71, proof: "place" } as const;
+  store.saveBoardFind({ key: "quillwork", name: "Quillwork Inc", hires: 1, board: { ...find, token: "quillwork", company: "Quillwork" } });
+  store.saveBoardFind({ key: "initech", name: "Initech LLC", hires: 1, board: { ...find, token: "initech", company: "Initech", proof: "name" } });
+  const finds = await (await fetch(`${base}/companies`)).text();
+  assert.match(finds, /value="quillwork" checked> <strong>Quillwork/);
+  assert.match(finds, /value="initech" > <strong>Initech/);
+  assert.match(finds, /1 of 3 open jobs likely fit, best: Data Scientist \(71\)/);
+  assert.equal((await post("/companies/boards", { follow: "quillwork" }, { origin: base })).status, 403);
+  assert.equal((await post("/companies/boards", { csrf, refuse: "initech" }, { origin: base })).status, 303);
+  assert.equal((await post("/companies/boards", { csrf, follow: "quillwork" }, { origin: base })).status, 303);
+  const after = await (await fetch(`${base}/companies`)).text();
+  assert.match(after, /Following 1 more company\./);
+  assert.doesNotMatch(after, /name="follow"/);
+  assert.match(await (await fetch(`${base}/sources`)).text(), /ashby:quillwork/);
 
   assert.equal((await post("/notify", { csrf, enabled: "on" }, { origin: base })).status, 303);
   assert.match(await (await fetch(`${base}/sources`)).text(), /Notifications are on/);

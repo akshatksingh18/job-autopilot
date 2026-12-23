@@ -44,6 +44,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/opening.ts` | Whether a posting is closed, a talent pool or evergreen, from its title and sentences, precision first; computed on each view and score, nothing stored. |
 | `core/asks.ts` | What a posting asks applicants to send (cover letter, samples, transcript, wording and its short token, email address), precision first with the sentence, and the wording it aims at AI software; computed on each view, nothing stored. |
 | `core/sourceyield.ts` | What each watched board and enabled feed has led to (jobs seen, matches, tracked, replies) and when to question one; computed on each view of Progress, nothing stored. |
+| `core/boardmatch.ts` | Names to try for an employer's board, and what proves a board that answered is theirs. |
 | `core/watch.ts` | Employers with no watched board that are worth watching (pipeline, contacts, strong feed matches), the watched-name matching and the ranking; only turned-down employers are stored (meta `watch_ignored`). |
 | `core/review.ts` | Last four calendar weeks side by side (applied, first answers, interviews, offers, rejections) and a short reading against the weekly goal; computed on each view of Progress and by `insights`, nothing stored. |
 | `core/skillgaps.ts` | Skills that stored requirement reads keep asking for and the profile and resume do not show, computed on each view of Progress. |
@@ -75,6 +76,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/filings.ts` | What an employer's filings say about sponsorship: per year, main titles and states, whether it mostly places staff, their wording, and whether a newer quarter is due. |
 | `core/legalnames.ts` | The legal names well-known brands file under, checked by hand against the files; a listed brand is never matched any other way. |
 | `core/pay.ts` | Pay benchmark for a job from an employer's LCA groups. |
+| `boardfinder.ts` | Looking up many employers' boards in one go: who to ask, how their jobs would score, saving finds and following them; shared by the CLI and web UI. |
 | `employers.ts` | Downloading and importing H-1B files, downloading the UK register and the Irish permits, and downloading or importing LCA workbooks, shared by the CLI and web UI. |
 | `notify.ts` | Desktop notifications per platform, with text passed as data. |
 | `core/history.ts` | Other applications at the same employer (read by `Store.companyApplications`, matched like contacts) and the focus, reapply and rejection-reason cautions with their thresholds. |

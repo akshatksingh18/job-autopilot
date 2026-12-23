@@ -28,13 +28,14 @@ import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, FEED_NAMES, LEVELS, STAGES } fro
 import { DEFAULT_SPEC, inboxSort, matches, blockedLast, sortJobs } from "../core/search.ts";
 import { splitList } from "../core/text.ts";
 import { suggestExclusions } from "../core/tuning.ts";
-import { FEED_SOURCES, watchChecker, watchSuggestions, WATCH_LIMIT } from "../core/watch.ts";
-import { muteChecker, mutedKeys, setMuted, withoutMuted } from "../core/muted.ts";
+import { FEED_SOURCES, watchChecker, WATCH_LIMIT } from "../core/watch.ts";
+import { muteChecker, setMuted, withoutMuted } from "../core/muted.ts";
 import { skillGaps } from "../core/skillgaps.ts";
 import { boardProblem, type BoardProblem } from "../core/boardhealth.ts";
 import type { Store, TopFiler } from "../db/store.ts";
 import { REFRESH_RUNNING, REFRESH_STATE, refresh, type RefreshSummary } from "../refresh.ts";
-import { discoverBoards, listingKey, validToken, type DiscoveredBoard } from "../sources/ats.ts";
+import { boardsWanted, FIND_LIMIT, findBoards, followedNames, followFind, openFinds, turnedDown, unfollowedFilers, withClues, worthFollowing } from "../boardfinder.ts";
+import { discoverBoards, listingKey, refusedText, validToken } from "../sources/ats.ts";
 import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "../core/history.ts";
 import { parseSaid } from "../core/recruiter.ts";
@@ -83,6 +84,7 @@ import {
   profilePage,
   searchesPage,
   sourcesPage,
+  type SourcesData,
   type SponsorRecord,
 } from "./views.ts";
 import { inIreland } from "./postingextras.ts";
@@ -211,6 +213,8 @@ function backFrom(form: URLSearchParams, fallback: string): string {
 }
 
 /** The boards and feeds a refresh currently fetches. */
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
 export function watchedSources(config: Config): WatchedSource[] {
   return [
     ...config.boards.map((b) => ({ key: listingKey(b), name: b.company ?? b.token })),
@@ -530,22 +534,9 @@ export function createApp(state: AppState): App {
       startBy: state.profile.startBy,
     });
   };
-  /** Names that count as watched: each board's company (or token) and the companies its jobs name. */
-  const watchedNames = (): string[] => [
-    ...state.config.boards.map((b) => b.company ?? b.token),
-    ...state.store.companiesFrom(state.config.boards.map((b) => listingKey(b))),
-  ];
-  const watchIgnored = (): string[] => splitList(state.store.meta("watch_ignored") ?? "");
-  const toWatch = () =>
-    watchSuggestions({
-      watched: watchedNames(),
-      tracked: state.store.listJobs({ includeInactive: true, stages: STAGES.filter((s) => s !== "dismissed") }).map((j) => ({ company: j.company, stage: j.stage as Stage })),
-      contacts: state.store.contactEmployers(),
-      feedJobs: state.store.listJobs({ stages: ["new"] }).filter((j) => FEED_SOURCES.includes(j.source)).map((j) => ({ company: j.company, score: j.score?.total ?? 0 })),
-      aliases: state.config.employerAliases,
-      alertScore: state.config.alertScore,
-      ignored: new Set([...watchIgnored(), ...mutedKeys(state.config)]),
-    });
+  const watchedNames = (): string[] => followedNames(state.store, state.config);
+  const watchIgnored = (): string[] => turnedDown(state.store);
+  const toWatch = () => worthFollowing(state.store, state.config);
   const rescore = (ids?: number[]) => state.store.rescoreAll(state.profile, { employerAliases: state.config.employerAliases, resume: resumeText(), ids });
   // Scoring rules changed since the last run: stored scores would otherwise wait for a refresh.
   if (state.store.scoresOutdated) rescore();
@@ -606,16 +597,12 @@ export function createApp(state: AppState): App {
   /** Employers filing visas for the user's titles that none of these companies is. Reads a whole year, so it is kept until titles, companies or filings change. */
   let filersKept: { key: string; value: TopFiler[] } | undefined;
   const filersFor = (companies: string[]): TopFiler[] => {
-    const aliases = state.config.employerAliases;
-    const key = JSON.stringify([state.profile.targetTitles, companies.length, aliases, state.store.lcaQuarters(), state.store.lcaSummary()]);
-    if (filersKept?.key !== key) {
-      const seen = new Set(companies.map((c) => state.store.filingKey(c, aliases)));
-      const names = companies.map((c) => employerKey(c)).filter((k) => k.length >= 3);
-      const known = (k: string) => seen.has(k) || names.some((c) => k === c || k.startsWith(`${c} `));
-      filersKept = { key, value: state.store.topFilers(state.profile.targetTitles, 200).filter((f) => !known(f.key)).slice(0, 40) };
-    }
+    const key = JSON.stringify([state.profile.targetTitles, companies.length, state.config.employerAliases, state.store.lcaQuarters(), state.store.lcaSummary()]);
+    if (filersKept?.key !== key) filersKept = { key, value: unfollowedFilers(state.store, state.config, state.profile, companies) };
     return filersKept.value;
   };
+  /** How far a search for many boards has come. */
+  let looking: { done: number; of: number; found: number } | undefined;
 
   const payFor = (job: JobRecord) => (state.store.lcaLoaded() ? (payBenchmark(job, state.store.lcaGroups(job.company, state.config.employerAliases)) ?? null) : undefined);
 
@@ -1784,8 +1771,8 @@ export function createApp(state: AppState): App {
         });
         const feedRuns = FEED_KINDS.map((kind) => ({ kind, name: FEED_NAMES[kind], hours: FEED_MIN_INTERVAL_HOURS[kind], enabled: !!state.config.feeds[kind]?.enabled, last: state.store.lastRun(kind) }));
         const q = (url.searchParams.get("discover") ?? "").trim().slice(0, 80);
-        let discovered: { query: string; results: DiscoveredBoard[] } | undefined;
-        if (q) discovered = { query: q, results: await discoverBoards(q, { userAgent: state.config.fetch.userAgent }) };
+        let discovered: SourcesData["discovered"];
+        if (q) discovered = { query: q, ...(await discoverBoards(q, { userAgent: state.config.fetch.userAgent })) };
         const h1b = { years: state.store.h1bYears(), files: listH1bFiles(), busy: h1bBusy };
         const quarters = state.store.lcaQuarters();
         const lca = { years: state.store.lcaSummary().map((y) => ({ ...y, quarters: quarters[y.year] ?? [] })), files: listLcaFiles(), newer: newerQuarterLikely(quarters) };
@@ -1966,7 +1953,55 @@ export function createApp(state: AppState): App {
         const watched = (key: string) => seen.some((k) => key === k || key.startsWith(`${k} `));
         const leaders = h1bLoaded ? state.store.topSponsors({ naicsPrefixes: ["51", "54"], limit: 120 }).filter((l) => !watched(l.key)).slice(0, 40) : [];
         const filers = state.store.lcaLoaded() ? filersFor(companies.map((c) => c.company)) : undefined;
-        send(res, 200, companiesPage(page("companies"), { filers, companies, needsSponsorship: state.profile.needsSponsorship, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: toWatch().slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length, targets: peopleNow?.value.targets, byFresh }));
+        const suggested = toWatch();
+        const finds = state.store.boardFinds();
+        const boards = { found: openFinds(finds, state.config), none: new Set(finds.filter((f) => !f.board).map((f) => f.key)), waiting: boardsWanted(state.store, state.config, suggested, filers ?? []).length, looking };
+        send(res, 200, companiesPage(page("companies"), { filers: filers?.slice(0, 40), boards, companies, needsSponsorship: state.profile.needsSponsorship, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: suggested.slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length, targets: peopleNow?.value.targets, byFresh }));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/companies\/boards\/find$/,
+      fn: ({ res }) => {
+        if (!looking) {
+          const filers = state.store.lcaLoaded() ? filersFor(state.store.companySummaries().map((c) => c.company)) : [];
+          const next = boardsWanted(state.store, state.config, toWatch(), filers).slice(0, FIND_LIMIT);
+          const now = (looking = { done: 0, of: next.length, found: 0 });
+          void findBoards(state.store, state.config, state.profile, withClues(state.store, state.config, next), {
+            onStep: (done, f) => {
+              now.done = done;
+              if (f.board) now.found++;
+            },
+          })
+            .then(
+              (r) => void (flash = [`Looked up ${plural(r.asked, "employer")} and found ${plural(r.found, "job board")}.`, refusedText(r.refused)].filter(Boolean).join(" ")),
+              (err: Error) => void (flash = `The search for job boards stopped: ${err.message}`),
+            )
+            .finally(() => void (looking = undefined));
+        }
+        redirect(res, "/companies#sponsors");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/companies\/boards$/,
+      fn: ({ res, form }) => {
+        const refuse = form.get("refuse");
+        const found = openFinds(state.store.boardFinds(), state.config);
+        if (refuse) {
+          const f = found.find((x) => x.key === refuse);
+          if (f) state.store.refuseBoardFind(f.key);
+          if (f) flash = `${f.board.company} won't be offered for ${f.name} again.`;
+        } else {
+          const keys = new Set(form.getAll("follow"));
+          const picked = found.filter((f) => keys.has(f.key));
+          for (const f of picked) followFind(state.store, state.config, f);
+          if (picked.length) {
+            persistConfig();
+            flash = `Following ${plural(picked.length, "more company", "more companies")}. Their jobs come in with the next check, or press Refresh now.`;
+          } else flash = "Tick at least one board to follow it.";
+        }
+        redirect(res, "/companies#sponsors");
       },
     },
     {

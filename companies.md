@@ -29,6 +29,17 @@ watches. The rest of the feature set is in [features.md](features.md).
   bring someone in for one of the user's target titles and that no job comes from, those that mostly
   place staff elsewhere last; and the busiest tech and professional-services sponsors (NAICS 51 and 54) not yet
   seen in the jobs, each with a "Find board" link into discovery.
+- **Job boards you could follow (Companies, H-1B sponsors):** one click looks up to 120 employers at a
+  time on Greenhouse, Lever, Ashby and SmartRecruiters: first those worth following below (people
+  known there is no reason here, so contacts' employers are never sent), then those filing most for
+  the user's titles, staffing firms aside. It runs behind the page and tries the full name and its
+  first word. A board counts as theirs when it or its postings carry the full name, when it lists a
+  job already seen from them, or when it hires in a state they file visas for; a match by name alone
+  is shown only when it has a likely fit, and starts unticked. Each find says how many of its jobs
+  are a likely fit (scored by the same rules, before anything is stored) and the best one. The user
+  follows the ticked ones together, or says "Not them", which is remembered. A board that calls
+  itself something shorter than the filing is tied to it with an employer alias. Employers are looked
+  up again after 60 days. `find-boards` does the lookup from the command line; it follows nothing.
 - **Company page:** one employer (name or alias), opened from the Companies list or a job page:
   open roles by fit, your tracked applications there (closed and imported ones too) with the focus
   and reapply cautions, interviews, people you know, visa filings and H-1B history, the UK register when it has UK openings, Irish permits when it has Irish ones, how it says it is funded, whether its board is watched,

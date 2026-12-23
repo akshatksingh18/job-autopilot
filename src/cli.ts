@@ -12,7 +12,9 @@ import { VISA_LABELS } from "./core/visa.ts";
 import { DEFAULT_SPEC, matches } from "./core/search.ts";
 import { Store } from "./db/store.ts";
 import { refresh, seedSearches } from "./refresh.ts";
-import { discoverBoards, listingKey, validToken } from "./sources/ats.ts";
+import { boardsWanted, FIND_LIMIT, findBoards, unfollowedFilers, withClues, worthFollowing } from "./boardfinder.ts";
+import { PROOF_TEXT } from "./core/boardmatch.ts";
+import { discoverBoards, listingKey, refusedText, validToken } from "./sources/ats.ts";
 import { computeInsights } from "./core/insights.ts";
 import { buildReview } from "./core/review.ts";
 import { sourceYields } from "./core/sourceyield.ts";
@@ -41,6 +43,9 @@ Commands
         [--refresh hours]      server.refreshHours, or --refresh, when above 0);
         [--open]               --open also opens it in the browser
   discover <company>           Look for the company's board on every supported ATS
+  find-boards [--limit n]      Look for the boards of employers worth following and of those
+                               filing visas for your titles (default: 120 at a time);
+                               the finds wait on the Companies page for you to follow
   add-board <ats> <token> [company]
                                Watch a board (ats: greenhouse | lever | ashby |
                                smartrecruiters | recruitee | workable | personio)
@@ -221,9 +226,28 @@ async function main(argv: string[]): Promise<number> {
     case "discover": {
       const name = rest.join(" ").trim();
       if (!name) return usage("discover needs a company name");
-      const found = await discoverBoards(name, { userAgent: loadConfig().fetch.userAgent });
+      const { boards: found, refused } = await discoverBoards(name, { userAgent: loadConfig().fetch.userAgent });
+      if (refused.length) console.log(refusedText(refused));
       if (!found.length) console.log("No board found under the usual slugs. Look for the token in the company's careers URL.");
       for (const b of found) console.log(`${b.ats}\t${b.token}\t${b.jobCount} jobs\t-> add-board ${b.ats} ${b.token}`);
+      return 0;
+    }
+    case "find-boards": {
+      const { values } = parseArgs({ args: rest, options: { limit: { type: "string" } } });
+      const config = loadConfig();
+      const store = openStore();
+      const profile = loadProfile();
+      const filers = unfollowedFilers(store, config, profile, store.companySummaries().map((c) => c.company));
+      const wanted = boardsWanted(store, config, worthFollowing(store, config), filers);
+      const next = wanted.slice(0, Math.max(1, Number(values.limit) || FIND_LIMIT));
+      const run = await findBoards(store, config, profile, withClues(store, config, next), {
+        onStep: (done, f) => {
+          if (f.board) console.log(`${done}/${next.length}  ${f.name}: ${f.board.ats}:${f.board.token}, ${f.board.fits} of ${f.board.jobs} open jobs likely fit (${PROOF_TEXT[f.board.proof]})`);
+        },
+      });
+      store.close();
+      console.log(`Looked up ${run.asked} employers, found ${run.found} boards; ${wanted.length - run.asked} left to look up. Follow them on the Companies page, under H-1B sponsors.`);
+      if (run.refused.length) console.log(refusedText(run.refused));
       return 0;
     }
     case "add-board": {

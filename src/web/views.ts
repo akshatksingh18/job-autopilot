@@ -37,7 +37,7 @@ import type { ExclusionSuggestion } from "../core/tuning.ts";
 import type { SkillGaps } from "../core/skillgaps.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { csrfField, layout, type PageContext } from "./layout.ts";
-import type { Board, DiscoveredBoard } from "../sources/ats.ts";
+import { refusedText, type Board, type Discovery } from "../sources/ats.ts";
 import type { FetchRun } from "../db/store.ts";
 import type { Segment } from "../core/insights.ts";
 import type { Review } from "../core/review.ts";
@@ -1694,7 +1694,7 @@ export interface SourcesData {
   config: Config;
   boardRuns: { board: Board; key: string; open: number; last: FetchRun | undefined; problem?: BoardProblem | undefined }[];
   feedRuns: { kind: string; name: string; hours: number; enabled: boolean; last: FetchRun | undefined }[];
-  discovered?: { query: string; results: DiscoveredBoard[] } | undefined;
+  discovered?: (Discovery & { query: string }) | undefined;
   h1b: { years: { year: number; employers: number; initial: number }[]; files: string[]; busy: boolean };
   lca: { years: { year: number; employers: number; quarters: number[] }[]; files: string[]; newer: boolean };
   uk: { at: string; names: number } | undefined;
@@ -1739,15 +1739,15 @@ ${d.missed ? html`<p class="warn small">${d.missed}</p>` : ""}
       <button>Search ATS boards</button>
     </form>
     ${d.discovered
-      ? d.discovered.results.length
-        ? html`<table class="list">${d.discovered.results.map(
+      ? d.discovered.boards.length
+        ? html`<table class="list">${d.discovered.boards.map(
             (r) => html`<tr><td>${r.ats}:${r.token}</td><td>${r.jobCount} jobs</td><td>
               <form method="post" action="/boards/add" class="inline">${csrfField(ctx)}
                 <input type="hidden" name="ats" value="${r.ats}"><input type="hidden" name="token" value="${r.token}"><input type="hidden" name="company" value="${d.discovered?.query ?? ""}">
                 <button class="small">Watch</button></form></td></tr>`,
           )}</table>`
         : html`<p class="muted">No board found under the usual names on any supported ATS. Check the company's careers page URL for its token.</p>`
-      : ""}
+      : ""}${d.discovered?.refused.length ? html`<p class="warn small">${refusedText(d.discovered.refused)}</p>` : ""}
     <h2 id="feeds">Feeds</h2>
     <p class="muted small">Public lists of jobs from many companies. Those for every profession keep only titles close to yours.</p>
     <table class="list compact"><thead><tr><th>Feed</th><th>Last fetch</th><th></th></tr></thead>${d.feedRuns.map(

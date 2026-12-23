@@ -21,7 +21,8 @@ signing in to job sites for the user, and solving captchas.
   descriptions are fetched only for new jobs whose title shares a word with a target title and
   whose location is not clearly outside the profile's countries (at most 40 a fetch). Boards are
   added from the Sources page, `add-board`, or `discover`, which probes likely slugs on all seven
-  ATSs.
+  ATSs and says when one asked for a pause instead of answering; boards of many sponsors at once come
+  from [Companies](companies.md).
 - **Employer H-1B history:** USCIS H-1B Employer Data Hub files, downloaded for the newest years
   USCIS serves directly (FY2021–FY2023) or imported from a hub download saved in `data/h1b/`
   (any year; comma or tab separated, UTF-8 or UTF-16, renamed columns tolerated).
@@ -250,7 +251,7 @@ signing in to job sites for the user, and solving captchas.
   a day, keeping the last three; see [setup.md](setup.md#recovery).
 - **Start by double-click:** `start.cmd` starts the app and opens Today in the browser, or only opens the
   page when the app is already running.
-- **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `add-board`,
+- **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `find-boards`, `add-board`,
   `h1b-download`, `h1b-import`, `uk-sponsors`, `ie-permits`, `lca-download`, `lca-import`, `contacts-import`, `applications-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
   matches, one at a time), `list`, `stats` and `backup`.
 

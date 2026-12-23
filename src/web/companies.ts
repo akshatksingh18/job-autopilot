@@ -1,12 +1,15 @@
 // Companies: who is hiring, who sponsors, whose board to follow, and the contact list behind referrals.
 
+import { FIND_LIMIT, type FoundBoard } from "../boardfinder.ts";
+import { PROOF_TEXT } from "../core/boardmatch.ts";
 import { capExempt } from "../core/capexempt.ts";
 import { filingText, placesStaff } from "../core/filings.ts";
 import type { FilingSnapshot } from "../core/types.ts";
 import type { SponsorLeader, TopFiler } from "../db/store.ts";
 import type { PeopleTarget } from "../core/peopletoday.ts";
 import { watchReason, type WatchSuggestion } from "../core/watch.ts";
-import { html, type Raw } from "./html.ts";
+import { boardPageUrl } from "../sources/ats.ts";
+import { html, raw, type Raw } from "./html.ts";
 import { csrfField, layout, type PageContext } from "./layout.ts";
 import { capBadge, companyLink, findBoard } from "./views.ts";
 
@@ -16,6 +19,8 @@ export interface CompaniesData {
   leaders: SponsorLeader[];
   /** Employers filing visas for the user's titles that no job here comes from; undefined when filings are not loaded. */
   filers: TopFiler[] | undefined;
+  /** The search for many employers' job boards: finds not followed yet, who had none, and who is left. */
+  boards: { found: FoundBoard[]; none: ReadonlySet<string>; waiting: number; looking?: { done: number; of: number; found: number } | undefined };
   h1bLoaded: boolean;
   knows: (company: string) => number;
   contactTotal: number;
@@ -32,16 +37,45 @@ const SHOWN = 400;
 /** The employer by itself, for signs that need no posting. */
 const alone = (company: string) => ({ company, title: "", description: "", visa: { status: "unknown" as const, evidence: [], everify: false } });
 
-function watchPanel(ctx: PageContext, watch: WatchSuggestion[], ignored: number): Raw | string {
+function watchPanel(ctx: PageContext, watch: WatchSuggestion[], ignored: number, waiting: number): Raw | string {
   if (!watch.length && !ignored) return "";
   return html`<section class="panel" id="watch">
   <h2>Worth following</h2>
-  <p class="s">You applied, saved a job, know someone or have a strong match here, but the app doesn't check their own job board yet.</p>
+  <p class="s">You applied, saved a job, know someone or have a strong match here, but the app doesn't check their own job board yet.${waiting ? html` <a href="#sponsors">Look for all their boards at once</a>` : ""}</p>
   ${watch.length
     ? watch.map((s) => html`<div class="item"><div class="g"><strong>${s.company}</strong><div class="s">${watchReason(s)}</div></div>${findBoard(s.company)}
       <form method="post" action="/companies/watch" class="inline">${csrfField(ctx)}<input type="hidden" name="key" value="${s.key}"><button class="small ghost">Not this one</button></form></div>`)
     : html`<p class="muted">Nothing to suggest.</p>`}
   ${ignored ? html`<form method="post" action="/companies/watch">${csrfField(ctx)}<input type="hidden" name="action" value="reset"><button class="small ghost">Offer turned-down employers again (${ignored})</button></form>` : ""}
+</section>`;
+}
+
+/** Ticked ones are followed together; a board proved by its name alone, or with nothing that fits, starts unticked. */
+function boardsPanel(ctx: PageContext, b: CompaniesData["boards"]): Raw | string {
+  if (!b.found.length && !b.waiting && !b.looking) return "";
+  const fitting = b.found.filter((f) => f.board.fits);
+  const others = b.found.filter((f) => !f.board.fits);
+  const rows = (list: FoundBoard[]) => list.map(
+    ({ key, name, hires, board }) => html`<div class="item"><div class="g"><label class="check"><input type="checkbox" name="follow" value="${key}" ${raw(board.fits && board.proof !== "name" ? "checked" : "")}> <strong>${board.company}</strong></label>
+      <div>${board.fits ? `${board.fits} of ${board.jobs.toLocaleString("en-US")} open jobs likely fit, best: ${board.bestTitle} (${board.bestScore})` : `${board.jobs.toLocaleString("en-US")} open jobs`}</div>
+      <div class="s">${hires ? `${name} made ${hires.toLocaleString("en-US")} visa ${hires === 1 ? "filing" : "filings"} to hire for your titles. ` : ""}<a href="${boardPageUrl(board)}" target="_blank" rel="noreferrer">See the board</a>: ${PROOF_TEXT[board.proof]}.</div></div>
+      <button class="small ghost" name="refuse" value="${key}" aria-label="Not ${name}'s board">Not them</button></div>`,
+  );
+  return html`<section class="panel" id="boards"><h2>Job boards you could follow${b.found.length ? html` <span class="count">${b.found.length}</span>` : ""}</h2>
+  ${b.found.length
+    ? html`<form method="post" action="/companies/boards">${csrfField(ctx)}
+    <p class="s">These employers have a job board the app can read. Untick any you don't want; jobs come in only from boards you follow.</p>
+    <p><button class="primary" name="go" value="1">Follow the ticked boards</button></p>
+    ${rows(fitting)}
+    ${others.length ? html`<details><summary>${others.length} with nothing for you right now</summary>${rows(others)}</details>` : ""}
+    </form>`
+    : ""}
+  ${b.looking
+    ? html`<p>Looking up employers: ${b.looking.done} of ${b.looking.of} done, ${b.looking.found} found. Reload to see more.</p>`
+    : b.waiting
+      ? html`<p class="s">${b.waiting.toLocaleString("en-US")} ${b.found.length ? "more " : ""}employers sponsor roles like yours or are worth following. Looking them up takes a minute or two and sends only their names, to Greenhouse, Lever, Ashby and SmartRecruiters.</p>
+      <form method="post" action="/companies/boards/find">${csrfField(ctx)}<button>Look up ${b.waiting > FIND_LIMIT ? `the next ${FIND_LIMIT}` : "all of them"}</button></form>`
+      : ""}
 </section>`;
 }
 
@@ -65,23 +99,23 @@ function hiringTable(d: CompaniesData, rows: CompaniesData["companies"], mark: b
 export function companiesPage(ctx: PageContext, d: CompaniesData): string {
   const exempt = d.needsSponsorship ? d.companies.filter((c) => capExempt(alone(c.company))) : [];
   const body = html`<nav class="tabs" data-parts aria-label="Companies">
-  ${d.targets?.length ? html`<a class="tab" href="#targets">Targets <span class="count">${d.targets.length}</span></a>` : ""}<a class="tab" href="#hiring">Hiring <span class="count">${d.companies.length}</span></a><a class="tab" href="#sponsors">H-1B sponsors</a>${d.needsSponsorship ? html`<a class="tab" href="#exempt">No lottery <span class="count">${exempt.length}</span></a>` : ""}<a class="tab" href="#contacts">Contacts <span class="count">${d.contactTotal}</span></a>
+  ${d.targets?.length ? html`<a class="tab" href="#targets">Targets <span class="count">${d.targets.length}</span></a>` : ""}<a class="tab" href="#hiring">Hiring <span class="count">${d.companies.length}</span></a><a class="tab" href="#sponsors">H-1B sponsors${d.boards.found.length ? html` <span class="count">${d.boards.found.length}</span>` : ""}</a>${d.needsSponsorship ? html`<a class="tab" href="#exempt">No lottery <span class="count">${exempt.length}</span></a>` : ""}<a class="tab" href="#contacts">Contacts <span class="count">${d.contactTotal}</span></a>
 </nav>
 ${d.targets?.length
     ? html`<div class="part" id="targets"><section class="panel"><h2>Companies you are working on</h2><div class="scroll"><table class="list"><thead><tr><th>Company</th><th>Steps done</th><th>Next</th><th></th></tr></thead>
   ${d.targets.map((t) => html`<tr><td>${companyLink(t.company)}</td><td>${t.done} of ${t.of}</td><td>${t.next || html`<span class="muted">Nothing left</span>`}</td><td><a class="small" href="/people/${t.href}">Open in People</a></td></tr>`)}</table></div></section></div>`
     : ""}
 <div class="part" id="hiring">
-  ${watchPanel(ctx, d.watch, d.watchIgnored)}
+  ${watchPanel(ctx, d.watch, d.watchIgnored, d.boards.waiting)}
   <section class="panel" id="hiring-list"><h2>Companies with open jobs <span class="count">${d.companies.length}</span></h2>${d.companies.length ? html`<p class="s">${d.byFresh ? html`Most new jobs this week first. <a href="/companies#hiring-list">Best fit first</a>` : html`Best fit first. <a href="/companies?sort=new#hiring-list">Most new jobs this week first</a>`}</p>` : ""}${d.companies.length ? hiringTable(d, d.companies, d.needsSponsorship) : html`<p class="muted">None yet. <a href="/sources">Add a job source</a> first.</p>`}</section>
 </div>
-<div class="part" id="sponsors">${d.filers
+<div class="part" id="sponsors">${boardsPanel(ctx, d.boards)}${d.filers
     ? html`<section class="panel"><h2>Sponsoring roles like yours <span class="count">${d.filers.length}</span></h2>
   ${d.filers.length
     ? html`<p class="muted small">Employers whose ${d.filers[0] ? `FY${d.filers[0].year}` : "newest"} visa filings bring someone in for one of your target titles, and that you see no jobs from. Follow their board to change that.</p>
     <table class="list compact"><thead><tr><th>Employer</th><th>To hire</th><th>All</th><th></th></tr></thead>${d.filers.map(
       (f) => html`<tr><td>${f.name}${placesStaff(f) ? html`<div class="muted small">Mostly places staff at other companies</div>` : ""}</td><td>${f.hires.toLocaleString("en-US")}</td><td>${f.n.toLocaleString("en-US")}</td>
-        <td><a class="small" href="/sources?${new URLSearchParams({ discover: f.key }).toString()}">Find board</a></td></tr>`,
+        <td>${d.boards.found.some((b) => b.key === f.key) ? html`<span class="muted small">Board found, above</span>` : d.boards.none.has(f.key) ? html`<span class="muted small">No board found</span>` : findBoard(f.key)}</td></tr>`,
     )}</table>`
     : html`<p class="muted">Every employer filing for your titles already shows up in your jobs.</p>`}</section>`
     : ""}<section class="panel">

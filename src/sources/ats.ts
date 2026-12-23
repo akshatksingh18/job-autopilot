@@ -485,21 +485,56 @@ export interface DiscoveredBoard extends Board {
   jobCount: number;
 }
 
-/** Probes every supported ATS for boards that match a company name. */
-export async function discoverBoards(name: string, opts: HttpOptions = {}): Promise<DiscoveredBoard[]> {
-  const found: DiscoveredBoard[] = [];
-  const probes: Board[] = [];
-  for (const token of slugCandidates(name)) {
-    for (const ats of ATS_KINDS) if (validToken(ats, token)) probes.push({ ats, token, company: name });
-  }
+export const ATS_NAMES: Record<AtsKind, string> = {
+  greenhouse: "Greenhouse",
+  lever: "Lever",
+  ashby: "Ashby",
+  smartrecruiters: "SmartRecruiters",
+  recruitee: "Recruitee",
+  workable: "Workable",
+  personio: "Personio",
+};
+
+export interface BoardProbe {
+  /** Boards that answered under one of the names, most jobs first, each with its postings. */
+  boards: (Board & { jobs: RawJob[] })[];
+  /** Services that turned the request away for asking too often: "no board" is not known there. */
+  refused: AtsKind[];
+}
+
+/** Asks each service for a board under each name. One that asks for a pause is not asked again. */
+export async function probeBoards(name: string, tokens: readonly string[], kinds: readonly AtsKind[], opts: HttpOptions = {}): Promise<BoardProbe> {
+  const boards: BoardProbe["boards"] = [];
+  const refused = new Set<AtsKind>();
+  const probes = tokens.flatMap((token) => kinds.filter((ats) => validToken(ats, token)).map((ats) => ({ ats, token })));
   await mapLimit(probes, 8, async (b) => {
+    if (refused.has(b.ats)) return;
     try {
       const res = await fetchBoard(b, { ...opts, retries: 0, timeoutMs: 10_000 }, { maxPages: 1, detailLimit: 0 });
       // Lever and SmartRecruiters answer unknown tokens with an empty list, so they count only with jobs.
-      if ((b.ats !== "lever" && b.ats !== "smartrecruiters") || res.jobs.length) found.push({ ...b, jobCount: res.jobs.length });
-    } catch {
+      if ((b.ats !== "lever" && b.ats !== "smartrecruiters") || res.jobs.length) boards.push({ ...b, company: name, jobs: res.jobs });
+    } catch (err) {
       // 404s, timeouts and malformed answers all mean "no board under this token".
+      if (err instanceof HttpError && err.status === 429) refused.add(b.ats);
     }
   });
-  return found.sort((a, b) => b.jobCount - a.jobCount);
+  return { boards: boards.sort((a, b) => b.jobs.length - a.jobs.length), refused: [...refused] };
+}
+
+export interface Discovery {
+  boards: DiscoveredBoard[];
+  refused: AtsKind[];
+}
+
+/** Probes every supported ATS for boards that match a company name. */
+export async function discoverBoards(name: string, opts: HttpOptions = {}): Promise<Discovery> {
+  const { boards, refused } = await probeBoards(name, slugCandidates(name), ATS_KINDS, opts);
+  return { boards: boards.map(({ jobs, ...b }) => ({ ...b, jobCount: jobs.length })), refused };
+}
+
+/** "Workable asked for a pause, so its boards were not checked." Empty when every service answered. */
+export function refusedText(kinds: readonly AtsKind[]): string {
+  if (!kinds.length) return "";
+  const names = kinds.map((k) => ATS_NAMES[k]);
+  return `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]} asked for a pause, so ${names.length > 1 ? "their" : "its"} boards were not all checked. Try again in an hour.`;
 }

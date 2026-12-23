@@ -36,7 +36,8 @@ node src/cli.ts init
   **People and LinkedIn data** says whether it was found.
 
 Find a company's board token with `node src/cli.ts discover "Company Name"`. It probes the usual
-slugs on all six ATSs.
+slugs on all seven ATSs. `node src/cli.ts find-boards [--limit n]` looks up the employers that sponsor
+roles like yours, 120 at a time; follow the finds on Companies.
 
 ## Employer H-1B data
 
@@ -97,7 +98,7 @@ Then open http://127.0.0.1:4517. On Windows, double-clicking `start.cmd` does bo
 app: close it to stop. For a desktop shortcut, point one at `start.cmd` with `start.ico` as its icon. **Refresh now** fetches every board and feed; with
 `server.refreshHours` above 0 the server also refreshes on that interval while it runs. Other
 commands: `fetch [--only greenhouse:acme] [--force]` (`--force` skips the feeds' waiting times and reads unchanged boards in full; prints new matches at or above
-`alertScore`), `list [--search name] [--all]`, `stats`, `add-board <ats> <token> [company]`,
+`alertScore`), `list [--search name] [--all]`, `stats`, `find-boards [--limit n]`, `add-board <ats> <token> [company]`,
 `h1b-download [year...]`, `h1b-import [file...]`, `uk-sponsors`, `ie-permits`, `lca-download`, `lca-import [file...]`, `contacts-import
 <file> [--replace]`, `applications-import <file> [--dry-run]`, `jobs-export <file> [--min-score n] [--all] [--text]`, `digest [--days n]
 [--notify]`, `insights` and `backup [folder]` (see Recovery). Keep exported contacts files and `jobs-export` output outside the

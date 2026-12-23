@@ -36,6 +36,7 @@ import type { FilingHistory, FilingSnapshot, SponsorHistory } from "../core/type
 import type { ListingJob } from "../core/sourceyield.ts";
 import type { AppHistory } from "../core/insights.ts";
 import type { FollowUp } from "../core/export.ts";
+import type { BoardFind } from "../boardfinder.ts";
 import { replyPromise } from "../core/reviewing.ts";
 import { canFollowUp, FOLLOW_UP_NOTE } from "../core/cadence.ts";
 import { employerKey, employerKeys, sameBusiness, type H1bRow } from "../sources/h1b.ts";
@@ -418,6 +419,17 @@ const MIGRATIONS: string[] = [
   alter table lca add column placed integer not null default 0;
   create index lca_titles on lca (year, title_core);
   insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
+  `,
+  // Employers whose job board was looked for, and the one that was found.
+  `
+  create table board_finds (
+    employer_key text primary key,
+    employer text not null,
+    hires integer not null,
+    board text,
+    refused integer not null default 0,
+    looked_at text not null
+  ) without rowid;
   `,
 ];
 
@@ -1497,6 +1509,35 @@ export class Store {
   /** The key a company's filings are stored under, if any are. */
   filingKey(company: string, aliases?: Record<string, string>): string | undefined {
     return this.employerIn("lca", company, aliases)?.key;
+  }
+
+  /** Employer keys whose board was looked for since then. */
+  boardsLookedUp(since: string): Set<string> {
+    return new Set((this.db.prepare("select employer_key from board_finds where looked_at >= ? or refused = 1").all(since) as Row[]).map((r) => String(r.employer_key)));
+  }
+
+  saveBoardFind(f: BoardFind): void {
+    this.db
+      .prepare(
+        `insert into board_finds (employer_key, employer, hires, board, looked_at) values (?, ?, ?, ?, ?)
+         on conflict (employer_key) do update set employer = excluded.employer, hires = excluded.hires, board = excluded.board, looked_at = excluded.looked_at`,
+      )
+      .run(f.key, f.name, f.hires, f.board ? JSON.stringify(f.board) : null, new Date().toISOString());
+  }
+
+  /** Every employer looked up, but for those the user said the board is not theirs. */
+  boardFinds(): BoardFind[] {
+    return (this.db.prepare("select * from board_finds where refused = 0").all() as Row[]).map((r) => ({
+      key: String(r.employer_key),
+      name: String(r.employer),
+      hires: Number(r.hires),
+      board: parseJson<BoardFind["board"]>(r.board, null),
+    }));
+  }
+
+  /** The user says this board is another company's: it is not offered again. */
+  refuseBoardFind(key: string): void {
+    this.db.prepare("update board_finds set refused = 1 where employer_key = ?").run(key);
   }
 
   private lcaRowsOf(key: string): LcaGroup[] {

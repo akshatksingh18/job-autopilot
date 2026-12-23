@@ -33,6 +33,8 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
 - `form_questions`: questions application forms asked that no saved answer matched: normalised
   key, wording, the pages that asked (with the employer when the job is known), last seen and
   turned down; at most 200.
+- `board_finds`: employers whose job board was looked for, when, the board found with how its jobs would
+  score (JSON, or null for none), and whether the user said it is not theirs
 - `job_forms`: the questions a job's own application form asks, as its board published them, and when
   they were read; at most one row per job.
 - `sent_materials`: what was sent per job, with a SHA-256 and the resume version's name (a name,

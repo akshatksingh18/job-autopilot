@@ -3,6 +3,9 @@
 Every outside source and program the app calls, and the terms kept. Why each was chosen is in
 [architecture.md](architecture.md).
 
+A search for many employers' boards asks only Greenhouse, Lever, Ashby and SmartRecruiters, sends nothing
+but guessed board names, never repeats a request, and stops asking a service that answers 429.
+
 | Source | Endpoint | Terms kept |
 |---|---|---|
 | Greenhouse | `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true` | Public job-board API; read only. When the location only says "Hybrid" or the like, the place comes from the posting's own location field or offices. A job's form questions come from `…/jobs/{id}?questions=true`, one request each time the user presses the button; [the docs](https://docs.greenhouse.io/job-board.html) require no key for reading, and nothing is ever posted to a form. |

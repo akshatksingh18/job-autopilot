@@ -60,7 +60,7 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   follow-ups and target companies join Today and Companies when the folder offers them, with the
   time they were worked out when that is not today.
 - **Companies:** target companies from the people pages when there are any, companies with open jobs,
-  employers sponsoring roles like yours, H-1B sponsors, employers that may hire outside the lottery, and contacts; see
+  job boards of sponsors to follow in one go, employers sponsoring roles like yours, H-1B sponsors, employers that may hire outside the lottery, and contacts; see
   [companies.md](companies.md).
 - **Progress:** the funnel, applications per week, what to change (only once enough applications have
   been answered to compare), quiet applications, and every table folded below; see
