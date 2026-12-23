@@ -68,15 +68,15 @@ export interface VisaRoute {
   url: string;
 }
 
-/** The usual route for a skilled worker with a job offer. General facts only, each with its official page. */
+/** A common route for a skilled worker with a job offer. General facts only, each with its official page. */
 const ROUTES: Record<string, Omit<VisaRoute, "country">> = {
-  "United Kingdom": { text: "The usual route is the Skilled Worker visa. The employer must hold a sponsor licence, and the job must meet a skill and pay level.", source: "GOV.UK: Skilled Worker visa", url: "https://www.gov.uk/skilled-worker-visa" },
-  Germany: { text: "The usual route is the EU Blue Card. It needs a job offer above a yearly pay level, and usually a degree Germany recognises. The employer needs no licence.", source: "Make it in Germany: EU Blue Card", url: "https://www.make-it-in-germany.com/en/visa-residence/types/eu-blue-card" },
-  Netherlands: { text: "The usual route is the highly skilled migrant permit. The employer must be a recognised sponsor and pay above a set level.", source: "IND: Highly skilled migrant", url: "https://ind.nl/en/residence-permits/work/highly-skilled-migrant" },
-  Canada: { text: "Most job offers need the employer to get a labour market assessment first, though some roles are exempt. Permanent residence can also start without an offer.", source: "Government of Canada: Work in Canada", url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/work-canada.html" },
-  Ireland: { text: "The usual route for technical roles is the Critical Skills Employment Permit. It needs a job offer above a pay level in an eligible occupation.", source: "Department of Enterprise: Employment permits", url: "https://enterprise.gov.ie/en/what-we-do/workplace-and-skills/employment-permits/" },
-  Australia: { text: "The usual employer route is the Skills in Demand visa. The employer must be an approved sponsor and nominate you for the role.", source: "Home Affairs: Skills in Demand visa", url: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/skills-in-demand-visa-subclass-482" },
-  Singapore: { text: "The usual route is the Employment Pass. The employer applies for you, and the job must meet a pay level and a points check.", source: "Ministry of Manpower: Employment Pass", url: "https://www.mom.gov.sg/passes-and-permits/employment-pass" },
+  "United Kingdom": { text: "A common route is the Skilled Worker visa. The employer must be approved to sponsor you, and the job must be an eligible occupation above a pay level.", source: "GOV.UK: Skilled Worker visa", url: "https://www.gov.uk/skilled-worker-visa" },
+  Germany: { text: "A common route is the EU Blue Card. It needs a job offer above a yearly pay level and a degree Germany recognises, or years of experience for some IT roles.", source: "Make it in Germany: EU Blue Card", url: "https://www.make-it-in-germany.com/en/visa-recognition/visa-types/eu-blue-card" },
+  Netherlands: { text: "A common route is the highly skilled migrant permit. The employer must be a recognised sponsor, and the salary must meet an income requirement.", source: "IND: Highly skilled migrant", url: "https://ind.nl/en/residence-permits/work/highly-skilled-migrant" },
+  Canada: { text: "Most employers need a labour market impact assessment before they can hire you, though there are exemptions.", source: "Government of Canada: Work in Canada", url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/work-canada.html" },
+  Ireland: { text: "A common route is the Critical Skills Employment Permit, for highly skilled occupations on an official list that includes ICT professionals and engineers.", source: "Department of Enterprise: Employment permits", url: "https://enterprise.gov.ie/en/what-we-do/workplace-and-skills/employment-permits/" },
+  Australia: { text: "A common route is the Skills in Demand visa. The employer must be an approved sponsor and nominate you for the role.", source: "Home Affairs: Skills in Demand visa", url: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/skills-in-demand-visa-subclass-482" },
+  Singapore: { text: "A common route is the Employment Pass. You need to earn above a pay level and pass a points check.", source: "Ministry of Manpower: Employment Pass", url: "https://www.mom.gov.sg/passes-and-permits/employment-pass" },
 };
 
 export function visaRoute(country: string): VisaRoute | undefined {

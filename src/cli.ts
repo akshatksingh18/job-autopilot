@@ -26,7 +26,7 @@ import { parseContactsAny } from "./core/contacts.ts";
 import { parseApplications } from "./core/applications.ts";
 import { jobsExchange } from "./core/export.ts";
 import { employerKey } from "./sources/h1b.ts";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const HELP = `Job Autopilot: a local job-search radar.
@@ -67,9 +67,10 @@ Commands
                                Add applications tracked elsewhere from a CSV with company
                                and job title columns (status, date applied, last update,
                                link, location and notes optional); tracked ones are kept
-  jobs-export <file> [--min-score n] [--all]
+  jobs-export <file> [--min-score n] [--all] [--text]
                                Write open matches as job-autopilot-jobs/1 JSON for
-                               another local tool (--all keeps blocked jobs)
+                               another local tool (--all keeps blocked jobs and
+                               every country, --text adds each posting's own words)
   list [--search name] [--limit n] [--all]
                                Print the best open matches (--all keeps jobs
                                blocked by work authorisation)
@@ -356,15 +357,23 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case "jobs-export": {
-      const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { "min-score": { type: "string" }, all: { type: "boolean" } } });
+      const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { "min-score": { type: "string" }, all: { type: "boolean" }, text: { type: "boolean" } } });
       if (positionals.length !== 1) return usage("give one output file, for example jobs.json");
       const min = Number(values["min-score"] ?? 0);
       const store = openStore();
       const config = loadConfig();
       let jobs = store.listJobs({}).filter((j) => j.stage !== "dismissed" && (j.score?.total ?? 0) >= min);
       if (!values.all) jobs = withoutMuted(jobs, config).filter((j) => matches(j, DEFAULT_SPEC));
-      writeFileSync(positionals[0] as string, jobsExchange(jobs, `http://127.0.0.1:${config.server.port}/`, employerKey));
-      console.log(`Wrote ${jobs.length} open jobs to ${positionals[0]}.`);
+      const file = positionals[0] as string;
+      // Written beside the file and swapped in, so a reader never finds half of it.
+      const part = `${file}.${process.pid}.part`;
+      try {
+        writeFileSync(part, jobsExchange(jobs, `http://127.0.0.1:${config.server.port}/`, employerKey, new Date(), { text: Boolean(values.text) }));
+        renameSync(part, file);
+      } finally {
+        rmSync(part, { force: true });
+      }
+      console.log(`Wrote ${jobs.length} open jobs to ${file}.`);
       store.close();
       return 0;
     }

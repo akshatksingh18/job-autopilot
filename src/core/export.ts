@@ -1,4 +1,5 @@
 // Local exports: follow-up dates as an iCalendar file, applications as CSV, open jobs as exchange JSON.
+import { countriesOf } from "./countries.ts";
 import type { JobRecord } from "./types.ts";
 import { dayOf } from "./day.ts";
 import { INTERVIEW_KINDS, type UpcomingInterview } from "./interviews.ts";
@@ -138,8 +139,9 @@ export const JOBS_FORMAT = "job-autopilot-jobs/1";
 /**
  * Open jobs in the exchange format another local tool (for example a networking dashboard) reads
  * to show "open roles that fit" next to the people it knows. Only job facts; no profile data.
+ * Fields are only ever added under this format name. `text` adds each posting's own words.
  */
-export function jobsExchange(jobs: JobRecord[], baseUrl: string, keyOf: (company: string) => string, now = new Date()): string {
+export function jobsExchange(jobs: JobRecord[], baseUrl: string, keyOf: (company: string) => string, now = new Date(), o: { text?: boolean | undefined } = {}): string {
   return (
     JSON.stringify(
       {
@@ -153,10 +155,12 @@ export function jobsExchange(jobs: JobRecord[], baseUrl: string, keyOf: (company
           score: j.score?.total ?? null,
           visa: j.visa.status,
           location: j.locationText,
+          countries: countriesOf(j.locationText),
           remote: j.remote,
           firstSeen: dayOf(j.firstSeen),
           stage: j.stage,
           appUrl: new URL(`job/${j.id}`, baseUrl).toString(),
+          ...(o.text ? { text: j.description } : {}),
         })),
       },
       null,

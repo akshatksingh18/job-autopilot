@@ -92,12 +92,14 @@ test("an exchange import replaces the list by profile URL and lists the stronges
 });
 
 test("open jobs export as exchange JSON with links back to the app", () => {
-  const job = { id: 7, company: "Acme Robotics, Inc.", title: "ML Engineer", url: "https://example.com/jobs/7", score: { total: 81 }, visa: { status: "sponsors" }, locationText: "Remote", remote: true, firstSeen: "2026-01-02T10:00:00Z", stage: null };
+  const job = { id: 7, company: "Acme Robotics, Inc.", title: "ML Engineer", url: "https://example.com/jobs/7", score: { total: 81 }, visa: { status: "sponsors" }, locationText: "Remote", description: "Build models.", remote: true, firstSeen: "2026-01-02T10:00:00Z", stage: null };
   const out = JSON.parse(jobsExchange([job as never], "http://127.0.0.1:4317/", employerKey, new Date("2026-01-03T00:00:00Z")));
   assert.equal(out.format, "job-autopilot-jobs/1");
   assert.equal(out.generated, "2026-01-03T00:00:00.000Z");
   assert.deepEqual(out.jobs[0], {
     company: "Acme Robotics, Inc.", companyKey: "acme robotics", title: "ML Engineer", url: "https://example.com/jobs/7", score: 81, visa: "sponsors",
-    location: "Remote", remote: true, firstSeen: "2026-01-02", stage: null, appUrl: "http://127.0.0.1:4317/job/7",
+    location: "Remote", countries: [], remote: true, firstSeen: "2026-01-02", stage: null, appUrl: "http://127.0.0.1:4317/job/7",
   });
+  const full = JSON.parse(jobsExchange([{ ...job, locationText: "Berlin, Germany" } as never], "http://127.0.0.1:4317/", employerKey, new Date(), { text: true }));
+  assert.deepEqual([full.jobs[0].countries, full.jobs[0].text], [["Germany"], "Build models."]);
 });

@@ -165,7 +165,8 @@ test("what the people pages say is checked, and stored entries never name anyone
   assert.ok(items[0]!.rank < items[1]!.rank);
   assert.match(items[0]!.key, /^person:[0-9a-f]{16}$/);
   assert.equal(peopleWeekText(p), "2 of 5 messages this week.");
-  for (const bad of [null, [], "x", { due: "x", week: 3 }]) assert.deepEqual(parsePeopleToday(bad), { week: undefined, due: [], targets: [] });
+  assert.match(peopleWeekText(parsePeopleToday({ ...TODAY, at: "2026-01-08T10:00:00Z" }))!, /As of Jan \d+, .*when People was last open\.$/);
+  for (const bad of [null, [], "x", { due: "x", week: 3 }]) assert.deepEqual(parsePeopleToday(bad), { at: undefined, week: undefined, due: [], targets: [] });
   assert.deepEqual(peopleItems(undefined, "2026-01-08"), []);
 });
 

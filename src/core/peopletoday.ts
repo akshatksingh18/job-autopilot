@@ -24,6 +24,8 @@ export interface PeopleTarget {
 }
 
 export interface PeopleToday {
+  /** When the people pages worked this out, ISO; they do it only while open, so it can be hours old. */
+  at?: string | undefined;
   week?: { done: number; goal: number } | undefined;
   due: PeopleDue[];
   targets: PeopleTarget[];
@@ -48,6 +50,7 @@ export function parsePeopleToday(v: unknown): PeopleToday {
   const r = record(v);
   const week = record(r.week);
   return {
+    at: typeof r.at === "string" && Number.isFinite(Date.parse(r.at)) ? new Date(r.at).toISOString() : undefined,
     week: typeof week.done === "number" ? { done: count(week.done), goal: count(week.goal) } : undefined,
     due: list(r.due)
       .map((d) => ({ id: text(d.id, 200), kind: text(d.kind, 30), title: text(d.title, 160), why: text(d.why, 300), due: typeof d.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.due) ? d.due : null, href: place(d.href) }))
@@ -83,5 +86,7 @@ export function peopleItems(p: PeopleToday | undefined, today: string, base = "/
 export function peopleWeekText(p: PeopleToday | undefined): string | undefined {
   if (!p?.week) return undefined;
   const { done, goal } = p.week;
-  return `${done}${goal ? ` of ${goal}` : ""} ${(goal || done) === 1 ? "message" : "messages"} this week.`;
+  const at = p.at ? new Date(p.at) : undefined;
+  const asOf = at ? ` As of ${at.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}, when People was last open.` : "";
+  return `${done}${goal ? ` of ${goal}` : ""} ${(goal || done) === 1 ? "message" : "messages"} this week.${asOf}`;
 }
