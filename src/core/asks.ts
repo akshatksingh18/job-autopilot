@@ -140,6 +140,8 @@ export function applicationAsks(job: { description: string }): Ask[] {
     // The condition may sit in the sentence before.
     if (FOR_SOFTWARE.test(text.slice(Math.max(0, m.index - 120), m.index + m[0].length))) continue;
     const quote = quoteOf(text, m);
+    // The subject line for asking for an accommodation is not for applications.
+    if (/\b(?:accommodat|accessib|disabilit)/i.test(quote)) continue;
     const token = tokenOf(text, m, quote);
     out.push({ kind: "wording", level: "asked", quote, ...(token ? { token, subject: /\bsubject\b/i.test(quote) } : {}) });
     break;

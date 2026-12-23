@@ -154,9 +154,10 @@ export function parseAshby(json: unknown, board: Board): RawJob[] {
     .filter((j) => j.isListed !== false)
     .map((j) => {
       const secondary = arr(j.secondaryLocations).map((s) => str(obj(s).location)).filter(Boolean);
-      const wp = str(j.workplaceType).toLowerCase();
+      // Ashby marks hybrid jobs isRemote too, so that flag counts only when no type is given.
+      const wp = str(j.workplaceType).toLowerCase().replace(/[^a-z]/g, "");
       const workplace: Workplace | undefined =
-        wp === "remote" || j.isRemote === true ? "remote" : wp === "hybrid" ? "hybrid" : wp === "onsite" ? "onsite" : undefined;
+        wp === "remote" || wp === "hybrid" || wp === "onsite" ? wp : j.isRemote === true ? "remote" : undefined;
       return {
         source: "ashby",
         externalId: str(j.id),

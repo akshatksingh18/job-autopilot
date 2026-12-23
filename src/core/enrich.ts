@@ -4,6 +4,7 @@ import type { Enrichment, Level, RawJob, Salary, Workplace } from "./types.ts";
 import { inferCountry } from "./places.ts";
 import { normalizeText } from "./text.ts";
 import { detectVisa } from "./visa.ts";
+import { statedWorkplace } from "./workplace.ts";
 
 const word = (alts: string) => new RegExp(String.raw`(?:^|[^a-z0-9])(?:${alts})(?=[^a-z0-9]|$)`);
 const SENIORITY_RULES: [RegExp, Level][] = [
@@ -74,16 +75,20 @@ function fewestYears(text: string, patterns: RegExp[]): number | undefined {
   return best;
 }
 
-export function inferWorkplace(job: Pick<RawJob, "workplace" | "locationText" | "title">): {
+/** The source's own field first, then the place and title, then the posting's words. */
+export function inferWorkplace(job: Pick<RawJob, "workplace" | "locationText" | "title"> & { descriptionText?: string }): {
   remote: boolean;
   workplace: Workplace | undefined;
 } {
   if (job.workplace) return { remote: job.workplace === "remote", workplace: job.workplace };
-  const hay = `${job.locationText} ${job.title}`;
+  const hay = `${job.locationText} ${job.title}`.replace(/\b(?:not|non|no)[- ]remote\b/gi, "");
+  // "Remote or hybrid" leaves the choice to you.
+  if (/\bremote\b[^;,.]{0,20}\bor\s+(?:hybrid|on-?site)\b|\b(?:hybrid|on-?site)\s+or\s+(?:fully\s+)?remote\b|\bremote,\s*(?:hybrid|on-?site),?\s*(?:and|or|&)\s*(?:hybrid|on-?site)\b/i.test(hay)) return { remote: true, workplace: "remote" };
   if (/\bhybrid\b/i.test(hay)) return { remote: false, workplace: "hybrid" };
   if (/\b(?:remote|anywhere|distributed|work from home|wfh)\b/i.test(hay)) return { remote: true, workplace: "remote" };
   if (/\b(?:on-?site|in[- ]office)\b/i.test(hay)) return { remote: false, workplace: "onsite" };
-  return { remote: false, workplace: undefined };
+  const stated = statedWorkplace(job.descriptionText ?? "")?.workplace;
+  return { remote: stated === "remote", workplace: stated };
 }
 
 const CODES = "USD|EUR|GBP|CAD|AUD|NZD|SGD|HKD|CHF|SEK|NOK|DKK|PLN";
@@ -172,7 +177,7 @@ export function annualTop(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 13;
+export const ENRICH_VERSION = 14;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;

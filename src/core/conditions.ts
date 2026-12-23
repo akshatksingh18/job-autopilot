@@ -40,6 +40,9 @@ const PERCENT_PATTERNS = [
   // "25% travel", "up to 50% of the time traveling".
   `${RANGE}\\s+(?:of\\s+(?:(?:the\\s+|your\\s+)?time\\s+)?)?(?:(?:domestic|international|business|variable|overnight|global)\\s+(?:and\\s+(?:domestic|international)\\s+)?)?travel(?:ing|ling)?\\b${NOT_TRIPS}`,
 ].map((p) => new RegExp(p, "gi"));
+/** "Occasional travel to client sites, up to 25%", where the figure closes the sentence. */
+const OCCASIONAL_PERCENT = new RegExp(`\\b(?:occasional|periodic|limited|some|minimal|regular|frequent)\\s+(?:(?:domestic|international|business|overnight)\\s+)?travel\\b${NOT_TRIPS}[^.\\n%$]{0,60}?${RANGE}\\s*(?=[).,;]|$|\\n|of (?:the |your )?time)`, "gi");
+PERCENT_PATTERNS.push(OCCASIONAL_PERCENT);
 const PAID_FOR = /\b(?:cover|pay|reimburs)\w*\b[^.]{0,20}$/i;
 const OCCASIONAL =
   /\b(?:occasional(?:ly)?|periodic(?:ally)?|infrequent|minimal|limited|some)\s+(?:(?:domestic|international|business|overnight)\s+)?travel\b|\btravel\s+(?:occasionally|periodically)\b/i;
@@ -72,10 +75,10 @@ const NEGATED = /(?:\b(?:no|not|never|without|zero|free of|avoid)|n['’]t)\b[^.
 /** A company that sells paging or scheduling tools is not asking you to be on call. */
 const ABOUT_PRODUCT = /\b(?:our (?:product|platform|software|tool)|helps? (?:\w+ )?(?:teams|customers|companies|engineers|businesses))\b/i;
 
-function duty(text: string, re: RegExp): Duty | undefined {
+function duty(text: string, re: RegExp, unless?: RegExp): Duty | undefined {
   for (const m of text.matchAll(re)) {
     const { before, quote } = around(text, m.index, m[0].length);
-    if (NEGATED.test(before) || ABOUT_PRODUCT.test(quote)) continue;
+    if (NEGATED.test(before) || ABOUT_PRODUCT.test(quote) || (unless?.test(quote) && !/shift/i.test(m[0]))) continue;
     return { quote };
   }
   return undefined;
@@ -87,4 +90,7 @@ const SHIFTS =
   /\b(?:night|overnight|weekend|evening|rotating|swing|graveyard)(?:\s+(?:and|or|\/)\s*(?:night|weekend|evening|holiday))?\s+(?:shifts?|work|hours|coverage|availability)\b|\bwork(?:ing)?\s+(?:\w+\s+)?(?:nights|weekends|evenings)\b|\bshift[- ]based\s+(?:role|position|work|schedule)\b/gi;
 
 export const findOnCall = (text: string): Duty | undefined => duty(text, ON_CALL);
-export const findShifts = (text: string): Duty | undefined => duty(text, SHIFTS);
+/** Now and then, or a remark about being on call, is not shift work. */
+const NOW_AND_THEN = /\b(?:occasional(?:ly)?|as needed|if needed|when needed|sometimes|rare(?:ly)?|from time to time|on[- ]call)\b/i;
+
+export const findShifts = (text: string): Duty | undefined => duty(text, SHIFTS, NOW_AND_THEN);

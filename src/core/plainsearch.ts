@@ -7,7 +7,7 @@ import { ageDays, hasSponsorEvidence } from "./score.ts";
 import { containsTerm, expandTitle, normalizeText } from "./text.ts";
 import type { JobRecord, Level } from "./types.ts";
 
-export type PlainKey = "company" | "phrase" | "not" | "minPay" | "age" | "fit" | "payStated" | "sponsor" | "remote" | "onsite" | "level" | "country";
+export type PlainKey = "company" | "phrase" | "not" | "minPay" | "age" | "fit" | "payStated" | "sponsor" | "remote" | "onsite" | "hybrid" | "level" | "country";
 
 export interface PlainSearch {
   /** Each must be in the title, company or place. */
@@ -20,6 +20,7 @@ export interface PlainSearch {
   not: string[];
   remote?: boolean;
   onsite?: boolean;
+  hybrid?: boolean;
   payStated?: boolean;
   sponsor?: boolean;
   minPay?: number;
@@ -81,6 +82,7 @@ export function readPlain(input: string): PlainSearch {
   take("payStated", /\b(?:pay|salary)\s+(?:is\s+)?(?:stated|shown|listed|given)\b|\bwith\s+(?:a\s+)?(?:pay|salary)\b/gi, () => void (out.payStated = true));
   take("sponsor", /\b(?:visa\s+)?sponsor(?:s|ed|ing|ship)?\b|\bvisas?\b/gi, () => void (out.sponsor = true));
   take("remote", /\b(?:fully\s+)?remote\b(?!\s+sensing)/gi, () => void (out.remote = true));
+  take("hybrid", /\bhybrid\b(?!\s+(?:cloud|search|quantum))/gi, () => void (out.hybrid = true));
   take("level", /\b(entry|mid)[\s-]level\b|\bnew[\s-]grad(?:uate)?s?\b/gi, (m) => void (out.level = /^mid$/i.test(m[1] ?? "") ? "mid" : "entry"));
   // In capitals, or after "in the": otherwise it is the word "us".
   take("country", /\b(?:in\s+)?(?:the\s+)?US\b|\bin\s+the\s+us\b/g, () => void out.countries.push(UNITED_STATES));
@@ -98,6 +100,7 @@ export function readPlain(input: string): PlainSearch {
     ...(out.companies.length ? [`at ${out.companies.join(" or ")}`] : []),
     ...(out.remote ? ["remote"] : []),
     ...(out.onsite ? ["not remote"] : []),
+    ...(out.hybrid ? [out.remote ? "or hybrid" : "hybrid"] : []),
     ...(out.level ? [`${out.level} level`] : []),
     ...[...new Set(out.countries)].map((c) => `in ${c}`),
     ...(out.minPay ? [`pays ${usd(out.minPay)} or more`] : []),
@@ -125,7 +128,7 @@ function has(hay: string, word: string): boolean {
   return word.length < 3 ? containsTerm(hay, word) : ` ${hay}`.includes(` ${word}`);
 }
 
-type Searchable = Pick<JobRecord, "title" | "company" | "locationText" | "description" | "remote" | "salary" | "postedAt" | "firstSeen" | "visa" | "score" | "seniority">;
+type Searchable = Pick<JobRecord, "title" | "company" | "locationText" | "description" | "remote" | "workplace" | "salary" | "postedAt" | "firstSeen" | "visa" | "score" | "seniority">;
 
 /** Builds the test once, so a long list is checked quickly. */
 export function plainMatcher(q: PlainSearch, now = Date.now()): (job: Searchable) => boolean {
@@ -133,7 +136,9 @@ export function plainMatcher(q: PlainSearch, now = Date.now()): (job: Searchable
   const not = q.not.map(expandTitle);
   const companies = q.companies.map(normalizeText);
   return (job) => {
-    if (q.remote && !job.remote) return false;
+    // "Remote or hybrid" takes either.
+    if (q.remote && !job.remote && !(q.hybrid && job.workplace === "hybrid")) return false;
+    if (q.hybrid && !q.remote && job.workplace !== "hybrid") return false;
     if (q.onsite && job.remote) return false;
     if (q.level && job.seniority !== q.level) return false;
     if (q.minFit !== undefined && (job.score?.total ?? 0) < q.minFit) return false;

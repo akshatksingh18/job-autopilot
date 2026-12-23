@@ -2,6 +2,7 @@
 // the stated or cached refresh rate, the provider named beside its jobs, and its own links kept.
 
 import type { FeedKind, ListingResult, RawJob } from "../core/types.ts";
+import { inferCountry } from "../core/places.ts";
 import { decodeEntities, htmlToText } from "../core/text.ts";
 import { fetchJson, fetchText, type HttpOptions } from "./http.ts";
 
@@ -116,8 +117,21 @@ async function fetchArbeitnow(cfg: FeedConfig, opts: HttpOptions): Promise<Listi
 
 // ---------- Hacker News "Who is hiring?" ----------
 
-const ROLE_WORDS = /\b(engineer|developer|scientist|researcher|architect|designer|manager|lead|analyst|sre|devops|mlops|ml|ai|data|backend|frontend|full[- ]?stack|founding|intern|head of|director|cto|vp)\b/i;
-const PLACE_WORDS = /\b(remote|onsite|on-site|hybrid|in[- ]office|relocation|anywhere)\b|,\s*[A-Z]{2}\b|\b(?:SF|NYC|USA|US|UK|EU)\b/;
+const ROLE_WORDS =
+  /\b(?:engineer(?:s|ing)?|developers?|programmers?|coders?|sysadmins?|administrators?|executives?|scientists?|researchers?|architects?|designers?|(?:product|project|program|engineering|account|office|general|community|growth|marketing|sales|operations|success|delivery) managers?|managers?|(?:tech|team|engineering|design|product|growth|marketing) leads?|leads?|analysts?|specialists?|consultants?|testers?|recruiters?|writers?|sre|devops|mlops|swe|sdet|backend|back[- ]end|frontend|front[- ]end|full[- ]?stack|founding|interns?|head of|directors?|cto|vp|eng(?:['’]?s)?|reps?|co-?founders?|chief of staff)\b/i;
+const ROLES_IN_GENERAL = /\b(?:multiple|various|several|many|all|open)\b[^|]{0,30}\b(?:roles?|positions?|openings?)\b/i;
+const WORK_MODE = /\b(?:remote(?:ly)?|on-?site|hybrid|in[- ]?(?:office|person)|anywhere|worldwide)\b/i;
+const PLACE_WORDS = /,\s*[A-Z]{2}\b|\b(?:SF|NYC|LA|DC|USA?|UK|EU|EMEA|EST|PST|CET|Bay Area|Europe|LATAM)\b/;
+const LINK = /https?:\/\/\S+|\bwww\.\S+|^\(?[\w-]+(?:\.[\w-]+)*\.(?:com|ai|io|dev|co|org|net|app|xyz|tech|so|gg|us|eu)(?:\/\S*)?\)?$/i;
+const PAY = /[$€£]\s?\d|\b\d{2,3}\s?k\b/i;
+
+/** One to three words: a company, not a description. */
+const NAME = /^[^\s,]+(?:\s[^\s,]+){0,2}$/;
+const NOT_A_NAME = /\b(?:hiring|full[- ]?time|part[- ]?time|contract|roles?|positions?|visa)\b/i;
+/** "U.S. citizens" and "US visa" are about papers, not a place. */
+const PAPERS = /^\W*(?:(?:US|U\.S\.?|EU|UK)\s+)?(?:citizen|visa|work authori[sz]ation|clearance)/i;
+
+const isPlace = (part: string): boolean => !PAPERS.test(part) && (WORK_MODE.test(part) || PLACE_WORDS.test(part) || inferCountry(part) !== "unknown");
 
 /** Splits the conventional "Company | Role | Location | ..." header of a hiring comment. */
 export function parseHnHeader(firstLine: string): { company: string; title: string; location: string } {
@@ -125,11 +139,31 @@ export function parseHnHeader(firstLine: string): { company: string; title: stri
     .split(/\s+\|\s+|\s+\|\s*|\s*\|\s+/)
     .map((p) => p.trim())
     .filter(Boolean);
-  const company = (parts[0] ?? "").replace(/\s*\(.*?\)\s*$/, "").slice(0, 80);
-  const rest = parts.slice(1);
-  const title = rest.find((p) => ROLE_WORDS.test(p) && !PLACE_WORDS.test(p)) ?? rest.find((p) => ROLE_WORDS.test(p)) ?? "";
-  const location = rest.filter((p) => p !== title && PLACE_WORDS.test(p)).join("; ");
+  // A long part is a sentence that ran on from the header.
+  const rest = parts.slice(1).map((p) => p.replace(LINK, "").trim()).filter((p) => p && p.length <= 200);
+  // Some write "Role | Company | ...".
+  const swapped = ROLE_WORDS.test(parts[0] ?? "") && !rest.some((p) => ROLE_WORDS.test(p)) && NAME.test(rest[0] ?? "") && !isPlace(rest[0]!) && !NOT_A_NAME.test(rest[0]!);
+  if (swapped) [parts[0], rest[0]] = [rest[0]!, parts[0]!];
+  const company = (parts[0] ?? "").split("|")[0]!.replace(/\s*\(.*?\)\s*$/, "").replace(/[\s:,–-]*https?:\/\/\S+/g, "").replace(/^\*+|\*+$/g, "").trim().slice(0, 80);
+  const roles = rest.filter((p) => ROLE_WORDS.test(p) && !/^(?:full|part)[- ]?time\b/i.test(p));
+  const title = roles.find((p) => !isPlace(p) && !PAY.test(p)) ?? roles.find((p) => !isPlace(p)) ?? roles[0] ?? (rest.some((p) => ROLES_IN_GENERAL.test(p)) ? "Multiple roles" : "");
+  const location = rest.filter((p) => p !== title && !roles.includes(p) && p.length <= 120 && !PAY.test(p) && isPlace(p)).join("; ");
   return { company, title: title.slice(0, 140), location };
+}
+
+const BULLET = /^\s*(?:[-•*–—]|>+|\d+[.)])\s*/;
+
+/** The roles a comment lists under a header that names none: bullets first, then "hiring a ...". */
+export function rolesInBody(lines: string[]): string {
+  const named: string[] = [];
+  for (const line of lines) {
+    if (!BULLET.test(line)) continue;
+    const role = line.replace(BULLET, "").split(/\s+[-–—|]+>?\s+|\s*[(:|]|\.\s|\s*https?:|,\s(?=[a-z])/)[0]!.trim();
+    if (role.length > 4 && role.length <= 70 && /^[A-Z]/.test(role) && /[a-z]/.test(role) && ROLE_WORDS.test(role) && !/[.!?]$/.test(role) && !named.includes(role)) named.push(role);
+  }
+  if (named.length) return named.slice(0, 4).join(", ") + (named.length > 4 ? ` and ${named.length - 4} more` : "");
+  const m = /\b(?:hiring|looking for|seeking)\s+(?:an?\s+)((?:[A-Z][\w/+-]*\s+){0,4}[A-Z][\w/+-]*)/.exec(lines.join(" "));
+  return m && ROLE_WORDS.test(m[1]!) ? m[1]! : "";
 }
 
 export function parseHnThread(json: unknown): RawJob[] {
@@ -142,12 +176,13 @@ export function parseHnThread(json: unknown): RawJob[] {
     const firstLine = text.split("\n")[0] ?? "";
     if (!firstLine.includes("|")) continue;
     const head = parseHnHeader(firstLine);
-    if (!head.company) continue;
+    // Some post here by mistake to look for work themselves.
+    if (!head.company || /^seeking (?:work|freelanc)/i.test(head.company)) continue;
     out.push({
       source: "hn",
       externalId: str(c.id),
       company: head.company,
-      title: head.title || "See posting",
+      title: head.title || rolesInBody(text.split("\n").slice(1)) || "See posting",
       url: `https://news.ycombinator.com/item?id=${str(c.id)}`,
       locationText: head.location,
       descriptionText: text,

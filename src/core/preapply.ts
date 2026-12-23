@@ -8,6 +8,7 @@ import { dayOf, localDay } from "./day.ts";
 import { daysUntil } from "./offers.ts";
 import { OLD_POSTING_DAYS } from "./queue.ts";
 import { findRelocation } from "./requirements.ts";
+import { disputedRemote } from "./workplace.ts";
 import { findShifts, findTravel } from "./conditions.ts";
 import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "./jobtype.ts";
 import { openingStatus, OPENING_NAMES } from "./opening.ts";
@@ -128,6 +129,8 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     const relocation = findRelocation(job.description);
     if (relocation?.offered === false) add("tip", `Outside your preferred cities, and the posting says “${relocation.quote}”.`);
   }
+  const place = disputedRemote(job);
+  if (place) add("warn", `Listed as remote, but the posting reads as ${place.workplace === "hybrid" ? "hybrid" : "in the office"}: “${place.quote}”`);
   const travel = findTravel(job.description);
   if ((travel?.percent ?? 0) >= TRAVEL_TIP_PERCENT) add("tip", `Expects travel up to ${travel!.percent}% of the time: “${travel!.quote}”`);
   const shifts = findShifts(job.description);

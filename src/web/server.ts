@@ -113,6 +113,7 @@ const WEEKS_SHOWN = 12;
 const QUICK: { key: PlainKey; label: string; words: string }[] = [
   { key: "age", label: "Posted this week", words: "this week" },
   { key: "remote", label: "Remote", words: "remote" },
+  { key: "hybrid", label: "Hybrid", words: "hybrid" },
   { key: "payStated", label: "Pay stated", words: "pay stated" },
   { key: "sponsor", label: "Signs of sponsorship", words: "sponsors visas" },
 ];

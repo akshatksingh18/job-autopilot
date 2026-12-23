@@ -20,6 +20,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/text.ts` | HTML to text (including Greenhouse's entity-escaped HTML), normalisation, word-boundary term matching that copes with `c++` and `.net`. |
 | `core/visa.ts` | Work-authorisation detection with evidence excerpts; precision first. |
 | `core/enrich.ts` | Seniority, minimum years, country, workplace, salary; `ENRICH_VERSION`. |
+| `core/workplace.ts` | Where the work happens in the posting's own words (hybrid, in the office, remote), precision first with the quote; `enrich.ts` stores it when the source and place say nothing. |
 | `core/score.ts` | Explainable 0–100 fit score with parts, flags, hard-mismatch caps and a blocked bit. |
 | `core/search.ts` | Saved-search matching with a reject reason, sort orders on Jobs and dedupe keys. |
 | `core/tuning.ts` | Exclusion suggestions from dismissed titles against kept ones, computed on each view of Searches; only the ignored terms are stored (meta `tuning_ignored`). |

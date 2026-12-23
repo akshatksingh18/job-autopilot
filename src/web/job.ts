@@ -15,7 +15,7 @@ import { ageText, breakdown, payText, placesLine, reasonList } from "./jobs.ts";
 import { csrfField, fitRing, icon, layout, type PageContext } from "./layout.ts";
 import {
   applyingFacts, benefitFacts, capFact, changesPanel, checksSection, companyLink, deadlineFact, endingSection, findBoard, historySection, interviewsSection, kitParts, muteLine,
-  offerSection, payAskSection, paySection, peopleSection, refereeSection, requirementFacts, saidSection, sponsorSection, STAGE_LABELS, startFact, stepsPanel, typeFacts, ukSection, visaBadge,
+  offerSection, payAskSection, paySection, peopleSection, refereeSection, requirementFacts, saidSection, sponsorSection, STAGE_LABELS, startFact, stepsPanel, typeFacts, ukSection, visaBadge, workplaceFact,
   type JobData,
 } from "./views.ts";
 
@@ -103,7 +103,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     ${j.description.length > about.length ? html`<details><summary>Full posting</summary><div class="desc">${j.description}</div></details>` : ""}
     <details open><summary>The facts</summary><dl class="facts">
       <dt>Level</dt><dd>${j.seniority}${j.minYears !== null ? ` · asks ${j.minYears}+ years` : ""}</dd>
-      <dt>Workplace</dt><dd>${j.remote ? "Remote" : j.workplace ?? "Not stated"}${j.department ? ` · ${j.department}` : ""}${j.employmentType ? ` · ${j.employmentType}` : ""}</dd>
+      ${workplaceFact(j)}
       ${deadlineFact(j)}${startFact(j, d.startBy)}${applyingFacts(j)}${typeFacts(j)}${requirementFacts(j)}${teamFacts(j)}${benefitFacts(j)}${hiringFacts(j)}
       <dt>Reposts</dt><dd>${j.repostCount ? `Reposted ${j.repostCount} time(s) after closing` : "None seen"}</dd>
       <dt>Found through</dt><dd>${j.source}${j.source in FEED_NAMES ? ` (via ${FEED_NAMES[j.source as FeedKind]})` : ""}, first seen ${new Date(j.firstSeen).toLocaleDateString()}${j.closedAt ? html` · <b>closed ${new Date(j.closedAt).toLocaleDateString()}</b>` : ""}</dd>

@@ -17,7 +17,7 @@ open goal in `todo.md`.
 - `features.md` — what the app does now and its accepted scope; read before adding a feature.
 - `screens.md` — what each page of the app shows and does; read before changing a page.
 - `posting-facts.md` — what is read from a posting's own words (deadlines, degree, graduation,
-  languages, office days,
+  languages, remote or hybrid, office days,
   relocation, where you may live, travel and on call, job type, pay warnings, closed or talent-pool
   postings, what to send) and what each one affects; read before changing those rules.
 - `applying.md` — the same for Claude drafts, materials and the form filler; read before changing

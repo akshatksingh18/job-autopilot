@@ -13,10 +13,17 @@ unusual phrasing is missed rather than guessed.
   or a role that starts then, shown on the job page with its words; with several choices the
   earliest counts, and "start by" or "no later than" wording is left alone. One after the Profile's
   latest start date is a badge on Jobs and a before-you-apply warning. It does not change the score.
+- **Remote, hybrid or in the office:** the source's own field counts first, then the place ("Remote
+  or hybrid" counts as remote), and only when neither says is it read from the posting's words: office
+  days asked, `#LI-Hybrid` style tags, "this is a hybrid role", "Location: Austin (Hybrid)". Wording
+  that contradicts itself is left alone. Rows on Jobs, the job page, Compare and the call page show
+  it. A job labelled remote whose own words ask for the office keeps its label, but the job page says
+  so with the words and it is a before-you-apply warning; a company's general way of working does not count.
 - **Degree, office days and relocation:** shown on the job page with the posting's words. The degree
   is the lowest one named where a requirement is stated, marked preferred when the posting only
   prefers it (by its wording or heading) and noted when experience is accepted instead. Office days
-  are the fewest days a week the posting states at the workplace. Relocation is offered or not
+  are the fewest days a week the posting states at the workplace; visits, interviews and perks such
+  as an office lunch are not counted. Relocation is offered or not
   offered; a refusal is a before-you-apply tip for a job that is not remote and not in a preferred
   city. A required degree above the profile's, with no experience alternative, caps the score.
   Sentences about colleagues, recruiting students or needing no degree are ignored.

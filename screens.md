@@ -17,15 +17,15 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   and Not for me; a country and a sort choice; a filter box that reads plain words, with one-tap filters below and a way to keep the filter as a tab. The list sits beside a reading pane
   with the fit in reasons (what counts most first, anything against it always shown), the start of
   the posting, the full posting and the score table; on a phone a job opens its own page. Rows show
-  the fit, other places the role is open in, sponsorship, E-Verify, contacts, "Applied here", office days, deadlines and warnings. Keys:
+  the fit, other places the role is open in, sponsorship, E-Verify, contacts, "Applied here", office days or hybrid / in the office, deadlines and warnings. Keys:
   `j` / `k` move, `o` opens, `s` saves, `d` passes, `u` undoes, and the place in the list is kept.
   In best-fit order on For you, jobs you cannot take (a clearance, no sponsorship) come last. On a phone the tabs are one row that slides.
 - **Filter box:** reads "ml engineer, remote, over 150k, this week, not senior" as filters and says how
-  it read them. It knows remote and not remote, pay ("over 150k", only jobs that state it in US
+  it read them. It knows remote and not remote, hybrid, "remote or hybrid", pay ("over 150k", only jobs that state it in US
   dollars), "pay stated", age ("today", "last 3 days", "this week"), sponsorship, "fit over 60",
   entry or mid level, a country, `company:"Name"`, words the title must not have ("not", "no", "-word") and quoted
   words the posting must contain. Every other word must be in the title, company or place. The
-  one-tap filters (Posted this week, Remote, Pay stated, Signs of sponsorship) write into the box and
+  one-tap filters (Posted this week, Remote, Hybrid, Pay stated, Signs of sponsorship) write into the box and
   take their words out again.
 - **Not for me:** asks what put you off, one tap (too senior, wrong kind of work, location, pay, visa,
   this company, just no). The reason is kept on the timeline; one given often enough suggests a

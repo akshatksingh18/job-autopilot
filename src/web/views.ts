@@ -18,6 +18,7 @@ import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
 import { DEGREE_NAMES, findDegree, findOfficeDays, findRelocation } from "../core/requirements.ts";
+import { disputedRemote, statedWorkplace } from "../core/workplace.ts";
 import { findExcludedStates, findResidency, residencyPlaces } from "../core/residency.ts";
 import { findGraduationWindow, findLanguages, languageLabel, windowLabel } from "../core/eligibility.ts";
 import { findOnCall, findShifts, findTravel } from "../core/conditions.ts";
@@ -291,11 +292,24 @@ export const SORT_LABELS: [InboxSort, string][] = [
   ["pay", "Highest posted pay"],
 ];
 
-/** The days a week a posting states at the workplace, under the row's location. */
+export const WORKPLACE_NAMES = { remote: "Remote", hybrid: "Hybrid", onsite: "In the office" } as const;
+
+/** How the work is done, under the row's location, unless the location already says it. */
 export function officeNote(job: JobRecord): Raw | string {
-  if (job.remote) return "";
-  const d = findOfficeDays(job.description);
-  return d ? html`<div class="muted small" title="${d.quote}">${d.days} day${d.days === 1 ? "" : "s"} a week in office</div>` : "";
+  const d = job.remote ? undefined : findOfficeDays(job.description);
+  if (d) return html`<div class="muted small" title="${d.quote}">${d.days} day${d.days === 1 ? "" : "s"} a week in office</div>`;
+  if (!job.workplace || /\b(?:remote|hybrid|on-?site)\b/i.test(job.locationText)) return "";
+  return html`<div class="muted small">${WORKPLACE_NAMES[job.workplace]}</div>`;
+}
+
+/** The posting's own words on where the work happens, when they say more than the days in the office do. */
+export function workplaceFact(job: JobRecord): Raw {
+  const under = [job.department, job.employmentType].filter(Boolean).map((x) => ` · ${x}`).join("");
+  const said = statedWorkplace(job.description);
+  const name = job.remote ? WORKPLACE_NAMES.remote : job.workplace ? WORKPLACE_NAMES[job.workplace] : "Not stated";
+  const differs = disputedRemote(job);
+  const words = said && (differs || (said.workplace === job.workplace && !findOfficeDays(job.description)));
+  return html`<dt>Workplace</dt><dd>${name}${differs ? `, but the posting reads as ${differs.workplace === "hybrid" ? "hybrid" : "in the office"}` : ""}${under}${words ? html`<div class="muted small">“${said.quote}”</div>` : ""}</dd>`;
 }
 
 /** The stories that bear on an upcoming interview's posting, under its row. */
@@ -1286,7 +1300,7 @@ export function callPage(ctx: PageContext, d: CallData): string {
       <h2>What the posting says</h2>
       <dl class="facts">
         <dt>Pay</dt><dd>${a.range && j.salary ? `${j.salary.currency ?? ""} ${j.salary.min ?? "?"} – ${j.salary.max ?? "?"} per ${j.salary.interval ?? "year"}` : "Not stated"}</dd>
-        <dt>Where</dt><dd>${j.locationText || "Not stated"} · ${j.remote ? "remote" : j.workplace ?? "workplace not stated"}${office ? ` · ${office.days} day${office.days === 1 ? "" : "s"} a week in the office` : ""}</dd>
+        <dt>Where</dt><dd>${j.locationText || "Not stated"} · ${j.remote ? WORKPLACE_NAMES.remote : j.workplace ? WORKPLACE_NAMES[j.workplace] : "Workplace not stated"}${office ? ` · ${office.days} day${office.days === 1 ? "" : "s"} a week in the office` : ""}</dd>
         <dt>Work authorisation</dt><dd>${visaBadge(j)}${j.visa.evidence.map((e) => html`<div class="muted small">“${e}”</div>`)}</dd>
         <dt>Level</dt><dd>${j.seniority}${j.minYears !== null ? ` · asks ${j.minYears}+ years` : ""}</dd>
         ${boss ? html`<dt>Reports to</dt><dd>${boss.who}</dd>` : ""}

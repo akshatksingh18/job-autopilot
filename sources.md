@@ -7,7 +7,7 @@ Every outside source and program the app calls, and the terms kept. Why each was
 |---|---|---|
 | Greenhouse | `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true` | Public job-board API; read only. When the location only says "Hybrid" or the like, the place comes from the posting's own location field or offices. |
 | Lever | `api.lever.co/v0/postings/{site}?mode=json` | Public postings API; read only. |
-| Ashby | `api.ashbyhq.com/posting-api/job-board/{name}?includeCompensation=true` | Public posting API; board names are case-sensitive. |
+| Ashby | `api.ashbyhq.com/posting-api/job-board/{name}?includeCompensation=true` | Public posting API; board names are case-sensitive. `workplaceType` says where the work happens; `isRemote` is also true for hybrid jobs, so it counts only when no type is given. |
 | SmartRecruiters | `api.smartrecruiters.com/v1/companies/{id}/postings?limit=100&offset=n`, then `/postings/{id}` for descriptions | Public Posting API; read only; at most 20 list pages and 40 detail calls (4 at a time) per fetch. |
 | Recruitee | `{company}.recruitee.com/api/offers/` | Public careers-site API; read only; tokens must be DNS labels. |
 | Workable | `apply.workable.com/api/v1/widget/accounts/{account}?details=true` | Public widget API; read only. |
@@ -20,7 +20,7 @@ Every outside source and program the app calls, and the terms kept. Why each was
 | LaTeX (`pdflatex`) | Local command, `resume.latexCommand` | Optional; compiles tailored `.tex` resumes offline, shell escape off. |
 | Remotive | `remotive.com/api/remote-jobs` | At most a few calls a day (6-hour minimum here); credit and link back to Remotive. |
 | Arbeitnow | `arbeitnow.com/api/job-board-api?page=n` | Free and keyless; first pages only. |
-| Hacker News | `hn.algolia.com/api/v1` (search the `whoishiring` story, then read the item) | Public API; hourly minimum here. |
+| Hacker News | `hn.algolia.com/api/v1` (search the `whoishiring` story, then read the item) | Public API; hourly minimum here. A post is read as company, role, place and way of working from its header line; with no role there, from the roles it lists. "Seeking work" posts are skipped. |
 | We Work Remotely | `weworkremotely.com/remote-jobs.rss` | Public RSS feed, free to use when links go back to We Work Remotely; its links are kept as given. Hourly minimum here. |
 | MoAIJobs | `www.moaijobs.com/ai-jobs.rss` | RSS feed offered without a key, covering the last 30 days; site scraping is not allowed, so only the feed is read. Cached for a day by the provider; 12-hour minimum here. |
 | Himalayas | `himalayas.app/jobs/api/search?q=…` | Public API: name Himalayas with a link, keep its `applicationLink`, never pass jobs on to other boards. Cached for up to 4 hours; 4-hour minimum here, one request per search word, five at most. Only the configured search words are sent. |

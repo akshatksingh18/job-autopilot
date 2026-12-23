@@ -54,7 +54,7 @@ const NOT_A_REQUIREMENT =
   /\bour (?:team|founders|researchers|engineers|staff)\b|\bteam (?:of|includes|comprises)\b|\bfounded by\b|\b(?:work|collaborat|partner)(?:e|es|ing)? (?:closely )?(?:with|alongside)\b|\bno (?:\w+ )?degree\b|\bdegree (?:is )?not (?:required|necessary)\b|\b(?:don['’]t|do not) (?:need|require) (?:a |an )?(?:\w+ )?degree\b|\bwe welcome\b|\bplans? to attend\b|\b(?:source|sourcing|attract|attracting|recruiters)\b|https?:\/\//i;
 const PREFERRED = /\bprefer(?:red|ably|ence)?\b|\ba plus\b|\bbonus\b|\bnice[- ]to[- ]have\b|\bideal(?:ly)?\b|\badvantage(?:ous)?\b|\bdesired\b|\boptional\b|\bhelpful\b|\bnot required\b/i;
 const OR_EXPERIENCE =
-  /\bor (?:equivalent|comparable)\b|\bor (?:similar |related |relevant )?(?:practical |professional |work |industry )(?:experience)\b|\bequivalent (?:practical |professional |work |industry |relevant )?experience\b|\bin lieu of\b|\bor (?:have )?(?:an? )?(?:equivalent|comparable|(?:\w+ )?(?:research|faculty|industry) experience)\b|\bequivalent track record\b|\bor \d+\+?\s*(?:years?|yrs?)\b|\bin industry or\b/i;
+  /\bor (?:equivalent|comparable)\b|\bequivalen(?:cy|ce) of (?:education|experience)\b|\bequivalent (?:combination|mix) of\b|\b(?:combination|mix) of education and\b|\bor (?:similar |related |relevant )?(?:practical |professional |work |industry )(?:experience)\b|\bequivalent (?:practical |professional |work |industry |relevant )?experience\b|\bin lieu of\b|\bor (?:have )?(?:an? )?(?:equivalent|comparable|(?:\w+ )?(?:research|faculty|industry) experience)\b|\bequivalent track record\b|\bor \d+\+?\s*(?:years?|yrs?)\b|\bin industry or\b/i;
 const EXPERIENCE_ACCEPTED = /\bequivalent (?:\w+ )?experience (?:will be |is |may be )?(?:also )?(?:considered|accepted|welcome)/i;
 export const PREFERRED_HEADING = /prefer|nice[- ]to[- ]have|bonus|plus points|extra credit|stand out/i;
 const REQUIRED_HEADING = /requirements?|qualifications?|what you(?:['’]?ll)? (?:need|bring)|must[- ]haves?|you have|about you|who you are|minimum|basic/i;
@@ -104,14 +104,24 @@ export function degreeLevel(own: string | undefined): DegreeLevel | undefined {
 }
 
 const COUNT = "(?:[1-5]|one|two|three|four|five)";
-const WEEKLY = "\\s*(?:a|per|each|every|/)\\s*week";
-const DAYS = `\\b(?<n>${COUNT})(?:\\s*(?:-|–|to|or)\\s*${COUNT})?\\s*\\+?\\s*days?`;
+const WEEKLY = "\\s*(?:(?:a|per|each|every|/)\\s*week|weekly)";
+const DAYS = `\\b(?<![\\d.,$-])(?<n>${COUNT})(?:\\s*(?:-|–|to|or)\\s*${COUNT})?\\s*(?:\\+|x|or more)?[\\s-]*days?`;
+/** Not a visit, an interview or a perk. */
+const NOT_A_ROUTINE = "(?!\\s*(?:interview|visit|trial|workshop|event|training|onboarding|loop|trip|a month|per month|a quarter|per quarter|a year|per year|every other))";
 const PLACE = "(?:\\boffice\\b|\\bon-?site\\b|\\bin[- ]person\\b)";
+/** "In-office lunch (5 days per week)" is a perk. */
+const NOT_A_PERK = "(?!\\s*(?:lunch|meal|breakfast|dinner|snack|gym|perk))";
 const NOT_REMOTE = "(?!\\s*(?:of )?(?:remote|from home|working from home|wfh))";
 const OFFICE_PATTERNS = [
   new RegExp(`${DAYS}${WEEKLY}${NOT_REMOTE}[^.\\n]{0,60}?${PLACE}`, "i"),
-  new RegExp(`(?:${PLACE}|\\bhybrid\\b)[^.\\n]{0,60}?${DAYS}${WEEKLY}${NOT_REMOTE}`, "i"),
-  new RegExp(`${DAYS}(?:${WEEKLY})?\\s+(?:in|at|from)\\s+(?:the|our)\\s+(?:[\\w-]+\\s+){0,3}office\\b`, "i"),
+  new RegExp(`(?:${PLACE}|\\bhybrid\\b)${NOT_A_PERK}[^.\\n]{0,60}?${DAYS}${WEEKLY}${NOT_REMOTE}`, "i"),
+  new RegExp(`${DAYS}(?:${WEEKLY})?\\s+(?:in|at|from)\\s+(?:the|our)\\s+(?:[\\w-]+\\s+){0,3}office\\b${NOT_A_ROUTINE}`, "i"),
+  // "4 days onsite/week", "2 days in office", "five-day in-office role".
+  new RegExp(`(?!\\b(?:1|one)[\\s-]*day\\b)${DAYS}\\s+(?:in[- ](?:the[- ])?office|on-?site|in[- ]person)\\b${NOT_A_ROUTINE}`, "i"),
+  // "3 in-office days per week".
+  new RegExp(`\\b(?<![\\d.,$-])(?<n>${COUNT})\\s+(?:in[- ]office|on-?site|in[- ]person)\\s+days?${WEEKLY}`, "i"),
+  // "In-office 4 days", "Onsite: 5 days".
+  new RegExp(`(?:^|\\n|[|(,;])[\\s•*–-]*(?:hybrid|in[- ]office|on-?site)\\s*[:(,–-]?\\s*${DAYS}${NOT_REMOTE}${NOT_A_ROUTINE}(?=\\s*(?:[|),.;/\\n]|$|in\\b))`, "i"),
 ];
 const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
 

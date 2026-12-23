@@ -15,7 +15,7 @@ import type { JobRecord } from "../core/types.ts";
 import { html, raw, type Raw } from "./html.ts";
 import { ageText, payText } from "./jobs.ts";
 import { fitRing, layout, type PageContext } from "./layout.ts";
-import { companyLink, STAGE_LABELS, visaBadge } from "./views.ts";
+import { companyLink, STAGE_LABELS, visaBadge, WORKPLACE_NAMES } from "./views.ts";
 
 /** More columns than this cannot be read side by side. */
 export const COMPARE_MOST = 4;
@@ -47,7 +47,7 @@ export function comparePage(ctx: PageContext, d: CompareData): string {
   };
   const office = (j: JobRecord) => {
     const n = officeDaysNeeded(j);
-    return j.remote ? "Remote" : n ? `${n} day${n === 1 ? "" : "s"} a week in office` : j.workplace ?? "Not stated";
+    return j.remote ? "Remote" : n ? `${n} day${n === 1 ? "" : "s"} a week in office` : j.workplace ? WORKPLACE_NAMES[j.workplace] : "Not stated";
   };
   const deadline = (j: JobRecord) => {
     const by = jobDeadline(j);
