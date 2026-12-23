@@ -7,7 +7,6 @@ before the next starts.
 
 The people pages open inside this app. What is left, in order:
 
-- The people pages' own work for Today, once their server offers it (this side is built).
 - One menu: their tabs under People, their settings under Settings.
 - Each duplicate goes only after the owner's own yes: the contacts box, the short referral note, the
   second set of stages, the second fit score (this app caps other countries at 40, so one score must

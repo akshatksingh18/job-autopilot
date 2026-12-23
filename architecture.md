@@ -212,6 +212,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   people, notes and messages. This app shows that tool's pages at its own address so both feel like
   one app, while names and notes stay in that tool's folder and never enter this database or
   repository. It reads one summary for Today, holds it in memory and treats it as untrusted input.
+- **The list of open jobs is read once per page.** A page and its menu counts ask for it several times,
+  and it holds every posting's text, so the store keeps it for three seconds and drops it at any write,
+  its own or another process's.
 - **Every screen works without JavaScript.** The script adds the reading pane, tabs inside a job, the
   drawer and Find as you type; without it each is an ordinary page or link.
 - **Interview times are local wall-clock text.** They are stored as `YYYY-MM-DDTHH:MM` with no

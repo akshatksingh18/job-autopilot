@@ -586,8 +586,13 @@ function toConnection(r: Row): Connection {
   };
 }
 
+const OPEN_JOBS = "j.closed_at is null and j.duplicate_of is null and j.source != 'import'";
+/** Long enough to serve one page; the list holds every open posting's text. */
+const OPEN_KEPT_MS = 3000;
+
 export class Store {
   readonly db: DatabaseSync;
+  private open: { stamp: string; jobs: JobRecord[]; timer: NodeJS.Timeout } | undefined;
   /** True after enrichment rules changed, until the next full re-score. */
   get scoresOutdated(): boolean {
     return this.meta("scores_outdated") === "1";
@@ -632,6 +637,8 @@ export class Store {
   }
 
   close(): void {
+    clearTimeout(this.open?.timer);
+    this.open = undefined;
     this.db.close();
   }
 
@@ -1628,10 +1635,26 @@ export class Store {
 
   // ---------- Queries ----------
 
+  /** Every open job, best first. One page asks several times, so the list is kept for a moment, never past a write by anyone. */
+  private openJobs(): JobRecord[] {
+    const now = this.db.prepare("select total_changes() as mine, (select data_version from pragma_data_version) as others").get() as Row;
+    const stamp = `${now.mine}:${now.others}`;
+    if (this.open?.stamp !== stamp) {
+      const jobs = (this.db.prepare(`select j.*, a.stage as stage from jobs j left join applications a on a.job_id = j.id where ${OPEN_JOBS}`).all() as Row[]).sort(byFitThenDate).map(toRecord);
+      if (this.open) clearTimeout(this.open.timer);
+      this.open = { stamp, jobs, timer: setTimeout(() => (this.open = undefined), OPEN_KEPT_MS).unref() };
+    }
+    return this.open.jobs;
+  }
+
   listJobs(q: JobQuery = {}): JobRecord[] {
+    if (!q.includeInactive && !q.text?.trim() && q.limit === undefined) {
+      const stages = q.stages;
+      return stages?.length ? this.openJobs().filter((j) => stages.includes(j.stage ?? "new")) : this.openJobs().slice();
+    }
     const where: string[] = [];
     const params: SQLInputValue[] = [];
-    if (!q.includeInactive) where.push("j.closed_at is null and j.duplicate_of is null and j.source != 'import'");
+    if (!q.includeInactive) where.push(OPEN_JOBS);
     if (q.stages?.length) {
       const named = q.stages.filter((st) => st !== "new");
       const parts: string[] = [];

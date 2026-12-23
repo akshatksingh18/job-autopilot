@@ -183,6 +183,19 @@ test("Today mixes people with jobs, and Companies shows the ones being worked on
   assert.match((await call("/companies")).text, /Ask for a chat/);
 });
 
+test("someone just handled in People leaves Today on the next load", async () => {
+  const all = TODAY.due;
+  assert.match((await call("/today")).text, /Say thanks/);
+  TODAY.due = [];
+  try {
+    await call("/people/api/notes", { method: "POST", headers: own(), body: "{}" });
+    assert.doesNotMatch((await call("/today")).text, /Say thanks/);
+  } finally {
+    TODAY.due = all;
+    await call("/people/api/notes", { method: "POST", headers: own(), body: "{}" });
+  }
+});
+
 test("a save too big to hold is refused", async () => {
   const r = await call("/people/api/notes", { method: "POST", headers: { ...own(), "content-length": String(13 * 1024 * 1024) }, body: "" }).catch(() => undefined);
   if (r) assert.equal(r.status, 413);

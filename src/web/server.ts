@@ -143,8 +143,9 @@ const SECURITY_HEADERS = {
   "cache-control": "no-store",
 };
 
-/** How long an answer from the people pages is used, and how long a page waits for a new one. */
-const PEOPLE_FRESH_MS = 60_000;
+/** How long an answer from the people pages is used, how long before asking again when none came, and how long a page waits. */
+const PEOPLE_FRESH_MS = 5_000;
+const PEOPLE_RETRY_MS = 60_000;
 const PEOPLE_WAIT_MS = 1200;
 
 export interface App {
@@ -260,17 +261,17 @@ export function createApp(state: AppState): App {
     return people.pages;
   };
   /** What the people pages last said is due: kept in memory only, since it names people. */
-  let peopleNow: { at: number; value: PeopleToday } | undefined;
+  let peopleNow: { until: number; value: PeopleToday } | undefined;
   let peopleAsk: Promise<void> | undefined;
   /** Asks again when the last answer is old, and waits a moment for it; a slow or missing answer never holds a page up. */
   const askPeople = async (): Promise<void> => {
     const pages = peoplePages();
     if (!pages) return void (peopleNow = undefined);
-    if (peopleNow && Date.now() - peopleNow.at < PEOPLE_FRESH_MS) return;
+    if (peopleNow && Date.now() < peopleNow.until) return;
     peopleAsk ??= pages
       .read("api/today")
       .then((v) => {
-        peopleNow = { at: Date.now(), value: parsePeopleToday(v) };
+        peopleNow = { until: Date.now() + (v === undefined ? PEOPLE_RETRY_MS : PEOPLE_FRESH_MS), value: parsePeopleToday(v) };
         counted = undefined;
       })
       .finally(() => (peopleAsk = undefined));
