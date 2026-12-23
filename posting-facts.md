@@ -84,9 +84,17 @@ unusual phrasing is missed rather than guessed.
   is only advice), a rejection still inside the wait is a caution, and an unreached cap is a tip.
 - **When to apply:** applications read on a rolling basis or early ones asked for, on the job page and
   as a tip when no deadline is stated.
+- **When you will hear back:** a reply time for applicants ("within 5 business days"), with the other
+  applying facts. It also sets when a first follow-up is suggested. Replies to customers or after an
+  interview are ignored.
 - **Pay that counts commission:** on-target earnings or commission in the same sentence as the
   figures shown, noted under Pay and in Compare. General lines about sales roles are ignored.
-  These four do not change the score.
+  These five do not change the score.
+- **Hiring at several levels:** the posting says the opening is for more than one level, shown beside
+  Level. The title's level then costs only part of the level points and sets no cap, unless the
+  levels named leave yours out. Working with or managing people at many levels is ignored.
+- **Hours to keep:** working hours or a time zone the posting requires, in its words; working with
+  people across time zones is ignored. It does not change the score.
 - **Benefits:** retirement, pension, equity, bonus, health cover, time off, parental leave, learning
   budget, stipend, visa costs, shorter week and sabbatical, with the amount when stated, on the job
   page (the posting's words one tap away) and in Compare. Work about benefits, equity research,

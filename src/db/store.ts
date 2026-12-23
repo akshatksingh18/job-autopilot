@@ -33,6 +33,7 @@ import type { SponsorHistory } from "../core/types.ts";
 import type { ListingJob } from "../core/sourceyield.ts";
 import type { AppHistory } from "../core/insights.ts";
 import type { FollowUp } from "../core/export.ts";
+import { replyPromise } from "../core/reviewing.ts";
 import { canFollowUp, FOLLOW_UP_NOTE } from "../core/cadence.ts";
 import { employerKey, employerKeys, sameBusiness, type H1bRow } from "../sources/h1b.ts";
 import { IE_TAIL, type IePermits, type IePermitsFound } from "../sources/iepermits.ts";
@@ -393,6 +394,12 @@ const MIGRATIONS: string[] = [
     permits integer not null
   ) without rowid;
   `,
+  // A job's page looks up its copies, its employer's other postings and when each listing was first read.
+  `
+  create index jobs_copies on jobs (duplicate_of) where duplicate_of is not null;
+  create index jobs_employer on jobs (company);
+  create index jobs_listing_since on jobs (listing_key, first_seen);
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -609,8 +616,8 @@ function toConnection(r: Row): Connection {
 }
 
 const OPEN_JOBS = "j.closed_at is null and j.duplicate_of is null and j.source != 'import'";
-/** Long enough to serve one page; the list holds every open posting's text. */
-const OPEN_KEPT_MS = 3000;
+/** Long enough to go from page to page without reading it all again; the list holds every open posting's text. */
+const OPEN_KEPT_MS = 60_000;
 
 export class Store {
   readonly db: DatabaseSync;
@@ -875,6 +882,12 @@ export class Store {
       this.linkDuplicates(roles);
     });
     return stats;
+  }
+
+  /** The listing is as it was at its last read: its open jobs are still open, and nothing else changes. */
+  listingUnchanged(listingKey: string, now = new Date().toISOString()): UpsertStats {
+    const seen = Number(this.db.prepare("update jobs set last_seen = ? where listing_key = ? and closed_at is null").run(now, listingKey).changes);
+    return { seen, added: 0, updated: 0, closed: 0, addedIds: [] };
   }
 
   /**
@@ -1815,11 +1828,14 @@ export class Store {
   /** Other postings of this opening: its copies, and earlier ones that closed. An open posting that is no copy is another opening. */
   relatedJobs(job: JobRecord): JobRecord[] {
     const shown = job.duplicateOf ?? job.id;
+    // Three lookups by index; joined by "or" they would read every stored job.
     return (
       this.db
         .prepare(
-          `select j.*, null as stage from jobs j
-           where j.id != ? and (j.id = ? or (j.closed_at is null and j.duplicate_of = ?) or (j.dedupe_key = ? and (j.closed_at is not null or j.source = 'import' or ?)))
+          `select j.*, null as stage from jobs j where j.id != ? and j.id in (
+             select id from jobs where id = ?
+             union select id from jobs where duplicate_of = ? and closed_at is null
+             union select id from jobs where dedupe_key = ? and (closed_at is not null or source = 'import' or ?))
            order by j.first_seen`,
         )
         .all(job.id, shown, shown, job.dedupeKey, job.source === "import" ? 1 : 0) as Row[]
@@ -1835,7 +1851,7 @@ export class Store {
       .prepare(
         `select j.id, j.title, j.company, j.closed_at, a.stage, a.applied_at,
            (select max(e.at) from stage_events e where e.job_id = j.id and e.stage = 'rejected') as rejected_at
-         from jobs j join applications a on a.job_id = j.id
+         from applications a cross join jobs j on j.id = a.job_id
          where j.id != ? and j.dedupe_key != ? and a.stage not in ('dismissed', 'saved')`,
       )
       .all(job.id, job.dedupeKey) as Row[];
@@ -1877,7 +1893,7 @@ export class Store {
   /** Tracked applications (not saved or dismissed) as employer key and dedupe key, for the inbox marker. */
   appliedEmployers(): { key: string; dedupeKey: string }[] {
     const rows = this.db
-      .prepare("select j.company, j.dedupe_key from jobs j join applications a on a.job_id = j.id where a.stage not in ('dismissed', 'saved')")
+      .prepare("select j.company, j.dedupe_key from applications a cross join jobs j on j.id = a.job_id where a.stage not in ('dismissed', 'saved')")
       .all() as Row[];
     return rows.map((r) => ({ key: employerKey(String(r.company)), dedupeKey: String(r.dedupe_key) }));
   }
@@ -2050,7 +2066,8 @@ export class Store {
   applicationHistories(): AppHistory[] {
     const rows = this.db
       .prepare(
-        `select a.*, j.title, j.company, j.source, j.posted_at, j.score, j.visa, j.score_detail, s.name as contact_name, s.hear_by
+        `select a.*, j.title, j.company, j.source, j.posted_at, j.score, j.visa, j.score_detail, s.name as contact_name, s.hear_by,
+           case when a.stage = 'applied' then j.description end as applied_to
          from applications a join jobs j on j.id = a.job_id left join employer_said s on s.job_id = a.job_id where a.stage != 'dismissed'`,
       )
       .all() as Row[];
@@ -2079,6 +2096,7 @@ export class Store {
         nextActionAt: s(r.next_action_at),
         events: events.get(Number(r.job_id)) ?? [],
         hearBy: s(r.hear_by),
+        replyWithin: r.applied_to ? replyPromise(String(r.applied_to)) : undefined,
         contactName: s(r.contact_name) || undefined,
         listedAt: r.source === "import" ? null : s(r.posted_at),
         resumeVersion: versions.get(Number(r.job_id)) ?? null,

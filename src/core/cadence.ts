@@ -67,7 +67,8 @@ const ADVICE: Record<NudgeKind, string> = {
  * Quiet applications that deserve a nudge today, longest quiet first. Skips jobs with a follow-up
  * date still ahead (the user already scheduled the next move), and applied jobs that are old
  * enough to count as likely ghosted. A day the employer said you would hear by replaces the stage's
- * usual wait, until the application changes after that day. `waits` (the user's own stage waits)
+ * usual wait, until the application changes after that day; a reply time in the posting does the same
+ * for a job you applied to and have not chased yet. `waits` (the user's own stage waits)
  * can lengthen the usual wait, never shorten it.
  */
 export function nudges(histories: AppHistory[], opts: { now?: number; staleDays?: number; waits?: StageWait[] } = {}): Nudge[] {
@@ -76,8 +77,10 @@ export function nudges(histories: AppHistory[], opts: { now?: number; staleDays?
   const today = localDay(new Date(now));
   const out: Nudge[] = [];
   for (const h of histories) {
-    const first = firstNudgeDays(h.stage, opts.waits);
-    if (first === undefined) continue;
+    const usual = firstNudgeDays(h.stage, opts.waits);
+    if (usual === undefined) continue;
+    const reply = h.stage === "applied" && h.replyWithin && !followUpsSent(h) ? h.replyWithin : null;
+    const first = reply ? reply.days + 1 : usual;
     if (h.nextActionAt && h.nextActionAt > today) continue;
     const quietDays = Math.floor((now - Date.parse(h.updatedAt)) / 86_400_000);
     const promised = h.hearBy && h.hearBy >= dayOf(h.updatedAt) ? h.hearBy : null;
@@ -97,7 +100,7 @@ export function nudges(histories: AppHistory[], opts: { now?: number; staleDays?
     } else {
       kind = h.stage === "screening" ? "status" : "timeline";
     }
-    const advice = kind === "promised" ? `They said you would hear by ${promised}, which has passed. Ask where things stand.` : ADVICE[kind];
+    const advice = kind === "promised" ? `They said you would hear by ${promised}, which has passed. Ask where things stand.` : reply && kind === "first" ? `The posting says they reply within ${reply.label}, which has passed. A short check-in is reasonable.` : ADVICE[kind];
     out.push({ history: h, quietDays, kind, sent, advice });
   }
   return out.sort((a, b) => b.quietDays - a.quietDays || a.history.jobId - b.history.jobId);

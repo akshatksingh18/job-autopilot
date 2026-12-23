@@ -94,7 +94,7 @@ Then open http://127.0.0.1:4517. On Windows, double-clicking `start.cmd` does bo
 `serve --open`), and opens the page again when the app is already running. The window it opens is the
 app: close it to stop. For a desktop shortcut, point one at `start.cmd` with `start.ico` as its icon. **Refresh now** fetches every board and feed; with
 `server.refreshHours` above 0 the server also refreshes on that interval while it runs. Other
-commands: `fetch [--only greenhouse:acme] [--force]` (prints new matches at or above
+commands: `fetch [--only greenhouse:acme] [--force]` (`--force` skips the feeds' waiting times and reads unchanged boards in full; prints new matches at or above
 `alertScore`), `list [--search name] [--all]`, `stats`, `add-board <ats> <token> [company]`,
 `h1b-download [year...]`, `h1b-import [file...]`, `uk-sponsors`, `ie-permits`, `lca-import [file...]`, `contacts-import
 <file> [--replace]`, `applications-import <file> [--dry-run]`, `jobs-export <file> [--min-score n] [--all] [--text]`, `digest [--days n]

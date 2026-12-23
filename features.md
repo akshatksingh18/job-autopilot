@@ -63,7 +63,9 @@ signing in to job sites for the user, and solving captchas.
   F-1 exclusions and "without current or future sponsorship"), "sponsors visas", "citizenship
   required" (including ITAR and US-person rules) and "clearance required", plus E-Verify
   mentions, which matter for STEM OPT: a profile that prefers E-Verify employers gets the official employer
-  lookup beside each US job, since the employer must be enrolled whatever the posting says. The bare word "sponsorship" is ignored, to avoid false
+  lookup beside each US job, since the employer must be enrolled whatever the posting says. For a profile
+  that needs sponsorship, each US job also has the official facts on the $100,000 H-1B payment, with
+  the page they come from and when it was read. The bare word "sponsorship" is ignored, to avoid false
   hits. Export-licence sentences, a clearance or citizenship that is only preferred, and
   sponsorship offered in another country are left out.
 - **Sponsorship history:** each company is matched to a USCIS petitioner (alias from config, then
@@ -124,7 +126,7 @@ signing in to job sites for the user, and solving captchas.
   untriaged matches whose stated deadline is within 7 days (whatever the window, with the same
   buttons), open jobs
   saved for 3+ days or started 1+ day and not yet applied to (below), saved or
-  in-progress jobs whose posting closed, quiet applications that merit a nudge (or sooner or later by a [hear-by day](interviews-offers.md) they gave; applied 7+ days,
+  in-progress jobs whose posting closed, quiet applications that merit a nudge (or sooner or later by a [hear-by day](interviews-offers.md) they gave or a reply time in the posting; applied 7+ days,
   screening 7+, interviewing 5+ days unchanged, or up to 14 when your own median wait to the next stage over 3+ cases is longer, with a one-line suggestion each: first or second
   check-in, ask for status or timeline, or a last ask when quiet for `staleDays`; hidden while a
   follow-up date is ahead), applications that look ghosted, and boards that need a look (below). Follow-up and quiet rows can be
@@ -224,6 +226,8 @@ signing in to job sites for the user, and solving captchas.
   over the record and its history.
 - **Boards and feeds:** what each has led to, board health and the Job sources page; see
   [companies.md](companies.md).
+- **Missed sources:** when a fifth or more of the job sources did not answer the last refresh, Jobs and
+  Job sources say so, and say when the internet connection was the cause.
 - **New-match alerts:** each refresh reports new jobs scoring at least `alertScore` (default 70)
   in its CLI output and the UI's refresh message. With `notify` on, it also shows a desktop
   notification (Windows toast, macOS Notification Center, Linux `notify-send`) listing the top

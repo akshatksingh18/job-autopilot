@@ -59,6 +59,10 @@ export interface ListingResult {
   /** For partial listings: untracked jobs that left the feed are closed once they are this many days old. */
   expireDays?: number | undefined;
   jobs: RawJob[];
+  /** The server's tag for this version of the list, to ask next time whether anything changed. */
+  etag?: string | undefined;
+  /** The server said nothing changed since the tag it was given, so `jobs` is empty. */
+  unchanged?: boolean | undefined;
 }
 
 export const LEVELS = [

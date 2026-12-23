@@ -15,7 +15,7 @@ import { ATS_KINDS } from "../core/types.ts";
 import { inferWorkplace } from "../core/enrich.ts";
 import { htmlToText } from "../core/text.ts";
 import { tagText } from "./feeds.ts";
-import { fetchJson, fetchText, mapLimit, type HttpOptions } from "./http.ts";
+import { fetchJson, fetchTextIfChanged, HttpError, mapLimit, type HttpOptions } from "./http.ts";
 
 export interface Board {
   ats: AtsKind;
@@ -406,7 +406,12 @@ export interface BoardContext {
   detailLimit?: number | undefined;
   /** Most list pages of 100 (default 20). */
   maxPages?: number | undefined;
+  /** The tag of the version already stored: the board may answer that nothing changed. */
+  etag?: string | undefined;
 }
+
+/** Raise this when a parser starts reading a board differently, so that unchanged boards are read again. */
+export const BOARD_READING = 1;
 
 async function fetchSmartRecruiters(board: Board, opts: HttpOptions, ctx: BoardContext): Promise<ListingResult> {
   const base = boardUrl(board);
@@ -437,11 +442,22 @@ async function fetchSmartRecruiters(board: Board, opts: HttpOptions, ctx: BoardC
   return { listingKey: listingKey(board), complete: jobs.length >= total, jobs: jobs.filter((j) => j.externalId && j.title) };
 }
 
+function json(text: string, url: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new HttpError(0, url, `Invalid JSON from ${new URL(url).host}`);
+  }
+}
+
 export async function fetchBoard(board: Board, opts: HttpOptions = {}, ctx: BoardContext = {}): Promise<ListingResult> {
   if (board.ats === "smartrecruiters") return fetchSmartRecruiters(board, opts, ctx);
-  const found = board.ats === "personio" ? parsePersonio(await fetchText(boardUrl(board), opts), board) : PARSERS[board.ats](await fetchJson(boardUrl(board), opts), board);
+  const url = boardUrl(board);
+  const { text, etag } = await fetchTextIfChanged(url, opts, ctx.etag);
+  if (text === undefined) return { listingKey: listingKey(board), complete: true, jobs: [], etag: ctx.etag, unchanged: true };
+  const found = board.ats === "personio" ? parsePersonio(text, board) : PARSERS[board.ats](json(text, url), board);
   const jobs = found.filter((j) => j.externalId && j.title && j.url);
-  return { listingKey: listingKey(board), complete: true, jobs };
+  return { listingKey: listingKey(board), complete: true, jobs, etag };
 }
 
 /** Candidate board tokens for a company name: "Scale AI" -> scaleai, scale-ai, scale. */

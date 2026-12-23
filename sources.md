@@ -27,4 +27,8 @@ Every outside source and program the app calls, and the terms kept. Why each was
 | Jobfound | `jobfound.org/feeds/jobs` | Public Atom feed (named in its robots.txt), no scraping beyond reasonable use; only the feed is read, with its links kept. Hourly minimum here. |
 
 Every request carries the `job-autopilot/0.1` user agent, a timeout and bounded retries, and is
-sent with bounded concurrency (6 by default).
+sent with bounded concurrency (6 by default). A download that stops partway is tried again; one that
+keeps arriving is left to finish, up to two minutes in all. Boards whose service gives a version tag
+are asked whether anything changed, so an unchanged board answers in a few bytes and its jobs stay
+open; each is still read in full once a day, and on a forced fetch. After a refresh, listings the
+connection failed get one more turn, two at a time, unless nothing answered at all.

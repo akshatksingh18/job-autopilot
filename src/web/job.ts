@@ -14,8 +14,8 @@ import { aiNote, hiringFacts, ieSection, inIreland, successPanel, teamFacts } fr
 import { ageText, breakdown, payText, placesLine, reasonList } from "./jobs.ts";
 import { csrfField, fitRing, icon, layout, type PageContext } from "./layout.ts";
 import {
-  applyingFacts, benefitFacts, capFact, changesPanel, checksSection, commissionNote, companyLink, deadlineFact, endingSection, everifyNote, findBoard, historySection, interviewsSection, kitParts, muteLine,
-  offerSection, payAskSection, paySection, peopleSection, refereeSection, requirementFacts, saidSection, sponsorSection, STAGE_LABELS, startFact, stepsPanel, typeFacts, ukSection, visaBadge, workplaceFact,
+  applyingFacts, benefitFacts, capFact, changesPanel, checksSection, commissionNote, companyLink, deadlineFact, endingSection, everifyNote, findBoard, h1bPaymentNote, historySection, interviewsSection, kitParts, muteLine,
+  offerSection, payAskSection, paySection, peopleSection, refereeSection, requirementFacts, saidSection, sponsorSection, STAGE_LABELS, startFact, stepsPanel, levelFact, typeFacts, ukSection, visaBadge, workplaceFact,
   type JobData,
 } from "./views.ts";
 
@@ -102,7 +102,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     ${j.description ? html`<p class="desc">${about}</p>` : html`<p class="muted small">There is no posting text.</p>`}
     ${j.description.length > about.length ? html`<details><summary>Full posting</summary><div class="desc">${j.description}</div></details>` : ""}
     <details open><summary>The facts</summary><dl class="facts">
-      <dt>Level</dt><dd>${j.seniority}${j.minYears !== null ? ` · asks ${j.minYears}+ years` : ""}</dd>
+      ${levelFact(j)}
       ${workplaceFact(j)}
       ${deadlineFact(j)}${startFact(j, d.startBy)}${applyingFacts(j)}${typeFacts(j)}${requirementFacts(j)}${teamFacts(j)}${benefitFacts(j)}${hiringFacts(j)}
       <dt>Reposts</dt><dd>${j.repostCount ? `Reposted ${j.repostCount} time(s) after closing` : "None seen"}</dd>
@@ -123,6 +123,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     ${countriesOf(j.locationText).includes("United Kingdom") ? ukSection(d.uk) : ""}
     ${inIreland(j.locationText) ? ieSection(d.ie) : ""}
     <div class="scroll">${sponsorSection(ctx, id, d.sponsor, d.alias)}</div>
+    ${d.needsSponsorship && j.country === "US" ? h1bPaymentNote() : ""}
   </section>
   <section class="panel"><h2>Pay</h2>
     <p>${payText(j)}${j.salary ? html` <span class="muted small">(${j.salary.origin})</span>` : ""}</p>

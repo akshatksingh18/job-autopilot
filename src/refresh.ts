@@ -1,16 +1,18 @@
-// One refresh cycle: fetch every watched board and enabled feed, store, close, rescore.
+// One refresh cycle: fetch every watched board and enabled feed, store, close, rescore. A board that has
+// not changed says so instead of sending its list again, and sources the connection failed get a second turn.
 
 import { withoutMuted } from "./core/muted.ts";
 import type { Config } from "./config.ts";
 import type { FeedKind, JobRecord, ListingResult, Profile, RawJob } from "./core/types.ts";
 import { FEED_KINDS } from "./core/types.ts";
 import type { Store, UpsertStats } from "./db/store.ts";
-import { fetchBoard, listingKey, type BoardContext } from "./sources/ats.ts";
+import { BOARD_READING, fetchBoard, listingKey, type BoardContext } from "./sources/ats.ts";
 import { containsTerm } from "./core/text.ts";
 import { inferCountry } from "./core/places.ts";
 import { onePerRole } from "./core/roles.ts";
 import { FEED_MIN_INTERVAL_HOURS, GENERAL_FEEDS, fetchFeed, isGig } from "./sources/feeds.ts";
-import { mapLimit } from "./sources/http.ts";
+import { mapLimit, NetworkError } from "./sources/http.ts";
+import { nextState, readState } from "./core/refreshstate.ts";
 
 export interface RefreshOutcome {
   key: string;
@@ -18,6 +20,8 @@ export interface RefreshOutcome {
   skipped?: string | undefined;
   stats?: UpsertStats | undefined;
   error?: string | undefined;
+  /** It failed on the connection, not on the source's side. */
+  network?: boolean | undefined;
 }
 
 export interface RefreshSummary {
@@ -25,8 +29,9 @@ export interface RefreshSummary {
   added: number;
   closed: number;
   failed: number;
+  /** Of the failed ones, those the connection failed. */
+  network: number;
   rescored: number;
-  /** Jobs added in this refresh that scored at least `config.alertScore`, best first. */
   /** New jobs at or above the alert score, each role once. */
   newMatches: JobRecord[];
 }
@@ -78,17 +83,32 @@ export function detailFilter(profile: Profile): (job: RawJob) => boolean {
   };
 }
 
+/** Even a board that says nothing changed is read in full this often. */
+const FULL_READ_HOURS = 24;
+/** Sources at a time in the second turn: a slow connection does better with fewer. */
+const SECOND_TURN = 2;
+
+export const REFRESH_STATE = "refresh_state";
+
+/** The tag kept for a board, while its stored list is recent and was read the way it would be now. */
+function keptTag(store: Store, key: string, reading: string): string | undefined {
+  const [tag, at, how] = (store.meta(`etag:${key}`) ?? "").split("\n");
+  return tag && how === reading && Date.now() - Date.parse(at ?? "") < FULL_READ_HOURS * 3_600_000 ? tag : undefined;
+}
+
 export async function refresh(store: Store, config: Config, profile: Profile, opts: RefreshOptions = {}): Promise<RefreshSummary> {
   const log = opts.log ?? (() => {});
   const http = { timeoutMs: config.fetch.timeoutMs, userAgent: config.fetch.userAgent };
-  const tasks: { key: string; run: () => Promise<ListingResult> }[] = [];
+  const tasks: { key: string; reading?: string; run: () => Promise<ListingResult> }[] = [];
 
   const wantDetail = detailFilter(profile);
   const onTarget = titleFilter(profile);
   for (const board of config.boards) {
     const key = listingKey(board);
-    const ctx: BoardContext = { known: store.describedIds(key), wantDetail };
-    if (wanted(key, opts.only)) tasks.push({ key, run: () => fetchBoard(board, http, ctx) });
+    if (!wanted(key, opts.only)) continue;
+    const reading = `${BOARD_READING} ${board.company ?? ""}`;
+    const ctx: BoardContext = { known: store.describedIds(key), wantDetail, etag: opts.force ? undefined : keptTag(store, key, reading) };
+    tasks.push({ key, reading, run: () => fetchBoard(board, http, ctx) });
   }
   const outcomes: RefreshOutcome[] = [];
   for (const kind of FEED_KINDS) {
@@ -110,21 +130,38 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
     });
   }
 
-  const results = await mapLimit(tasks, config.fetch.concurrency, async (t): Promise<RefreshOutcome> => {
-    const runId = store.startRun(t.key);
+  const runs = new Map<string, number>();
+  const ask = async (t: (typeof tasks)[number]): Promise<RefreshOutcome> => {
+    // A second turn is the same run in the log.
+    const runId = runs.get(t.key) ?? store.startRun(t.key);
+    runs.set(t.key, runId);
     try {
       const listing = await t.run();
-      const stats = store.upsertListing(listing);
+      const stats = listing.unchanged ? store.listingUnchanged(listing.listingKey) : store.upsertListing(listing);
+      if (!listing.unchanged && t.reading !== undefined) store.setMeta(`etag:${t.key}`, listing.etag ? [listing.etag, new Date().toISOString(), t.reading].join("\n") : "");
       store.finishRun(runId, { ok: true, stats });
-      log(`${t.key}: ${stats.seen} open, +${stats.added} new, ${stats.closed} closed`);
+      log(listing.unchanged ? `${t.key}: ${stats.seen} open, nothing changed` : `${t.key}: ${stats.seen} open, +${stats.added} new, ${stats.closed} closed`);
       return { key: t.key, ok: true, stats };
     } catch (err) {
       const error = (err as Error).message;
       store.finishRun(runId, { ok: false, error });
       log(`${t.key}: failed (${error})`);
-      return { key: t.key, ok: false, error };
+      return { key: t.key, ok: false, error, network: err instanceof NetworkError };
     }
-  });
+  };
+  let results = await mapLimit(tasks, config.fetch.concurrency, ask);
+  const again = new Set(results.filter((r) => r.network).map((r) => r.key));
+  // With no answer from anyone the connection is down, and asking again only takes longer.
+  if (again.size && results.some((r) => r.ok)) {
+    log(`Asking ${again.size} source${again.size === 1 ? "" : "s"} once more after a slow connection.`);
+    const second = new Map((await mapLimit(tasks.filter((t) => again.has(t.key)), SECOND_TURN, ask)).map((r) => [r.key, r]));
+    results = results.map((r) => second.get(r.key) ?? r);
+  }
+  const failed = results.filter((r) => !r.ok).length;
+  const network = results.filter((r) => r.network).length;
+  if (!opts.only?.length && results.length) {
+    store.setMeta(REFRESH_STATE, JSON.stringify(nextState(readState(store.meta(REFRESH_STATE)), { at: new Date().toISOString(), sources: results.length, failed, network })));
+  }
   outcomes.push(...results);
   // Triage since the last refresh can change which copy is the one to show.
   store.linkDuplicates();
@@ -138,7 +175,8 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
     outcomes,
     added: results.reduce((a, r) => a + (r.stats?.added ?? 0), 0),
     closed: results.reduce((a, r) => a + (r.stats?.closed ?? 0), 0),
-    failed: results.filter((r) => !r.ok).length,
+    failed,
+    network,
     rescored,
   };
 }

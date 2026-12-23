@@ -7,6 +7,7 @@ import { DEGREE_NAMES, DEGREE_RANK, degreeLevel, findDegree } from "./requiremen
 import { PAY_WARNING_NAMES, payWarnings } from "./jobtype.ts";
 import { residencyShortfall } from "./residency.ts";
 import { openingStatus, OPENING_NAMES } from "./opening.ts";
+import { hiringLevels } from "./reviewing.ts";
 import { findGraduationWindow, findLanguages, languageLabel, missingLanguages, outsideWindow, windowLabel } from "./eligibility.ts";
 
 const STOPWORDS = new Set(["and", "or", "the", "of", "for", "a", "an", "to", "in", "with", "&", "-"]);
@@ -122,6 +123,13 @@ function skillsPart(job: Scorable, profile: Profile): ScorePart {
   return { key: "skills", label: "Skills", points, max, detail };
 }
 
+/** The title names a level outside the targets, but the posting hires at several, and yours may be one. */
+function otherLevels(job: Scorable, profile: Profile): boolean {
+  if (!profile.seniority.length || job.seniority === "unknown" || job.seniority === "intern" || profile.seniority.includes(job.seniority)) return false;
+  const h = hiringLevels(job.description);
+  return !!h && (!h.levels.length || h.levels.some((l) => profile.seniority.includes(l)));
+}
+
 function seniorityPart(job: Scorable, profile: Profile, flags: string[]): ScorePart {
   const max = 10;
   let points: number;
@@ -135,6 +143,9 @@ function seniorityPart(job: Scorable, profile: Profile, flags: string[]): ScoreP
   } else if (job.seniority === "unknown") {
     points = 6;
     detail = "Level not stated in title";
+  } else if (otherLevels(job, profile)) {
+    points = 7;
+    detail = `The title says ${job.seniority}, but they hire at several levels`;
   } else {
     const i = rank(job.seniority);
     const near = profile.seniority.some((l) => {
@@ -325,7 +336,7 @@ function hardCap(job: Scorable, profile: Profile, read?: RequirementRead, degree
   if (read && profile.needsSponsorship && read.sponsorship === "not offered" && job.visa.status === "unknown") {
     caps.push({ limit: 40, reason: "No sponsorship (Claude read)" });
   }
-  if (profile.seniority.length && job.seniority !== "unknown" && !profile.seniority.includes(job.seniority)) {
+  if (profile.seniority.length && job.seniority !== "unknown" && !profile.seniority.includes(job.seniority) && !otherLevels(job, profile)) {
     const i = rank(job.seniority);
     const ranks = profile.seniority.map(rank).filter((r) => r >= 0);
     if (i >= 0 && ranks.length) {

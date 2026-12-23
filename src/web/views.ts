@@ -19,7 +19,7 @@ import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { referralAdvice, wasSent, type Check } from "../core/preapply.ts";
 import { DEGREE_NAMES, findDegree, findOfficeDays, findRelocation } from "../core/requirements.ts";
-import { inPersonInterview, payWithCommission, readAsTheyArrive } from "../core/reviewing.ts";
+import { askedHours, hiringLevels, inPersonInterview, payWithCommission, readAsTheyArrive, replyPromise } from "../core/reviewing.ts";
 import { disputedRemote, statedWorkplace } from "../core/workplace.ts";
 import { findExcludedStates, findResidency, residencyPlaces } from "../core/residency.ts";
 import { findGraduationWindow, findLanguages, languageLabel, windowLabel } from "../core/eligibility.ts";
@@ -207,10 +207,12 @@ export function applyingFacts(job: JobRecord): Raw {
   const rules = findApplyRules(job.description);
   const arriving = readAsTheyArrive(job.description);
   const wait = rules?.reapply;
+  const reply = replyPromise(job.description);
   return html`${o ? html`<dt>Opening</dt><dd>${OPENING_NAMES[o.kind]}${quote(o.quote)}</dd>` : ""}
     ${arriving ? html`<dt>When to apply</dt><dd>Sooner is better${quote(arriving)}</dd>` : ""}
     ${rules?.limit ? html`<dt>Application limit</dt><dd>${limitLabel(rules.limit)}${quote(rules.limit.quote)}</dd>` : ""}
     ${wait ? html`<dt>Applying again</dt><dd>${wait.days === null ? "Wait for the next season" : `Wait ${wait.days} days`}${quote(wait.quote)}</dd>` : ""}
+    ${reply ? html`<dt>Hearing back</dt><dd>Within ${reply.label}, they say${quote(reply.quote)}</dd>` : ""}
     ${applicationAsks(job).map((a) => html`<dt>To send</dt><dd>${askLabel(a)}${quote(a.quote)}</dd>`)}`;
 }
 
@@ -235,6 +237,7 @@ export function requirementFacts(job: JobRecord): Raw {
   const travel = findTravel(job.description);
   const onCall = findOnCall(job.description);
   const shifts = findShifts(job.description);
+  const hours = askedHours(job.description);
   const quote = (text: string) => html`<div class="muted small">“${text}”</div>`;
   return html`${degree ? html`<dt>Degree</dt><dd>${DEGREE_NAMES[degree.level]} ${degree.required ? "required" : "preferred"}${degree.orExperience ? ", or equivalent experience" : ""}${quote(degree.quote)}</dd>` : ""}
     ${graduation ? html`<dt>Graduation</dt><dd>${windowLabel(graduation)}${graduation.required ? "" : " preferred"}${quote(graduation.quote)}</dd>` : ""}
@@ -245,6 +248,7 @@ export function requirementFacts(job: JobRecord): Raw {
     ${excluded ? html`<dt>Not hiring in</dt><dd>${residencyPlaces({ states: excluded.states, zones: [] })}${quote(excluded.quote)}</dd>` : ""}
     ${travel ? html`<dt>Travel</dt><dd>${travel.amount === "percent" ? `Up to ${travel.percent}% of the time` : travel.amount === "occasional" ? "Occasional" : "None"}${quote(travel.quote)}</dd>` : ""}
     ${onCall ? html`<dt>On call</dt><dd>Yes${quote(onCall.quote)}</dd>` : ""}
+    ${hours && !(live && hours.includes(live.quote)) ? html`<dt>Hours to keep</dt><dd>Tied to a time zone${quote(hours)}</dd>` : ""}
     ${shifts ? html`<dt>Nights, weekends or shifts</dt><dd>Mentioned${quote(shifts.quote)}</dd>` : ""}`;
 }
 
@@ -271,6 +275,20 @@ export function commissionNote(job: JobRecord): Raw | string {
   const quote = payWithCommission(job);
   return quote ? html`<p class="small warn">This counts commission or a target bonus, so the fixed salary is lower.</p><p class="muted small">“${quote}”</p>` : "";
 }
+
+/** The level in the title, unless the posting says it hires at several. */
+export function levelFact(job: JobRecord): Raw {
+  const several = hiringLevels(job.description);
+  return html`<dt>Level</dt><dd>${job.seniority === "unknown" ? "Not in the title" : job.seniority}${job.minYears !== null ? ` · asks ${job.minYears}+ years` : ""}${several ? html`<div class="small">Hiring at several levels${several.levels.length ? `: ${several.levels.join(", ")}` : ""}</div><div class="muted small">“${several.quote}”</div>` : ""}</dd>`;
+}
+
+const H1B_PAGE = "https://www.uscis.gov/working-in-the-united-states/h-1b-specialty-occupations";
+
+/** General facts from the official page, for a US job and someone who needs sponsorship; employers often ask about it. */
+export const h1bPaymentNote = (): Raw => html`<details class="inline-more"><summary>The $100,000 H-1B payment</summary>
+  <p class="small">It was set for some petitions filed since September 21, 2025, for people outside the US without a valid H-1B visa. USCIS says it does not apply when it grants a change of status, amendment or extension inside the US.</p>
+  <p class="small">A federal court set the guidance aside on June 8, 2026. The case goes on, and USCIS says it would collect again if that order is lifted.</p>
+  <p class="muted small">From the <a href="${H1B_PAGE}" target="_blank" rel="noopener noreferrer">USCIS H-1B page</a>, read in December 2026. This changes, so read the page itself, and ask an immigration lawyer about your own case.</p></details>`;
 
 /** For someone on STEM OPT, whose employer must be enrolled in E-Verify whatever the posting says. */
 export const everifyNote = (job: JobRecord): Raw =>
@@ -1585,6 +1603,8 @@ ${hiddenPanel(ctx, hidden)}`;
 }
 
 export interface SourcesData {
+  /** Said when much of the last check failed. */
+  missed?: string | undefined;
   config: Config;
   boardRuns: { board: Board; key: string; open: number; last: FetchRun | undefined; problem?: BoardProblem | undefined }[];
   feedRuns: { kind: string; enabled: boolean; last: FetchRun | undefined }[];
@@ -1604,6 +1624,7 @@ function runCell(last: FetchRun | undefined): Raw {
 
 export function sourcesPage(ctx: PageContext, d: SourcesData): string {
   const body = html`
+${d.missed ? html`<p class="warn small">${d.missed}</p>` : ""}
 <div class="cols">
   <section class="panel">
     <h2>Company boards <span class="count">${d.boardRuns.length}</span></h2>

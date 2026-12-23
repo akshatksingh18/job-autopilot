@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findApplyRules, limitLabel, limitUse } from "../src/core/applylimits.ts";
 import { preApplyChecks } from "../src/core/preapply.ts";
-import { inPersonInterview, payWithCommission, readAsTheyArrive } from "../src/core/reviewing.ts";
+import { askedHours, hiringLevels, inPersonInterview, payWithCommission, readAsTheyArrive, replyPromise } from "../src/core/reviewing.ts";
+import { nudges } from "../src/core/cadence.ts";
+import type { AppHistory } from "../src/core/insights.ts";
 import { alsoIn } from "../src/core/roles.ts";
 import { scoreJob } from "../src/core/score.ts";
 import { html } from "../src/web/html.ts";
-import { applyingFacts, commissionNote, everifyNote, stepsPanel } from "../src/web/views.ts";
+import { applyingFacts, commissionNote, everifyNote, h1bPaymentNote, levelFact, requirementFacts, stepsPanel } from "../src/web/views.ts";
 import { daysAgo, NOW, PROFILE, record } from "./helpers.ts";
 
 const show = (part: Parameters<typeof html>[1]): string => html`${part}`.value;
@@ -103,4 +105,64 @@ test("the E-Verify line links the official lookup", () => {
   const html = show(everifyNote(record({ company: "Globex" })));
   assert.match(html, /does not mention E-Verify/);
   assert.match(html, /https:\/\/www\.e-verify\.gov\/e-verify-employer-search/);
+});
+
+test("a posting that hires at several levels is not marked down for the level in its title", () => {
+  const levels = (t: string) => hiringLevels(t)?.levels;
+  assert.deepEqual(levels("We are hiring for this role across multiple levels."), []);
+  assert.deepEqual(levels("We're hiring at the mid to senior level, with room for staff engineers."), ["mid", "senior", "staff"]);
+  assert.deepEqual(levels("We are open to a range of experience levels, from Associate to Staff-level."), []);
+  for (const t of [
+    "Ability to influence stakeholders at multiple levels.",
+    "Recruit, onboard and coach a team of engineers across multiple levels.",
+    "We are looking for someone who can communicate across all levels of the organization.",
+    "You will optimize across several levels of the stack.",
+  ]) assert.equal(levels(t), undefined, t);
+
+  const profile = { ...PROFILE, seniority: ["entry" as const] };
+  const score = (text: string) => scoreJob(record({ title: "Staff Machine Learning Engineer", descriptionText: `Python. ${text}` }), profile, NOW);
+  const part = (text: string) => score(text).parts.find((p) => p.key === "seniority")!;
+  assert.match(part("We are hiring for this role across multiple levels.").detail, /hire at several levels/);
+  assert.equal(part("We are hiring at the junior and staff levels.").points, 7);
+  assert.equal(part("We are hiring at the senior and staff levels.").points, part("").points);
+  assert.ok(score("We are hiring for this role across multiple levels.").total > score("").total);
+  assert.match(show(levelFact(record({ title: "Staff Engineer", descriptionText: "We are hiring at the junior and staff levels." }))), /Hiring at several levels: entry, staff/);
+});
+
+test("a promised reply time is read and moves the first follow-up", () => {
+  const read = (t: string) => { const r = replyPromise(t); return r && [r.days, r.label]; };
+  assert.deepEqual(read("We aim to get back to you regarding your application within 5 business days."), [7, "5 business days"]);
+  assert.deepEqual(read("You will hear back from our team within two weeks."), [14, "two weeks".replace("two", "2")]);
+  for (const t of ["Respond to customers within 2 days.", "We will be in touch within 3 days after the interview.", "Ship within 30 days."]) assert.equal(read(t), undefined, t);
+  assert.match(show(applyingFacts(record({ descriptionText: "We aim to respond to your application within 5 business days." }))), /Within 5 business days, they say/);
+
+  const app = (days: number, over: Partial<AppHistory> = {}): AppHistory => ({
+    jobId: days, title: "Engineer", company: "Globex", source: "greenhouse", score: 70, visa: "unknown", sponsorInitial: null, stage: "applied",
+    appliedAt: daysAgo(days), updatedAt: daysAgo(days), nextActionAt: null, events: [{ stage: "applied", at: daysAgo(days) }], replyWithin: { days: 3, label: "3 days" }, ...over,
+  });
+  const due = (h: AppHistory) => nudges([h], { now: NOW })[0];
+  assert.equal(due(app(3)), undefined);
+  assert.match(due(app(4))!.advice, /they reply within 3 days, which has passed/);
+  assert.equal(due(app(8, { replyWithin: { days: 14, label: "2 weeks" } })), undefined, "no chasing before the time they gave");
+  assert.equal(due(app(4, { replyWithin: undefined })), undefined);
+});
+
+test("hours tied to a time zone are shown in the posting's words", () => {
+  for (const t of [
+    "You need at least 4 hours of overlap with US Eastern Time.",
+    "The ability to operate in EST, CST, or PST timezones is required.",
+    "This is a remote position working on a Pacific Time Zone schedule.",
+    "PST business hours are expected.",
+    "Remote candidates must be in the Eastern or Central time zone.",
+  ]) assert.equal(askedHours(t), t);
+  for (const t of ["Experience working across time zones with US-based headquarters.", "We offer flexible working hours.", "Work with colleagues in the European time zone.", "Able to work across EMEA time zones."]) assert.equal(askedHours(t), undefined, t);
+  assert.match(show(requirementFacts(record({ descriptionText: "PST business hours are expected." }))), /Hours to keep/);
+  const once = show(requirementFacts(record({ descriptionText: "You must be based in the Eastern time zone." })));
+  assert.doesNotMatch(once, /Hours to keep/);
+});
+
+test("the H-1B payment note names its official page and its date", () => {
+  const note = show(h1bPaymentNote());
+  assert.match(note, /https:\/\/www\.uscis\.gov\//);
+  assert.match(note, /read in December 2026/);
 });

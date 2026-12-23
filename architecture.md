@@ -30,7 +30,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/deadline.ts` | The application deadline a posting states (cue words then a date, precision first); computed from the text on each view, nothing stored. |
 | `core/requirements.ts` | Degree asked, office days a week and relocation statements, precision first; computed from the text on each view and score, nothing stored. |
 | `core/applylimits.ts` | An employer's cap on applications and its wait before applying again, and how much of the cap your own applications used; computed on each view, nothing stored. |
-| `core/reviewing.ts` | Whether applications are read as they arrive, an interview is in person, and the shown pay counts commission; computed on each view, nothing stored. |
+| `core/reviewing.ts` | Whether applications are read as they arrive, how soon they reply, hiring at several levels, required hours, whether an interview is in person, and whether the shown pay counts commission; computed on each view, nothing stored. |
 | `core/interviewsteps.ts` | The interview stages a posting lists under its own heading, and whether they include work on your own time; computed on each view, nothing stored. |
 | `core/benefits.ts` | Benefits a posting offers, with stated amounts and its words; duties and refusals are left out; computed on each view, nothing stored. |
 | `core/airules.ts` | What an employer says about using AI to apply (no, limits, yes, guide) and about AI reading applications, precision first with the sentence; computed per job page, nothing stored. |
@@ -64,8 +64,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/whattochange.ts` | What the user's own results suggest changing, silent on thin evidence. |
 | `core/peopletoday.ts` | Checks what the people pages offer for Today and turns it into queue entries under hashed keys; nothing stored. |
 | `core/export.ts` | iCalendar (RFC 5545 escaping and folding) and CSV (formula-safe) exports. |
-| `sources/http.ts` | `fetch` with timeout, retry on 429/5xx (honouring Retry-After, capped at 30 s), a swappable fetcher for tests, and `mapLimit`. |
-| `sources/ats.ts` | Parsers for seven ATSs, per-ATS token rules, board URLs, listing keys, SmartRecruiters paging and detail calls (`BoardContext`), slug discovery. |
+| `core/refreshstate.ts` | How the last full refresh went, and the line shown when many sources did not answer. |
+| `sources/http.ts` | `fetch` with a limit on each wait and on the whole download, retry on 429/5xx (honouring Retry-After, capped at 30 s), network errors and stalled bodies, version tags (`fetchTextIfChanged`), a swappable fetcher for tests, and `mapLimit`. |
+| `sources/ats.ts` | Parsers for seven ATSs, per-ATS token rules, board URLs, listing keys, SmartRecruiters paging and detail calls (`BoardContext`), unchanged boards (`BOARD_READING` goes up when a parser reads differently), slug discovery. |
 | `sources/h1b.ts` | Format-tolerant H-1B Employer Data Hub parser (delimiter, encoding and column-name detection), employer-name keys, direct-download URLs. |
 | `sources/uksponsors.ts` | UK register of licensed sponsors: finding the current file, parsing it by employer name, and how well a name fits a company. |
 | `sources/xlsx.ts` | Dependency-free streaming `.xlsx` reader: zip central directory, raw inflate, shared strings, rows as string arrays; no zip64. |
@@ -86,7 +87,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/keywords.ts` | Profile skills a posting names against the resume text (not said at all, or only under another alias), for one job or counted across the roles being gone for; computed per request. |
 | `core/capexempt.ts` | Whether an employer may be exempt from the H-1B cap, from the posting's words or an unmistakable employer name (precision first); computed per view, nothing stored or scored. |
 | `core/preapply.ts` | The checks shown before applying (job page and fill pack), from the job, its own and related applications, company history and contacts; computed on request, nothing stored. |
-| `core/cadence.ts` | Quiet-application nudges by stage, days unchanged and follow-ups already recorded (applied jobs past `staleDays` are left to the ghosted list), follow-up note text and `firstNudgeDays` (own stage waits can only lengthen the first wait, to at most 14 days). |
+| `core/cadence.ts` | Quiet-application nudges by stage, days unchanged and follow-ups already recorded (applied jobs past `staleDays` are left to the ghosted list), follow-up note text and `firstNudgeDays` (own stage waits can only lengthen the first wait, to at most 14 days; a reply time in the posting replaces it). |
 | `core/closeout.ts` | Live applications to withdraw after a recent acceptance, and their notes. |
 | `core/decision.ts` | An offer's decision date against other live processes: the date to ask for, the two notes and their timeline markers. |
 | `core/newjob.ts` | Dated checklist for starting an accepted job, from the offer's start date; computed per request. |
@@ -105,7 +106,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `sources/feeds.ts` | Feed parsers (JSON, RSS and Atom), with per-feed minimum intervals. |
 | `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log, and the job checkpoints behind Undo (refused if the job changed since; the server keeps only the latest, in memory). Job lists are complete (no default limit) and sorted in JavaScript, since ordering in SQL copies every description through SQLite's sorter. |
 | `backup.ts` | `VACUUM INTO` copy of the database plus settings, profile and tailored resumes into a new or empty folder, never inside the repository outside `data/`. |
-| `refresh.ts` | One refresh cycle, the detail-call prefilter, new-match alerts and saved-search seeding. |
+| `refresh.ts` | One refresh cycle, version tags kept per board, the second turn for network failures, the detail-call prefilter, new-match alerts and saved-search seeding. |
 | `config.ts` | `data/` paths, config and profile loading with validation, `init`. |
 | `ai/claude.ts` | Runs `claude -p` (Claude Code print mode) with structured output, no tools, no MCP, no settings, no saved session, and an environment without `ANTHROPIC_*` variables. |
 | `ai/evidence.ts` | Verbatim quote matching (typography-tolerant) and the numbers-must-be-in-the-quote rule. |

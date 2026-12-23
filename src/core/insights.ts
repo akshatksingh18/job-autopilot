@@ -25,6 +25,8 @@ export interface AppHistory {
   resumeVersion?: string | null | undefined;
   /** The day the employer said you would hear by, if recorded. */
   hearBy?: string | null | undefined;
+  /** How soon the posting says applicants hear back. */
+  replyWithin?: { days: number; label: string } | null | undefined;
   /** Who you are dealing with there, if recorded. */
   contactName?: string | undefined;
 }

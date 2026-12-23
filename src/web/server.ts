@@ -33,7 +33,7 @@ import { muteChecker, mutedKeys, setMuted, withoutMuted } from "../core/muted.ts
 import { skillGaps } from "../core/skillgaps.ts";
 import { boardProblem, type BoardProblem } from "../core/boardhealth.ts";
 import type { Store } from "../db/store.ts";
-import { refresh, type RefreshSummary } from "../refresh.ts";
+import { REFRESH_STATE, refresh, type RefreshSummary } from "../refresh.ts";
 import { discoverBoards, listingKey, validToken, type DiscoveredBoard } from "../sources/ats.ts";
 import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "../core/history.ts";
@@ -90,6 +90,7 @@ import { setupSteps } from "../core/setup.ts";
 import type { IePermitsFound } from "../sources/iepermits.ts";
 import type { UkSponsorFound } from "../sources/uksponsors.ts";
 import { countryCounts, visaRoute } from "../core/countries.ts";
+import { missedNote, readState } from "../core/refreshstate.ts";
 import { countriesOf, COUNTRY_NAMES } from "../core/places.ts";
 import { isPassReason, passNote, passReasonOf, passTallies } from "../core/passreasons.ts";
 import { canFollowUp, followUpDraft } from "../core/cadence.ts";
@@ -258,7 +259,7 @@ export function createApp(state: AppState): App {
     refreshing = refresh(state.store, state.config, state.profile, { log: (l) => console.log(`[refresh] ${l}`), resume: resumeText() });
     try {
       const summary = await refreshing;
-      flash = `Refresh done: ${summary.added} new (${summary.newMatches.length} scoring ${state.config.alertScore}+), ${summary.closed} closed${summary.failed ? `, ${summary.failed} failed (see Sources)` : ""}.`;
+      flash = `Refresh done: ${summary.added} new (${summary.newMatches.length} scoring ${state.config.alertScore}+), ${summary.closed} closed${summary.failed ? `, ${summary.failed} failed${summary.network * 2 > summary.failed ? " because the internet connection was slow" : ""} (see Job sources)` : ""}.`;
       const notice = state.config.notify ? matchNotice(summary.newMatches, state.baseUrl) : undefined;
       if (notice) await (state.notifier ?? desktopNotifier)(notice).catch((err: Error) => console.log(`[notify] ${err.message}`));
       return summary;
@@ -701,6 +702,7 @@ export function createApp(state: AppState): App {
             }),
             duplicates: state.store.counts().duplicates,
             lastRefresh: state.store.lastRun("")?.startedAt,
+            missed: missedNote(readState(state.store.meta(REFRESH_STATE))),
             seenAt,
             newSinceSeen: all.filter(isUnseen(seenAt)).length,
             knows,
@@ -1696,7 +1698,7 @@ export function createApp(state: AppState): App {
         if (q) discovered = { query: q, results: await discoverBoards(q, { userAgent: state.config.fetch.userAgent }) };
         const h1b = { years: state.store.h1bYears(), files: listH1bFiles(), busy: h1bBusy };
         const lca = { years: state.store.lcaSummary(), files: listLcaFiles() };
-        send(res, 200, sourcesPage(page("sources"), { config: state.config, boardRuns, feedRuns, discovered, h1b, lca, uk: state.store.ukSponsorsLoaded(), ie: state.store.iePermitsLoaded() }));
+        send(res, 200, sourcesPage(page("sources"), { missed: missedNote(readState(state.store.meta(REFRESH_STATE))), config: state.config, boardRuns, feedRuns, discovered, h1b, lca, uk: state.store.ukSponsorsLoaded(), ie: state.store.iePermitsLoaded() }));
       },
     },
     {
