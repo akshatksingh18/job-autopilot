@@ -1,17 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { xlsxRows, parseRow, columnIndex, decodeXml } from "../src/sources/xlsx.ts";
-import { annualWage, fiscalYearOf, LcaAggregate, lcaRows, similarTitle, titleCore, usState } from "../src/sources/lca.ts";
+import { annualWage, fiscalYearOf, LCA_PAGE, LcaAggregate, lcaLinks, lcaRows, recentLca, similarTitle, titleCore, usState, type LcaRow } from "../src/sources/lca.ts";
+import { setFetcher } from "../src/sources/http.ts";
+import type { PageContext } from "../src/web/layout.ts";
+import { sponsorSection } from "../src/web/views.ts";
+import { filingText, newerQuarterLikely, placesStaff } from "../src/core/filings.ts";
+import { fitReasons } from "../src/core/fitwords.ts";
+import { hasSponsorEvidence, NO_RECORD_FLAG, scoreJob } from "../src/core/score.ts";
 import { payBenchmark, type LcaGroup } from "../src/core/pay.ts";
-import { importLcaFiles, pickLcaFiles } from "../src/employers.ts";
+import { downloadLca, importLcaFiles, pickLcaFiles } from "../src/employers.ts";
 import { matchNotice, notifyCommand } from "../src/notify.ts";
 import { Store } from "../src/db/store.ts";
 import { PROFILE, raw, record, zip } from "./helpers.ts";
 
-const HEADER = ["CASE_NUMBER", "CASE_STATUS", "DECISION_DATE", "VISA_CLASS", "JOB_TITLE", "SOC_CODE", "FULL_TIME_POSITION", "EMPLOYER_NAME", "TRADE_NAME_DBA", "WORKSITE_CITY", "WORKSITE_STATE", "WAGE_RATE_OF_PAY_FROM", "WAGE_UNIT_OF_PAY", "PREVAILING_WAGE", "PW_UNIT_OF_PAY", "PW_WAGE_LEVEL"];
+const HEADER = ["CASE_NUMBER", "CASE_STATUS", "DECISION_DATE", "VISA_CLASS", "JOB_TITLE", "SOC_CODE", "FULL_TIME_POSITION", "EMPLOYER_NAME", "TRADE_NAME_DBA", "WORKSITE_CITY", "WORKSITE_STATE", "WAGE_RATE_OF_PAY_FROM", "WAGE_UNIT_OF_PAY", "PREVAILING_WAGE", "PW_UNIT_OF_PAY", "PW_WAGE_LEVEL", "NEW_EMPLOYMENT", "CHANGE_EMPLOYER", "SECONDARY_ENTITY"];
 
 /** An LCA-shaped workbook: strings shared, numbers inline, one row with a gap and one empty row. */
 function lcaWorkbook(rows: (string | number)[][]): Buffer {
@@ -38,8 +44,8 @@ function lcaWorkbook(rows: (string | number)[][]): Buffer {
 
 // Excel serials: 46000 = 2025-12-09 (FY2026), 45700 = 2025-02-12 (FY2025).
 const ROWS: (string | number)[][] = [
-  ["I-1", "Certified", 46000, "H-1B", "Machine Learning Engineer II", "15-2051", "Y", "ACME ROBOTICS INC", "", "New York", "NY", 150000, "Year", 120000, "Year", "II"],
-  ["I-2", "Certified", 46000, "H-1B", "Senior Machine Learning Engineer", "15-2051", "Y", "Acme Robotics, Inc.", "", "New York", "NY", 170000, "Year", 140000, "Year", "III"],
+  ["I-1", "Certified", 46000, "H-1B", "Machine Learning Engineer II", "15-2051", "Y", "ACME ROBOTICS INC", "", "New York", "NY", 150000, "Year", 120000, "Year", "II", 1, 0, "N"],
+  ["I-2", "Certified", 46000, "H-1B", "Senior Machine Learning Engineer", "15-2051", "Y", "Acme Robotics, Inc.", "", "New York", "NY", 170000, "Year", 140000, "Year", "III", 0, 1, "Y"],
   ["I-3", "Certified", 46000, "H-1B", "ML Engineer", "15-2051", "Y", "ACME ROBOTICS INC", "", "Austin", "TX", 80, "Hour", 60, "Hour", "II"],
   ["I-4", "Certified", 46000, "H-1B", "Machine Learning Engineer", "15-2051", "Y", "ACME ROBOTICS INC", "", "New York", "NY", 190000, "Year", "", "", "Level IV"],
   ["I-5", "Denied", 46000, "H-1B", "Machine Learning Engineer", "15-2051", "Y", "ACME ROBOTICS INC", "", "New York", "NY", 999000, "Year", "", "", ""],
@@ -71,6 +77,7 @@ test("LCA rows: only certified full-time filings with sane wages, annualised", a
     assert.equal(rows[2]!.pw, 124800);
     assert.equal(rows[4]!.year, 2025);
     assert.ok(rows[4]!.keys.length >= 2, "trade name indexed too");
+    assert.deepEqual(rows.map((r) => [r.hire, r.placed]), [[true, false], [true, true], [false, false], [false, false], [false, false]], "a new job and a move are hires; an extension is not");
 
     // A stored (uncompressed) workbook reads the same.
     writeFileSync(file, zip({ "xl/worksheets/sheet1.xml": `<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData></worksheet>` }, true));
@@ -117,6 +124,8 @@ const group = (over: Partial<LcaGroup>): LcaGroup => ({
   wages: [140000, 150000, 160000, 170000],
   pw: [120000, 130000],
   levels: { II: 3, III: 1 },
+  hires: 2,
+  placed: 0,
   ...over,
 });
 
@@ -152,14 +161,18 @@ test("LCA import replaces its years, matches employers and feeds the salary scor
   try {
     const q1 = join(dir, "LCA_Disclosure_Data_FY2026_Q1.xlsx");
     const q2 = join(dir, "LCA_Disclosure_Data_FY2026_Q2.xlsx");
-    writeFileSync(q1, lcaWorkbook(ROWS.slice(0, 1)));
-    writeFileSync(q2, lcaWorkbook([...ROWS, ROWS[0]!.map((v, i) => (i === 11 ? 160000 : v))]));
-    assert.deepEqual(pickLcaFiles([q1, q2]), { read: [q2], skipped: [q1] });
+    const copy = join(dir, "LCA_Disclosure_Data_FY2026_Q1 (1).xlsx");
+    writeFileSync(q1, lcaWorkbook([ROWS[0]!.map((v, i) => (i === 11 ? 160000 : v))]));
+    writeFileSync(q2, lcaWorkbook(ROWS));
+    assert.deepEqual(pickLcaFiles([copy, q1, q2]), { read: [copy, q2], skipped: [q1] }, "each quarter is read once");
 
-    const res = await importLcaFiles(store, [q1, q2]);
+    writeFileSync(copy, readFileSync(q1));
+    const res = await importLcaFiles(store, [q1, q2, copy]);
+    assert.deepEqual(store.lcaQuarters(), { 2026: [1, 2] });
     assert.deepEqual(res.years, [2025, 2026]);
-    assert.equal(res.files.find((f) => f.file.endsWith("Q1.xlsx"))?.skipped !== undefined, true);
-    assert.equal(res.files.find((f) => f.file.endsWith("Q2.xlsx"))?.filings, 6);
+    assert.equal(res.files.find((f) => f.file.endsWith("(1).xlsx"))?.skipped !== undefined, true);
+    assert.equal(res.files.find((f) => f.file.endsWith("Q1.xlsx"))?.filings, 1);
+    assert.equal(res.files.find((f) => f.file.endsWith("Q2.xlsx"))?.filings, 5);
     assert.ok(store.lcaLoaded());
     assert.deepEqual(store.lcaSummary().map((y) => y.year), [2026, 2025]);
     assert.equal(store.lcaGroups("Globex AI", {}).length, 1, "matched through the trade name");
@@ -171,9 +184,11 @@ test("LCA import replaces its years, matches employers and feeds the salary scor
     assert.equal(job.score!.pay?.n, 4);
     assert.match(salary.detail, /4 similar certified LCAs pay a median of \$165k/);
     assert.equal(salary.points, 4);
+    assert.deepEqual(job.score!.filings && { ...job.score!.filings, name: job.score!.filings.name.toLowerCase().replace(/[.,]/g, "") }, { name: "acme robotics inc", year: 2026, n: 5, hires: 3 });
+    assert.ok(hasSponsorEvidence(job), "filings for new hires are signs of sponsorship");
 
     // Re-importing a year replaces it rather than adding to it.
-    const again = await importLcaFiles(store, [q2]);
+    const again = await importLcaFiles(store, [q1, q2]);
     assert.deepEqual(again.years, [2025, 2026]);
     assert.equal(store.lcaGroups("Acme Robotics", {}).reduce((a, g) => a + g.n, 0), 5);
 
@@ -187,6 +202,123 @@ test("LCA import replaces its years, matches employers and feeds the salary scor
     store.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** A store holding filings: employer, title, state, how many, of those to hire, of those placed elsewhere. */
+function filed(rows: [string, string, string, number, number, number?][], year = 2026): Store {
+  const store = new Store(":memory:");
+  const agg = new LcaAggregate();
+  for (const [employer, title, state, n, hires, placed = 0] of rows)
+    for (let i = 0; i < n; i++) {
+      const row: LcaRow = { employer, keys: [employer.toLowerCase().replace(/[.,]| inc| llc/g, "").trim()], title, soc: "15-2051", city: "", state, wage: 150000 + i, pw: null, level: "II", visa: "H-1B", year, hire: i < hires, placed: i < placed };
+      agg.add(row);
+    }
+  store.importLca(agg);
+  return store;
+}
+
+test("the newest year's files are found on the department's page and nowhere else", () => {
+  const link = (y: number, q: number, at = "https://www.dol.gov/media/") => `<a href="${at}LCA_Disclosure_Data_FY${y}_Q${q}.xlsx">x</a>`;
+  const page = [1, 2, 3, 4].map((q) => link(2025, q, "/sites/files/")).join("") + link(2026, 1) + link(2026, 2, "https://files.example/") + link(2024, 4);
+  const links = lcaLinks(page);
+  assert.deepEqual(links.filter((l) => l.year === 2026).map((l) => l.url), ["https://www.dol.gov/media/LCA_Disclosure_Data_FY2026_Q1.xlsx"]);
+  assert.equal(links.find((l) => l.year === 2025)?.url, "https://www.dol.gov/sites/files/LCA_Disclosure_Data_FY2025_Q1.xlsx");
+  assert.deepEqual(recentLca(links).map((l) => `${l.year}-${l.quarter}`), ["2025-1", "2025-2", "2025-3", "2025-4", "2026-1"], "the year before fills in until the newest is complete");
+  assert.deepEqual(recentLca(links.filter((l) => l.year < 2026)).length, 4);
+  assert.deepEqual(recentLca([]), []);
+  const loaded = { 2025: [1, 2, 3, 4], 2026: [1, 2, 3, 4] };
+  assert.equal(newerQuarterLikely(loaded, Date.UTC(2027, 1, 20)), false);
+  assert.equal(newerQuarterLikely(loaded, Date.UTC(2027, 2, 2)), true, "the first quarter ends in December");
+  assert.equal(newerQuarterLikely({}, Date.now()), false);
+});
+
+test("downloading filings reads every quarter once and keeps no files", async () => {
+  const store = new Store(":memory:");
+  const asked: string[] = [];
+  let quarters = [1, 2];
+  setFetcher(async (url) => {
+    asked.push(url);
+    if (url === LCA_PAGE) return new Response(quarters.map((q) => `<a href="/media/LCA_Disclosure_Data_FY2026_Q${q}.xlsx">q</a>`).join(""));
+    return new Response(new Uint8Array(lcaWorkbook([ROWS[url.includes("Q1") ? 0 : 1]!])));
+  });
+  try {
+    const first = await downloadLca(store);
+    assert.deepEqual(first?.years, [2026]);
+    assert.equal(store.lcaGroups("Acme Robotics").reduce((a, g) => a + g.n, 0), 2);
+    assert.equal(asked.length, 3);
+    assert.equal(await downloadLca(store), undefined, "nothing newer");
+    assert.equal(asked.length, 4, "only the page is read again");
+    quarters = [1, 2, 3];
+    await downloadLca(store);
+    assert.equal(asked.length, 8, "a year is replaced whole");
+    assert.deepEqual(store.lcaQuarters(), { 2026: [1, 2, 3] });
+    setFetcher(async () => new Response("<p>moved</p>"));
+    await assert.rejects(downloadLca(store), /links no LCA disclosure files/);
+    assert.ok(store.lcaLoaded());
+  } finally {
+    setFetcher(null);
+    store.close();
+  }
+});
+
+test("filings speak for employers the H-1B files do not know", () => {
+  const silent = record({ descriptionText: "Python." });
+  const visa = (r: ReturnType<typeof scoreJob>) => r.parts.find((p) => p.key === "visa")!;
+  const f = { name: "ACME INC", year: 2026, n: 21, hires: 12 };
+  const young = scoreJob(silent, PROFILE, Date.now(), null, undefined, undefined, f);
+  assert.equal(visa(young).points, 4);
+  assert.equal(visa(young).detail, "Not stated; employer made 21 visa filings in FY2026, 12 to hire someone new (ACME INC)");
+  assert.ok(!young.flags.includes(NO_RECORD_FLAG));
+  assert.equal(visa(scoreJob(silent, PROFILE, Date.now(), null, undefined, undefined, { ...f, hires: 0 })).points, 2);
+  const both = scoreJob(silent, PROFILE, Date.now(), { name: "ACME", state: null, years: [{ year: 2023, initial: 2, continuing: 1, denials: 0 }] }, undefined, undefined, f);
+  assert.equal(visa(both).points, 4, "the stronger of the two");
+  assert.match(visa(both).detail, /21 visa filings.*; employer had 2 new and 1 continuing/);
+  const none = scoreJob(silent, PROFILE, Date.now(), null, undefined, undefined, null);
+  assert.ok(none.flags.includes(NO_RECORD_FLAG));
+  const reasons = fitReasons({ ...silent, score: none }, { needsSponsorship: true, most: 9 }).map((r) => r.text);
+  assert.equal(reasons.filter((r) => /record|found under this name/.test(r)).length, 1, "said once");
+  assert.equal(filingText({ n: 1, hires: 0, year: 2026 }), "1 visa filing in FY2026, none to hire someone new");
+  assert.ok(placesStaff({ n: 10, placed: 6 }) && !placesStaff({ n: 10, placed: 5 }) && !placesStaff({ n: 2, placed: 2 }));
+});
+
+test("a brand is found under its legal name, and one with a namesake is not mistaken for it", () => {
+  const store = filed([["Eleven Labs Inc", "Engineer", "NY", 8, 5], ["Harvey", "Consultant", "TX", 3, 3], ["Together Computer Inc", "Engineer", "CA", 4, 4], ["Google LLC", "Engineer", "CA", 9, 9]]);
+  assert.deepEqual([store.filingHistory("ElevenLabs")?.name, store.filingHistory("ElevenLabs")?.match], ["Eleven Labs Inc", "legal"]);
+  assert.equal(store.filingHistory("Together AI")?.years[0]?.n, 4);
+  assert.equal(store.filingHistory("Google DeepMind")?.name, "Google LLC");
+  assert.equal(store.filingHistory("Harvey"), null, "the namesake is another business");
+  assert.equal(store.filingHistory("Harvey", { Harvey: "Google LLC" })?.match, "alias", "the user's own name wins");
+  store.close();
+});
+
+test("an unmatched company is offered longer and differently spaced names", () => {
+  const store = filed([["Globex Insights Inc", "Engineer", "CA", 14, 9], ["Globex Foods", "Buyer", "OH", 2, 0], ["Initech", "Engineer", "CA", 3, 0], ["Quill Works Inc", "Engineer", "NY", 6, 2]]);
+  assert.equal(store.filingHistory("Globex"), null);
+  assert.deepEqual(store.similarEmployers("Globex").map((e) => [e.name, e.filings, e.state]), [["Globex Insights Inc", 14, "CA"], ["Globex Foods", 2, "OH"]]);
+  assert.deepEqual(store.similarEmployers("QuillWorks").map((e) => e.name), ["Quill Works Inc"]);
+  assert.deepEqual(store.similarEmployers("Nobody Here"), []);
+  const alias = store.similarEmployers("Globex")[0]!.alias;
+  assert.equal(store.filingHistory("Globex", { Globex: alias })?.years[0]?.hires, 9);
+  const ctx = { csrf: "t" } as unknown as PageContext;
+  const rec = { history: null, filings: null, similar: store.similarEmployers("Globex"), alias: undefined };
+  const text = (x: ReturnType<typeof sponsorSection>) => (typeof x === "string" ? x : x.value);
+  const shown = text(sponsorSection(ctx, 7, rec));
+  assert.match(shown, /No visa filings or H-1B approvals found under this name[\s\S]*Globex Insights Inc[\s\S]*CA · 14 filings[\s\S]*value="Globex Insights Inc"[\s\S]*This is them/);
+  assert.doesNotMatch(text(sponsorSection(ctx, null, rec)), /<form/, "a company page has no job to save it on");
+  assert.match(text(sponsorSection(ctx, 7, { ...rec, similar: [], filings: undefined })), /stop a few years back[\s\S]*Load the newer visa filings/);
+  store.close();
+});
+
+test("employers sponsoring the user's titles are listed, staffing firms last", () => {
+  const store = filed([
+    ["Globex", "Senior Machine Learning Engineer", "CA", 5, 3],
+    ["Initech", "Machine Learning Engineer", "TX", 40, 40, 39],
+    ["Quillwork", "Machine Learning Engineer II", "NY", 9, 0],
+    ["Acme Foods", "Buyer", "OH", 9, 9],
+  ]);
+  assert.deepEqual(store.topFilers(["Machine Learning Engineer"]).map((f) => [f.name, f.hires]), [["Globex", 3], ["Initech", 40]]);
+  assert.deepEqual(store.topFilers([]), []);
+  store.close();
 });
 
 test("LcaAggregate counts filings once per employer key", () => {

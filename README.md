@@ -6,11 +6,11 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable, Personio) and free feeds (Re
 - scores the fit against your profile and explains every point;
 - flags work-authorisation signals such as "no sponsorship", OPT exclusions, citizenship or
   clearance requirements, and E-Verify, quoting the posting;
-- shows each employer's H-1B approval history from public USCIS data and uses it when a posting
-  says nothing about sponsorship, and whether a UK employer is on the UK register of licensed
+- shows each employer's recent visa filings and H-1B approval history from public Labor Department
+  and USCIS data and uses them when a posting says nothing about sponsorship, and whether a UK employer is on the UK register of licensed
   sponsors or an Irish one was issued employment permits;
 - compares pay with the wages the employer filed on certified H-1B Labor Condition Applications
-  for similar titles (public DOL data you save locally), and estimates it when a posting has none;
+  for similar titles (public Labor Department data), and estimates it when a posting has none;
 - optionally shows a desktop notification when a refresh finds new strong matches, and a Today
   page (plus one notification a day) with interviews this week, a weekly application goal,
   follow-ups due, new matches, saved jobs still to apply to, saved jobs that closed and

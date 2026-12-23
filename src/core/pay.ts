@@ -11,6 +11,10 @@ export interface LcaGroup {
   state: string;
   soc: string | null;
   n: number;
+  /** Of `n`, those that bring someone in rather than extend a worker the employer already has. */
+  hires: number;
+  /** Of `n`, those that put the worker at another company's site. */
+  placed: number;
   /** Sorted annual offered wages. */
   wages: number[];
   /** Sorted annual prevailing wages. */

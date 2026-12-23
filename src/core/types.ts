@@ -200,7 +200,26 @@ export interface SponsorHistory {
   state: string | null;
   years: SponsorYear[];
   /** How the company was matched: a configured alias, the exact normalised name, or a name prefix. */
-  match?: "alias" | "exact" | "prefix" | undefined;
+  match?: "alias" | "exact" | "legal" | "prefix" | undefined;
+}
+
+/** An employer's certified visa wage filings (LCAs), newest year first. */
+export interface FilingHistory {
+  /** The name it files under most. */
+  name: string;
+  /** `hires` counts filings that bring someone in; `placed` those that put them at another company's site. */
+  years: { year: number; n: number; hires: number; placed: number }[];
+  titles: string[];
+  states: string[];
+  match?: SponsorHistory["match"];
+}
+
+/** Compact copy of the latest filing year kept with a score. */
+export interface FilingSnapshot {
+  name: string;
+  year: number;
+  n: number;
+  hires: number;
 }
 
 /** Compact copy of the sponsor history kept with a score, for lists and filters. */
@@ -223,6 +242,8 @@ export interface ScoreResult {
   stretch?: number | undefined;
   /** Latest H-1B year matched to the company, when employer data is loaded and a match exists. */
   sponsor?: SponsorSnapshot | undefined;
+  /** The latest year of visa wage filings matched to the company, when they are loaded and match. */
+  filings?: FilingSnapshot | undefined;
   /** The employer's certified LCA wages for similar titles, when LCA data is loaded and matches. */
   pay?: PayBenchmark | undefined;
 }
@@ -262,7 +283,7 @@ export interface SearchSpec {
   maxAgeDays: number | null;
   minScore: number;
   hideBlocked: boolean;
-  /** Only jobs whose posting says it sponsors or whose employer has recent H-1B approvals. */
+  /** Only jobs whose posting says it sponsors or whose employer has recent H-1B approvals or visa filings for new hires. */
   sponsorEvidence: boolean;
   /** Only jobs whose stated application deadline is close and not past. */
   closingSoon: boolean;

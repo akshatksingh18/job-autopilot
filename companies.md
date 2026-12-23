@@ -24,12 +24,14 @@ watches. The rest of the feature set is in [features.md](features.md).
 - **Target companies:** first on Companies when the people pages list any: how many of the five steps
   are done for each and the next one. They belong to the people pages and are never stored here.
 - **Companies page:** every company with open jobs, how many were posted in the last week (the list
-  can be ordered by that instead of fit), its best score, pipeline count and latest
-  H-1B year; and the busiest tech and professional-services sponsors (NAICS 51 and 54) not yet
+  can be ordered by that instead of fit), its best score, pipeline count and visa
+  record (newest filings, then latest H-1B year); with filings loaded, employers whose newest ones
+  bring someone in for one of the user's target titles and that no job comes from, those that mostly
+  place staff elsewhere last; and the busiest tech and professional-services sponsors (NAICS 51 and 54) not yet
   seen in the jobs, each with a "Find board" link into discovery.
 - **Company page:** one employer (name or alias), opened from the Companies list or a job page:
   open roles by fit, your tracked applications there (closed and imported ones too) with the focus
-  and reapply cautions, interviews, people you know, H-1B history, the UK register when it has UK openings, Irish permits when it has Irish ones, how it says it is funded, whether its board is watched,
+  and reapply cautions, interviews, people you know, visa filings and H-1B history, the UK register when it has UK openings, Irish permits when it has Irish ones, how it says it is funded, whether its board is watched,
   and its posting pattern from company boards: how long closed roles had been listed (median, from
   five or more), new roles in the past 30 days and reposts. Roles already listed when a board was
   first read are left out of the first two.
@@ -52,5 +54,5 @@ watches. The rest of the feature set is in [features.md](features.md).
   that searches for the company's new board; removing the old one stays the user's click.
 - **Job sources (Settings):** each board's open count and last fetch result (failures shown with their
   error), feed status, board discovery, adding or removing boards, the notification switch and a
-  test button, the loaded H-1B years with download and import buttons, the UK register and the Irish permits with their dates and download buttons, and the loaded LCA years
-  with an import button.
+  test button, the loaded H-1B years with download and import buttons, the UK register and the Irish permits with their dates and download buttons, and the loaded years and quarters
+  of visa filings with download and import buttons.

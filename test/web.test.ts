@@ -277,18 +277,28 @@ test("resume versions tag sent records and split insights", async () => {
 test("LCA pay panel and notification settings", async () => {
   const [job] = store.listJobs({ text: "Data Scientist" });
   let page = await (await fetch(`${base}/job/${job!.id}`)).text();
-  assert.match(page, /Load DOL LCA filings/);
+  assert.match(page, /Load employer visa filings/);
+  assert.match(await (await fetch(`${base}/sources`)).text(), /Download the newest year<[\s\S]*From the U\.S\. Labor Department/);
 
   const agg = new LcaAggregate();
   for (const wage of [120000, 130000, 140000])
-    agg.add({ employer: "ACME ROBOTICS INC", keys: employerKeys("ACME ROBOTICS INC"), title: "Senior Data Scientist", soc: "15-2051", city: "New York", state: "NY", wage, pw: 110000, level: "II", visa: "H-1B", year: 2026 });
+    agg.add({ employer: "ACME ROBOTICS INC", keys: employerKeys("ACME ROBOTICS INC"), title: "Senior Data Scientist", soc: "15-2051", city: "New York", state: "NY", wage, pw: 110000, level: "II", visa: "H-1B", year: 2026, hire: wage < 140000 });
+  agg.add({ employer: "Quillwork Inc", keys: employerKeys("Quillwork Inc"), title: "Data Scientist", soc: "15-2051", city: "", state: "TX", wage: 150000, pw: null, level: "", visa: "H-1B", year: 2026, hire: true });
   store.importLca(agg);
+  store.setLcaQuarters({ 2026: [1, 2] });
+  store.rescoreAll(PROFILE);
   page = await (await fetch(`${base}/job/${job!.id}`)).text();
   assert.match(page, /Pay on file/);
   assert.match(page, /3 similar filings \(NY\)/);
   assert.match(page, /\$130,000/);
   assert.match(page, /mostly level II/);
-  assert.match(await (await fetch(`${base}/sources`)).text(), /Employer LCA wage filings[\s\S]*FY2026/);
+  assert.match(await (await fetch(`${base}/sources`)).text(), /Employer visa filings[\s\S]*FY2026[\s\S]*1, 2[\s\S]*Check for newer filings/);
+  assert.match(page, /3 visa filings in FY2026, 2 to hire someone new/);
+  assert.match(page, /not that a visa was granted/);
+
+  const companies = await (await fetch(`${base}/companies`)).text();
+  assert.match(companies, /files for 2 new/);
+  assert.match(companies, /Sponsoring roles like yours[\s\S]*Quillwork Inc[\s\S]*Find board/);
 
   assert.equal((await post("/notify", { csrf, enabled: "on" }, { origin: base })).status, 303);
   assert.match(await (await fetch(`${base}/sources`)).text(), /Notifications are on/);

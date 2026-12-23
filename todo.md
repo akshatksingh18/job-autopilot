@@ -21,8 +21,3 @@ The people pages open inside this app. What is left, in order:
   by the owner).
 - Email digest to self: needs a mail endpoint and stored credentials, so it waits for the owner's
   approval of that endpoint.
-
-## Sponsorship depth
-
-- Check the LCA import against a real FY workbook (only synthetic workbooks are tested) and
-  record its time and memory use in `setup.md`.

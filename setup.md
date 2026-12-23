@@ -70,19 +70,21 @@ This replaces the stored figures with this year's from enterprise.gov.ie (about 
 year's while this year has none. **Job sources** in Settings has the same button. It is not
 refreshed on its own.
 
-## Employer LCA wages
-
-On the DOL [Performance Data](https://www.dol.gov/agencies/eta/foreign-labor/performance) page,
-under LCA Programs, save `LCA_Disclosure_Data_FY<year>_Q4.xlsx` for recent fiscal years (or the
-latest quarter of the current year; about 80 MB each) in `data/lca/`, then run:
+## Employer visa filings
 
 ```powershell
-node src/cli.ts lca-import
+node src/cli.ts lca-download
 ```
 
-Each file takes a minute or two and the jobs are re-scored afterwards. Earlier quarters of a year
-in the folder are skipped; importing a year again replaces it. **Job sources** in Settings has the same
-button.
+This loads the newest fiscal year of Labor Condition Applications (and the year before until the
+newest has all four quarters), then re-scores. A year is about 350 MB to download. FY2026 took one
+to two minutes to read after that, used about 700 MB of memory and added about 50 MB to the
+database. Running it again does nothing until a newer quarter is out; quarters appear about two
+months after they end. **Job sources** in Settings has the same button.
+
+If the download fails, save every `LCA_Disclosure_Data_FY<year>_Q<quarter>.xlsx` of the year from
+the [Performance Data](https://www.dol.gov/agencies/eta/foreign-labor/performance) page in
+`data/lca/` and run `lca-import`. Give it all the quarters: importing a year replaces it.
 
 ## Daily use
 
@@ -96,7 +98,7 @@ app: close it to stop. For a desktop shortcut, point one at `start.cmd` with `st
 `server.refreshHours` above 0 the server also refreshes on that interval while it runs. Other
 commands: `fetch [--only greenhouse:acme] [--force]` (`--force` skips the feeds' waiting times and reads unchanged boards in full; prints new matches at or above
 `alertScore`), `list [--search name] [--all]`, `stats`, `add-board <ats> <token> [company]`,
-`h1b-download [year...]`, `h1b-import [file...]`, `uk-sponsors`, `ie-permits`, `lca-import [file...]`, `contacts-import
+`h1b-download [year...]`, `h1b-import [file...]`, `uk-sponsors`, `ie-permits`, `lca-download`, `lca-import [file...]`, `contacts-import
 <file> [--replace]`, `applications-import <file> [--dry-run]`, `jobs-export <file> [--min-score n] [--all] [--text]`, `digest [--days n]
 [--notify]`, `insights` and `backup [folder]` (see Recovery). Keep exported contacts files and `jobs-export` output outside the
 repository; delete a contacts file once it is imported. Set `notify` to `true` in `data/config.json` (or tick it on Job sources)

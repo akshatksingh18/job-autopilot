@@ -1,7 +1,7 @@
 // DOL OFLC LCA disclosure data (Form ETA-9035: H-1B, H-1B1 and E-3). Each certified application
 // states the job title, worksite and the wage the employer offers, plus the prevailing wage and
-// its level. Files come from https://www.dol.gov/agencies/eta/foreign-labor/performance, which
-// refuses scripted downloads, so the user saves them to data/lca/ by hand.
+// its level. The files are linked from https://www.dol.gov/agencies/eta/foreign-labor/performance,
+// one per quarter; each holds only that quarter's decisions.
 
 import { normalizeText } from "../core/text.ts";
 import { employerKeys } from "./h1b.ts";
@@ -24,6 +24,10 @@ export interface LcaRow {
   level: string;
   visa: string;
   year: number;
+  /** The filing brings someone in: new employment, or a move from another employer. */
+  hire?: boolean | undefined;
+  /** The worker is placed at another company's site. */
+  placed?: boolean | undefined;
 }
 
 const COLS = {
@@ -42,6 +46,10 @@ const COLS = {
   pw: "PREVAILING_WAGE",
   pwUnit: "PW_UNIT_OF_PAY",
   level: "PW_WAGE_LEVEL",
+  newJobs: "NEW_EMPLOYMENT",
+  concurrent: "NEW_CONCURRENT_EMPLOYMENT",
+  movers: "CHANGE_EMPLOYER",
+  placed: "SECONDARY_ENTITY",
 } as const;
 type Col = keyof typeof COLS;
 
@@ -64,6 +72,36 @@ export function fiscalYearOf(value: string): number | undefined {
   else if (value.trim()) d = new Date(value);
   if (!d || Number.isNaN(d.getTime())) return undefined;
   return d.getUTCMonth() >= 9 ? d.getUTCFullYear() + 1 : d.getUTCFullYear();
+}
+
+export interface LcaLink {
+  year: number;
+  quarter: number;
+  url: string;
+}
+
+/** The quarterly disclosure files the performance page links, on the department's own site only. */
+export function lcaLinks(page: string): LcaLink[] {
+  const out = new Map<string, LcaLink>();
+  for (const m of page.matchAll(/href="([^"]*LCA_Disclosure_Data_FY(20\d{2})_Q([1-4])\.xlsx)"/gi)) {
+    const url = URL.canParse(m[1]!, LCA_PAGE) ? new URL(m[1]!, LCA_PAGE) : undefined;
+    if (url?.protocol !== "https:" || url.hostname !== "www.dol.gov") continue;
+    const link = { year: Number(m[2]), quarter: Number(m[3]), url: url.href };
+    out.set(`${link.year}-${link.quarter}`, link);
+  }
+  return [...out.values()].sort((a, b) => a.year - b.year || a.quarter - b.quarter);
+}
+
+/** The newest fiscal year's quarters, plus the year before until the newest one is complete. */
+export function recentLca(links: LcaLink[]): LcaLink[] {
+  const newest = Math.max(0, ...links.map((l) => l.year));
+  const complete = links.filter((l) => l.year === newest).length === 4;
+  return links.filter((l) => l.year === newest || (!complete && l.year === newest - 1));
+}
+
+export function quarterFromFileName(name: string): number | undefined {
+  const m = /_Q([1-4])(?!\d)/i.exec(name);
+  return m ? Number(m[1]) : undefined;
 }
 
 export function fiscalYearFromFileName(name: string): number | undefined {
@@ -115,6 +153,7 @@ export async function* lcaRows(rows: AsyncIterable<string[]>, fileYear?: number)
     const employer = get("employer");
     const keys = [...new Set([...employerKeys(employer), ...(get("dba") ? employerKeys(get("dba")) : [])])];
     if (!keys.length) continue;
+    const some = (k: Col) => Number(get(k)) > 0;
     const level = get("level").toUpperCase().replace(/^LEVEL\s*/, "");
     yield {
       employer,
@@ -128,6 +167,8 @@ export async function* lcaRows(rows: AsyncIterable<string[]>, fileYear?: number)
       level: ["I", "II", "III", "IV"].includes(level) ? level : "",
       visa: get("visa"),
       year,
+      hire: some("newJobs") || some("concurrent") || some("movers"),
+      placed: /^y/i.test(get("placed")),
     };
   }
 }
@@ -177,6 +218,8 @@ export interface LcaGroupAgg {
   wages: number[];
   pw: number[];
   levels: Record<string, number>;
+  hires: number;
+  placed: number;
 }
 
 /** Folds rows into (employer key, year, title core, state) groups as they stream in. */
@@ -195,8 +238,10 @@ export class LcaAggregate {
       this.employers.add(key);
       const id = `${key}\u0000${r.year}\u0000${core}\u0000${r.state}`;
       let a = this.groups.get(id);
-      if (!a) this.groups.set(id, (a = { employer: r.employer, title: r.title, soc: r.soc, wages: [], pw: [], levels: {} }));
+      if (!a) this.groups.set(id, (a = { employer: r.employer, title: r.title, soc: r.soc, wages: [], pw: [], levels: {}, hires: 0, placed: 0 }));
       a.wages.push(r.wage);
+      if (r.hire) a.hires++;
+      if (r.placed) a.placed++;
       if (r.pw !== null) a.pw.push(r.pw);
       if (r.level) a.levels[r.level] = (a.levels[r.level] ?? 0) + 1;
     }

@@ -30,7 +30,9 @@ import { enrich, ENRICH_VERSION } from "../core/enrich.ts";
 import { dedupeKey, withDefaults } from "../core/search.ts";
 import { linkCopies } from "../core/duplicates.ts";
 import { scoreJob } from "../core/score.ts";
-import type { SponsorHistory } from "../core/types.ts";
+import { filingHistory, filingSnapshot, placesStaff } from "../core/filings.ts";
+import { legalKeys } from "../core/legalnames.ts";
+import type { FilingHistory, FilingSnapshot, SponsorHistory } from "../core/types.ts";
 import type { ListingJob } from "../core/sourceyield.ts";
 import type { AppHistory } from "../core/insights.ts";
 import type { FollowUp } from "../core/export.ts";
@@ -42,7 +44,7 @@ import { armMatch, ukMatch, type UkSponsor, type UkSponsorFound } from "../sourc
 import { readRequirements, requirementRead, type AnswerBankEntry, type KitKind } from "../ai/kit.ts";
 import type { PayBenchmark, RequirementRead } from "../core/types.ts";
 import { payBenchmark, type LcaGroup } from "../core/pay.ts";
-import type { LcaAggregate } from "../sources/lca.ts";
+import { similarTitle, titleCore, type LcaAggregate } from "../sources/lca.ts";
 import type { CompanyApplication } from "../core/history.ts";
 import type { EmployerJob } from "../core/company.ts";
 import type { Connection, ContactRow } from "../core/contacts.ts";
@@ -409,6 +411,14 @@ const MIGRATIONS: string[] = [
     read_at text not null
   );
   `,
+  // How many filings bring someone in, and how many place staff at another company. Legal names now
+  // match too, so scores are worked out again.
+  `
+  alter table lca add column hires integer not null default 0;
+  alter table lca add column placed integer not null default 0;
+  create index lca_titles on lca (year, title_core);
+  insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -597,6 +607,29 @@ function toRecord(r: Row): JobRecord {
 export function aliasFor(company: string, aliases?: Record<string, string>): string | undefined {
   if (!aliases) return undefined;
   return aliases[company] ?? Object.entries(aliases).find(([k]) => k.toLowerCase() === company.toLowerCase())?.[1];
+}
+
+/** Groups of wage filings written at a time. */
+const LCA_BATCH = 20_000;
+
+/** An employer in the government files that may be a job's company. */
+export interface SimilarEmployer {
+  name: string;
+  /** What to save as the company's alias to match it. */
+  alias: string;
+  state: string | null;
+  approvals: number;
+  filings: number;
+}
+
+/** An employer by its newest filings for some job titles. */
+export interface TopFiler {
+  key: string;
+  name: string;
+  year: number;
+  n: number;
+  hires: number;
+  placed: number;
 }
 
 /** What a stage change, snooze or follow-up writes to, besides the timeline. */
@@ -1176,7 +1209,7 @@ export class Store {
     }
     const cache = new Map<string, SponsorHistory | null>();
     const lcaLoaded = this.lcaLoaded();
-    const lcaCache = new Map<string, LcaGroup[]>();
+    const lcaCache = new Map<string, { groups: LcaGroup[]; filings: FilingSnapshot | null }>();
     this.tx(() => {
       for (const r of rows) {
         const job = toRecord(r);
@@ -1186,11 +1219,17 @@ export class Store {
           sponsor = cache.get(job.company);
         }
         let pay: PayBenchmark | undefined;
+        let filings: FilingSnapshot | null | undefined;
         if (lcaLoaded) {
-          if (!lcaCache.has(job.company)) lcaCache.set(job.company, this.lcaGroups(job.company, opts.employerAliases));
-          pay = payBenchmark(job, lcaCache.get(job.company)!);
+          let filed = lcaCache.get(job.company);
+          if (!filed) {
+            const groups = this.lcaGroups(job.company, opts.employerAliases);
+            lcaCache.set(job.company, (filed = { groups, filings: filingSnapshot(filingHistory(groups)) }));
+          }
+          pay = payBenchmark(job, filed.groups);
+          filings = filed.filings;
         }
-        const result = scoreJob(job, profile, now, sponsor, reads.get(job.id), pay);
+        const result = scoreJob(job, profile, now, sponsor, reads.get(job.id), pay, filings);
         upd.run(result.total, JSON.stringify(result), job.id);
       }
     });
@@ -1331,39 +1370,137 @@ export class Store {
     }));
   }
 
+  /** The quarters loaded for each fiscal year. */
+  lcaQuarters(): Record<string, number[]> {
+    return parseJson<Record<string, number[]>>(this.meta("lca_quarters") ?? null, {});
+  }
+
+  setLcaQuarters(quarters: Record<string, number[]>): void {
+    this.setMeta("lca_quarters", JSON.stringify({ ...this.lcaQuarters(), ...quarters }));
+  }
+
   /**
    * Replaces the stored groups for every fiscal year the aggregate covers. Returns what was loaded.
+   * A year holds some 270,000 groups, so they go in in batches: a refresh running at the same time
+   * waits a second for its turn rather than failing.
    */
   importLca(agg: LcaAggregate): { years: number[]; employers: number; filings: number } {
     const ys = [...agg.years].sort();
-    this.tx(() => {
-      const clear = this.db.prepare("delete from lca where year = ?");
-      for (const y of ys) clear.run(y);
-      const ins = this.db.prepare("insert into lca (employer_key, year, title_core, state, employer, title, soc, n, wages, pw, levels) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-      for (const [id, a] of agg.groups) {
-        const [key, year, core, state] = id.split("\u0000");
-        const sorted = (xs: number[]) => JSON.stringify(xs.sort((x, y) => x - y));
-        ins.run(key!, Number(year), core!, state!, a.employer, a.title, a.soc || null, a.wages.length, sorted(a.wages), sorted(a.pw), JSON.stringify(a.levels));
-      }
-    });
+    const clear = this.db.prepare("delete from lca where year = ?");
+    for (const y of ys) clear.run(y);
+    const ins = this.db.prepare(
+      "insert into lca (employer_key, year, title_core, state, employer, title, soc, n, wages, pw, levels, hires, placed) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    const sorted = (xs: number[]) => JSON.stringify(xs.sort((x, y) => x - y));
+    const groups = [...agg.groups];
+    for (let i = 0; i < groups.length; i += LCA_BATCH) {
+      this.tx(() => {
+        for (const [id, a] of groups.slice(i, i + LCA_BATCH)) {
+          const [key, year, core, state] = id.split("\u0000");
+          ins.run(key!, Number(year), core!, state!, a.employer, a.title, a.soc || null, a.wages.length, sorted(a.wages), sorted(a.pw), JSON.stringify(a.levels), a.hires, a.placed);
+        }
+      });
+    }
     return { years: ys, employers: agg.employers.size, filings: agg.filings };
   }
 
-  /** The company's LCA groups: its alias or exact key, else the busiest key that is its name plus corporate words. */
-  lcaGroups(company: string, aliases?: Record<string, string>): LcaGroup[] {
-    const key = employerKey(aliasFor(company, aliases) ?? company);
-    if (key.length < 3) return [];
-    let match = key;
-    if (!this.db.prepare("select 1 from lca where employer_key = ? limit 1").get(key)) {
-      const best = (
-        this.db
-          .prepare("select employer_key, sum(n) as total from lca where employer_key >= ? and employer_key < ? group by employer_key order by total desc limit 20")
-          .all(`${key} `, `${key}!`) as Row[]
-      ).find((r) => sameBusiness(key, String(r.employer_key)));
-      if (!best) return [];
-      match = String(best.employer_key);
+  /**
+   * The employer a job's company is in one of the government files: an alias from config, then the
+   * legal name a known brand files under, then the exact normalised name, then the busiest employer
+   * whose name is it plus corporate words ("Palantir" -> "Palantir Technologies", never "Cohere" ->
+   * "Cohere Health").
+   */
+  private employerIn(table: "h1b" | "lca", company: string, aliases?: Record<string, string>): { key: string; match: NonNullable<SponsorHistory["match"]> } | undefined {
+    const alias = aliasFor(company, aliases);
+    const key = employerKey(alias ?? company);
+    if (key.length < 3) return undefined;
+    const size = table === "h1b" ? "sum(initial + continuing)" : "sum(n)";
+    const legal = alias ? undefined : legalKeys(company);
+    if (legal) {
+      const best = this.db
+        .prepare(`select employer_key from ${table} where employer_key in (${legal.map(() => "?").join(", ")}) group by employer_key order by ${size} desc limit 1`)
+        .get(...legal) as Row | undefined;
+      return best && { key: String(best.employer_key), match: "legal" };
     }
-    return (this.db.prepare("select * from lca where employer_key = ?").all(match) as Row[]).map((r) => ({
+    if (this.db.prepare(`select 1 from ${table} where employer_key = ? limit 1`).get(key)) return { key, match: alias ? "alias" : "exact" };
+    // Keys sort with a space right after the shared prefix, so [key + " ", key + "!") is the prefix range.
+    const best = (
+      this.db
+        .prepare(`select employer_key from ${table} where employer_key >= ? and employer_key < ? group by employer_key order by ${size} desc limit 20`)
+        .all(`${key} `, `${key}!`) as Row[]
+    ).find((r) => sameBusiness(key, String(r.employer_key)));
+    return best && { key: String(best.employer_key), match: "prefix" };
+  }
+
+  /** The company's LCA groups, or none when no employer in the files is it. */
+  lcaGroups(company: string, aliases?: Record<string, string>): LcaGroup[] {
+    const found = this.employerIn("lca", company, aliases);
+    return found ? this.lcaRowsOf(found.key) : [];
+  }
+
+  /** What the company's filings say about sponsorship, or null when none are its own. */
+  filingHistory(company: string, aliases?: Record<string, string>): FilingHistory | null {
+    const found = this.employerIn("lca", company, aliases);
+    return found ? filingHistory(this.lcaRowsOf(found.key), found.match) : null;
+  }
+
+  /** Employers in either file that could be the company under a longer or differently spaced name. */
+  similarEmployers(company: string, limit = 4): SimilarEmployer[] {
+    const key = employerKey(company);
+    if (key.length < 3) return [];
+    const found = new Map<string, SimilarEmployer>();
+    const joined = key.replaceAll(" ", "");
+    const args = [`${key} `, `${key}!`, joined.slice(0, 3), `${joined.slice(0, 3)}{`, joined];
+    const near = "(employer_key >= ? and employer_key < ?) or (employer_key >= ? and employer_key < ? and replace(employer_key, ' ', '') = ?)";
+    const add = (r: Row, extra: Partial<SimilarEmployer>) => {
+      const k = String(r.employer_key);
+      const name = String(r.name);
+      // A trade name's key is not the key of the whole "X d/b/a Y" name.
+      if (k !== key) found.set(k, { name, alias: employerKey(name) === k ? name : k, state: s(r.state), approvals: 0, filings: 0, ...found.get(k), ...extra });
+    };
+    for (const r of this.db.prepare(`select employer_key, max(name) as name, max(state) as state, sum(initial + continuing) as total from h1b where ${near} group by employer_key order by total desc limit 20`).all(...args) as Row[]) add(r, { approvals: Number(r.total) });
+    for (const r of this.db.prepare(`select employer_key, max(employer) as name, max(state) as state, sum(n) as total from lca where ${near} group by employer_key order by total desc limit 20`).all(...args) as Row[]) add(r, { filings: Number(r.total) });
+    return [...found.values()].sort((a, b) => b.approvals + b.filings - (a.approvals + a.filings)).slice(0, limit);
+  }
+
+  /**
+   * Employers whose newest filings bring people in for titles like these, busiest first. Those that
+   * mostly place staff at other companies come after the rest.
+   */
+  topFilers(titles: string[], limit = 60): TopFiler[] {
+    const year = Number((this.db.prepare("select max(year) as y from lca").get() as Row | undefined)?.y ?? 0);
+    const wanted = [...new Set(titles.map(titleCore).filter((t) => t.includes(" ")))];
+    if (!year || !wanted.length) return [];
+    // Similar titles share two words, so most of the 100,000 or so are ruled out by a word count.
+    const words = new Set(wanted.flatMap((w) => w.split(" ")));
+    const cores = (this.db.prepare("select distinct title_core from lca where year = ?").all(year) as Row[])
+      .map((r) => String(r.title_core))
+      .filter((c) => c.split(" ").filter((t) => words.has(t)).length >= 2 && wanted.some((w) => similarTitle(w, c)));
+    const rows = this.db
+      .prepare(
+        `select employer_key, max(employer) as name, sum(n) as n, sum(hires) as hires, sum(placed) as placed from lca
+         where year = ? and title_core in (select value from json_each(?)) group by employer_key having sum(hires) > 0 order by hires desc, n desc limit 1000`,
+      )
+      .all(year, JSON.stringify(cores)) as Row[];
+    // An employer with a trade name is stored under both names.
+    const seen = new Set<string>();
+    const out: TopFiler[] = [];
+    for (const r of rows) {
+      const f = { key: String(r.employer_key), name: String(r.name), year, n: Number(r.n), hires: Number(r.hires), placed: Number(r.placed) };
+      if (seen.has(f.name)) continue;
+      seen.add(f.name);
+      out.push(f);
+    }
+    return [...out.filter((f) => !placesStaff(f)), ...out.filter(placesStaff)].slice(0, limit);
+  }
+
+  /** The key a company's filings are stored under, if any are. */
+  filingKey(company: string, aliases?: Record<string, string>): string | undefined {
+    return this.employerIn("lca", company, aliases)?.key;
+  }
+
+  private lcaRowsOf(key: string): LcaGroup[] {
+    return (this.db.prepare("select * from lca where employer_key = ?").all(key) as Row[]).map((r) => ({
       employer: String(r.employer),
       year: Number(r.year),
       titleCore: String(r.title_core),
@@ -1371,6 +1508,8 @@ export class Store {
       state: String(r.state),
       soc: s(r.soc),
       n: Number(r.n),
+      hires: Number(r.hires),
+      placed: Number(r.placed),
       wages: JSON.parse(String(r.wages)) as number[],
       pw: JSON.parse(String(r.pw)) as number[],
       levels: JSON.parse(String(r.levels)) as Record<string, number>,
@@ -1385,41 +1524,18 @@ export class Store {
     }));
   }
 
-  /**
-   * Matches a job's company to a USCIS employer: an alias from config, then the exact normalised
-   * name, then the busiest petitioner whose name is it plus corporate words ("Palantir" -> "Palantir
-   * Technologies", never "Cohere" -> "Cohere Health"). Returns null when data is loaded but nothing matches.
-   */
+  /** The company's USCIS record, or null when data is loaded but no employer in it is the company. */
   sponsorHistory(company: string, aliases?: Record<string, string>): SponsorHistory | null {
-    const alias = aliasFor(company, aliases);
-    const key = employerKey(alias ?? company);
-    if (key.length < 3) return null;
-    let match = key;
-    let how: SponsorHistory["match"] = alias ? "alias" : "exact";
-    const exact = this.db.prepare("select 1 from h1b where employer_key = ? limit 1").get(key);
-    if (!exact) {
-      how = "prefix";
-      // Keys sort with a space right after the shared prefix, so [key + " ", key + "!") is the prefix range.
-      // Only names that add corporate words count: "Cohere" is not "Cohere Health".
-      const best = (
-        this.db
-          .prepare(
-            `select employer_key, sum(initial + continuing) as total from h1b
-             where employer_key >= ? and employer_key < ? group by employer_key order by total desc limit 20`,
-          )
-          .all(`${key} `, `${key}!`) as Row[]
-      ).find((r) => sameBusiness(key, String(r.employer_key)));
-      if (!best) return null;
-      match = String(best.employer_key);
-    }
-    const rows = this.db.prepare("select * from h1b where employer_key = ? order by year desc").all(match) as Row[];
+    const found = this.employerIn("h1b", company, aliases);
+    if (!found) return null;
+    const rows = this.db.prepare("select * from h1b where employer_key = ? order by year desc").all(found.key) as Row[];
     const top = rows[0];
     if (!top) return null;
     return {
       name: String(top.name),
       state: s(top.state),
       years: rows.map((r) => ({ year: Number(r.year), initial: Number(r.initial), continuing: Number(r.continuing), denials: Number(r.denials) })),
-      match: how,
+      match: found.match,
     };
   }
 
@@ -1450,7 +1566,7 @@ export class Store {
   }
 
   /** Open, primary jobs grouped by company, for the Companies page. */
-  companySummaries(now = Date.now()): { company: string; open: number; fresh: number; best: number; tracked: number; sponsor: SponsorHistory["years"][number] | null; sponsorName: string | null }[] {
+  companySummaries(now = Date.now()): { company: string; open: number; fresh: number; best: number; tracked: number; sponsor: SponsorHistory["years"][number] | null; sponsorName: string | null; filings: FilingSnapshot | null }[] {
     const rows = this.db
       .prepare(
         `select j.company, count(*) as open, sum(case when j.posted_at >= ? then 1 else 0 end) as fresh, max(coalesce(j.score, 0)) as best, sum(case when a.stage is not null and a.stage != 'dismissed' then 1 else 0 end) as tracked,
@@ -1460,7 +1576,8 @@ export class Store {
       )
       .all(new Date(now - 7 * 86_400_000).toISOString()) as Row[];
     return rows.map((r) => {
-      const sp = parseJson<ScoreResult | null>(r.detail, null)?.sponsor;
+      const score = parseJson<ScoreResult | null>(r.detail, null);
+      const sp = score?.sponsor;
       return {
         company: String(r.company),
         open: Number(r.open),
@@ -1469,6 +1586,7 @@ export class Store {
         tracked: Number(r.tracked ?? 0),
         sponsor: sp ? { year: sp.year, initial: sp.initial, continuing: sp.continuing, denials: 0 } : null,
         sponsorName: sp?.name ?? null,
+        filings: score?.filings ?? null,
       };
     });
   }
@@ -2112,7 +2230,7 @@ export class Store {
       versions.set(Number(v.job_id), String(v.version));
     }
     return rows.map((r) => {
-      const sp = parseJson<ScoreResult | null>(r.score_detail, null)?.sponsor;
+      const { sponsor: sp, filings } = parseJson<ScoreResult | null>(r.score_detail, null) ?? {};
       return {
         jobId: Number(r.job_id),
         title: String(r.title),
@@ -2120,7 +2238,7 @@ export class Store {
         source: String(r.source),
         score: r.score === null ? null : Number(r.score),
         visa: parseJson<{ status: AppHistory["visa"] }>(r.visa, { status: "unknown" }).status,
-        sponsorInitial: sp ? sp.initial : null,
+        sponsorInitial: sp || filings ? (sp?.initial ?? 0) + (filings?.hires ?? 0) : null,
         stage: String(r.stage) as Stage,
         appliedAt: s(r.applied_at),
         updatedAt: String(r.updated_at),

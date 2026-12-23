@@ -42,8 +42,8 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   not advice, and not whether that employer sponsors.
 - **Paste a job:** a job found anywhere else, from its link and text. It is scored and saved like the
   rest; one already listed (same link, or same role, company and place) is saved, not added twice.
-- **Job page:** a line of stages, then Overview (reasons, posting, facts, visa evidence and H-1B
-  history, the UK register for UK jobs, permits for Irish ones, pay on file, people you know, other postings of the role, whether it is still open, similar
+- **Job page:** a line of stages, then Overview (reasons, posting, facts, visa evidence, filings and
+  H-1B history, the UK register for UK jobs, permits for Irish ones, pay on file, people you know, other postings of the role, whether it is still open, similar
   jobs), Apply, Interviews, and Notes
   and history. **Apply** is four steps: check it, fit your resume, prepare your answers, send it
   yourself. **Is it still open?** gathers the signs already stored: when the company's own board last
@@ -60,7 +60,7 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   follow-ups and target companies join Today and Companies when the folder offers them, with the
   time they were worked out when that is not today.
 - **Companies:** target companies from the people pages when there are any, companies with open jobs,
-  H-1B sponsors, employers that may hire outside the lottery, and contacts; see
+  employers sponsoring roles like yours, H-1B sponsors, employers that may hire outside the lottery, and contacts; see
   [companies.md](companies.md).
 - **Progress:** the funnel, applications per week, what to change (only once enough applications have
   been answered to compare), quiet applications, and every table folded below; see

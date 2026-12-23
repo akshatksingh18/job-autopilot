@@ -1,5 +1,6 @@
 // The fit score in plain words: a verdict and the few reasons that matter most.
 
+import { NO_RECORD_FLAG } from "./score.ts";
 import type { JobRecord, ScoreResult } from "./types.ts";
 import { VISA_LABELS } from "./visa.ts";
 
@@ -47,7 +48,8 @@ export function fitReasons(job: Pick<JobRecord, "score" | "visa">, opts: { needs
     out.push({ ok, text: p.detail.toLowerCase().includes(p.label.toLowerCase()) ? p.detail : `${p.label}: ${p.detail}`, weight: p.max || 30 });
   }
   const said = new Set(out.map((r) => r.text));
-  for (const f of sc?.flags ?? []) if (!said.has(f) && f !== E_VERIFY_FLAG && !(opts.needsSponsorship && f === VISA_LABELS[job.visa.status])) out.push({ ok: false, text: f, weight: 20 });
+  // The work-authorisation part already says when no record was found.
+  for (const f of sc?.flags ?? []) if (!said.has(f) && f !== E_VERIFY_FLAG && f !== NO_RECORD_FLAG && !(opts.needsSponsorship && f === VISA_LABELS[job.visa.status])) out.push({ ok: false, text: f, weight: 20 });
   const most = opts.most ?? 5;
   const against = out.filter((r) => !r.ok).sort((a, b) => b.weight - a.weight).slice(0, most - 1);
   const forIt = out.filter((r) => r.ok).sort((a, b) => b.weight - a.weight).slice(0, most - against.length);

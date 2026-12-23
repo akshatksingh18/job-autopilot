@@ -56,5 +56,6 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
 - `referees`: the user's references: name, relation, contact, status, the day last asked and notes.
 - `referee_uses`: one per (reference, job) a name was given for, with the day; dropped with either.
 - `lca`: one row per (employer key, fiscal year, title core, state) with an employer name, a
-  sample title and SOC code, the filing count, sorted offered and prevailing wages (JSON) and
-  wage-level counts; legal and trade names both index a filing.
+  sample title and SOC code, the filing count, how many bring someone in (`hires`) and how many
+  place the person at another company (`placed`), sorted offered and prevailing wages (JSON) and
+  wage-level counts; the quarters loaded per year are in `meta` (`lca_quarters`); legal and trade names both index a filing.

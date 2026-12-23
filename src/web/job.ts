@@ -123,7 +123,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     ${d.prefersEVerify && j.country === "US" ? everifyNote(j) : ""}
     ${countriesOf(j.locationText).includes("United Kingdom") ? ukSection(d.uk) : ""}
     ${inIreland(j.locationText) ? ieSection(d.ie) : ""}
-    <div class="scroll">${sponsorSection(ctx, id, d.sponsor, d.alias)}</div>
+    <div class="scroll">${sponsorSection(ctx, id, d.sponsor)}</div>
     ${d.needsSponsorship && j.country === "US" ? h1bPaymentNote() : ""}
   </section>
   <section class="panel"><h2>Pay</h2>

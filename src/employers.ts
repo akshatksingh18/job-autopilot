@@ -1,5 +1,5 @@
 // Loading employer data into the store: USCIS H-1B counts (from data/h1b/ or USCIS directly), DOL LCA
-// wage filings (from workbooks the user saves to data/lca/), the UK register of licensed sponsors and
+// wage filings (from dol.gov, or workbooks the user saves to data/lca/), the UK register of licensed sponsors and
 // the employment permits Ireland issued by employer.
 
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import type { Store } from "./db/store.ts";
 import { H1B_DIRECT_YEARS, decodeText, h1bUrl, parseH1bExport, yearFromFileName, type H1bRow } from "./sources/h1b.ts";
 import { fetchBytes, fetchJson, fetchText, HttpError, type HttpOptions } from "./sources/http.ts";
 import { iePermitsFile, iePermitsPage, parseIePermits } from "./sources/iepermits.ts";
-import { fiscalYearFromFileName, LcaAggregate, lcaRows } from "./sources/lca.ts";
+import { fiscalYearFromFileName, LCA_PAGE, LcaAggregate, lcaLinks, lcaRows, quarterFromFileName, recentLca } from "./sources/lca.ts";
 import { parseUkRegister, UK_REGISTER_LOOKUP, ukRegisterFile } from "./sources/uksponsors.ts";
 import { xlsxRows } from "./sources/xlsx.ts";
 
@@ -127,45 +127,69 @@ export function listLcaFiles(dir = paths.lcaDir()): string[] {
 }
 
 /**
- * Quarterly files are cumulative within a fiscal year, so only the latest quarter per year is read;
- * the rest are reported as skipped. Files without "FY<year>" in the name are always read.
+ * Each quarterly file holds only its own quarter's decisions, so all of a year's quarters are read; a
+ * second copy of the same quarter would count its filings twice and is skipped.
  */
 export function pickLcaFiles(files: string[]): { read: string[]; skipped: string[] } {
-  const best = new Map<number, { file: string; q: number }>();
+  const seen = new Set<string>();
   const read: string[] = [];
   const skipped: string[] = [];
   for (const file of files) {
-    const year = fiscalYearFromFileName(basename(file));
-    if (!year) {
-      read.push(file);
-      continue;
-    }
-    const q = Number(/_Q([1-4])\b/i.exec(basename(file))?.[1] ?? 4);
-    const cur = best.get(year);
-    if (!cur) best.set(year, { file, q });
-    else if (q > cur.q) {
-      skipped.push(cur.file);
-      best.set(year, { file, q });
-    } else skipped.push(file);
+    const name = basename(file);
+    const quarter = `${fiscalYearFromFileName(name)}-${quarterFromFileName(name)}`;
+    if (!quarter.includes("undefined") && seen.has(quarter)) skipped.push(file);
+    else read.push(file);
+    seen.add(quarter);
   }
-  return { read: [...read, ...[...best.values()].map((b) => b.file)], skipped };
+  return { read, skipped };
 }
 
 /** Streams each workbook into one aggregate, then replaces the stored years it covers. */
 export async function importLcaFiles(store: Store, files: string[], log: (line: string) => void = () => {}): Promise<LcaImportResult> {
   const { read, skipped } = pickLcaFiles(files);
   const agg = new LcaAggregate();
-  const report: LcaImportResult["files"] = skipped.map((f) => ({ file: basename(f), filings: 0, skipped: "a later quarter of the same year replaces it" }));
+  const report: LcaImportResult["files"] = skipped.map((f) => ({ file: basename(f), filings: 0, skipped: "another file has the same quarter" }));
+  const quarters: Record<string, number[]> = {};
   for (const file of read) {
     const before = agg.filings;
     try {
       log(`Reading ${basename(file)}…`);
       for await (const row of lcaRows(xlsxRows(file), fiscalYearFromFileName(basename(file)))) agg.add(row);
       report.push({ file: basename(file), filings: agg.filings - before });
+      const [year, quarter] = [fiscalYearFromFileName(basename(file)), quarterFromFileName(basename(file))];
+      if (year && quarter) (quarters[year] ??= []).push(quarter);
     } catch (err) {
       report.push({ file: basename(file), filings: agg.filings - before, error: (err as Error).message });
     }
   }
   const loaded = agg.filings ? store.importLca(agg) : { years: [], employers: 0 };
+  if (agg.filings) store.setLcaQuarters(quarters);
   return { files: report, years: loaded.years, employers: loaded.employers };
+}
+
+/**
+ * Reads the department's performance page, then the quarterly files it links for the newest fiscal
+ * year (and the year before until the newest is complete), about 80 MB each. They are read from a
+ * temporary folder and not kept. Returns undefined when every one is already loaded.
+ */
+export async function downloadLca(store: Store, http: HttpOptions = {}, log: (line: string) => void = () => {}): Promise<LcaImportResult | undefined> {
+  const wanted = recentLca(lcaLinks(await fetchText(LCA_PAGE, http)));
+  if (!wanted.length) throw new Error("the page links no LCA disclosure files; it may have moved");
+  const have = store.lcaQuarters();
+  const stale = new Set(wanted.filter((l) => !have[l.year]?.includes(l.quarter)).map((l) => l.year));
+  if (!stale.size) return undefined;
+  const dir = mkdtempSync(join(tmpdir(), "job-autopilot-"));
+  try {
+    const files: string[] = [];
+    // A year is replaced whole, so all its quarters are needed even when only the last one is new.
+    for (const l of wanted.filter((l) => stale.has(l.year))) {
+      log(`Downloading FY${l.year} quarter ${l.quarter}…`);
+      const path = join(dir, `LCA_Disclosure_Data_FY${l.year}_Q${l.quarter}.xlsx`);
+      writeFileSync(path, await fetchBytes(l.url, { ...http, timeoutMs: Math.max(http.timeoutMs ?? 0, 60_000), totalMs: 20 * 60_000 }));
+      files.push(path);
+    }
+    return await importLcaFiles(store, files, log);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

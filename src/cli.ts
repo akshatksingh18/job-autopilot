@@ -16,7 +16,7 @@ import { discoverBoards, listingKey, validToken } from "./sources/ats.ts";
 import { computeInsights } from "./core/insights.ts";
 import { buildReview } from "./core/review.ts";
 import { sourceYields } from "./core/sourceyield.ts";
-import { defaultDownloadYears, downloadH1b, importH1bFiles, downloadIePermits, downloadUkSponsors, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
+import { defaultDownloadYears, downloadH1b, importH1bFiles, downloadIePermits, downloadLca, downloadUkSponsors, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
 import { LCA_PAGE } from "./sources/lca.ts";
 import { desktopNotifier, matchNotice } from "./notify.ts";
 import { openBrowser, whatRuns } from "./open.ts";
@@ -57,9 +57,11 @@ Commands
                                latest three direct years) into data/h1b and load it
   h1b-import [file...]         Load H-1B Employer Data Hub exports (default: every
                                CSV in data/h1b), then re-score
-  lca-import [file...]         Load DOL LCA disclosure workbooks (default: every
-                               .xlsx in data/lca; save them there from the DOL
-                               Performance Data page), then re-score
+  lca-download                 Download the newest year of employer visa filings (LCAs)
+                               from the Labor Department, about 80 MB a quarter, and load
+                               it, then re-score; does nothing when it is already loaded
+  lca-import [file...]         Load LCA disclosure workbooks you saved (default: every
+                               .xlsx in data/lca), then re-score
   uk-sponsors                  Download the UK register of licensed sponsors from GOV.UK
                                (about 11 MB), so UK jobs show whether the employer is on it
   ie-permits                   Download the employment permits Ireland issued by employer
@@ -347,13 +349,20 @@ async function main(argv: string[]): Promise<number> {
       console.log(`Loaded ${r.names} employers issued Irish employment permits, ${r.period}.`);
       return 0;
     }
+    case "lca-download":
     case "lca-import": {
       const files = rest.length ? rest : listLcaFiles();
-      if (!files.length) return usage(`no files given and none in data/lca; save LCA_Disclosure_Data_FY<year>_Q4.xlsx there from ${LCA_PAGE}`);
+      if (cmd === "lca-import" && !files.length) return usage(`no files given and none in data/lca; run lca-download, or save the year's LCA_Disclosure_Data_FY<year>_Q<quarter>.xlsx files there from ${LCA_PAGE}`);
       const store = openStore();
       const config = loadConfig();
       const started = Date.now();
-      const result = await importLcaFiles(store, files, (l) => console.log(l));
+      const say = (l: string) => console.log(l);
+      const result = cmd === "lca-import" ? await importLcaFiles(store, files, say) : await downloadLca(store, { userAgent: config.fetch.userAgent }, say);
+      if (!result) {
+        store.close();
+        say("The newest visa filings are already loaded.");
+        return 0;
+      }
       for (const f of result.files) console.log(`  ${f.file}: ${f.skipped ? `skipped (${f.skipped})` : f.error ? `failed (${f.error})` : `${f.filings} certified full-time filings`}`);
       if (result.years.length) {
         const n = store.rescoreAll(loadProfile(), { employerAliases: config.employerAliases, resume: loadResume(config) });

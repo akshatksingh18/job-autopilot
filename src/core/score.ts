@@ -1,6 +1,7 @@
 // Explainable 0-100 fit score. Every point comes from a named part with a human-readable reason.
 
-import type { JobRecord, Level, PayBenchmark, Profile, RequirementRead, ScorePart, ScoreResult, SponsorHistory, SponsorSnapshot } from "./types.ts";
+import { filingText } from "./filings.ts";
+import type { FilingSnapshot, JobRecord, Level, PayBenchmark, Profile, RequirementRead, ScorePart, ScoreResult, SponsorHistory, SponsorSnapshot } from "./types.ts";
 import { annualMid } from "./enrich.ts";
 import { containsTerm, expandTitle, normalizeText } from "./text.ts";
 import { DEGREE_NAMES, DEGREE_RANK, degreeLevel, findDegree } from "./requirements.ts";
@@ -238,14 +239,17 @@ export function sponsorSnapshot(h: SponsorHistory | null | undefined): SponsorSn
 
 function sponsorDetail(h: SponsorHistory): { points: number; detail: string } {
   const y = recentSponsorYear(h);
-  if (!y) return { points: 1, detail: `Not stated; ${h.name} has no H-1B approvals in recent years on file` };
+  if (!y) return { points: 1, detail: `${h.name} has no H-1B approvals in recent years on file` };
   const what = `${y.initial} new and ${y.continuing} continuing H-1B approvals in FY${y.year} (${h.name})`;
-  if (y.initial >= 10) return { points: 4, detail: `Not stated; employer had ${what}` };
-  if (y.initial >= 1) return { points: 3, detail: `Not stated; employer had ${what}` };
-  return { points: 2, detail: `Not stated; employer had ${what}, none for new hires` };
+  if (y.initial >= 10) return { points: 4, detail: `employer had ${what}` };
+  if (y.initial >= 1) return { points: 3, detail: `employer had ${what}` };
+  return { points: 2, detail: `employer had ${what}, none for new hires` };
 }
 
-function visaPart(job: Scorable, profile: Profile, flags: string[], sponsor: SponsorHistory | null | undefined): { part: ScorePart; blocked: boolean } {
+/** Raised when employer data is loaded and none of it names the company. */
+export const NO_RECORD_FLAG = "No H-1B record found";
+
+function visaPart(job: Scorable, profile: Profile, flags: string[], sponsor: SponsorHistory | null | undefined, filings: FilingSnapshot | null | undefined): { part: ScorePart; blocked: boolean } {
   const max = 5;
   const v = job.visa;
   if (v.everify) flags.push("Mentions E-Verify");
@@ -257,18 +261,22 @@ function visaPart(job: Scorable, profile: Profile, flags: string[], sponsor: Spo
       return { part: { key: "visa", label: "Work authorisation", points: max, max, detail: "Posting says it sponsors" }, blocked: false };
     case "unknown": {
       const everify = profile.prefersEVerify && v.everify ? 4 : 2;
-      if (sponsor) {
-        const h = sponsorDetail(sponsor);
-        return { part: { key: "visa", label: "Work authorisation", points: Math.max(h.points, everify === 4 ? 4 : 0), max, detail: h.detail }, blocked: false };
+      const h = sponsor ? sponsorDetail(sponsor) : undefined;
+      if (h || filings) {
+        // Filings are counted like approvals: they come a step earlier, but are years newer.
+        const filed = filings ? (filings.hires >= 10 ? 4 : filings.hires >= 1 ? 3 : 2) : 0;
+        const said = [filings ? `employer made ${filingText(filings)}${h ? "" : ` (${filings.name})`}` : "", h?.detail ?? ""].filter(Boolean).join("; ");
+        return { part: { key: "visa", label: "Work authorisation", points: Math.max(h?.points ?? 0, filed, everify === 4 ? 4 : 0), max, detail: `Not stated; ${said}` }, blocked: false };
       }
-      if (sponsor === null) flags.push("No H-1B record found");
+      const none = sponsor === null || filings === null;
+      if (none) flags.push(NO_RECORD_FLAG);
       return {
         part: {
           key: "visa",
           label: "Work authorisation",
-          points: sponsor === null ? Math.min(everify, 1) : everify,
+          points: none ? Math.min(everify, 1) : everify,
           max,
-          detail: `${v.everify ? "Not stated; mentions E-Verify" : "Not stated"}${sponsor === null ? "; no matching employer in the H-1B data" : ""}`,
+          detail: `${v.everify ? "Not stated; mentions E-Verify" : "Not stated"}${!none ? "" : filings === null ? "; no visa filings or approvals found under this name" : "; no H-1B approvals found under this name"}`,
         },
         blocked: false,
       };
@@ -371,9 +379,10 @@ function hardCaps(job: Scorable, profile: Profile, read?: RequirementRead, degre
 
 /**
  * `sponsor` is the employer's H-1B history: undefined when no employer data is loaded, null when
- * data is loaded but the company has no match.
+ * data is loaded but the company has no match. `filings` is its latest year of visa wage filings,
+ * with the same two meanings.
  */
-export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), sponsor?: SponsorHistory | null, read?: RequirementRead, pay?: PayBenchmark): ScoreResult {
+export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), sponsor?: SponsorHistory | null, read?: RequirementRead, pay?: PayBenchmark, filings?: FilingSnapshot | null): ScoreResult {
   const flags: string[] = [];
   const parts: ScorePart[] = [
     titlePart(job, profile),
@@ -383,7 +392,7 @@ export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), spon
     freshnessPart(job, now),
     salaryPart(job, profile, flags, pay),
   ];
-  const visa = visaPart(job, profile, flags, sponsor);
+  const visa = visaPart(job, profile, flags, sponsor, filings);
   parts.push(visa.part);
   const avoid = avoidPart(job, profile, flags);
   if (avoid) parts.push(avoid);
@@ -411,10 +420,10 @@ export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), spon
     parts.push({ key: "cap", label: "Hard mismatch", points: cap.limit - sum, max: 0, detail: `${cap.reason}: total capped at ${cap.limit}` });
   }
   const total = cap ? Math.min(sum, cap.limit) : sum;
-  return { total: Math.max(0, Math.min(100, total)), parts, flags, blocked: visa.blocked, mismatch: cap?.reason, stretch, sponsor: sponsorSnapshot(sponsor), pay };
+  return { total: Math.max(0, Math.min(100, total)), parts, flags, blocked: visa.blocked, mismatch: cap?.reason, stretch, sponsor: sponsorSnapshot(sponsor), filings: filings ?? undefined, pay };
 }
 
-/** The posting says it sponsors, or the employer had H-1B approvals for new hires recently. */
+/** The posting says it sponsors, or the employer recently had H-1B approvals, or made visa filings, for new hires. */
 export function hasSponsorEvidence(job: Pick<JobRecord, "visa" | "score">): boolean {
-  return job.visa.status === "sponsors" || (job.score?.sponsor?.initial ?? 0) > 0;
+  return job.visa.status === "sponsors" || (job.score?.sponsor?.initial ?? 0) > 0 || (job.score?.filings?.hires ?? 0) > 0;
 }

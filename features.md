@@ -35,10 +35,22 @@ signing in to job sites for the user, and solving captchas.
   from enterprise.gov.ie on request. Irish jobs whose employer was issued some get a badge; the job
   and company pages give the number, the months covered and the entry matched, by the same name
   rules as the UK register. It shows past permits, not a promise, and does not change the score.
-- **Employer LCA wages:** DOL Labor Condition Application disclosure workbooks (H-1B, H-1B1 and
-  E-3), saved by hand in `data/lca/` because the DOL site refuses scripted downloads. Only the
-  latest quarter per fiscal year is read (quarters are cumulative), keeping certified full-time
-  filings with annualised offered and prevailing wages and the wage level.
+- **Employer visa filings:** the Labor Department's Labor Condition Applications (LCAs: H-1B, H-1B1
+  and E-3), downloaded on request for the newest fiscal year, or imported from workbooks saved in
+  `data/lca/`. Each quarter's file holds only that quarter, so all of a year's are read. Certified
+  full-time filings are kept with annualised offered and prevailing wages, the wage level, whether
+  the filing brings someone in (a new job or a move from another employer, not an extension) and
+  whether the person works at another company's site. Job sources lists the quarters loaded and says
+  when a newer one has probably been published.
+- **Sponsoring now:** the filings are years newer than the USCIS files, so they show employers too
+  young for those. The job and company pages give filings per year, how many were to hire someone new,
+  the main titles and states, and a warning when most place people at other companies; a posting
+  that is silent on sponsorship is scored on the stronger of the two records. A filing shows the
+  company sponsors, not that a visa was granted.
+- **Legal names:** well-known brands that file under another name (ElevenLabs as Eleven Labs,
+  Together AI as Together Computer) are matched to it from a small checked list, which also stops a
+  namesake being taken for the brand. When nothing matches, the job page offers names on file that
+  start the same or differ only in spacing; **This is them** saves the choice.
 - **Feeds:** Remotive (remote jobs; fetched at most every 6 hours per its terms, with a link back
   to Remotive), Arbeitnow (first pages only), and the current Hacker News "Who is hiring?" thread
   through the Algolia HN API. The pipe-separated headers of HN comments are parsed into company,
@@ -74,7 +86,7 @@ signing in to job sites for the user, and solving captchas.
   such as Labs or Technologies, so "Cohere" never matches "Cohere Health", and "DBA" trade names). When a posting says nothing about sponsorship, recent new-employment approvals
   raise the work-authorisation part and no match lowers it, with the numbers in its detail line.
   The job page says how the employer was matched and, for prefix matches or no match, offers a
-  field to set the company's USCIS name, which is saved to `employerAliases` and re-scores.
+  field to set the name the company files under, which is saved to `employerAliases` and re-scores.
 - **H-1B cap exemption (a lead to confirm):** for a profile that needs sponsorship, a job is
   badged "May be cap-exempt" on Jobs, with the reason on its page and on the company page, when
   the posting says so or the employer's name (which alone also badges the Companies list) is plainly a university, college, institute of technology or national
@@ -150,7 +162,7 @@ signing in to job sites for the user, and solving captchas.
   sponsorship evidence, closing soon, possibly cap-exempt, permanent paid jobs only, sources), seeded from `config.json` and
   edited in the UI. **Keep this filter as a tab** on Jobs turns the words and country on screen into
   one, on top of the tab they were typed in. "Sponsorship evidence" keeps jobs whose posting says it
-  sponsors or whose employer had new-employment H-1B approvals; "closing soon" keeps jobs whose
+  sponsors or whose employer had H-1B approvals or visa filings for new hires; "closing soon" keeps jobs whose
   stated application deadline is within 14 days and not past. "Minimum pay" compares the top of a
   posted USD range, per year; "office days" counts the posting's figure, or five for a plainly
   onsite job, and none when remote. "Most travel" compares the stated share; "occasional" is over a
@@ -239,7 +251,7 @@ signing in to job sites for the user, and solving captchas.
 - **Start by double-click:** `start.cmd` starts the app and opens Today in the browser, or only opens the
   page when the app is already running.
 - **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `add-board`,
-  `h1b-download`, `h1b-import`, `uk-sponsors`, `ie-permits`, `lca-import`, `contacts-import`, `applications-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
+  `h1b-download`, `h1b-import`, `uk-sponsors`, `ie-permits`, `lca-download`, `lca-import`, `contacts-import`, `applications-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
   matches, one at a time), `list`, `stats` and `backup`.
 
 ## Privacy and safety

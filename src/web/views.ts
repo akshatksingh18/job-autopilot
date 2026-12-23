@@ -6,7 +6,8 @@ import { WITHDRAWN_NOTE, withdrawalDraft, type Closeout } from "../core/closeout
 import { extensionDraft, speedUpDraft, type Decision } from "../core/decision.ts";
 import { isReferralAsk, referralNote, type Connection } from "../core/contacts.ts";
 import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applications.ts";
-import type { ImportOutcome } from "../db/store.ts";
+import type { ImportOutcome, SimilarEmployer } from "../db/store.ts";
+import { filingText, placesStaff } from "../core/filings.ts";
 import type { CompanyHistory } from "../core/history.ts";
 import type { KeywordCheck, Wording } from "../core/keywords.ts";
 import { capExempt } from "../core/capexempt.ts";
@@ -27,7 +28,7 @@ import { findExcludedStates, findResidency, residencyPlaces } from "../core/resi
 import { findGraduationWindow, findLanguages, languageLabel, windowLabel } from "../core/eligibility.ts";
 import { findOnCall, findShifts, findTravel } from "../core/conditions.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
-import type { JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
+import type { FilingHistory, JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
 import { ATS_KINDS, FEED_KINDS, LEVELS } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
 import { ageDays } from "../core/score.ts";
@@ -125,7 +126,9 @@ export function age(job: JobRecord): string {
 }
 
 export function sponsorBadge(job: JobRecord): Raw | string {
-  const sp = job.score?.sponsor;
+  const { sponsor: sp, filings } = job.score ?? {};
+  // The filings are years newer than the approvals, so they speak first when they show new hires.
+  if (filings && (filings.hires > 0 || !sp)) return html` <span class="badge ${filings.hires > 0 ? "good" : "muted"}" title="${filingText(filings)} (${filings.name})${sp ? `. USCIS FY${sp.year}: ${sp.initial} new, ${sp.continuing} continuing approvals` : ""}">${filings.hires > 0 ? `Visa filings for ${filings.hires.toLocaleString("en-US")} new ${filings.hires === 1 ? "hire" : "hires"}` : "Visa filings, none for new hires"}</span>`;
   if (!sp) return "";
   const cls = sp.initial > 0 ? "good" : "muted";
   return html` <span class="badge ${cls}" title="USCIS FY${sp.year}: ${sp.initial} new, ${sp.continuing} continuing approvals (${sp.name})">H-1B ${sp.initial} new</span>`;
@@ -464,9 +467,7 @@ export interface JobData {
   application: { stage: Stage; appliedAt: string | null; nextActionAt: string | null; notes: string } | undefined;
   events: { stage: string; at: string; note: string | null }[];
   related: JobRecord[];
-  /** undefined: no employer data loaded; null: loaded, no match. */
-  sponsor: SponsorHistory | null | undefined;
-  alias: string | undefined;
+  sponsor: SponsorRecord;
   /** The employer on the UK register, for a UK job; undefined: not loaded; null: not found. */
   uk: UkSponsorFound | null | undefined;
   /** Employment permits issued to the employer, for an Irish job; undefined: not loaded; null: not found. */
@@ -1222,22 +1223,56 @@ ${storiesPanel(ctx, d)}
   return layout(ctx, "Materials", body);
 }
 
-const MATCH_LABELS = { alias: "by your alias", exact: "by exact name", prefix: "by name prefix; check it is the right employer" } as const;
+const MATCH_LABELS = { alias: "by your alias", exact: "by exact name", legal: "the company's legal name", prefix: "by name prefix; check it is the right employer" } as const;
 
 function aliasForm(ctx: PageContext, jobId: number, alias: string | undefined): Raw {
   return html`<form method="post" action="/job/${jobId}/alias" class="row">${csrfField(ctx)}
-    <label>USCIS employer name for this company <input name="employer" value="${alias ?? ""}" maxlength="200" placeholder="e.g. Example Technologies Inc"></label>
+    <label>The name this company files under <input name="employer" value="${alias ?? ""}" maxlength="200" placeholder="e.g. Example Technologies Inc"></label>
     <button class="small ghost">${alias ? "Update alias" : "Set alias"}</button></form>`;
 }
 
-export function sponsorSection(ctx: PageContext, jobId: number | null, sp: SponsorHistory | null | undefined, alias: string | undefined): Raw | string {
-  if (sp === undefined) return html`<p class="muted small">Load USCIS H-1B employer data on <a href="/sources">Sources</a> to see this employer's sponsorship history.</p>`;
-  if (sp === null) return html`<p class="muted small">No matching employer in the loaded H-1B data. The legal name may differ; set the USCIS name ${jobId === null ? "on one of this company's job pages" : "below"}.</p>${jobId === null ? "" : aliasForm(ctx, jobId, alias)}`;
+/** What the government files say about one employer: undefined where a file is not loaded, null where it has no match. */
+export interface SponsorRecord {
+  history: SponsorHistory | null | undefined;
+  filings: FilingHistory | null | undefined;
+  /** Employers it could be under another name, when neither file matched. */
+  similar: SimilarEmployer[];
+  alias: string | undefined;
+}
+
+export function sponsorSection(ctx: PageContext, jobId: number | null, rec: SponsorRecord): Raw | string {
+  const { history: sp, filings, alias } = rec;
+  if (sp === undefined && filings === undefined) return html`<p class="muted small">Load employer visa data on <a href="/sources#visa-filings">Job sources</a> to see whether this employer sponsors.</p>`;
+  const load = filings === undefined ? html` <a href="/sources#visa-filings">Load the newer visa filings</a> to cover the years since.` : "";
+  if (!sp && !filings)
+    return html`<p class="small">${filings === undefined ? "No H-1B approvals found under this name. Those files stop a few years back, so a young company may be missing." : "No visa filings or H-1B approvals found under this name."}${load}</p>
+    ${rec.similar.length
+      ? html`<p class="small">It may file under another name:</p><ul class="related">${rec.similar.map(
+          (e) => html`<li>${e.name} <span class="muted">${[e.state ?? "", e.filings ? `${e.filings.toLocaleString("en-US")} ${e.filings === 1 ? "filing" : "filings"}` : "", e.approvals ? `${e.approvals.toLocaleString("en-US")} ${e.approvals === 1 ? "approval" : "approvals"}` : ""].filter(Boolean).join(" · ")}</span>${jobId === null
+            ? ""
+            : html` <form method="post" action="/job/${jobId}/alias" class="inline">${csrfField(ctx)}<input type="hidden" name="employer" value="${e.alias}"><button class="small ghost" aria-label="${e.name} is this company">This is them</button></form>`}</li>`,
+        )}</ul>`
+      : ""}
+    ${jobId === null ? html`<p class="muted small">Set the name on one of this company's job pages.</p>` : aliasForm(ctx, jobId, alias)}`;
+  const guess = (sp ?? filings)!.match === "prefix" || !!alias;
+  return html`${filings ? filingsPart(filings) : ""}${sp ? historyPart(sp) : filings ? html`<p class="muted small">It has no H-1B approvals in the older USCIS files.</p>` : ""}${sp && !filings ? html`<p class="muted small">${filings === null ? "It made no visa filings in the newest year loaded." : ""}${load}</p>` : ""}
+    ${guess && jobId !== null ? aliasForm(ctx, jobId, alias) : ""}`;
+}
+
+function filingsPart(f: FilingHistory): Raw {
+  const latest = f.years[0]!;
+  return html`<h3>Visa filings <span class="muted small">Labor Department, ${f.name}${f.match ? ` ${MATCH_LABELS[f.match]}` : ""}</span></h3>
+    <ul class="related">${f.years.slice(0, 3).map((y) => html`<li>${filingText(y)}</li>`)}</ul>
+    ${placesStaff(latest) ? html`<p class="small warn">Most of these place people at another company's site.</p>` : ""}
+    <p class="small">Mostly for ${f.titles.join("; ")}${f.states.length ? ` (${f.states.join(", ")})` : ""}.</p>
+    <p class="muted small">An employer files this before asking for an H-1B or similar visa. It shows the company sponsors, not that a visa was granted.</p>`;
+}
+
+function historyPart(sp: SponsorHistory): Raw {
   return html`<h3>H-1B history <span class="muted small">USCIS, matched to ${sp.name}${sp.state ? `, ${sp.state}` : ""}${sp.match ? ` ${MATCH_LABELS[sp.match]}` : ""}</span></h3>
     <table class="list compact"><thead><tr><th>Fiscal year</th><th>New employment</th><th>Continuing</th><th>Denials</th></tr></thead>
     ${sp.years.slice(0, 6).map((y) => html`<tr><td>FY${y.year}</td><td>${y.initial}</td><td>${y.continuing}</td><td>${y.denials}</td></tr>`)}</table>
-    <p class="muted small">Approvals are first decisions; new employment includes cap-subject petitions for new hires.</p>
-    ${sp.match !== "exact" && jobId !== null ? aliasForm(ctx, jobId, alias) : ""}`;
+    <p class="muted small">Approvals are first decisions; new employment includes cap-subject petitions for new hires.</p>`;
 }
 
 const VERDICT = {
@@ -1257,8 +1292,8 @@ function drawNote(level: string): Raw | string {
 }
 
 export function paySection(pay: PayBenchmark | null | undefined, needsSponsorship = false): Raw | string {
-  if (pay === undefined) return html`<p class="muted small">Load DOL LCA filings on <a href="/sources">Sources</a> to compare pay with the wages this employer files for H-1B workers.</p>`;
-  if (pay === null) return html`<p class="muted small">No matching employer in the loaded LCA filings. A USCIS name set above also applies here.</p>`;
+  if (pay === undefined) return html`<p class="muted small">Load employer visa filings on <a href="/sources#visa-filings">Job sources</a> to compare pay with the wages this employer files for H-1B workers.</p>`;
+  if (pay === null) return html`<p class="muted small">No visa filings by this employer to compare pay with. A name set under Visa also applies here.</p>`;
   const fy = `FY${pay.years.join(", FY")}`;
   if (!pay.n) {
     return html`<h3>Pay on file <span class="muted small">DOL LCA, ${pay.employer}, ${fy}</span></h3>
@@ -1584,7 +1619,7 @@ function specFields(spec: SearchSpec): Raw {
   <label class="check"><input type="checkbox" name="hideOnCall" ${raw(spec.hideOnCall ? "checked" : "")}> Hide jobs that state on-call, night, weekend or shift work</label>
   <label class="check"><input type="checkbox" name="remoteOnly" ${raw(spec.remoteOnly ? "checked" : "")}> Remote only</label>
   <label class="check"><input type="checkbox" name="hideBlocked" ${raw(spec.hideBlocked ? "checked" : "")}> Hide jobs blocked by work authorisation</label>
-  <label class="check"><input type="checkbox" name="sponsorEvidence" ${raw(spec.sponsorEvidence ? "checked" : "")}> Only jobs with sponsorship evidence (posting says so, or recent H-1B approvals for new hires)</label>
+  <label class="check"><input type="checkbox" name="sponsorEvidence" ${raw(spec.sponsorEvidence ? "checked" : "")}> Only jobs with sponsorship evidence (posting says so, or the employer recently had H-1B approvals or made visa filings for new hires)</label>
   <label class="check"><input type="checkbox" name="closingSoon" ${raw(spec.closingSoon ? "checked" : "")}> Only jobs whose stated deadline is within ${CLOSING_SOON_DAYS} days</label>
   <label class="check"><input type="checkbox" name="permanentOnly" ${raw(spec.permanentOnly ? "checked" : "")}> Only permanent paid jobs (hide contract, temporary, part-time, internship, unpaid and commission-only; unstated jobs stay)</label>
   <label class="check"><input type="checkbox" name="capExempt" ${raw(spec.capExempt ? "checked" : "")}> Only employers that may be exempt from the H-1B cap (universities, research bodies, or the posting says so)</label>
@@ -1661,7 +1696,7 @@ export interface SourcesData {
   feedRuns: { kind: string; name: string; hours: number; enabled: boolean; last: FetchRun | undefined }[];
   discovered?: { query: string; results: DiscoveredBoard[] } | undefined;
   h1b: { years: { year: number; employers: number; initial: number }[]; files: string[]; busy: boolean };
-  lca: { years: { year: number; employers: number }[]; files: string[] };
+  lca: { years: { year: number; employers: number; quarters: number[] }[]; files: string[]; newer: boolean };
   uk: { at: string; names: number } | undefined;
   ie: { at: string; names: number; period: string } | undefined;
 }
@@ -1741,12 +1776,13 @@ ${d.missed ? html`<p class="warn small">${d.missed}</p>` : ""}
     <p class="muted">${d.ie ? `Loaded ${new Date(d.ie.at).toLocaleDateString()}: ${d.ie.names.toLocaleString("en-US")} employers, ${d.ie.period}.` : "Not loaded. Jobs in Ireland then show how many permits the employer was issued."}</p>
     <form method="post" action="/ie/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.ie ? "Update" : "Download"} from enterprise.gov.ie</button></form>
     <p class="muted small">The <a href="${iePermitsPage(new Date().getFullYear())}" target="_blank" rel="noopener noreferrer">permit figures</a> are updated each month; the file is about 0.5 MB. Source: Department of Enterprise, Tourism and Employment, Ireland.</p>
-    <h2>Employer LCA wage filings</h2>
+    <h2 id="visa-filings">Employer visa filings</h2>
     ${d.lca.years.length
-      ? html`<table class="list compact"><thead><tr><th>Fiscal year</th><th>Employers</th></tr></thead>${d.lca.years.map((y) => html`<tr><td>FY${y.year}</td><td>${y.employers}</td></tr>`)}</table>`
-      : html`<p class="muted">Not loaded. Certified LCA wages show what an employer pays H-1B workers in similar roles, and estimate pay when a posting states none.</p>`}
+      ? html`<table class="list compact"><thead><tr><th>Fiscal year</th><th>Quarters</th><th>Employers</th></tr></thead>${d.lca.years.map((y) => html`<tr><td>FY${y.year}</td><td>${y.quarters.length === 4 ? "all four" : y.quarters.join(", ")}</td><td>${y.employers.toLocaleString("en-US")}</td></tr>`)}</table>${d.lca.newer ? html`<p class="small">A newer quarter has probably been published.</p>` : ""}`
+      : html`<p class="muted">Not loaded. These show which employers are sponsoring now, including companies too young for the H-1B files, and what they pay for similar roles.</p>`}
+    <form method="post" action="/lca/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.lca.years.length ? "Check for newer filings" : "Download the newest year"}</button></form>
     <form method="post" action="/lca/import" class="inline">${csrfField(ctx)}<button class="ghost" ${raw(d.h1b.busy || !d.lca.files.length ? "disabled" : "")}>Import ${d.lca.files.length} file(s) in data/lca</button></form>
-    <p class="muted small">The DOL site does not allow scripted downloads. On its <a href="${LCA_PAGE}" target="_blank" rel="noopener noreferrer">Performance Data</a> page, save the <b>LCA_Disclosure_Data_FY&lt;year&gt;_Q4.xlsx</b> files (about 80 MB each; the latest quarter if the year is not over) in data/lca, then import. Reading one takes a minute or two.</p>
+    <p class="muted small">From the U.S. Labor Department. A year is four files of about 80 MB each and takes a few minutes to download and read; the app is slow to answer meanwhile. If the download fails, save every <b>LCA_Disclosure_Data_FY&lt;year&gt;_Q&lt;quarter&gt;.xlsx</b> of the year from the department's <a href="${LCA_PAGE}" target="_blank" rel="noopener noreferrer">Performance Data</a> page in data/lca, then import.</p>
   </section>
 </div>`;
   return layout(ctx, "Sources", body);
@@ -1836,8 +1872,7 @@ export interface CompanyData {
   view: CompanyView;
   contacts: Connection[];
   interviews: (Interview & { jobId: number; title: string })[];
-  /** undefined: no employer data loaded; null: loaded, no match. */
-  sponsor: SponsorHistory | null | undefined;
+  sponsor: SponsorRecord;
   /** As on a job, when the company has UK openings. */
   uk?: { found: UkSponsorFound | null | undefined } | undefined;
   ie?: { found: IePermitsFound | null | undefined } | undefined;
@@ -1907,7 +1942,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
         <ul class="related">${d.contacts.slice(0, 20).map((c) => html`<li>${c.url ? html`<a href="${safeUrl(c.url)}" target="_blank" rel="noopener noreferrer">${c.name}</a>` : c.name}${c.title ? html` <span class="muted">· ${c.title}</span>` : ""}${c.alumni ? html` <span class="badge">Alumni</span>` : ""}${c.referral ? html` <span class="badge accent">Referral: ${c.referral}</span>` : ""}</li>`)}</ul>
         <p class="muted small">Referral notes are on each job's page.</p>`
       : ""}
-    ${sponsorSection(ctx, null, d.sponsor, undefined)}
+    ${sponsorSection(ctx, null, d.sponsor)}
     ${d.uk ? ukSection(d.uk.found) : ""}
     ${d.ie ? ieSection(d.ie.found) : ""}
   </section>

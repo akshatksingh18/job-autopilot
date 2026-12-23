@@ -8,9 +8,9 @@ One Node process and one SQLite file. Data flows in one direction:
 
 ```
 sources/ (ATS boards, feeds) --RawJob--> db/store.ts upsertListing --enrich--> jobs table
-refresh.ts: fetch all listings (bounded concurrency) -> upsert -> close missing -> rescoreAll(profile, H-1B history)
+refresh.ts: fetch all listings (bounded concurrency) -> upsert -> close missing -> rescoreAll(profile, H-1B history, visa filings)
 employers.ts: USCIS H-1B files (download or data/h1b/) -> sources/h1b.ts parse -> h1b table
-employers.ts: DOL LCA workbooks (data/lca/) -> sources/xlsx.ts stream -> sources/lca.ts rows -> LcaAggregate -> lca table
+employers.ts: DOL LCA workbooks (download or data/lca/) -> sources/xlsx.ts stream -> sources/lca.ts rows -> LcaAggregate -> lca table
 web/server.ts and cli.ts: read the store, change pipeline / searches / profile / config
 ```
 
@@ -70,10 +70,12 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `sources/h1b.ts` | Format-tolerant H-1B Employer Data Hub parser (delimiter, encoding and column-name detection), employer-name keys, direct-download URLs. |
 | `sources/uksponsors.ts` | UK register of licensed sponsors: finding the current file, parsing it by employer name, and how well a name fits a company. |
 | `sources/xlsx.ts` | Dependency-free streaming `.xlsx` reader: zip central directory, raw inflate, shared strings, rows as string arrays; no zip64. |
-| `sources/lca.ts` | LCA disclosure rows (certified, full-time, annualised wages), title cores, US-state detection, `LcaAggregate`. |
+| `sources/lca.ts` | The files linked from the DOL page and which are newest, LCA disclosure rows (certified, full-time, annualised wages, new hire or not, placed elsewhere or not), title cores, US-state detection, `LcaAggregate`. |
 | `sources/iepermits.ts` | Irish employment permits by employer: finding the year's file (that host and file name only), reading its rows and the months covered; name fit is shared with `sources/uksponsors.ts`. |
+| `core/filings.ts` | What an employer's filings say about sponsorship: per year, main titles and states, whether it mostly places staff, their wording, and whether a newer quarter is due. |
+| `core/legalnames.ts` | The legal names well-known brands file under, checked by hand against the files; a listed brand is never matched any other way. |
 | `core/pay.ts` | Pay benchmark for a job from an employer's LCA groups. |
-| `employers.ts` | Downloading and importing H-1B files, downloading the UK register and the Irish permits, and importing LCA workbooks, shared by the CLI and web UI. |
+| `employers.ts` | Downloading and importing H-1B files, downloading the UK register and the Irish permits, and downloading or importing LCA workbooks, shared by the CLI and web UI. |
 | `notify.ts` | Desktop notifications per platform, with text passed as data. |
 | `core/history.ts` | Other applications at the same employer (read by `Store.companyApplications`, matched like contacts) and the focus, reapply and rejection-reason cautions with their thresholds. |
 | `core/company.ts` | One employer's view: open roles, tracked applications, cautions and the posting pattern (from `Store.employerJobs`, keyed like company history), computed per request. |
@@ -204,10 +206,16 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   either re-scores without calling Claude. Reads from before `KIT_VERSION` 2 lack the lists and
   leave the keyword score in place until read again. A read can only cap or flag a posting whose
   own text is silent; the regex visa signal still decides blocking.
-- **LCA files are saved by hand.** dol.gov answers scripted requests with 403 (bot protection), so
-  the app never downloads them; the user saves the yearly Q4 (or latest) workbook from the
-  Performance Data page. A year's file is about 80 MB holding a 535 MB worksheet, so the reader
-  streams the sheet and the import folds rows into per-group wage lists as they arrive.
+- **LCA files are downloaded only on request.** A year is four files of about 80 MB, each holding a
+  worksheet of some 500 MB, so the reader streams the sheet and the import folds rows into per-group
+  wage lists as they arrive. The groups are written in batches, so a refresh running beside it never
+  waits past its lock timeout. A year is replaced whole, because the stored lists do not say which quarter a
+  wage came from. The app asks under its own name; if the site ever refuses that, the files are
+  saved by hand instead of working around it.
+- **Filings are read beside approvals, not instead.** H-1B files count petitions decided but stop
+  years back; filings are current but come before the petition. The work-authorisation part takes the
+  stronger (4 for 10+ filings for new hires, 3 for 1–9, 2 for others) and only an employer in neither
+  is flagged.
 - **LCA wages inform, they do not decide.** Filings show attested base pay for H-1B workers, not
   the posting's band, and titles vary, so groups are (employer key, fiscal year, title core,
   state) with sorted wage lists for exact percentiles. Matching needs two shared title words and a

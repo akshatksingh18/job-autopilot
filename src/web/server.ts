@@ -32,14 +32,15 @@ import { FEED_SOURCES, watchChecker, watchSuggestions, WATCH_LIMIT } from "../co
 import { muteChecker, mutedKeys, setMuted, withoutMuted } from "../core/muted.ts";
 import { skillGaps } from "../core/skillgaps.ts";
 import { boardProblem, type BoardProblem } from "../core/boardhealth.ts";
-import type { Store } from "../db/store.ts";
+import type { Store, TopFiler } from "../db/store.ts";
 import { REFRESH_RUNNING, REFRESH_STATE, refresh, type RefreshSummary } from "../refresh.ts";
 import { discoverBoards, listingKey, validToken, type DiscoveredBoard } from "../sources/ats.ts";
 import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "../core/history.ts";
 import { parseSaid } from "../core/recruiter.ts";
 import { keywordCheck, wordingGaps } from "../core/keywords.ts";
-import { defaultDownloadYears, downloadH1b, downloadIePermits, downloadUkSponsors, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
+import { newerQuarterLikely } from "../core/filings.ts";
+import { defaultDownloadYears, downloadH1b, downloadIePermits, downloadLca, downloadUkSponsors, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
 import { fillAnswers, fillContact, heardFrom, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
 import { buildDigest, digestDue, digestNotice, digestSince, type Digest } from "../core/digest.ts";
@@ -82,6 +83,7 @@ import {
   profilePage,
   searchesPage,
   sourcesPage,
+  type SponsorRecord,
 } from "./views.ts";
 import { inIreland } from "./postingextras.ts";
 import { pageLinks, type PageContext } from "./layout.ts";
@@ -592,6 +594,29 @@ export function createApp(state: AppState): App {
     })();
   };
 
+  /** What the government files say about an employer. */
+  const sponsorRecord = (company: string): SponsorRecord => {
+    const aliases = state.config.employerAliases;
+    const history = state.store.h1bLoaded() ? state.store.sponsorHistory(company, aliases) : undefined;
+    const filings = state.store.lcaLoaded() ? state.store.filingHistory(company, aliases) : undefined;
+    const unmatched = !history && !filings && (history === null || filings === null);
+    return { history, filings, similar: unmatched ? state.store.similarEmployers(company) : [], alias: aliasFor(company, aliases) };
+  };
+
+  /** Employers filing visas for the user's titles that none of these companies is. Reads a whole year, so it is kept until titles, companies or filings change. */
+  let filersKept: { key: string; value: TopFiler[] } | undefined;
+  const filersFor = (companies: string[]): TopFiler[] => {
+    const aliases = state.config.employerAliases;
+    const key = JSON.stringify([state.profile.targetTitles, companies.length, aliases, state.store.lcaQuarters(), state.store.lcaSummary()]);
+    if (filersKept?.key !== key) {
+      const seen = new Set(companies.map((c) => state.store.filingKey(c, aliases)));
+      const names = companies.map((c) => employerKey(c)).filter((k) => k.length >= 3);
+      const known = (k: string) => seen.has(k) || names.some((c) => k === c || k.startsWith(`${c} `));
+      filersKept = { key, value: state.store.topFilers(state.profile.targetTitles, 200).filter((f) => !known(f.key)).slice(0, 40) };
+    }
+    return filersKept.value;
+  };
+
   const payFor = (job: JobRecord) => (state.store.lcaLoaded() ? (payBenchmark(job, state.store.lcaGroups(job.company, state.config.employerAliases)) ?? null) : undefined);
 
   /** The counter plan for a job's offer: its pay benchmark and the user's other offers. */
@@ -812,9 +837,8 @@ export function createApp(state: AppState): App {
             application: state.store.application(job.id),
             events: state.store.stageEvents(job.id),
             related: state.store.relatedJobs(job),
-            sponsor: state.store.h1bLoaded() ? state.store.sponsorHistory(job.company, state.config.employerAliases) : undefined,
+            sponsor: sponsorRecord(job.company),
             pay: payFor(job),
-            alias: aliasFor(job.company, state.config.employerAliases),
             uk: ukSponsor(job.company),
             ie: iePermits(job.company),
             kit: kitData(job),
@@ -1763,7 +1787,8 @@ export function createApp(state: AppState): App {
         let discovered: { query: string; results: DiscoveredBoard[] } | undefined;
         if (q) discovered = { query: q, results: await discoverBoards(q, { userAgent: state.config.fetch.userAgent }) };
         const h1b = { years: state.store.h1bYears(), files: listH1bFiles(), busy: h1bBusy };
-        const lca = { years: state.store.lcaSummary(), files: listLcaFiles() };
+        const quarters = state.store.lcaQuarters();
+        const lca = { years: state.store.lcaSummary().map((y) => ({ ...y, quarters: quarters[y.year] ?? [] })), files: listLcaFiles(), newer: newerQuarterLikely(quarters) };
         send(res, 200, sourcesPage(page("sources"), { missed: checkNote(), config: state.config, boardRuns, feedRuns, discovered, h1b, lca, uk: state.store.ukSponsorsLoaded(), ie: state.store.iePermitsLoaded() }));
       },
     },
@@ -1920,7 +1945,7 @@ export function createApp(state: AppState): App {
             muted: muteChecker(state.config)(name),
             contacts,
             interviews: state.store.allInterviews().filter((i) => ids.has(i.jobId)),
-            sponsor: state.store.h1bLoaded() ? state.store.sponsorHistory(name, aliases) : undefined,
+            sponsor: sponsorRecord(name),
             uk: rows.some((r) => !r.job.closedAt && countriesOf(r.job.locationText).includes("United Kingdom")) ? { found: ukSponsor(name) } : undefined,
             ie: rows.some((r) => !r.job.closedAt && inIreland(r.job.locationText)) ? { found: iePermits(name) } : undefined,
             watched: watchChecker(watchedNames(), aliases)(name),
@@ -1940,7 +1965,8 @@ export function createApp(state: AppState): App {
         const seen = companies.map((c) => employerKey(c.company)).filter((k) => k.length >= 3);
         const watched = (key: string) => seen.some((k) => key === k || key.startsWith(`${k} `));
         const leaders = h1bLoaded ? state.store.topSponsors({ naicsPrefixes: ["51", "54"], limit: 120 }).filter((l) => !watched(l.key)).slice(0, 40) : [];
-        send(res, 200, companiesPage(page("companies"), { companies, needsSponsorship: state.profile.needsSponsorship, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: toWatch().slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length, targets: peopleNow?.value.targets, byFresh }));
+        const filers = state.store.lcaLoaded() ? filersFor(companies.map((c) => c.company)) : undefined;
+        send(res, 200, companiesPage(page("companies"), { filers, companies, needsSponsorship: state.profile.needsSponsorship, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: toWatch().slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length, targets: peopleNow?.value.targets, byFresh }));
       },
     },
     {
@@ -2061,6 +2087,29 @@ export function createApp(state: AppState): App {
           state.config.digestHour = hour && /^\d{1,2}$/.test(hour) && Number(hour) <= 23 ? Number(hour) : null;
           persistConfig();
           flash = state.config.notify ? `Notifications are on for new jobs scoring ${state.config.alertScore}+.` : "Notifications are off.";
+        }
+        redirect(res, "/sources");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/lca\/download$/,
+      fn: ({ res }) => {
+        if (!h1bBusy) {
+          h1bBusy = true;
+          flash = "Downloading visa filings from the Labor Department. This takes a few minutes; reload later.";
+          void downloadLca(state.store, { userAgent: state.config.fetch.userAgent }, (l) => console.log(`[lca] ${l}`))
+            .then(
+              (r) => {
+                if (r?.years.length) rescore();
+                const errors = r?.files.filter((f) => f.error) ?? [];
+                flash = !r
+                  ? "You already have the newest visa filings."
+                  : `Visa filings: ${r.years.length ? `loaded FY${r.years.join(", FY")} (${r.employers.toLocaleString("en-US")} employers); jobs re-scored` : "nothing loaded"}${errors.length ? `. Problems: ${errors.map((f) => `${f.file}: ${f.error}`).join("; ")}` : ""}.`;
+              },
+              (err: Error) => void (flash = `The visa filings could not be loaded: ${err.message}.`),
+            )
+            .finally(() => void (h1bBusy = false));
         }
         redirect(res, "/sources");
       },

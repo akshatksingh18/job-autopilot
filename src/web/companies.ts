@@ -1,7 +1,9 @@
 // Companies: who is hiring, who sponsors, whose board to follow, and the contact list behind referrals.
 
 import { capExempt } from "../core/capexempt.ts";
-import type { SponsorLeader } from "../db/store.ts";
+import { filingText, placesStaff } from "../core/filings.ts";
+import type { FilingSnapshot } from "../core/types.ts";
+import type { SponsorLeader, TopFiler } from "../db/store.ts";
 import type { PeopleTarget } from "../core/peopletoday.ts";
 import { watchReason, type WatchSuggestion } from "../core/watch.ts";
 import { html, type Raw } from "./html.ts";
@@ -10,8 +12,10 @@ import { capBadge, companyLink, findBoard } from "./views.ts";
 
 export interface CompaniesData {
   needsSponsorship: boolean;
-  companies: { company: string; open: number; fresh: number; best: number; tracked: number; sponsor: { year: number; initial: number; continuing: number } | null; sponsorName: string | null }[];
+  companies: { company: string; open: number; fresh: number; best: number; tracked: number; sponsor: { year: number; initial: number; continuing: number } | null; sponsorName: string | null; filings: FilingSnapshot | null }[];
   leaders: SponsorLeader[];
+  /** Employers filing visas for the user's titles that no job here comes from; undefined when filings are not loaded. */
+  filers: TopFiler[] | undefined;
   h1bLoaded: boolean;
   knows: (company: string) => number;
   contactTotal: number;
@@ -41,12 +45,19 @@ function watchPanel(ctx: PageContext, watch: WatchSuggestion[], ignored: number)
 </section>`;
 }
 
+function visaCell(c: CompaniesData["companies"][number], loaded: boolean): Raw {
+  if (!c.sponsor && !c.filings) return html`<span class="muted">${loaded ? "No record found" : "Not loaded"}</span>`;
+  const old = c.sponsor ? html`<span title="H-1B approvals, ${c.sponsorName ?? ""}">FY${c.sponsor.year}: ${c.sponsor.initial} new · ${c.sponsor.continuing} cont.</span>` : "";
+  if (!c.filings) return html`${old}`;
+  return html`<span title="${filingText(c.filings)} (${c.filings.name})">FY${c.filings.year}: files for ${c.filings.hires.toLocaleString("en-US")} new</span>${old ? html`<div class="muted small">${old}</div>` : ""}`;
+}
+
 function hiringTable(d: CompaniesData, rows: CompaniesData["companies"], mark: boolean): Raw {
-  return html`<div class="scroll"><table class="list"><thead><tr><th>Company</th><th>Open jobs</th><th>New this week</th><th>Best fit</th><th>H-1B, latest year</th><th>You</th></tr></thead>
+  return html`<div class="scroll"><table class="list"><thead><tr><th>Company</th><th>Open jobs</th><th>New this week</th><th>Best fit</th><th>Visas</th><th>You</th></tr></thead>
   ${rows.slice(0, SHOWN).map((c) => {
     const known = d.knows(c.company);
     return html`<tr><td>${companyLink(c.company)}${mark ? capBadge(alone(c.company)) : ""}</td><td>${c.open}</td><td>${c.fresh || html`<span class="muted">0</span>`}</td><td>${c.best}</td>
-      <td>${c.sponsor ? html`<span title="${c.sponsorName ?? ""}">FY${c.sponsor.year}: ${c.sponsor.initial} new · ${c.sponsor.continuing} cont.</span>` : html`<span class="muted">${d.h1bLoaded ? "No record found" : "Not loaded"}</span>`}</td>
+      <td>${visaCell(c, d.h1bLoaded || d.filers !== undefined)}</td>
       <td>${[known ? `You know ${known}` : "", c.tracked ? `${c.tracked} in Applications` : ""].filter(Boolean).join(", ")}</td></tr>`;
   })}</table></div>${rows.length > SHOWN ? html`<p class="muted small">The first ${SHOWN} of ${rows.length}. Use Find for the others.</p>` : ""}`;
 }
@@ -64,7 +75,16 @@ ${d.targets?.length
   ${watchPanel(ctx, d.watch, d.watchIgnored)}
   <section class="panel" id="hiring-list"><h2>Companies with open jobs <span class="count">${d.companies.length}</span></h2>${d.companies.length ? html`<p class="s">${d.byFresh ? html`Most new jobs this week first. <a href="/companies#hiring-list">Best fit first</a>` : html`Best fit first. <a href="/companies?sort=new#hiring-list">Most new jobs this week first</a>`}</p>` : ""}${d.companies.length ? hiringTable(d, d.companies, d.needsSponsorship) : html`<p class="muted">None yet. <a href="/sources">Add a job source</a> first.</p>`}</section>
 </div>
-<div class="part" id="sponsors"><section class="panel">
+<div class="part" id="sponsors">${d.filers
+    ? html`<section class="panel"><h2>Sponsoring roles like yours <span class="count">${d.filers.length}</span></h2>
+  ${d.filers.length
+    ? html`<p class="muted small">Employers whose ${d.filers[0] ? `FY${d.filers[0].year}` : "newest"} visa filings bring someone in for one of your target titles, and that you see no jobs from. Follow their board to change that.</p>
+    <table class="list compact"><thead><tr><th>Employer</th><th>To hire</th><th>All</th><th></th></tr></thead>${d.filers.map(
+      (f) => html`<tr><td>${f.name}${placesStaff(f) ? html`<div class="muted small">Mostly places staff at other companies</div>` : ""}</td><td>${f.hires.toLocaleString("en-US")}</td><td>${f.n.toLocaleString("en-US")}</td>
+        <td><a class="small" href="/sources?${new URLSearchParams({ discover: f.key }).toString()}">Find board</a></td></tr>`,
+    )}</table>`
+    : html`<p class="muted">Every employer filing for your titles already shows up in your jobs.</p>`}</section>`
+    : ""}<section class="panel">
   <h2>Frequent sponsors you don't follow</h2>
   ${d.h1bLoaded
     ? d.leaders.length
@@ -73,7 +93,7 @@ ${d.targets?.length
         ${d.leaders.map((l) => html`<tr><td>${l.name}<div class="muted small">FY${l.year}${l.state ? ` · ${l.state}` : ""}</div></td><td>${l.initial}</td><td>${l.continuing}</td>
           <td><a class="small" href="/sources?${new URLSearchParams({ discover: l.key }).toString()}">Find board</a></td></tr>`)}</table>`
       : html`<p class="muted">Every frequent sponsor already shows up in your jobs.</p>`
-    : html`<p class="muted">Load H-1B employer data on <a href="/sources">Sources</a> to see which employers sponsor most.</p>`}
+    : html`<p class="muted">Load H-1B employer data on <a href="/sources">Job sources</a> to see which employers sponsor most.</p>`}
 </section></div>
 ${d.needsSponsorship
     ? html`<div class="part" id="exempt"><section class="panel"><h2>May hire without the lottery</h2>
