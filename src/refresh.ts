@@ -39,8 +39,10 @@ export interface RefreshSummary {
 export interface RefreshOptions {
   /** Only listings whose key starts with one of these, e.g. ["greenhouse:", "hn"]. */
   only?: string[] | undefined;
-  /** Ignore per-feed minimum intervals. */
+  /** Ignore per-feed minimum intervals, and read unchanged boards in full. */
   force?: boolean | undefined;
+  /** Start no more downloads after this long. */
+  maxMs?: number | undefined;
   log?: ((line: string) => void) | undefined;
   /** The master resume, for requirement-read skill coverage when re-scoring. */
   resume?: string | undefined;
@@ -85,6 +87,8 @@ export function detailFilter(profile: Profile): (job: RawJob) => boolean {
 
 /** Even a board that says nothing changed is read in full this often. */
 const FULL_READ_HOURS = 24;
+/** On a slow connection, leave the rest for the next refresh: an hourly job must finish and re-score. */
+const MAX_FETCH_MS = 20 * 60_000;
 /** Sources at a time in the second turn: a slow connection does better with fewer. */
 const SECOND_TURN = 2;
 
@@ -130,8 +134,14 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
     });
   }
 
+  // Whatever has gone longest without an answer first, so a refresh cut short never misses the same ones twice.
+  const answered = new Map(tasks.map((t) => [t.key, store.lastRun(t.key, true)?.startedAt ?? ""]));
+  tasks.sort((a, b) => (answered.get(a.key)! < answered.get(b.key)! ? -1 : answered.get(a.key)! > answered.get(b.key)! ? 1 : 0));
+  const until = Date.now() + (opts.maxMs ?? MAX_FETCH_MS);
+
   const runs = new Map<string, number>();
   const ask = async (t: (typeof tasks)[number]): Promise<RefreshOutcome> => {
+    if (Date.now() >= until) return { key: t.key, ok: false, error: "Left for the next refresh: the connection is slow", network: true };
     // A second turn is the same run in the log.
     const runId = runs.get(t.key) ?? store.startRun(t.key);
     runs.set(t.key, runId);
@@ -152,7 +162,7 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
   let results = await mapLimit(tasks, config.fetch.concurrency, ask);
   const again = new Set(results.filter((r) => r.network).map((r) => r.key));
   // With no answer from anyone the connection is down, and asking again only takes longer.
-  if (again.size && results.some((r) => r.ok)) {
+  if (again.size && results.some((r) => r.ok) && Date.now() < until) {
     log(`Asking ${again.size} source${again.size === 1 ? "" : "s"} once more after a slow connection.`);
     const second = new Map((await mapLimit(tasks.filter((t) => again.has(t.key)), SECOND_TURN, ask)).map((r) => [r.key, r]));
     results = results.map((r) => second.get(r.key) ?? r);

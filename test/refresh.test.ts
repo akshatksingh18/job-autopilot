@@ -108,6 +108,24 @@ test("sources the connection failed get a second turn, and the rest is said plai
   st.close();
 });
 
+test("a refresh on a slow connection stops asking, and the next one starts with those it missed", async () => {
+  const st = new Store(":memory:");
+  let asked: string[] = [];
+  setFetcher(async (url) => {
+    asked.push(tokenOf(url));
+    await new Promise((r) => setTimeout(r, 30));
+    return Response.json({ jobs: [] });
+  });
+  const cfg = config(["globex", "acme", "initech", "hooli"]);
+  const cut = await refresh(st, cfg, PROFILE, { maxMs: 10 });
+  assert.deepEqual([asked, cut.failed, cut.network], [["globex", "acme"], 2, 2]);
+  assert.equal(st.lastRun("greenhouse:hooli"), undefined, "a source nobody asked is not a failing board");
+  asked = [];
+  await refresh(st, cfg, PROFILE);
+  assert.deepEqual(asked.slice(0, 2).sort(), ["hooli", "initech"]);
+  st.close();
+});
+
 test("the note needs many missed sources, and the last complete check is kept", () => {
   const at = "2026-06-15T12:00:00.000Z";
   const full = nextState(undefined, { at, sources: 70, failed: 0, network: 0 });

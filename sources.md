@@ -31,4 +31,5 @@ sent with bounded concurrency (6 by default). A download that stops partway is t
 keeps arriving is left to finish, up to two minutes in all. Boards whose service gives a version tag
 are asked whether anything changed, so an unchanged board answers in a few bytes and its jobs stay
 open; each is still read in full once a day, and on a forced fetch. After a refresh, listings the
-connection failed get one more turn, two at a time, unless nothing answered at all.
+connection failed get one more turn, two at a time, unless nothing answered at all. After 20 minutes no
+more downloads start; the next refresh begins with the sources that have waited longest.
