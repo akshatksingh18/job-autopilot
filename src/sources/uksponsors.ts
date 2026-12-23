@@ -65,13 +65,18 @@ export function parseUkRegister(text: string): Map<string, UkSponsor> {
   return out;
 }
 
-const UK_TAIL = new Set(["uk", "gb", "britain", "united", "kingdom", "london", "europe", "emea", "international", "global", "group", "operations", "trading", "bank"]);
+const UK_TAIL: ReadonlySet<string> = new Set(["uk", "gb", "britain", "united", "kingdom", "london", "europe", "emea", "international", "global", "group", "operations", "trading", "bank"]);
 
 /**
  * How well a register name fits a company: "exact" when it adds at most the words a UK arm has
  * ("Globex UK Limited"), "similar" when it adds other corporate words ("Globex Systems"), else undefined.
  */
 export function ukMatch(key: string, full: string): "exact" | "similar" | undefined {
-  if (!sameBusiness(key, full, UK_TAIL)) return undefined;
-  return full.slice(key.length).trim().split(" ").every((w) => !w || UK_TAIL.has(w) || w === "ai") ? "exact" : "similar";
+  return armMatch(key, full, UK_TAIL);
+}
+
+/** The same for any country, given the words its local arms add. */
+export function armMatch(key: string, full: string, tail: ReadonlySet<string>): "exact" | "similar" | undefined {
+  if (!sameBusiness(key, full, tail)) return undefined;
+  return full.slice(key.length).trim().split(" ").every((w) => !w || tail.has(w) || w === "ai") ? "exact" : "similar";
 }

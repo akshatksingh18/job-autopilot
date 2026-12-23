@@ -3,55 +3,13 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deflateRawSync, crc32 } from "node:zlib";
 import { xlsxRows, parseRow, columnIndex, decodeXml } from "../src/sources/xlsx.ts";
 import { annualWage, fiscalYearOf, LcaAggregate, lcaRows, similarTitle, titleCore, usState } from "../src/sources/lca.ts";
 import { payBenchmark, type LcaGroup } from "../src/core/pay.ts";
 import { importLcaFiles, pickLcaFiles } from "../src/employers.ts";
 import { matchNotice, notifyCommand } from "../src/notify.ts";
 import { Store } from "../src/db/store.ts";
-import { PROFILE, raw, record } from "./helpers.ts";
-
-/** A minimal zip (deflate, or stored when `store` is set) holding the given parts. */
-function zip(files: Record<string, string>, store = false): Buffer {
-  const locals: Buffer[] = [];
-  const central: Buffer[] = [];
-  let offset = 0;
-  for (const [name, text] of Object.entries(files)) {
-    const data = Buffer.from(text, "utf8");
-    const body = store ? data : deflateRawSync(data);
-    const nameBuf = Buffer.from(name, "utf8");
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(store ? 0 : 8, 8);
-    local.writeUInt32LE(crc32(data), 14);
-    local.writeUInt32LE(body.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(nameBuf.length, 26);
-    const cd = Buffer.alloc(46);
-    cd.writeUInt32LE(0x02014b50, 0);
-    cd.writeUInt16LE(20, 4);
-    cd.writeUInt16LE(20, 6);
-    cd.writeUInt16LE(store ? 0 : 8, 10);
-    cd.writeUInt32LE(crc32(data), 16);
-    cd.writeUInt32LE(body.length, 20);
-    cd.writeUInt32LE(data.length, 24);
-    cd.writeUInt16LE(nameBuf.length, 28);
-    cd.writeUInt32LE(offset, 42);
-    locals.push(local, nameBuf, body);
-    central.push(cd, nameBuf);
-    offset += 30 + nameBuf.length + body.length;
-  }
-  const cdBuf = Buffer.concat(central);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(Object.keys(files).length, 8);
-  end.writeUInt16LE(Object.keys(files).length, 10);
-  end.writeUInt32LE(cdBuf.length, 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, cdBuf, end]);
-}
+import { PROFILE, raw, record, zip } from "./helpers.ts";
 
 const HEADER = ["CASE_NUMBER", "CASE_STATUS", "DECISION_DATE", "VISA_CLASS", "JOB_TITLE", "SOC_CODE", "FULL_TIME_POSITION", "EMPLOYER_NAME", "TRADE_NAME_DBA", "WORKSITE_CITY", "WORKSITE_STATE", "WAGE_RATE_OF_PAY_FROM", "WAGE_UNIT_OF_PAY", "PREVAILING_WAGE", "PW_UNIT_OF_PAY", "PW_WAGE_LEVEL"];
 

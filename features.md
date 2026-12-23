@@ -31,6 +31,10 @@ signing in to job sites for the user, and solving captchas.
   same name, a trading name or one with only UK-arm words ("UK", "London", "Bank") is a match;
   other corporate words make it a similar name to check, with no badge. A licence is not a promise
   to sponsor, a missing name is not proof of none, and neither changes the score.
+- **Irish employment permits:** the permits Ireland issued to each employer this year, downloaded
+  from enterprise.gov.ie on request. Irish jobs whose employer was issued some get a badge; the job
+  and company pages give the number, the months covered and the entry matched, by the same name
+  rules as the UK register. It shows past permits, not a promise, and does not change the score.
 - **Employer LCA wages:** DOL Labor Condition Application disclosure workbooks (H-1B, H-1B1 and
   E-3), saved by hand in `data/lca/` because the DOL site refuses scripted downloads. Only the
   latest quarter per fiscal year is read (quarters are cumulative), keeping certified full-time
@@ -94,6 +98,8 @@ signing in to job sites for the user, and solving captchas.
   similar titles (level words ignored), narrowed to the posting's state when it has three or more:
   offered-wage 25th percentile, median and 75th percentile, the median prevailing wage and usual
   level, the most-filed titles, and whether the posted range is below, within or above them.
+  For a profile that needs sponsorship it adds how many entries that level gets in the H-1B draw
+  (one to four), with the USCIS page.
 - **Duplicates and reposts:** the same role from several sources is merged, preferring the ATS
   copy. When that copy closes, the next one takes over. A role that closes and reappears is
   linked to its earlier posting and flagged "Reposted Nx", a ghost-job signal.
@@ -218,7 +224,7 @@ signing in to job sites for the user, and solving captchas.
 - **Start by double-click:** `start.cmd` starts the app and opens Today in the browser, or only opens the
   page when the app is already running.
 - **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `add-board`,
-  `h1b-download`, `h1b-import`, `uk-sponsors`, `lca-import`, `contacts-import`, `applications-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
+  `h1b-download`, `h1b-import`, `uk-sponsors`, `ie-permits`, `lca-import`, `contacts-import`, `applications-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
   matches, one at a time), `list`, `stats` and `backup`.
 
 ## Privacy and safety

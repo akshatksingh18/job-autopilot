@@ -5,6 +5,8 @@ import { localDay } from "./day.ts";
 import { openingStatus } from "./opening.ts";
 import type { SaidInput } from "./recruiter.ts";
 import { findOfficeDays } from "./requirements.ts";
+import { findSuccess } from "./success.ts";
+import { findReportsTo } from "./team.ts";
 import { normalizeText } from "./text.ts";
 import type { JobRecord, Stage } from "./types.ts";
 
@@ -66,7 +68,9 @@ export function callQuestions(
     // Where the work happens is answered.
   } else if (!job.remote && job.workplace === null) add("Is the role remote, hybrid or in the office, and where is the team?", "The posting does not say how you would work.");
   else if (job.workplace === "hybrid" && !findOfficeDays(job.description)) add("How many days a week are in the office?", "Hybrid, with no number of days.");
-  add("What would the person in this role work on first?", "Worth knowing before any interview.");
+  if (findSuccess(job.description)) add("Which of the goals in the posting matters most in the first months?", "The posting says what they will judge the role on.");
+  else add("What would the person in this role work on first?", "Worth knowing before any interview.");
+  if (!findReportsTo(job.description)) add("Who does this role report to, and how big is the team?", "The posting does not say who you would work for.");
   if (!said?.hearBy || said.hearBy < today) add("What are the next steps and the timeline?", "So you know when to follow up.");
   return out;
 }

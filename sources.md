@@ -13,6 +13,7 @@ Every outside source and program the app calls, and the terms kept. Why each was
 | Workable | `apply.workable.com/api/v1/widget/accounts/{account}?details=true` | Public widget API; read only. |
 | Personio | `{company}.jobs.personio.de/xml?language=en` | Public careers feed ([docs](https://developer.personio.de/v1.0/reference/get_xml)), only where the company switched it on; read only; tokens must be DNS labels. |
 | GOV.UK | `www.gov.uk/api/content/government/publications/register-of-licensed-sponsors-workers`, then the CSV it names on `assets.publishing.service.gov.uk` | Open Government Licence v3.0, credited on Job sources and in the README; downloaded only on request (about 11 MB), 120-second timeout; no company or job is sent. |
+| Ireland, Department of Enterprise | `enterprise.gov.ie/en/publications/employment-permit-statistics-{year}.html`, then the company file it links on the same host | Public sector information, [re-use allowed](https://enterprise.gov.ie/en/re-use-of-public-service-info/) with the source named, as on Job sources and in the README; downloaded only on request (about 0.5 MB), 120-second timeout; no company or job is sent. |
 | USCIS | `www.uscis.gov/sites/default/files/document/data/h1b_datahubexport-{year}.csv` (FY2009–FY2023) | Public government data; downloaded only on request, 120-second timeout; newer years come from a manual hub download. |
 | DOL OFLC | LCA disclosure workbooks from `www.dol.gov/agencies/eta/foreign-labor/performance` | Public government data; never fetched by the app (the site blocks scripted access); the user saves files to `data/lca/`. |
 | Claude (Anthropic) | Local `claude` CLI, print mode, subscription login | Opt-in (`ai.enabled`); sends the posting, master resume and answer bank per draft, plus interview notes (thank-you) or recorded questions (prep); on demand only. |
@@ -20,7 +21,6 @@ Every outside source and program the app calls, and the terms kept. Why each was
 | Remotive | `remotive.com/api/remote-jobs` | At most a few calls a day (6-hour minimum here); credit and link back to Remotive. |
 | Arbeitnow | `arbeitnow.com/api/job-board-api?page=n` | Free and keyless; first pages only. |
 | Hacker News | `hn.algolia.com/api/v1` (search the `whoishiring` story, then read the item) | Public API; hourly minimum here. |
-
 | We Work Remotely | `weworkremotely.com/remote-jobs.rss` | Public RSS feed, free to use when links go back to We Work Remotely; its links are kept as given. Hourly minimum here. |
 | MoAIJobs | `www.moaijobs.com/ai-jobs.rss` | RSS feed offered without a key, covering the last 30 days; site scraping is not allowed, so only the feed is read. Cached for a day by the provider; 12-hour minimum here. |
 | Himalayas | `himalayas.app/jobs/api/search?q=…` | Public API: name Himalayas with a link, keep its `applicationLink`, never pass jobs on to other boards. Cached for up to 4 hours; 4-hour minimum here, one request per search word, five at most. Only the configured search words are sent. |

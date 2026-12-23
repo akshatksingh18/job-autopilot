@@ -73,3 +73,16 @@ unusual phrasing is missed rather than guessed.
   budget, stipend, visa costs, shorter week and sabbatical, with the amount when stated, on the job
   page (the posting's words one tap away) and in Compare. Work about benefits, equity research,
   refusals and visa duties are ignored. These do not change the score.
+- **Using AI to apply:** whether the employer says no to AI in applications or interviews, limits it,
+  allows it or has a guide, and separately whether it says AI reads applications, with any way to
+  opt out. "No" is a before-you-apply warning; limits and guides are tips. Building AI for a living
+  and AI the employer says it does not rely on are ignored.
+- **What they will judge you on:** the goals listed under a posting's own heading ("What success
+  looks like", "In your first 90 days"), up to six, each with its period, on the Interviews tab and
+  the call sheet.
+- **Team and funding:** who the role reports to, the size of the team you would join or lead, and
+  whether the employer says it is listed, has raised money or pays its own way, on the job page;
+  who you report to and funding are in Compare, and funding is on the company page. Company
+  headcounts, past experience and wanted startup backgrounds are ignored.
+- **Before you start:** background, drug, driving-record and credit checks an offer depends on.
+  Running such checks as the job is ignored. These four do not change the score.

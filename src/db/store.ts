@@ -34,7 +34,8 @@ import type { AppHistory } from "../core/insights.ts";
 import type { FollowUp } from "../core/export.ts";
 import { canFollowUp, FOLLOW_UP_NOTE } from "../core/cadence.ts";
 import { employerKey, employerKeys, sameBusiness, type H1bRow } from "../sources/h1b.ts";
-import { ukMatch, type UkSponsor, type UkSponsorFound } from "../sources/uksponsors.ts";
+import { IE_TAIL, type IePermits, type IePermitsFound } from "../sources/iepermits.ts";
+import { armMatch, ukMatch, type UkSponsor, type UkSponsorFound } from "../sources/uksponsors.ts";
 import { readRequirements, requirementRead, type AnswerBankEntry, type KitKind } from "../ai/kit.ts";
 import type { PayBenchmark, RequirementRead } from "../core/types.ts";
 import { payBenchmark, type LcaGroup } from "../core/pay.ts";
@@ -381,6 +382,14 @@ const MIGRATIONS: string[] = [
     town text not null default '',
     routes text not null,
     b_rated integer not null default 0
+  ) without rowid;
+  `,
+  // Employment permits Ireland issued this year so far, by employer.
+  `
+  create table ie_permits (
+    employer_key text primary key,
+    name text not null,
+    permits integer not null
   ) without rowid;
   `,
 ];
@@ -1212,25 +1221,58 @@ export class Store {
   }
 
   private ukSponsorByName(company: string): UkSponsorFound | null {
+    const hit = this.registerEntry("uk_sponsors", company, ukMatch);
+    if (!hit) return null;
+    const { row: r, match } = hit;
+    return { name: String(r.name), town: String(r.town), routes: JSON.parse(String(r.routes)) as string[], bRated: Boolean(r.b_rated), match };
+  }
+
+  /** A company's row in a government list keyed by employer name, and how sure the match is. */
+  private registerEntry(table: "uk_sponsors" | "ie_permits", company: string, fits: typeof ukMatch): { row: Row; match: "exact" | "similar" } | null {
     const key = employerKey(company);
     if (key.length < 3) return null;
-    const found = (r: Row, match: UkSponsorFound["match"]): UkSponsorFound => ({
-      name: String(r.name), town: String(r.town), routes: JSON.parse(String(r.routes)) as string[], bRated: Boolean(r.b_rated), match,
-    });
-    const own = this.db.prepare("select * from uk_sponsors where employer_key = ?").get(key) as Row | undefined;
+    const own = this.db.prepare(`select * from ${table} where employer_key = ?`).get(key) as Row | undefined;
     // "The Globe" is not "Globe", though both have the same key.
-    if (own && (key.includes(" ") || /^the\s/i.test(String(own.name)) === /^the\s/i.test(company.trim()))) return found(own, "exact");
-    const near = (this.db.prepare("select * from uk_sponsors where employer_key >= ? and employer_key < ? limit 500").all(`${key} `, `${key}!`) as Row[])
-      .flatMap((r) => {
-        const match = ukMatch(key, String(r.employer_key));
-        return match ? [found(r, match)] : [];
+    if (own && (key.includes(" ") || /^the\s/i.test(String(own.name)) === /^the\s/i.test(company.trim()))) return { row: own, match: "exact" };
+    const near = (this.db.prepare(`select * from ${table} where employer_key >= ? and employer_key < ? limit 500`).all(`${key} `, `${key}!`) as Row[])
+      .flatMap((row) => {
+        const match = fits(key, String(row.employer_key));
+        return match ? [{ row, match }] : [];
       })
-      .sort((a, b) => Number(a.match === "similar") - Number(b.match === "similar") || a.name.length - b.name.length);
+      .sort((a, b) => Number(a.match === "similar") - Number(b.match === "similar") || Number(b.row.permits ?? 0) - Number(a.row.permits ?? 0) || String(a.row.name).length - String(b.row.name).length);
     if (near[0]) return near[0];
     // A one-word brand can be two words in law: "Hexagrid" is "Hexa Grid Ltd".
     if (key.includes(" ") || key.length < 7) return null;
-    const joined = this.db.prepare("select * from uk_sponsors where replace(employer_key, ' ', '') = ? limit 1").get(key) as Row | undefined;
-    return joined ? found(joined, "similar") : null;
+    const joined = this.db.prepare(`select * from ${table} where replace(employer_key, ' ', '') = ? limit 1`).get(key) as Row | undefined;
+    return joined ? { row: joined, match: "similar" } : null;
+  }
+
+  // ---------- Irish employment permits ----------
+
+  /** Replaces the whole list: each file covers its year so far. */
+  importIePermits(entries: Map<string, IePermits>, period: string, at = new Date().toISOString()): number {
+    const ins = this.db.prepare("insert into ie_permits (employer_key, name, permits) values (?, ?, ?)");
+    this.tx(() => {
+      this.db.exec("delete from ie_permits");
+      for (const [key, e] of entries) ins.run(key, e.name, e.permits);
+      this.setMeta("ie_permits_at", at);
+      this.setMeta("ie_permits_period", period);
+    });
+    return entries.size;
+  }
+
+  iePermitsLoaded(): { at: string; names: number; period: string } | undefined {
+    const at = this.meta("ie_permits_at");
+    if (!at) return undefined;
+    return { at, names: Number((this.db.prepare("select count(*) as n from ie_permits").get() as Row).n), period: this.meta("ie_permits_period") ?? "" };
+  }
+
+  /** The permits the company was issued: under its own name or an Irish arm's, then the user's legal name for it. */
+  iePermits(company: string, aliases?: Record<string, string>): IePermitsFound | null {
+    const alias = aliasFor(company, aliases);
+    const fits: typeof ukMatch = (key, full) => armMatch(key, full, IE_TAIL);
+    const hit = this.registerEntry("ie_permits", company, fits) ?? (alias ? this.registerEntry("ie_permits", alias, fits) : null);
+    return hit && { name: String(hit.row.name), permits: Number(hit.row.permits), match: hit.match, period: this.meta("ie_permits_period") ?? "" };
   }
 
   // ---------- Employer LCA filings ----------

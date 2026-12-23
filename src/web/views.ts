@@ -60,6 +60,10 @@ import { CALL_NOTE_LIMIT, CALL_NOTE_PREFIX, type CallCandidate, type CallQuestio
 import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, type CounterPlan } from "../core/offers.ts";
 import { findBenefits } from "../core/benefits.ts";
 import { findInterviewSteps } from "../core/interviewsteps.ts";
+import { iePermitsPage, type IePermitsFound } from "../sources/iepermits.ts";
+import { companyFunding, ieSection } from "./postingextras.ts";
+import { findSuccess } from "../core/success.ts";
+import { findReportsTo } from "../core/team.ts";
 import { SKILLED_WORKER, UK_REGISTER_PAGE, type UkSponsorFound } from "../sources/uksponsors.ts";
 import { countriesOf, COUNTRY_NAMES } from "../core/countries.ts";
 import { newJobLines, stepWhen } from "../core/newjob.ts";
@@ -393,6 +397,8 @@ export interface JobData {
   alias: string | undefined;
   /** The employer on the UK register, for a UK job; undefined: not loaded; null: not found. */
   uk: UkSponsorFound | null | undefined;
+  /** Employment permits issued to the employer, for an Irish job; undefined: not loaded; null: not found. */
+  ie: IePermitsFound | null | undefined;
   kit: KitData;
   /** undefined: no LCA data loaded; null: loaded, no employer match. */
   pay: PayBenchmark | null | undefined;
@@ -1129,7 +1135,16 @@ const VERDICT = {
   unstated: "",
 } as const;
 
-export function paySection(pay: PayBenchmark | null | undefined): Raw | string {
+/** Entries in the H-1B cap draw by wage level, since the FY 2027 season. */
+const DRAW_ENTRIES: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4 };
+const DRAW_PAGE = "https://www.uscis.gov/working-in-the-united-states/temporary-workers/h-1b-specialty-occupations/h-1b-cap-season";
+
+function drawNote(level: string): Raw | string {
+  const n = DRAW_ENTRIES[level];
+  return n ? html`<p class="small">In the <a href="${DRAW_PAGE}" target="_blank" rel="noopener noreferrer">H-1B draw</a>, a level ${level} job gets ${n} ${n === 1 ? "entry" : "entries"}, out of a possible 4. The level follows from the pay you are offered and where the job is.</p>` : "";
+}
+
+export function paySection(pay: PayBenchmark | null | undefined, needsSponsorship = false): Raw | string {
   if (pay === undefined) return html`<p class="muted small">Load DOL LCA filings on <a href="/sources">Sources</a> to compare pay with the wages this employer files for H-1B workers.</p>`;
   if (pay === null) return html`<p class="muted small">No matching employer in the loaded LCA filings. A USCIS name set above also applies here.</p>`;
   const fy = `FY${pay.years.join(", FY")}`;
@@ -1143,7 +1158,8 @@ export function paySection(pay: PayBenchmark | null | undefined): Raw | string {
       ${pay.pw !== null ? html`<tr><th>Prevailing wage, median</th><td>${usd(pay.pw)}${pay.level ? ` · mostly level ${pay.level}` : ""}</td></tr>` : ""}
       ${pay.posted ? html`<tr><th>This posting</th><td>${usd(pay.posted.lo)}${pay.posted.hi !== pay.posted.lo ? ` – ${usd(pay.posted.hi)}` : ""}, ${VERDICT[pay.verdict]}</td></tr>` : ""}
     </table>
-    <p class="muted small">25th percentile · median · 75th percentile of annualised base wages the employer attested to, for titles like: ${pay.titles.join("; ")}. Bonus and equity are not included.</p>`;
+    <p class="muted small">25th percentile · median · 75th percentile of annualised base wages the employer attested to, for titles like: ${pay.titles.join("; ")}. Bonus and equity are not included.</p>
+    ${needsSponsorship && pay.level ? drawNote(pay.level) : ""}`;
 }
 
 /** Stages at which an employer may ask who can speak for you. */
@@ -1240,6 +1256,8 @@ export function callPage(ctx: PageContext, d: CallData): string {
   const a = d.advice;
   const told = d.statedPay;
   const office = findOfficeDays(j.description);
+  const boss = findReportsTo(j.description);
+  const success = findSuccess(j.description);
   const upcoming = d.interviews.filter((i) => i.at >= localStamp(new Date()) && i.outcome !== "cancelled");
   const body = html`<article class="job">
   <header>
@@ -1271,7 +1289,9 @@ export function callPage(ctx: PageContext, d: CallData): string {
         <dt>Where</dt><dd>${j.locationText || "Not stated"} · ${j.remote ? "remote" : j.workplace ?? "workplace not stated"}${office ? ` · ${office.days} day${office.days === 1 ? "" : "s"} a week in the office` : ""}</dd>
         <dt>Work authorisation</dt><dd>${visaBadge(j)}${j.visa.evidence.map((e) => html`<div class="muted small">“${e}”</div>`)}</dd>
         <dt>Level</dt><dd>${j.seniority}${j.minYears !== null ? ` · asks ${j.minYears}+ years` : ""}</dd>
+        ${boss ? html`<dt>Reports to</dt><dd>${boss.who}</dd>` : ""}
       </dl>
+      ${success ? html`<h2>What they will judge you on</h2><ul>${success.goals.map((g) => html`<li>${g}</li>`)}</ul>` : ""}
       ${upcoming.length ? html`<h2>Already booked</h2><ul class="related">${upcoming.map((i) => html`<li>${INTERVIEW_KINDS[i.kind]}: ${interviewWhen(i.at)}${i.withWhom ? ` with ${i.withWhom}` : ""}</li>`)}</ul>` : ""}
       ${d.application?.notes ? html`<h2>Your notes</h2><div class="desc">${d.application.notes}</div>` : ""}
       ${d.people.length ? html`<h2>People you know there</h2><ul class="related">${d.people.map((p) => html`<li>${p.name}${p.title ? html` <span class="muted">${p.title}</span>` : ""}</li>`)}</ul>` : ""}
@@ -1529,6 +1549,7 @@ export interface SourcesData {
   h1b: { years: { year: number; employers: number; initial: number }[]; files: string[]; busy: boolean };
   lca: { years: { year: number; employers: number }[]; files: string[] };
   uk: { at: string; names: number } | undefined;
+  ie: { at: string; names: number; period: string } | undefined;
 }
 
 function runCell(last: FetchRun | undefined): Raw {
@@ -1598,6 +1619,10 @@ export function sourcesPage(ctx: PageContext, d: SourcesData): string {
     <p class="muted">${d.uk ? `Loaded ${new Date(d.uk.at).toLocaleDateString()}: ${d.uk.names.toLocaleString("en-US")} names.` : "Not loaded. UK jobs then show whether the employer may sponsor workers there."}</p>
     <form method="post" action="/uk/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.uk ? "Update" : "Download"} from GOV.UK</button></form>
     <p class="muted small">The <a href="${UK_REGISTER_PAGE}" target="_blank" rel="noopener noreferrer">register of licensed sponsors</a> is updated often; the file is about 11 MB. Contains public sector information licensed under the Open Government Licence v3.0.</p>
+    <h2>Irish employment permits</h2>
+    <p class="muted">${d.ie ? `Loaded ${new Date(d.ie.at).toLocaleDateString()}: ${d.ie.names.toLocaleString("en-US")} employers, ${d.ie.period}.` : "Not loaded. Jobs in Ireland then show how many permits the employer was issued."}</p>
+    <form method="post" action="/ie/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.ie ? "Update" : "Download"} from enterprise.gov.ie</button></form>
+    <p class="muted small">The <a href="${iePermitsPage(new Date().getFullYear())}" target="_blank" rel="noopener noreferrer">permit figures</a> are updated each month; the file is about 0.5 MB. Source: Department of Enterprise, Tourism and Employment, Ireland.</p>
     <h2>Employer LCA wage filings</h2>
     ${d.lca.years.length
       ? html`<table class="list compact"><thead><tr><th>Fiscal year</th><th>Employers</th></tr></thead>${d.lca.years.map((y) => html`<tr><td>FY${y.year}</td><td>${y.employers}</td></tr>`)}</table>`
@@ -1697,6 +1722,7 @@ export interface CompanyData {
   sponsor: SponsorHistory | null | undefined;
   /** As on a job, when the company has UK openings. */
   uk?: { found: UkSponsorFound | null | undefined } | undefined;
+  ie?: { found: IePermitsFound | null | undefined } | undefined;
   needsSponsorship: boolean;
   /** The company's own job board is one of the watched ones. */
   watched: boolean;
@@ -1730,6 +1756,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
   const body = html`
 <div class="company-lines">
   <p class="muted">${v.open.length} open role${v.open.length === 1 ? "" : "s"} · ${v.tracked.length} in your pipeline${v.dismissed ? ` · ${v.dismissed} dismissed` : ""} · <a href="/?${new URLSearchParams({ view: "all", q: `company:"${d.name.replaceAll('"', "")}"` }).toString()}">See them in Jobs</a></p>
+  ${companyFunding(v.open)}
   ${d.needsSponsorship ? companyCapLine(d.name, v) : ""}
   ${d.watched ? "" : html`<p class="muted small">You don't watch this company's own job board. ${findBoard(d.name)}</p>`}
   ${muteLine(ctx, d.name, d.muted ?? false, `/company?${new URLSearchParams({ name: d.name })}`)}
@@ -1763,6 +1790,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
       : ""}
     ${sponsorSection(ctx, null, d.sponsor, undefined)}
     ${d.uk ? ukSection(d.uk.found) : ""}
+    ${d.ie ? ieSection(d.ie.found) : ""}
   </section>
 </div>`;
   return layout(ctx, d.name, body);

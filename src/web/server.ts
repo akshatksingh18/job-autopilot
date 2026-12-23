@@ -39,7 +39,7 @@ import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "../core/history.ts";
 import { parseSaid } from "../core/recruiter.ts";
 import { keywordCheck, wordingGaps } from "../core/keywords.ts";
-import { defaultDownloadYears, downloadH1b, downloadUkSponsors, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
+import { defaultDownloadYears, downloadH1b, downloadIePermits, downloadUkSponsors, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
 import { fillAnswers, fillContact, heardFrom, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
 import { buildDigest, digestDue, digestNotice, digestSince, type Digest } from "../core/digest.ts";
@@ -78,6 +78,7 @@ import {
   searchesPage,
   sourcesPage,
 } from "./views.ts";
+import { inIreland } from "./postingextras.ts";
 import { pageLinks, type PageContext } from "./layout.ts";
 import { addJobPage, jobPane, jobsPage, type JobsView } from "./jobs.ts";
 import { jobPage } from "./job.ts";
@@ -86,6 +87,7 @@ import { backupPage, findPage, peopleSettingsPage } from "./settings.ts";
 import { parseAside, remaining, setAside, todayQueue, type TodayItem } from "../core/todayqueue.ts";
 import { goalStreak } from "../core/streak.ts";
 import { setupSteps } from "../core/setup.ts";
+import type { IePermitsFound } from "../sources/iepermits.ts";
 import type { UkSponsorFound } from "../sources/uksponsors.ts";
 import { countriesOf, COUNTRY_NAMES, countryCounts, visaRoute } from "../core/countries.ts";
 import { isPassReason, passNote, passReasonOf, passTallies } from "../core/passreasons.ts";
@@ -507,18 +509,22 @@ export function createApp(state: AppState): App {
       ignored: ignoredTerms(),
     });
 
-  /** Undefined until the register is loaded. Remembered per company, as a list asks about many. */
-  const ukKnown = new Map<string, UkSponsorFound | null>();
-  let ukAt: string | undefined;
-  const ukSponsor = (company: string): UkSponsorFound | null | undefined => {
-    const at = state.store.meta("uk_sponsors_at");
-    if (!at) return undefined;
-    if (at !== ukAt) ukKnown.clear();
-    ukAt = at;
-    let found = ukKnown.get(company);
-    if (found === undefined) ukKnown.set(company, (found = state.store.ukSponsor(company, state.config.employerAliases)));
-    return found;
+  /** Undefined until the list is loaded. Remembered per company, as a page of jobs asks about many. */
+  const employerLookup = <T>(loadedAt: string, find: (company: string) => T | null) => {
+    const known = new Map<string, T | null>();
+    let last: string | undefined;
+    return (company: string): T | null | undefined => {
+      const at = state.store.meta(loadedAt);
+      if (!at) return undefined;
+      if (at !== last) known.clear();
+      last = at;
+      let found = known.get(company);
+      if (found === undefined) known.set(company, (found = find(company)));
+      return found;
+    };
   };
+  const ukSponsor = employerLookup<UkSponsorFound>("uk_sponsors_at", (c) => state.store.ukSponsor(c, state.config.employerAliases));
+  const iePermits = employerLookup<IePermitsFound>("ie_permits_at", (c) => state.store.iePermits(c, state.config.employerAliases));
 
   const h1bTask = (label: string, run: () => Promise<H1bImportResult> | H1bImportResult) => {
     if (h1bBusy) return;
@@ -683,6 +689,7 @@ export function createApp(state: AppState): App {
             newSinceSeen: all.filter(isUnseen(seenAt)).length,
             knows,
             ukSponsor,
+            iePermits,
             appliedHere: appliedFn(),
             needsSponsorship: state.profile.needsSponsorship,
             startBy: state.profile.startBy,
@@ -744,6 +751,7 @@ export function createApp(state: AppState): App {
             pay: payFor(job),
             alias: aliasFor(job.company, state.config.employerAliases),
             uk: ukSponsor(job.company),
+            ie: iePermits(job.company),
             kit: kitData(job),
             interviews: state.store.interviews(job.id),
             schedule: scheduleFor(url.searchParams),
@@ -1663,7 +1671,7 @@ export function createApp(state: AppState): App {
         if (q) discovered = { query: q, results: await discoverBoards(q, { userAgent: state.config.fetch.userAgent }) };
         const h1b = { years: state.store.h1bYears(), files: listH1bFiles(), busy: h1bBusy };
         const lca = { years: state.store.lcaSummary(), files: listLcaFiles() };
-        send(res, 200, sourcesPage(page("sources"), { config: state.config, boardRuns, feedRuns, discovered, h1b, lca, uk: state.store.ukSponsorsLoaded() }));
+        send(res, 200, sourcesPage(page("sources"), { config: state.config, boardRuns, feedRuns, discovered, h1b, lca, uk: state.store.ukSponsorsLoaded(), ie: state.store.iePermitsLoaded() }));
       },
     },
     {
@@ -1808,6 +1816,7 @@ export function createApp(state: AppState): App {
             interviews: state.store.allInterviews().filter((i) => ids.has(i.jobId)),
             sponsor: state.store.h1bLoaded() ? state.store.sponsorHistory(name, aliases) : undefined,
             uk: rows.some((r) => !r.job.closedAt && countriesOf(r.job.locationText).includes("United Kingdom")) ? { found: ukSponsor(name) } : undefined,
+            ie: rows.some((r) => !r.job.closedAt && inIreland(r.job.locationText)) ? { found: iePermits(name) } : undefined,
             watched: watchChecker(watchedNames(), aliases)(name),
           }),
         );
@@ -1982,6 +1991,20 @@ export function createApp(state: AppState): App {
           flash = "Downloading the UK register from GOV.UK. Reload in a moment.";
           void downloadUkSponsors(state.store, { userAgent: state.config.fetch.userAgent })
             .then((n) => void (flash = `UK register loaded: ${n.toLocaleString("en-US")} names.`), (err: Error) => void (flash = `The UK register could not be loaded: ${err.message}.`))
+            .finally(() => void (h1bBusy = false));
+        }
+        redirect(res, "/sources");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/ie\/download$/,
+      fn: ({ res }) => {
+        if (!h1bBusy) {
+          h1bBusy = true;
+          flash = "Downloading the Irish permit figures. Reload in a moment.";
+          void downloadIePermits(state.store, { userAgent: state.config.fetch.userAgent })
+            .then((r) => void (flash = `Irish permits loaded: ${r.names.toLocaleString("en-US")} employers, ${r.period}.`), (err: Error) => void (flash = `The Irish permit figures could not be loaded: ${err.message}.`))
             .finally(() => void (h1bBusy = false));
         }
         redirect(res, "/sources");

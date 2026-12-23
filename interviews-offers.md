@@ -7,7 +7,8 @@ What the app does once an application gets a reply. The rest of the feature set 
   company or title words (live stages first, then the latest changed; also linked from the job
   page), then read one screen: what you told them about pay or the sentence to say, questions to
   ask drawn from what the posting leaves out (sponsorship and E-Verify when the profile needs them,
-  pay, where you would work, office days, a closed, relisted or non-live opening), times to offer,
+  pay, where you would work, office days, a closed, relisted or non-live opening, who you would work for), what the posting says the
+  role is judged on, times to offer,
   booked rounds, your notes, people you know there, your other applications, agreed
   [references](#references) and up to three matching stories. A line about the call goes on the
   timeline without changing the stage.

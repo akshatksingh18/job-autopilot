@@ -16,7 +16,7 @@ import { discoverBoards, listingKey, validToken } from "./sources/ats.ts";
 import { computeInsights } from "./core/insights.ts";
 import { buildReview } from "./core/review.ts";
 import { sourceYields } from "./core/sourceyield.ts";
-import { defaultDownloadYears, downloadH1b, importH1bFiles, downloadUkSponsors, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
+import { defaultDownloadYears, downloadH1b, importH1bFiles, downloadIePermits, downloadUkSponsors, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
 import { LCA_PAGE } from "./sources/lca.ts";
 import { desktopNotifier, matchNotice } from "./notify.ts";
 import { openBrowser, whatRuns } from "./open.ts";
@@ -62,6 +62,8 @@ Commands
                                Performance Data page), then re-score
   uk-sponsors                  Download the UK register of licensed sponsors from GOV.UK
                                (about 11 MB), so UK jobs show whether the employer is on it
+  ie-permits                   Download the employment permits Ireland issued by employer
+                               (about 0.5 MB), so jobs in Ireland show the count
   contacts-import <file> [--replace]
                                Load people you know for referral asks: a LinkedIn
                                Connections.csv, any CSV with name and company columns,
@@ -336,6 +338,13 @@ async function main(argv: string[]): Promise<number> {
       const names = await downloadUkSponsors(store, { userAgent: loadConfig().fetch.userAgent });
       store.close();
       console.log(`Loaded ${names} names from the UK register of licensed sponsors.`);
+      return 0;
+    }
+    case "ie-permits": {
+      const store = openStore();
+      const r = await downloadIePermits(store, { userAgent: loadConfig().fetch.userAgent });
+      store.close();
+      console.log(`Loaded ${r.names} employers issued Irish employment permits, ${r.period}.`);
       return 0;
     }
     case "lca-import": {

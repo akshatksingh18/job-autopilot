@@ -26,10 +26,11 @@ test("asks about what the posting leaves out, and only that", () => {
   assert.match(asked, /salary range/);
   assert.match(asked, /remote, hybrid or in the office/);
   assert.match(asked, /next steps/);
+  assert.match(asked, /report to, and how big/);
   assert.doesNotMatch(asked, /still open|listed again/);
 
   const full = record({
-    descriptionText: "We sponsor H-1B visas and use E-Verify. Salary: $150,000 - $170,000 per year.",
+    descriptionText: "We sponsor H-1B visas and use E-Verify. Salary: $150,000 - $170,000 per year. You will report to the Head of Data.",
     locationText: "Remote (US)",
   });
   assert.deepEqual(callQuestions(full, who).map((q) => q.question), [

@@ -2,6 +2,7 @@
 // blockers, history with the employer and who to ask first. Deterministic; advice only, the user
 // decides whether to apply.
 
+import { findAiRules } from "./airules.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "./deadline.ts";
 import { dayOf, localDay } from "./day.ts";
 import { daysUntil } from "./offers.ts";
@@ -135,6 +136,9 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     const check = askCheck(ask);
     if (check) add(...check);
   }
+  const ai = findAiRules(job.description)?.use;
+  if (ai?.kind === "no") add("warn", `They do not allow AI in applications, so write yours yourself: “${ai.quote}”`);
+  else if (ai && ai.kind !== "yes") add("tip", `${ai.kind === "limits" ? "They limit what AI may be used for" : "They have rules on using AI, so read them first"}: “${ai.quote}”`);
   const unsaid = input.unsaid ?? [];
   if (unsaid.length) {
     add("tip", `Your resume never says ${unsaid.slice(0, 6).join(", ")}, which the posting names and your profile lists. Add what is true before sending.`);

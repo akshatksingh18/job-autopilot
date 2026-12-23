@@ -19,6 +19,8 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
   (never the whole message) and updated time; dropped when the stage changes.
 - `uk_sponsors`: the UK register by normalised employer name, with the name as listed, town, routes
   and whether every licence is B rated; replaced whole on each load, its date in `meta`.
+- `ie_permits`: employment permits Ireland issued, by normalised employer name, with the name as
+  listed and the count; replaced whole on each load, its date and the months covered in `meta`.
 - `searches`: saved searches (spec as JSON).
 - `fetch_runs`: one row per listing fetch with its outcome; drives feed rate limits, board health
   and the Job sources page. Board health is computed on each view; nothing extra is stored.

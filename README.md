@@ -8,7 +8,7 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable, Personio) and free feeds (Re
   clearance requirements, and E-Verify, quoting the posting;
 - shows each employer's H-1B approval history from public USCIS data and uses it when a posting
   says nothing about sponsorship, and whether a UK employer is on the UK register of licensed
-  sponsors;
+  sponsors or an Irish one was issued employment permits;
 - compares pay with the wages the employer filed on certified H-1B Labor Condition Applications
   for similar titles (public DOL data you save locally), and estimates it when a posting has none;
 - optionally shows a desktop notification when a refresh finds new strong matches, and a Today
@@ -62,4 +62,5 @@ the [HN Algolia API](https://hn.algolia.com/api). Employer H-1B figures are publ
 data; wage filings are public
 [DOL LCA disclosure data](https://www.dol.gov/agencies/eta/foreign-labor/performance). UK sponsors
 come from the [register of licensed sponsors](https://www.gov.uk/government/publications/register-of-licensed-sponsors-workers):
-contains public sector information licensed under the Open Government Licence v3.0.
+contains public sector information licensed under the Open Government Licence v3.0. Irish permit
+figures come from the [Department of Enterprise, Tourism and Employment](https://enterprise.gov.ie/en/publications/employment-permit-statistics-2026.html).

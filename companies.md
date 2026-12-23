@@ -27,7 +27,7 @@ watches. The rest of the feature set is in [features.md](features.md).
   seen in the jobs, each with a "Find board" link into discovery.
 - **Company page:** one employer (name or alias), opened from the Companies list or a job page:
   open roles by fit, your tracked applications there (closed and imported ones too) with the focus
-  and reapply cautions, interviews, people you know, H-1B history, the UK register when it has UK openings, whether its board is watched,
+  and reapply cautions, interviews, people you know, H-1B history, the UK register when it has UK openings, Irish permits when it has Irish ones, how it says it is funded, whether its board is watched,
   and its posting pattern from company boards: how long closed roles had been listed (median, from
   five or more), new roles in the past 30 days and reposts. Roles already listed when a board was
   first read are left out of the first two.
@@ -50,5 +50,5 @@ watches. The rest of the feature set is in [features.md](features.md).
   that searches for the company's new board; removing the old one stays the user's click.
 - **Job sources (Settings):** each board's open count and last fetch result (failures shown with their
   error), feed status, board discovery, adding or removing boards, the notification switch and a
-  test button, the loaded H-1B years with download and import buttons, the UK register with its date and download button, and the loaded LCA years
+  test button, the loaded H-1B years with download and import buttons, the UK register and the Irish permits with their dates and download buttons, and the loaded LCA years
   with an import button.

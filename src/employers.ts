@@ -1,12 +1,15 @@
 // Loading employer data into the store: USCIS H-1B counts (from data/h1b/ or USCIS directly), DOL LCA
-// wage filings (from workbooks the user saves to data/lca/) and the UK register of licensed sponsors.
+// wage filings (from workbooks the user saves to data/lca/), the UK register of licensed sponsors and
+// the employment permits Ireland issued by employer.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { paths } from "./config.ts";
 import type { Store } from "./db/store.ts";
 import { H1B_DIRECT_YEARS, decodeText, h1bUrl, parseH1bExport, yearFromFileName, type H1bRow } from "./sources/h1b.ts";
-import { fetchJson, fetchText, type HttpOptions } from "./sources/http.ts";
+import { fetchBytes, fetchJson, fetchText, HttpError, type HttpOptions } from "./sources/http.ts";
+import { iePermitsFile, iePermitsPage, parseIePermits } from "./sources/iepermits.ts";
 import { fiscalYearFromFileName, LcaAggregate, lcaRows } from "./sources/lca.ts";
 import { parseUkRegister, UK_REGISTER_LOOKUP, ukRegisterFile } from "./sources/uksponsors.ts";
 import { xlsxRows } from "./sources/xlsx.ts";
@@ -75,6 +78,36 @@ export async function downloadUkSponsors(store: Store, http: HttpOptions = {}): 
   const entries = parseUkRegister(await fetchText(file, { ...http, timeoutMs: Math.max(http.timeoutMs ?? 0, 120_000) }));
   if (!entries.size) throw new Error("the register file has no employers");
   return store.importUkSponsors(entries);
+}
+
+// ---------- Irish employment permits ----------
+
+/**
+ * Two requests to the department's site: the year's page, then the workbook it links (about 0.5 MB).
+ * Early in a year there is no file yet, so the year before is used.
+ */
+export async function downloadIePermits(store: Store, http: HttpOptions = {}, year = new Date().getFullYear()): Promise<{ names: number; period: string }> {
+  for (const y of [year, year - 1]) {
+    const page = await fetchText(iePermitsPage(y), http).catch((err: unknown) => {
+      if (err instanceof HttpError && err.status === 404) return "";
+      throw err;
+    });
+    const file = iePermitsFile(page, y);
+    if (!file) continue;
+    const bytes = await fetchBytes(file, { ...http, timeoutMs: Math.max(http.timeoutMs ?? 0, 60_000) });
+    // The workbook reader streams from disk.
+    const dir = mkdtempSync(join(tmpdir(), "job-autopilot-"));
+    try {
+      const path = join(dir, "permits.xlsx");
+      writeFileSync(path, bytes);
+      const { entries, period } = await parseIePermits(xlsxRows(path), y);
+      if (!entries.size) throw new Error("the permits file has no employers");
+      return { names: store.importIePermits(entries, period), period };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  throw new Error(`no file of permits by company is linked for ${year} or ${year - 1}; the page may have moved`);
 }
 
 // ---------- DOL LCA disclosure files ----------

@@ -39,6 +39,15 @@ export async function fetchJson<T = unknown>(url: string, opts: HttpOptions = {}
 }
 
 export async function fetchText(url: string, opts: HttpOptions = {}): Promise<string> {
+  return (await fetchOk(url, opts)).text();
+}
+
+/** For a file that is not text, such as a workbook. */
+export async function fetchBytes(url: string, opts: HttpOptions = {}): Promise<Uint8Array> {
+  return new Uint8Array(await (await fetchOk(url, opts)).arrayBuffer());
+}
+
+async function fetchOk(url: string, opts: HttpOptions): Promise<Response> {
   const retries = opts.retries ?? 2;
   let attempt = 0;
   for (;;) {
@@ -62,7 +71,7 @@ export async function fetchText(url: string, opts: HttpOptions = {}): Promise<st
       }
       throw new HttpError(0, url, `Network error for ${new URL(url).host}: ${(err as Error).message}`);
     }
-    if (res.ok) return res.text();
+    if (res.ok) return res;
     const retryable = res.status === 429 || res.status >= 500;
     if (retryable && attempt++ < retries) {
       const after = Number(res.headers.get("retry-after"));

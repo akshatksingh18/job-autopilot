@@ -1,4 +1,5 @@
 // Synthetic test data only; no real people or private profiles.
+import { crc32, deflateRawSync } from "node:zlib";
 import type { JobRecord, Profile, RawJob } from "../src/core/types.ts";
 import { enrich } from "../src/core/enrich.ts";
 
@@ -69,3 +70,44 @@ export const PROFILE: Profile = {
   prefersEVerify: true,
   minSalary: 100000,
 };
+
+/** A minimal zip (deflate, or stored when `store` is set) holding the given parts. */
+export function zip(files: Record<string, string>, store = false): Buffer {
+  const locals: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const data = Buffer.from(text, "utf8");
+    const body = store ? data : deflateRawSync(data);
+    const nameBuf = Buffer.from(name, "utf8");
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(store ? 0 : 8, 8);
+    local.writeUInt32LE(crc32(data), 14);
+    local.writeUInt32LE(body.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt16LE(store ? 0 : 8, 10);
+    cd.writeUInt32LE(crc32(data), 16);
+    cd.writeUInt32LE(body.length, 20);
+    cd.writeUInt32LE(data.length, 24);
+    cd.writeUInt16LE(nameBuf.length, 28);
+    cd.writeUInt32LE(offset, 42);
+    locals.push(local, nameBuf, body);
+    central.push(cd, nameBuf);
+    offset += 30 + nameBuf.length + body.length;
+  }
+  const cdBuf = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(Object.keys(files).length, 8);
+  end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(cdBuf.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cdBuf, end]);
+}

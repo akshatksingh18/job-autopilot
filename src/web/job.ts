@@ -10,6 +10,7 @@ import type { StillOpen } from "../core/stillopen.ts";
 import { wasSent } from "../core/preapply.ts";
 import { FEED_NAMES, STAGES, type FeedKind, type JobRecord, type Stage } from "../core/types.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
+import { aiNote, hiringFacts, ieSection, inIreland, successPanel, teamFacts } from "./postingextras.ts";
 import { ageText, breakdown, payText, reasonList } from "./jobs.ts";
 import { csrfField, fitRing, icon, layout, type PageContext } from "./layout.ts";
 import {
@@ -102,7 +103,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     <details open><summary>The facts</summary><dl class="facts">
       <dt>Level</dt><dd>${j.seniority}${j.minYears !== null ? ` · asks ${j.minYears}+ years` : ""}</dd>
       <dt>Workplace</dt><dd>${j.remote ? "Remote" : j.workplace ?? "Not stated"}${j.department ? ` · ${j.department}` : ""}${j.employmentType ? ` · ${j.employmentType}` : ""}</dd>
-      ${deadlineFact(j)}${startFact(j, d.startBy)}${applyingFacts(j)}${typeFacts(j)}${requirementFacts(j)}${benefitFacts(j)}
+      ${deadlineFact(j)}${startFact(j, d.startBy)}${applyingFacts(j)}${typeFacts(j)}${requirementFacts(j)}${teamFacts(j)}${benefitFacts(j)}${hiringFacts(j)}
       <dt>Reposts</dt><dd>${j.repostCount ? `Reposted ${j.repostCount} time(s) after closing` : "None seen"}</dd>
       <dt>Found through</dt><dd>${j.source}${j.source in FEED_NAMES ? ` (via ${FEED_NAMES[j.source as FeedKind]})` : ""}, first seen ${new Date(j.firstSeen).toLocaleDateString()}${j.closedAt ? html` · <b>closed ${new Date(j.closedAt).toLocaleDateString()}</b>` : ""}</dd>
     </dl></details>
@@ -118,11 +119,12 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     ${j.visa.evidence.length ? html`<ul class="quotes">${j.visa.evidence.map((e) => html`<li>“${e}”</li>`)}</ul>` : html`<p class="muted small">The posting does not mention sponsorship, citizenship or clearance.</p>`}
     ${d.needsSponsorship ? html`<dl class="facts">${capFact(j)}</dl>` : ""}
     ${countriesOf(j.locationText).includes("United Kingdom") ? ukSection(d.uk) : ""}
+    ${inIreland(j.locationText) ? ieSection(d.ie) : ""}
     <div class="scroll">${sponsorSection(ctx, id, d.sponsor, d.alias)}</div>
   </section>
   <section class="panel"><h2>Pay</h2>
     <p>${payText(j)}${j.salary ? html` <span class="muted small">(${j.salary.origin})</span>` : ""}</p>
-    <div class="scroll">${paySection(d.pay)}</div>
+    <div class="scroll">${paySection(d.pay, d.needsSponsorship)}</div>
   </section>
   <section class="panel" id="people">${peopleSection(ctx, d) || html`<h3>People you know here</h3><p class="muted small">Nobody in your contacts works at ${j.company}.</p>`}</section>
 </div></div></div>
@@ -131,7 +133,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
   ${kit.intro}
   ${step(1, "Check it", at(1, true), html`${checksSection(d) || html`<p class="s">${sent ? "You applied to this one." : "Nothing to look at first."}</p>`}<details><summary>What it asks for</summary>${kit.requirements}</details>`)}
   ${step(2, "Fit your resume to it", at(2, resumeDone), kit.resume)}
-  ${step(3, "Prepare your answers", at(3, answersDone), html`${kit.cover}${kit.questions}`)}
+  ${step(3, "Prepare your answers", at(3, answersDone), html`${aiNote(j)}${kit.cover}${kit.questions}`)}
   ${step(4, "Send it yourself", at(4, false), html`<p class="s">The app never sends anything. Fill in the form, press submit there, then say so here.</p>
     <div class="acts">${form ? html`<a class="button ${sent ? "" : "primary"}" href="${safeUrl(form)}" target="_blank" rel="noopener noreferrer">Open the form</a>` : ""}${sent ? "" : setStage("applied", "I sent it", `/job/${id}#notes`)}</div>
     ${kit.sent}`)}
@@ -139,6 +141,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
 
 <div class="part" id="talks"><div class="cols side"><div>
   ${stepsPanel(j)}
+  ${successPanel(j)}
   <section class="panel">${interviewsSection(ctx, d)}</section>
   <section class="panel">${kit.prep}</section>
 </div><div>

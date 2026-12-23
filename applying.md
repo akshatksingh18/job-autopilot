@@ -93,6 +93,8 @@ form filler. Everything else it does is in [features.md](features.md).
   The result panel also shows the job's
   [Before you apply](features.md#working-the-search) checks, including "you already applied",
   and the [pay to name](interviews-offers.md) if the form asks (shown only; it is never typed in).
+- **Rules on using AI:** when the employer does not allow AI in applications, or limits it, the job's
+  Apply tab says so in its own words before you apply and again beside the drafts Claude can write.
 - **Questions with no saved answer:** after a fill, the wording of each question nothing stored
   could answer goes to the app (never anything typed; profile facts, self-identification, salary,
   criminal-history and upload questions are left out). Resume and answers lists up to 15 under the answer

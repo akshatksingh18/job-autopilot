@@ -29,6 +29,11 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/requirements.ts` | Degree asked, office days a week and relocation statements, precision first; computed from the text on each view and score, nothing stored. |
 | `core/interviewsteps.ts` | The interview stages a posting lists under its own heading, and whether they include work on your own time; computed on each view, nothing stored. |
 | `core/benefits.ts` | Benefits a posting offers, with stated amounts and its words; duties and refusals are left out; computed on each view, nothing stored. |
+| `core/airules.ts` | What an employer says about using AI to apply (no, limits, yes, guide) and about AI reading applications, precision first with the sentence; computed per job page, nothing stored. |
+| `core/success.ts` | The goals a posting lists under its own "what success looks like" or first-months heading; computed on each view, nothing stored. |
+| `core/team.ts` | Who the role reports to and the size of its team, told apart from the company's size and past experience; computed on each view, nothing stored. |
+| `core/funding.ts` | How the employer says it is funded (listed, raised, its own money), with the sentence; computed on each view, nothing stored. |
+| `core/hirechecks.ts` | Background, drug, driving and credit checks an offer depends on; computed on each view, nothing stored. |
 | `core/residency.ts` | Places a posting says you must live (states, cities, time zones), states it will not hire in, and whether a remote job leaves yours out; a must-live list is judged only when every place is recognised, nothing stored. |
 | `core/conditions.ts` | Share of travel, on-call duty and night, weekend or shift work a posting states, with the sentence; computed on each view and search, nothing stored. |
 | `core/jobtype.ts` | Job type (source field, title, sentences about this job) and unpaid or unusual-pay wording, precision first with quotes; computed on each view and score, nothing stored. |
@@ -59,8 +64,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `sources/uksponsors.ts` | UK register of licensed sponsors: finding the current file, parsing it by employer name, and how well a name fits a company. |
 | `sources/xlsx.ts` | Dependency-free streaming `.xlsx` reader: zip central directory, raw inflate, shared strings, rows as string arrays; no zip64. |
 | `sources/lca.ts` | LCA disclosure rows (certified, full-time, annualised wages), title cores, US-state detection, `LcaAggregate`. |
+| `sources/iepermits.ts` | Irish employment permits by employer: finding the year's file (that host and file name only), reading its rows and the months covered; name fit is shared with `sources/uksponsors.ts`. |
 | `core/pay.ts` | Pay benchmark for a job from an employer's LCA groups. |
-| `employers.ts` | Downloading and importing H-1B files, downloading the UK register, and importing LCA workbooks, shared by the CLI and web UI. |
+| `employers.ts` | Downloading and importing H-1B files, downloading the UK register and the Irish permits, and importing LCA workbooks, shared by the CLI and web UI. |
 | `notify.ts` | Desktop notifications per platform, with text passed as data. |
 | `core/history.ts` | Other applications at the same employer (read by `Store.companyApplications`, matched like contacts) and the focus, reapply and rejection-reason cautions with their thresholds. |
 | `core/company.ts` | One employer's view: open roles, tracked applications, cautions and the posting pattern (from `Store.employerJobs`, keyed like company history), computed per request. |

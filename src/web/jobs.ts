@@ -7,7 +7,9 @@ import type { PassReason, PassTally } from "../core/passreasons.ts";
 import { PASS_REASONS } from "../core/passreasons.ts";
 import type { InboxSort } from "../core/search.ts";
 import type { JobRecord, SavedSearch } from "../core/types.ts";
+import type { IePermitsFound } from "../sources/iepermits.ts";
 import type { UkSponsorFound } from "../sources/uksponsors.ts";
+import { ieBadge } from "./postingextras.ts";
 import type { VisaRoute } from "../core/countries.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { csrfField, fitRing, icon, layout, tabs, type PageContext } from "./layout.ts";
@@ -46,6 +48,7 @@ export interface JobsData {
   /** How many people the user knows at a company. */
   knows: (company: string) => number;
   ukSponsor: (company: string) => UkSponsorFound | null | undefined;
+  iePermits: (company: string) => IePermitsFound | null | undefined;
   /** How many other roles at the job's employer are already tracked as applications. */
   appliedHere: (job: JobRecord) => number;
   passed: PassTally[];
@@ -170,7 +173,7 @@ ${!first
 <div class="panel picks" data-picks data-back="${back}">${d.jobs.map((j, n) => {
         const known = d.knows(j.company);
         const why = d.view === "dismissed" ? d.passReason(j.id) : undefined;
-        return html`<a class="pick ${j.score?.blocked ? "dim" : ""} ${n ? "" : "on"}" href="/job/${j.id}" data-job="${j.id}">${fitRing(j.score)}<span class="g"><span class="t">${j.title}</span><span class="s">${[j.company, j.locationText, ageText(j)].filter(Boolean).join(" · ")}</span><span class="pills">${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span>` : ""}${j.stage && j.stage !== "dismissed" ? html`<span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${visaBadge(j)}${ukBadge(j, d.ukSponsor)}${pill(knowsBadge(known))}${j.stage ? "" : pill(appliedBadge(d.appliedHere(j)))}${pill(openingBadge(j))}${pill(typeBadge(j))}${pill(deadlineBadge(j))}${pill(startBadge(j, d.startBy))}${d.needsSponsorship ? pill(capBadge(j)) : ""}${officeNote(j)}${why ? html`<span class="badge">${why}</span>` : ""}</span></span></a>`;
+        return html`<a class="pick ${j.score?.blocked ? "dim" : ""} ${n ? "" : "on"}" href="/job/${j.id}" data-job="${j.id}">${fitRing(j.score)}<span class="g"><span class="t">${j.title}</span><span class="s">${[j.company, j.locationText, ageText(j)].filter(Boolean).join(" · ")}</span><span class="pills">${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span>` : ""}${j.stage && j.stage !== "dismissed" ? html`<span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${visaBadge(j)}${ukBadge(j, d.ukSponsor)}${ieBadge(j, d.iePermits)}${pill(knowsBadge(known))}${j.stage ? "" : pill(appliedBadge(d.appliedHere(j)))}${pill(openingBadge(j))}${pill(typeBadge(j))}${pill(deadlineBadge(j))}${pill(startBadge(j, d.startBy))}${d.needsSponsorship ? pill(capBadge(j)) : ""}${officeNote(j)}${why ? html`<span class="badge">${why}</span>` : ""}</span></span></a>`;
       })}</div>
 <div class="panel read" id="pane" aria-live="polite">${jobPane(ctx, { job: first, needsSponsorship: d.needsSponsorship, knows: d.knows(first.company), back })}</div>
 </div>

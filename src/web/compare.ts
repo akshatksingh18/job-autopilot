@@ -1,7 +1,9 @@
 // Compare: saved jobs side by side, on what is already known about each.
 
 import { findBenefits } from "../core/benefits.ts";
+import { findFunding } from "../core/funding.ts";
 import { findInterviewSteps } from "../core/interviewsteps.ts";
+import { findReportsTo } from "../core/team.ts";
 import { daysUntil } from "../core/offers.ts";
 import { localDay } from "../core/day.ts";
 import { deadlineLabel, jobDeadline } from "../core/deadline.ts";
@@ -68,6 +70,8 @@ export function comparePage(ctx: PageContext, d: CompareData): string {
     if (!s) return html`<span class="muted">Not described</span>`;
     return `${s.steps.length ? `${s.steps.length} steps` : "Described"}${s.homework ? ", with work on your own time" : ""}`;
   })}
+  ${row("Reports to", (j) => findReportsTo(j.description)?.who ?? html`<span class="muted">Not stated</span>`)}
+  ${row("Company funding", (j) => findFunding(j.description)?.label ?? html`<span class="muted">Not stated</span>`)}
   ${row("People you know", (j) => String(d.knows(j.company) || "Nobody yet"))}
   ${row("Posted", (j) => ageText(j) || "Not stated")}
   ${row("Still open?", (j) => stillOpen(j, undefined)?.verdict ?? "Not known")}

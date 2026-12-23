@@ -60,6 +60,16 @@ node src/cli.ts uk-sponsors
 This replaces the stored UK register with the current one from GOV.UK (about 11 MB). **Job sources**
 in Settings has the same button. It is not refreshed on its own.
 
+## Irish employment permits
+
+```powershell
+node src/cli.ts ie-permits
+```
+
+This replaces the stored figures with this year's from enterprise.gov.ie (about 0.5 MB), or last
+year's while this year has none. **Job sources** in Settings has the same button. It is not
+refreshed on its own.
+
 ## Employer LCA wages
 
 On the DOL [Performance Data](https://www.dol.gov/agencies/eta/foreign-labor/performance) page,
@@ -86,7 +96,7 @@ app: close it to stop. For a desktop shortcut, point one at `start.cmd` with `st
 `server.refreshHours` above 0 the server also refreshes on that interval while it runs. Other
 commands: `fetch [--only greenhouse:acme] [--force]` (prints new matches at or above
 `alertScore`), `list [--search name] [--all]`, `stats`, `add-board <ats> <token> [company]`,
-`h1b-download [year...]`, `h1b-import [file...]`, `uk-sponsors`, `lca-import [file...]`, `contacts-import
+`h1b-download [year...]`, `h1b-import [file...]`, `uk-sponsors`, `ie-permits`, `lca-import [file...]`, `contacts-import
 <file> [--replace]`, `applications-import <file> [--dry-run]`, `jobs-export <file> [--min-score n] [--all] [--text]`, `digest [--days n]
 [--notify]`, `insights` and `backup [folder]` (see Recovery). Keep exported contacts files and `jobs-export` output outside the
 repository; delete a contacts file once it is imported. Set `notify` to `true` in `data/config.json` (or tick it on Job sources)
