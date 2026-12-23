@@ -64,11 +64,20 @@ export function nextStep(r: AppRow, today: string, racing: boolean): { line: str
   return { line: [applied, due !== null ? `${applied ? "next" : "Next"} check-in ${inDays(due)}` : ""].filter(Boolean).join(", ") || "Waiting on the employer" };
 }
 
+/** The applications where the next step is the user's. */
+export function needYou(rows: AppRow[], racing: boolean, today = localDay()): AppRow[] {
+  return rows.filter((r) => {
+    if (ENDED.includes(r.job.stage!)) return false;
+    const s = nextStep(r, today, racing);
+    return !!s.go || !!s.draft;
+  });
+}
+
 export function applicationsPage(ctx: PageContext, d: ApplicationsData): string {
   const today = localDay();
   const step = (r: AppRow) => nextStep(r, today, !!d.decision);
   const live = d.rows.filter((r) => !ENDED.includes(r.job.stage!));
-  const yours = live.filter((r) => { const s = step(r); return s.go || s.draft; }).length;
+  const yours = needYou(live, !!d.decision, today).length;
   const row = (r: AppRow): Raw => {
     const s = step(r);
     return html`<div class="item">${fitRing(r.job.score)}<div class="g"><div class="t"><a href="/job/${r.job.id}">${r.job.title}</a> <span class="s">${r.job.company}</span></div><div class="s">${s.line}</div>${s.draft

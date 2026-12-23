@@ -1241,7 +1241,7 @@ export function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null 
   const today = localDay();
   const best = Math.max(...offers.map((x) => yearly(x.offer)));
   return html`<section class="panel"><h2>Offers <span class="count">${offers.length}</span></h2>
-  <table class="list compact">
+  <div class="scroll"><table class="list compact">
     <tr><th>Job</th><th>Base</th><th>Bonus</th><th>Equity/yr</th><th>One-time</th><th>First year</th><th>Usual year</th><th>Filed wages</th><th>Decide by</th></tr>
     ${offers.map(({ offer: o, pay }) => {
       const checks = offerChecks(o, pay, startBy);
@@ -1254,7 +1254,7 @@ export function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null 
         <td class="nowrap">${o.deadline ? html`${o.deadline}${left !== null && left >= 0 && left <= 7 ? html` <span class="badge accent">${left === 0 ? "today" : `${left} d`}</span>` : ""}` : "–"}</td>
       </tr>`;
     })}
-  </table>
+  </table></div>
   <p class="muted small">Usual year is base, bonus and equity; first year adds one-time payments. Filed wages are the employer's certified LCA filings for similar titles.</p></section>`;
 }
 
@@ -1779,5 +1779,5 @@ export function profilePage(ctx: PageContext, p: Profile): string {
 }
 
 export function errorPage(ctx: PageContext, status: number, message: string): string {
-  return layout(ctx, `Error ${status}`, html`<section class="panel"><h2>${status}</h2><p>${message}</p><p><a href="/">Back to inbox</a></p></section>`);
+  return layout(ctx, `Error ${status}`, html`<section class="panel"><h2>${status}</h2><p>${message}</p><p><a href="/">Back to Today</a></p></section>`);
 }

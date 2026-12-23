@@ -1,0 +1,189 @@
+import { test, before, after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, request, type IncomingHttpHeaders, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { normalizeConfig, normalizeProfile } from "../src/config.ts";
+import { Store } from "../src/db/store.ts";
+import { createApp, type App } from "../src/web/server.ts";
+
+const KEY = "k".repeat(43);
+const SECRET = "made-up private note";
+
+interface Seen { method: string; url: string; headers: IncomingHttpHeaders; body: string }
+let seen: Seen[] = [];
+let folder: string;
+let bridge: Server | undefined;
+let starts = 0;
+let app: App;
+let port: number;
+
+const listen = (s: Server) => new Promise<number>((r) => s.listen(0, "127.0.0.1", () => r((s.address() as AddressInfo).port)));
+
+/** Stands in for the people folder's own server. */
+async function startBridge(): Promise<void> {
+  bridge = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      if (req.headers["x-key"] !== KEY) return res.writeHead(403).end();
+      seen.push({ method: req.method!, url: req.url!, headers: req.headers, body });
+      const page = req.url === "/app/";
+      if (req.url === "/app/unknown") return res.writeHead(404, { "content-type": "application/json" }).end('{"error":"unknown"}');
+      res.writeHead(200, { "content-type": page ? "text/html; charset=utf-8" : "application/json; charset=utf-8", "access-control-allow-origin": "null", "set-cookie": "a=b" });
+      res.end(page ? "<h1>People</h1>" : JSON.stringify({ note: SECRET, body }));
+    });
+  });
+  const at = await listen(bridge);
+  writeFileSync(join(folder, "generated", "bridge.js"), `window.NMAI_BRIDGE = {"port": ${at}, "key": "${KEY}"};\n`);
+}
+const stopBridge = () => new Promise<void>((r) => (bridge ? (bridge.closeAllConnections(), bridge.close(() => r())) : r()));
+
+interface Answer { status: number; headers: IncomingHttpHeaders; text: string }
+/** Plain HTTP, so a test can send the headers a browser would add by itself. */
+function call(path: string, o: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Answer> {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path, method: o.method ?? "GET", headers: { host: `127.0.0.1:${port}`, ...o.headers }, agent: false }, (res) => {
+      let text = "";
+      res.on("data", (c) => (text += c));
+      res.on("end", () => resolve({ status: res.statusCode!, headers: res.headers, text }));
+    });
+    req.on("error", reject);
+    req.end(o.body);
+  });
+}
+const own = () => ({ origin: `http://127.0.0.1:${port}`, "sec-fetch-site": "same-origin", "content-type": "application/json", "x-people": "1" });
+
+before(async () => {
+  folder = mkdtempSync(join(tmpdir(), "jap-people-"));
+  mkdirSync(join(folder, "generated"));
+  writeFileSync(join(folder, "bridge.py"), "");
+  await startBridge();
+  app = createApp({
+    store: new Store(":memory:"), config: normalizeConfig({ people: { folder } }), profile: normalizeProfile({}), resume: "", persist: false, notifier: async () => {},
+    people: { start: () => (starts++, void startBridge()), startWaitMs: 3000 },
+  });
+  port = await listen(app.server);
+});
+after(async () => {
+  app.server.closeAllConnections();
+  app.server.close();
+  await stopBridge();
+  rmSync(folder, { recursive: true, force: true });
+});
+beforeEach(() => (seen = []));
+
+test("the people page opens inside the app, with the app's own protections", async () => {
+  const moved = await call("/people");
+  assert.equal(moved.status, 302);
+  assert.equal(moved.headers.location, "/people/");
+  const r = await call("/people/", { headers: { "sec-fetch-site": "none", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document", cookie: "x=y" } });
+  assert.equal(r.status, 200);
+  assert.match(r.text, /People/);
+  assert.match(r.headers["content-type"]!, /text\/html/);
+  assert.match(String(r.headers["content-security-policy"]), /frame-ancestors 'none'/);
+  assert.equal(r.headers["cross-origin-resource-policy"], "same-origin");
+  assert.equal(r.headers["cache-control"], "no-store");
+  assert.equal(r.headers["access-control-allow-origin"], undefined);
+  assert.equal(r.headers["set-cookie"], undefined);
+  const got = seen[0]!;
+  assert.equal(got.url, "/app/");
+  assert.equal(got.headers["x-app-url"], `http://127.0.0.1:${port}/people/`);
+  assert.equal(got.headers.cookie, undefined);
+  assert.equal(got.headers.origin, undefined);
+});
+
+test("reads and saves pass through unchanged, and errors keep their status", async () => {
+  const read = await call("/people/api/notes?since=3", { headers: { "sec-fetch-site": "same-origin" } });
+  assert.match(read.text, new RegExp(SECRET));
+  assert.equal(seen[0]!.url, "/app/api/notes?since=3");
+  const body = JSON.stringify({ note: "é ok", big: "x".repeat(2_000_000) });
+  const saved = await call("/people/api/notes", { method: "POST", headers: own(), body });
+  assert.equal(saved.status, 200);
+  assert.equal(seen[1]!.body, body);
+  assert.equal((await call("/people/unknown")).status, 404);
+  assert.ok(!saved.text.includes(KEY));
+});
+
+test("another website can neither read the people pages nor change anything", async () => {
+  const evil = "http://127.0.0.1:9999";
+  const tries: [string, Parameters<typeof call>[1]][] = [
+    ["/people/main.js", { headers: { "sec-fetch-site": "same-site", "sec-fetch-mode": "no-cors", "sec-fetch-dest": "script" } }],
+    ["/people/api/data", { headers: { origin: evil, "sec-fetch-site": "same-site", "sec-fetch-mode": "cors" } }],
+    ["/people/api/data", { headers: { origin: evil } }],
+    ["/people/api/data", { headers: { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } }],
+    ["/people/", { headers: { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" } }],
+    ["/people/api/notes", { method: "POST", headers: { ...own(), origin: evil }, body: "{}" }],
+    ["/people/api/notes", { method: "POST", headers: { ...own(), "sec-fetch-site": "cross-site" }, body: "{}" }],
+    ["/people/api/notes", { method: "POST", headers: { ...own(), "content-type": "text/plain" }, body: "{}" }],
+    ["/people/api/notes", { method: "POST", headers: { ...own(), "x-people": "" }, body: "{}" }],
+    ["/people/api/notes", { method: "POST", headers: { "content-type": "application/json", "x-people": "1" }, body: "{}" }],
+    ["/people/api/notes", { method: "OPTIONS", headers: { origin: evil, "access-control-request-headers": "x-people" } }],
+    ["/people/api/notes", { method: "DELETE", headers: own() }],
+  ];
+  for (const [path, o] of tries) {
+    const r = await call(path, o);
+    assert.equal(r.status, 403, `${o?.method ?? "GET"} ${path} ${JSON.stringify(o?.headers)}`);
+    assert.ok(!r.text.includes(SECRET));
+    assert.equal(r.headers["access-control-allow-origin"], undefined);
+  }
+  // A name an attacker points at this computer.
+  assert.equal((await call("/people/api/data", { headers: { host: `evil.example.com:${port}` } })).status, 421);
+  assert.equal(seen.length, 0);
+});
+
+test("the page always opens at one address, where unsaved changes wait", async () => {
+  const r = await call("/people/", { headers: { host: `localhost:${port}` } });
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.location, `http://127.0.0.1:${port}/people/`);
+});
+
+test("a save too big to hold is refused", async () => {
+  const r = await call("/people/api/notes", { method: "POST", headers: { ...own(), "content-length": String(13 * 1024 * 1024) }, body: "" }).catch(() => undefined);
+  if (r) assert.equal(r.status, 413);
+  assert.equal(seen.length, 0);
+});
+
+test("the people server is started once when it isn't running, and a failure says so plainly", async () => {
+  await stopBridge();
+  bridge = undefined;
+  starts = 0;
+  const both = await Promise.all([call("/people/"), call("/people/api/ping")]);
+  assert.deepEqual(both.map((r) => r.status), [200, 200]);
+  assert.equal(starts, 1);
+
+  const none = createApp({
+    store: new Store(":memory:"), config: normalizeConfig({ people: { folder: join(folder, "missing") } }), profile: normalizeProfile({}), resume: "", persist: false, notifier: async () => {},
+    people: { start: () => assert.fail("nothing to start"), startWaitMs: 50 },
+  });
+  const was = port;
+  port = await listen(none.server);
+  try {
+    const page = await call("/people/");
+    assert.equal(page.status, 502);
+    assert.match(page.text, /people pages didn&#39;t start|people pages didn't start/);
+    const api = await call("/people/api/data");
+    assert.equal(api.status, 502);
+    assert.match(JSON.parse(api.text).error, /aren't running/);
+  } finally {
+    none.server.closeAllConnections();
+    none.server.close();
+    port = was;
+  }
+});
+
+test("without a people folder there is no People page", async () => {
+  const plain = createApp({ store: new Store(":memory:"), config: normalizeConfig({}), profile: normalizeProfile({}), resume: "", persist: false, notifier: async () => {} });
+  const was = port;
+  port = await listen(plain.server);
+  try {
+    assert.equal((await call("/people/")).status, 404);
+    assert.doesNotMatch((await call("/")).text, /href="\/people"/);
+  } finally {
+    plain.server.closeAllConnections();
+    plain.server.close();
+    port = was;
+  }
+});

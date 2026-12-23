@@ -103,6 +103,7 @@ td details, li details, details details { border-top: 0; padding: 4px 0; }
 /* Blocks. */
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
 .panel:target, details:target { outline: 2px solid var(--accent); outline-offset: 3px; }
+.part > #kit { outline: 0; scroll-margin-top: 1000px; }
 .panel.narrow { max-width: 720px; }
 .box { background: var(--soft); border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -110,6 +111,7 @@ td details, li details, details details { border-top: 0; padding: 4px 0; }
 .item { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .item > .g { flex: 1; min-width: 0; }
 .panel > .item:first-child, .panel > h2 + .item { border-top: 0; }
+p + .item, p + .step { margin-top: 12px; }
 .panel > .item:last-child { padding-bottom: 0; }
 .item .t a, a.title { color: var(--text); font-weight: 600; }
 .item .t a:hover, a.title:hover { color: var(--accent); }

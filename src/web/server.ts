@@ -4,6 +4,7 @@
 import { closeout } from "../core/closeout.ts";
 import { askedNote, decision, toldNote } from "../core/decision.ts";
 import type { AppHistory } from "../core/insights.ts";
+import { PEOPLE_BODY_LIMIT, PEOPLE_PATH, PeoplePages, refusal, type PeopleOptions } from "../people.ts";
 import { isReferralAsk, parseContactsAny, referralAskNote } from "../core/contacts.ts";
 import { preApplyChecks, type Check } from "../core/preapply.ts";
 import { addDays, dayOf, localDay } from "../core/day.ts";
@@ -87,7 +88,7 @@ import { setupSteps } from "../core/setup.ts";
 import { countriesOf, countryCounts, visaRoute } from "../core/countries.ts";
 import { isPassReason, passNote, passReasonOf, passTallies } from "../core/passreasons.ts";
 import { canFollowUp, followUpDraft } from "../core/cadence.ts";
-import { applicationsPage } from "./applications.ts";
+import { applicationsPage, needYou, type AppRow } from "./applications.ts";
 import { companiesPage } from "./companies.ts";
 import { progressPage } from "./progress.ts";
 import { findAnything } from "../core/find.ts";
@@ -115,6 +116,8 @@ export interface AppState {
   notifier?: Notifier | undefined;
   /** Where this app is served, opened when a notification is clicked. */
   baseUrl?: string | undefined;
+  /** Replaces how the people folder's server is started (tests). */
+  people?: PeopleOptions | undefined;
 }
 
 interface Ctx {
@@ -264,15 +267,34 @@ export function createApp(state: AppState): App {
 
   /** The numbers beside the menu, recounted after any change and at least once a minute. */
   let counted: { at: number; counts: PageContext["counts"] } | undefined;
+  const applicationRows = (histories: AppHistory[]): AppRow[] => {
+    const jobs = state.store.listJobs({ includeInactive: true, stages: STAGES.filter((st) => st !== "dismissed") });
+    const byJob = new Map(histories.map((h) => [h.jobId, h]));
+    const today = localDay();
+    const interviews = new Map<number, Interview>();
+    // The round still to come, else the last one with nothing recorded about it.
+    for (const iv of state.store.allInterviews().sort((a, b) => a.at.localeCompare(b.at))) {
+      const have = interviews.get(iv.jobId);
+      if (!iv.outcome && (!have || have.at.slice(0, 10) < today)) interviews.set(iv.jobId, iv);
+    }
+    const deadlines = new Map(state.store.offers().map((o) => [o.jobId, o.deadline]));
+    return jobs.flatMap((job) => {
+      const app = state.store.application(job.id);
+      const h = byJob.get(job.id);
+      if (!app) return [];
+      return [{ job, ...app, interview: interviews.get(job.id), deadline: deadlines.get(job.id), draft: h && canFollowUp(h.stage) ? followUpDraft(h, senderName()) : undefined }];
+    });
+  };
   const menuCounts = (): PageContext["counts"] => {
     if (!counted || Date.now() - counted.at > 60_000) {
+      const histories = state.store.applicationHistories();
       const queue = queueFrom(todayDigest(1));
       counted = {
         at: Date.now(),
         counts: {
           today: queue.length,
           jobs: withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config).filter(isUnseen(seenSince())).length,
-          applications: queue.filter((i) => i.jobId !== undefined && !/^(new|closing):/.test(i.key)).length,
+          applications: needYou(applicationRows(histories), !!currentDecision(histories)).length,
         },
       };
     }
@@ -1414,7 +1436,6 @@ export function createApp(state: AppState): App {
       method: "GET",
       re: /^\/pipeline$/,
       fn: ({ res }) => {
-        const jobs = state.store.listJobs({ includeInactive: true, stages: STAGES.filter((st) => st !== "dismissed") });
         const pay = (o: OfferRow) => {
           if (!state.store.lcaLoaded()) return undefined;
           const job = state.store.getJob(o.jobId);
@@ -1422,26 +1443,11 @@ export function createApp(state: AppState): App {
         };
         const offers = state.store.offers().map((o) => ({ offer: o, pay: pay(o) }));
         const histories = state.store.applicationHistories();
-        const byJob = new Map(histories.map((h) => [h.jobId, h]));
-        const today = localDay();
-        const interviews = new Map<number, Interview>();
-        // The round still to come, else the last one with nothing recorded about it.
-        for (const iv of state.store.allInterviews().sort((a, b) => a.at.localeCompare(b.at))) {
-          const have = interviews.get(iv.jobId);
-          if (!iv.outcome && (!have || have.at.slice(0, 10) < today)) interviews.set(iv.jobId, iv);
-        }
-        const deadlines = new Map(offers.map((o) => [o.offer.jobId, o.offer.deadline]));
-        const rows = jobs.flatMap((job) => {
-          const app = state.store.application(job.id);
-          const h = byJob.get(job.id);
-          if (!app) return [];
-          return [{ job, ...app, interview: interviews.get(job.id), deadline: deadlines.get(job.id), draft: h && canFollowUp(h.stage) ? followUpDraft(h, senderName()) : undefined }];
-        });
         send(
           res,
           200,
           applicationsPage(page("pipeline"), {
-            rows,
+            rows: applicationRows(histories),
             offers,
             closing: closeout(histories),
             decision: currentDecision(histories),
@@ -1959,13 +1965,13 @@ export function createApp(state: AppState): App {
   const hostOk = (host: string | undefined, port: number) =>
     !!host && [`127.0.0.1:${port}`, `localhost:${port}`].includes(host.toLowerCase());
 
-  const readBody = (req: IncomingMessage): Promise<string> =>
+  const readBody = (req: IncomingMessage, limit = 1_000_000): Promise<string> =>
     new Promise((resolve, reject) => {
       let size = 0;
       const chunks: Buffer[] = [];
       req.on("data", (c: Buffer) => {
         size += c.length;
-        if (size > 1_000_000) {
+        if (size > limit) {
           reject(new Error("body too large"));
           req.destroy();
           return;
@@ -1975,6 +1981,39 @@ export function createApp(state: AppState): App {
       req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
       req.on("error", reject);
     });
+
+  let people: { folder: string; pages: PeoplePages } | undefined;
+  const servePeople = async (req: IncomingMessage, res: ServerResponse, url: URL, port: number): Promise<void> => {
+    const opening = url.pathname === PEOPLE_PATH;
+    const headers = { ...SECURITY_HEADERS, "cross-origin-resource-policy": "same-origin" };
+    const fail = (status: number, message: string) => {
+      res.writeHead(status, { ...headers, "content-type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: message }));
+    };
+    const no = refusal(req.method ?? "", url.pathname, req.headers, port);
+    if (no) return fail(403, no);
+    const home = `http://127.0.0.1:${port}${PEOPLE_PATH}`;
+    // Unsaved changes wait in the browser under one address, so the page is only ever opened at that one.
+    if (opening && req.method === "GET" && req.headers.host?.toLowerCase().startsWith("localhost")) {
+      res.writeHead(302, { ...headers, location: home });
+      return void res.end();
+    }
+    let body: string | undefined;
+    if (req.method === "POST") {
+      if (Number(req.headers["content-length"] ?? 0) > PEOPLE_BODY_LIMIT) return fail(413, "That is too much to save at once.");
+      try {
+        body = await readBody(req, PEOPLE_BODY_LIMIT);
+      } catch {
+        return res.destroyed ? undefined : fail(413, "That is too much to save at once.");
+      }
+    }
+    const folder = state.config.people.folder!;
+    if (people?.folder !== folder) people = { folder, pages: new PeoplePages(folder, state.people) };
+    const ok = await people.pages.pass({ method: req.method as "GET" | "POST", rest: url.pathname.slice(PEOPLE_PATH.length) + url.search, body }, res, headers, home);
+    if (ok) return;
+    if (!opening) return fail(502, "The people pages aren't running.");
+    send(res, 502, errorPage(page("people"), 502, "The people pages didn't start. Check the people folder in Settings, then try again. Nothing was lost."));
+  };
 
   const server = createServer(async (req, res) => {
     try {
@@ -1991,6 +2030,11 @@ export function createApp(state: AppState): App {
         }
         return send(res, 200, body, stat.type);
       }
+      if (peopleOn() && url.pathname === PEOPLE_PATH.slice(0, -1) && req.method === "GET") {
+        res.writeHead(302, { ...SECURITY_HEADERS, location: PEOPLE_PATH });
+        return res.end();
+      }
+      if (peopleOn() && url.pathname.startsWith(PEOPLE_PATH)) return await servePeople(req, res, url, port);
       let form = new URLSearchParams();
       let json: unknown;
       if (req.method === "POST" && url.pathname.startsWith("/api/")) {
