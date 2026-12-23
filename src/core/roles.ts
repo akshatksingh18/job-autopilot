@@ -26,7 +26,13 @@ function roleKey(job: JobRecord): string {
   return key;
 }
 
-const lines = (text: string): Set<string> => new Set(text.split("\n").map((l) => l.trim()).filter((l) => l.length > LINE));
+/** Kept with the record it was read from: one page compares the same jobs several times. */
+const linesOf = new WeakMap<JobRecord, Set<string>>();
+function lines(job: JobRecord): Set<string> {
+  let set = linesOf.get(job);
+  if (!set) linesOf.set(job, (set = new Set(job.description.split("\n").map((l) => l.trim()).filter((l) => l.length > LINE))));
+  return set;
+}
 
 function likeness(a: Set<string>, b: Set<string>): number {
   let shared = 0;
@@ -51,7 +57,7 @@ export function sameRoles(jobs: readonly JobRecord[]): Map<number, JobRecord[]> 
     const roles: { title: string; text: Set<string>; visa: string; jobs: JobRecord[] }[] = [];
     for (const j of list) {
       const title = expandTitle(j.title);
-      const text = lines(j.description);
+      const text = lines(j);
       // A posting that says something else about visas is worth its own line.
       const role = roles.find((r) => r.visa === j.visa.status && likeness(r.text, text) >= (r.title === title ? SAME_TITLE : OTHER_BRACKETS));
       if (role) role.jobs.push(j);

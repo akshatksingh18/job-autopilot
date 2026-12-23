@@ -415,6 +415,7 @@ const SOURCE_PRIORITY: Record<SourceKind, number> = {
   moaijobs: 1,
   himalayas: 1,
   jobfound: 1,
+  jobicy: 1,
   arbeitnow: 1,
   hn: 0,
   import: -1,
@@ -1896,6 +1897,16 @@ export class Store {
       .prepare("select j.company, j.dedupe_key from applications a cross join jobs j on j.id = a.job_id where a.stage not in ('dismissed', 'saved')")
       .all() as Row[];
     return rows.map((r) => ({ key: employerKey(String(r.company)), dedupeKey: String(r.dedupe_key) }));
+  }
+
+  /** Open postings merged into another copy. */
+  duplicateCount(): number {
+    return Number((this.db.prepare("select count(*) as n from jobs where duplicate_of is not null and closed_at is null and source != 'import'").get() as Row).n);
+  }
+
+  /** Open jobs that have not been scored yet. */
+  unscoredIds(): number[] {
+    return (this.db.prepare(`select j.id from jobs j where ${OPEN_JOBS} and j.score is null`).all() as Row[]).map((r) => Number(r.id));
   }
 
   counts(): { open: number; closed: number; duplicates: number; companies: number; newToday: number } {

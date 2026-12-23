@@ -48,7 +48,7 @@ export function todayPage(ctx: PageContext, d: TodayData): string {
 ${first
     ? html`${current(ctx, first, d.queue.length)}
 <section class="panel"><h2>After this</h2>${rest.length ? rest.map((i) => html`<div class="item"><div class="g"><a class="title" href="${i.jobId === undefined ? i.go.href : `/job/${i.jobId}`}">${i.title}</a> <span class="s">${i.who}</span></div><span class="s">${i.tag}</span></div>`) : html`<p class="s">Nothing else today.</p>`}</section>`
-    : html`<section class="panel now"><h2 class="big">You're done for today</h2><p>${d.newJobs ? `${d.newJobs} new job${d.newJobs === 1 ? "" : "s"} came in if you want to keep going.` : "Nothing needs you. New matches show up here after a refresh."}</p><div class="acts"><a class="button primary" href="/">${d.newJobs ? "Look at new jobs" : "Look at jobs"}</a></div></section>`}
+    : html`<section class="panel now"><h2 class="big">You're done for today</h2><p>${d.newJobs ? `${d.newJobs} new job${d.newJobs === 1 ? "" : "s"} that may fit came in, if you want to keep going.` : "Nothing needs you. New matches show up here after a refresh."}</p><div class="acts"><a class="button primary" href="/">${d.newJobs ? "Look at new jobs" : "Look at jobs"}</a></div></section>`}
 <p class="muted small">Heard back from an employer? <a href="/pipeline#mail">Update from their email</a>.</p>
 <details class="panel lists" ${raw(d.listsOpen ? "open" : "")}><summary>Everything on Today, as full lists</summary>${todayLists(ctx, d.digest, d.days, d.senderName, d.toTell)}</details>
 </div><div>

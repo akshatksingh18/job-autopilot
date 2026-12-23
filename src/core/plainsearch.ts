@@ -7,7 +7,7 @@ import { ageDays, hasSponsorEvidence } from "./score.ts";
 import { containsTerm, expandTitle, normalizeText } from "./text.ts";
 import type { JobRecord, Level } from "./types.ts";
 
-export type PlainKey = "company" | "phrase" | "not" | "minPay" | "age" | "fit" | "payStated" | "sponsor" | "remote" | "onsite" | "hybrid" | "level" | "country";
+export type PlainKey = "company" | "phrase" | "not" | "minPay" | "age" | "fit" | "payStated" | "sponsor" | "remote" | "onsite" | "hybrid" | "level" | "country" | "stretch";
 
 export interface PlainSearch {
   /** Each must be in the title, company or place. */
@@ -23,6 +23,7 @@ export interface PlainSearch {
   hybrid?: boolean;
   payStated?: boolean;
   sponsor?: boolean;
+  stretch?: boolean;
   minPay?: number;
   maxAgeDays?: number;
   minFit?: number;
@@ -81,6 +82,7 @@ export function readPlain(input: string): PlainSearch {
   take("fit", /\b(?:fit|score)\s+(?:over\s+|above\s+|of\s+|at least\s+)?(\d{2,3})\b\+?/gi, (m) => void (out.minFit = Math.min(100, Number(m[1]))));
   take("payStated", /\b(?:pay|salary)\s+(?:is\s+)?(?:stated|shown|listed|given)\b|\bwith\s+(?:a\s+)?(?:pay|salary)\b/gi, () => void (out.payStated = true));
   take("sponsor", /\b(?:visa\s+)?sponsor(?:s|ed|ing|ship)?\b|\bvisas?\b/gi, () => void (out.sponsor = true));
+  take("stretch", /\b(?:worth\s+)?a\s+stretch\b|\bstretch\s+(?:jobs?|roles?)\b/gi, () => void (out.stretch = true));
   take("remote", /\b(?:fully\s+)?remote\b(?!\s+sensing)/gi, () => void (out.remote = true));
   take("hybrid", /\bhybrid\b(?!\s+(?:cloud|search|quantum))/gi, () => void (out.hybrid = true));
   take("level", /\b(entry|mid)[\s-]level\b|\bnew[\s-]grad(?:uate)?s?\b/gi, (m) => void (out.level = /^mid$/i.test(m[1] ?? "") ? "mid" : "entry"));
@@ -107,6 +109,7 @@ export function readPlain(input: string): PlainSearch {
     ...(out.payStated && !out.minPay ? ["pay stated"] : []),
     ...(out.maxAgeDays ? [days(out.maxAgeDays)] : []),
     ...(out.sponsor ? ["signs of visa sponsorship"] : []),
+    ...(out.stretch ? ["good matches that ask for a few more years"] : []),
     ...(out.minFit ? [`fit of ${out.minFit} or more`] : []),
     ...out.phrases.map((p) => `posting says “${p}”`),
     ...out.not.map((n) => `title without “${n}”`),
@@ -145,6 +148,7 @@ export function plainMatcher(q: PlainSearch, now = Date.now()): (job: Searchable
     if (q.maxAgeDays !== undefined && ageDays(job, now) > q.maxAgeDays) return false;
     if (q.minPay !== undefined && (annualTop(job.salary) ?? 0) < q.minPay) return false;
     if (q.payStated && job.salary?.min == null && job.salary?.max == null) return false;
+    if (q.stretch && job.score?.stretch === undefined) return false;
     if (q.sponsor && !hasSponsorEvidence(job)) return false;
     if (companies.length) {
       const name = normalizeText(job.company);

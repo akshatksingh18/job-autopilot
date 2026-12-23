@@ -93,6 +93,8 @@ const MAX_FETCH_MS = 20 * 60_000;
 const SECOND_TURN = 2;
 
 export const REFRESH_STATE = "refresh_state";
+/** Holds when a check of every source began, until it ends. */
+export const REFRESH_RUNNING = "refresh_running";
 
 /** The tag kept for a board, while its stored list is recent and was read the way it would be now. */
 function keptTag(store: Store, key: string, reading: string): string | undefined {
@@ -137,6 +139,8 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
   // Whatever has gone longest without an answer first, so a refresh cut short never misses the same ones twice.
   const answered = new Map(tasks.map((t) => [t.key, store.lastRun(t.key, true)?.startedAt ?? ""]));
   tasks.sort((a, b) => (answered.get(a.key)! < answered.get(b.key)! ? -1 : answered.get(a.key)! > answered.get(b.key)! ? 1 : 0));
+  const whole = !opts.only?.length && tasks.length > 0;
+  if (whole) store.setMeta(REFRESH_RUNNING, JSON.stringify({ at: new Date().toISOString(), pid: process.pid }));
   const until = Date.now() + (opts.maxMs ?? MAX_FETCH_MS);
 
   const runs = new Map<string, number>();
@@ -169,14 +173,16 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
   }
   const failed = results.filter((r) => !r.ok).length;
   const network = results.filter((r) => r.network).length;
-  if (!opts.only?.length && results.length) {
+  if (whole) {
     store.setMeta(REFRESH_STATE, JSON.stringify(nextState(readState(store.meta(REFRESH_STATE)), { at: new Date().toISOString(), sources: results.length, failed, network })));
   }
   outcomes.push(...results);
   // Triage since the last refresh can change which copy is the one to show.
   store.linkDuplicates();
+  // Jobs without a score include those of a check that was cut short, which nobody was told about.
+  const added = new Set([...store.unscoredIds(), ...results.flatMap((r) => r.stats?.addedIds ?? [])]);
   const rescored = store.rescoreAll(profile, { employerAliases: config.employerAliases, resume: opts.resume });
-  const added = new Set(results.flatMap((r) => r.stats?.addedIds ?? []));
+  if (whole) store.setMeta(REFRESH_RUNNING, "");
   const newMatches = added.size
     ? onePerRole(withoutMuted(store.listJobs({ stages: ["new"] }), config).filter((j) => added.has(j.id) && !j.score?.blocked && (j.score?.total ?? 0) >= config.alertScore))
     : [];

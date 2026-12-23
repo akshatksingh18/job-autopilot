@@ -3,7 +3,7 @@
 export const ATS_KINDS = ["greenhouse", "lever", "ashby", "smartrecruiters", "recruitee", "workable", "personio"] as const;
 export type AtsKind = (typeof ATS_KINDS)[number];
 
-export const FEED_KINDS = ["remotive", "arbeitnow", "hn", "weworkremotely", "moaijobs", "himalayas", "jobfound"] as const;
+export const FEED_KINDS = ["remotive", "arbeitnow", "hn", "weworkremotely", "moaijobs", "himalayas", "jobfound", "jobicy"] as const;
 export type FeedKind = (typeof FEED_KINDS)[number];
 /** Names shown to the user; feed terms ask for the source to be named next to its jobs. */
 export const FEED_NAMES: Record<FeedKind, string> = {
@@ -14,6 +14,7 @@ export const FEED_NAMES: Record<FeedKind, string> = {
   moaijobs: "MoAIJobs",
   himalayas: "Himalayas",
   jobfound: "Jobfound",
+  jobicy: "Jobicy",
 };
 
 /** "import" marks an application brought in from a CSV; it is not an open posting. */
@@ -218,6 +219,8 @@ export interface ScoreResult {
   blocked: boolean;
   /** Why the job is a hard mismatch, whether or not the cap lowered the total. */
   mismatch?: string | undefined;
+  /** The total without the years cap, when asking for a few more years is all that holds a good match back. */
+  stretch?: number | undefined;
   /** Latest H-1B year matched to the company, when employer data is loaded and a match exists. */
   sponsor?: SponsorSnapshot | undefined;
   /** The employer's certified LCA wages for similar titles, when LCA data is loaded and matches. */

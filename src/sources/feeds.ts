@@ -21,15 +21,26 @@ const iso = (v: unknown): string | undefined => {
 
 export interface FeedConfig {
   enabled: boolean;
-  /** Remotive category slug, e.g. "software-dev" or "data". */
+  /** Remotive category slug, e.g. "software-dev" or "data"; Jobicy industries, separated by commas. */
   category?: string | undefined;
-  /** Search words; Himalayas takes several, separated by commas (one request each, five at most). */
+  /** Search words; Himalayas takes several, separated by commas (one request each, five at most), and so does Jobicy (one request for all). */
   search?: string | undefined;
-  /** Himalayas levels, e.g. "Entry-level,Mid-level". */
+  /** Himalayas levels, e.g. "Entry-level,Mid-level"; Jobicy ones, e.g. "entry-level,midweight". */
   seniority?: string | undefined;
-  /** Arbeitnow pages to read (100 jobs each). */
+  /** Arbeitnow or Jobicy pages to read (100 jobs each). */
   pages?: number | undefined;
+  /** Jobicy places, e.g. "usa,canada". */
+  geo?: string | undefined;
 }
+
+/** What a feed starts with when it is switched on in the app and has no settings yet. */
+export function feedDefaults(kind: FeedKind, countries: readonly string[]): Omit<FeedConfig, "enabled"> {
+  if (kind === "remotive") return { category: "software-dev" };
+  if (kind === "jobicy") return { category: JOBICY_INDUSTRIES, ...(countries.length === 1 && countries[0] === "US" ? { geo: "usa" } : {}) };
+  return {};
+}
+
+const JOBICY_INDUSTRIES = "engineering,data-science";
 
 /** Minimum hours between calls, from each provider's published terms or how long it caches its feed. */
 export const FEED_MIN_INTERVAL_HOURS: Record<FeedKind, number> = {
@@ -40,10 +51,11 @@ export const FEED_MIN_INTERVAL_HOURS: Record<FeedKind, number> = {
   moaijobs: 12,
   himalayas: 4,
   jobfound: 1,
+  jobicy: 3,
 };
 
 /** Feeds that carry every profession, so refresh keeps only titles near the profile's targets. */
-export const GENERAL_FEEDS: ReadonlySet<FeedKind> = new Set<FeedKind>(["weworkremotely", "moaijobs", "himalayas", "jobfound"]);
+export const GENERAL_FEEDS: ReadonlySet<FeedKind> = new Set<FeedKind>(["weworkremotely", "moaijobs", "himalayas", "jobfound", "jobicy"]);
 
 /** Piecework that trains AI models, often listed as "Software Engineer (AI Training)", and firms that offer little else; not an engineering job. */
 export const isGig = (title: string, company = ""): boolean =>
@@ -336,6 +348,57 @@ async function fetchHimalayas(cfg: FeedConfig, opts: HttpOptions): Promise<Listi
   return { listingKey: "himalayas", complete: false, expireDays: 30, jobs: [...byId.values()] };
 }
 
+// ---------- Jobicy ----------
+
+/** Its API lists the last seven days, newest first, a page at a time. */
+const JOBICY_PAGES = 4;
+
+export function parseJobicy(json: unknown): RawJob[] {
+  return arr(obj(json).jobs).flatMap((j0) => {
+    const j = obj(j0);
+    const url = str(j.url);
+    const company = decodeEntities(str(j.companyName)).trim();
+    if (!url || !company || Date.parse(str(j.expiryDate)) < Date.now()) return [];
+    const places = str(j.jobGeo).split(",").map((p) => p.trim()).filter((p) => p && !/^any(?:where)?$/i.test(p));
+    const amount = (v: unknown) => Number(str(v)) || undefined;
+    const min = amount(j.salaryMin);
+    const max = amount(j.salaryMax);
+    const interval = ({ yearly: "year", monthly: "month", hourly: "hour" } as const)[str(j.salaryPeriod)];
+    return [{
+      source: "jobicy",
+      externalId: str(j.id) || url,
+      company,
+      title: decodeEntities(str(j.jobTitle)).trim(),
+      url,
+      locationText: `Remote (${places.join("; ") || "Anywhere in the world"})`,
+      workplace: "remote",
+      employmentType: arr(j.jobType).map(str).join(", ") || undefined,
+      descriptionText: htmlToText(str(j.jobDescription)),
+      postedAt: iso(j.pubDate),
+      salary: (min || max) && interval && str(j.salaryCurrency) ? { min, max, currency: str(j.salaryCurrency), interval, origin: "structured" } : undefined,
+    } satisfies RawJob];
+  });
+}
+
+async function fetchJobicy(cfg: FeedConfig, opts: HttpOptions): Promise<ListingResult> {
+  const jobs: RawJob[] = [];
+  const pages = Math.max(1, Math.min(cfg.pages ?? JOBICY_PAGES, JOBICY_PAGES));
+  let cursor = "";
+  for (let p = 1; p <= pages; p++) {
+    const q = new URLSearchParams({ count: "100", industry: cfg.category ?? JOBICY_INDUSTRIES });
+    if (cfg.geo) q.set("geo", cfg.geo);
+    if (cfg.search) q.set("tag", cfg.search);
+    if (cfg.seniority) q.set("level", cfg.seniority);
+    if (cursor) q.set("cursor", cursor);
+    const json = obj(await fetchJson(`https://jobicy.com/api/jobs?${q}`, opts));
+    if (!Array.isArray(json.jobs)) throw new Error("Jobicy sent no list of jobs");
+    jobs.push(...parseJobicy(json));
+    cursor = json.hasMore === true ? str(json.nextCursor) : "";
+    if (!cursor) break;
+  }
+  return { listingKey: "jobicy", complete: false, expireDays: 30, jobs };
+}
+
 export async function fetchFeed(kind: FeedKind, cfg: FeedConfig, opts: HttpOptions = {}): Promise<ListingResult> {
   switch (kind) {
     case "remotive":
@@ -352,5 +415,7 @@ export async function fetchFeed(kind: FeedKind, cfg: FeedConfig, opts: HttpOptio
       return { listingKey: kind, complete: false, expireDays: 30, jobs: parseJobfound(await fetchText("https://jobfound.org/feeds/jobs", opts)) };
     case "himalayas":
       return fetchHimalayas(cfg, opts);
+    case "jobicy":
+      return fetchJobicy(cfg, opts);
   }
 }

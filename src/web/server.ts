@@ -33,7 +33,7 @@ import { muteChecker, mutedKeys, setMuted, withoutMuted } from "../core/muted.ts
 import { skillGaps } from "../core/skillgaps.ts";
 import { boardProblem, type BoardProblem } from "../core/boardhealth.ts";
 import type { Store } from "../db/store.ts";
-import { REFRESH_STATE, refresh, type RefreshSummary } from "../refresh.ts";
+import { REFRESH_RUNNING, REFRESH_STATE, refresh, type RefreshSummary } from "../refresh.ts";
 import { discoverBoards, listingKey, validToken, type DiscoveredBoard } from "../sources/ats.ts";
 import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "../core/history.ts";
@@ -90,7 +90,9 @@ import { setupSteps } from "../core/setup.ts";
 import type { IePermitsFound } from "../sources/iepermits.ts";
 import type { UkSponsorFound } from "../sources/uksponsors.ts";
 import { countryCounts, visaRoute } from "../core/countries.ts";
-import { missedNote, readState } from "../core/refreshstate.ts";
+import { likelyFit } from "../core/fitwords.ts";
+import { FEED_MIN_INTERVAL_HOURS, feedDefaults } from "../sources/feeds.ts";
+import { cutShortNote, missedNote, readRunning, readState } from "../core/refreshstate.ts";
 import { countriesOf, COUNTRY_NAMES } from "../core/places.ts";
 import { isPassReason, passNote, passReasonOf, passTallies } from "../core/passreasons.ts";
 import { canFollowUp, followUpDraft } from "../core/cadence.ts";
@@ -117,7 +119,18 @@ const QUICK: { key: PlainKey; label: string; words: string }[] = [
   { key: "hybrid", label: "Hybrid", words: "hybrid" },
   { key: "payStated", label: "Pay stated", words: "pay stated" },
   { key: "sponsor", label: "Signs of sponsorship", words: "sponsors visas" },
+  { key: "stretch", label: "Worth a stretch", words: "worth a stretch" },
 ];
+
+/** Whether a process with this number runs on this computer. */
+function processRuns(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
 
 export interface AppState {
   store: Store;
@@ -313,6 +326,10 @@ export function createApp(state: AppState): App {
     if (!seenAt) state.store.setMeta("inbox_seen_at", (seenAt = new Date().toISOString()));
     return seenAt;
   };
+  /** Without titles or skills to score against, every job counts as a likely fit. */
+  const fitsUser = (j: JobRecord) => likelyFit(j) || !(state.profile.targetTitles.length || state.profile.skills.length);
+  /** What a check that failed in large part, or never ended, left out. */
+  const checkNote = () => (refreshing ? undefined : cutShortNote(readRunning(state.store.meta(REFRESH_RUNNING)), processRuns)) ?? missedNote(readState(state.store.meta(REFRESH_STATE)));
   const isUnseen = (seenAt: string) => (j: JobRecord) => j.firstSeen > seenAt && !j.stage && !j.score?.blocked;
 
   /** The numbers beside the menu, recounted after any change and at least once a minute. */
@@ -343,7 +360,7 @@ export function createApp(state: AppState): App {
         at: Date.now(),
         counts: {
           today: queue.length,
-          jobs: withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config).filter(isUnseen(seenSince())).length,
+          jobs: onePerRole(withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config).filter(isUnseen(seenSince())).filter(fitsUser)).length,
           applications: needYou(applicationRows(histories), !!currentDecision(histories)).length,
         },
       };
@@ -660,15 +677,21 @@ export function createApp(state: AppState): App {
         const seenAt = seenSince();
         const inView = (v: JobsView) => (j: JobRecord) =>
           v === "dismissed" ? j.stage === "dismissed" : v === "all" ? j.stage !== "dismissed" : !j.stage && (v === "new" || (v === "know" ? knows(j.company) > 0 : j.visa.status === "sponsors"));
+        // A tab the user made has its own rules, and asking for a stretch is asking past the fit.
+        const likelyOnly = view === "new" && !activeSearch;
         const open = state.store.listJobs({});
         const passed = state.store.listJobs({ includeInactive: true, stages: ["dismissed"] });
         const pool = view === "dismissed" ? passed : open;
         const asks = readPlain(text);
         const fits = text.trim() ? plainMatcher(asks) : undefined;
-        const matching = pool.filter((j) => inView(view)(j) && (!fits || fits(j)) && matches(j, spec));
+        const found = pool.filter((j) => inView(view)(j) && (!fits || fits(j)) && matches(j, spec));
+        const shows = (j: JobRecord) => !likelyOnly || !!asks.stretch || fitsUser(j);
+        const inCountry = (j: JobRecord) => !country || countriesOf(j.locationText).includes(country);
+        const matching = found.filter(shows);
         // Jobs the user passed on stay reachable even after their company was hidden.
         const listed = view === "dismissed" ? matching : withoutMuted(matching, state.config);
-        const jobs = country ? listed.filter((j) => countriesOf(j.locationText).includes(country)) : listed;
+        const inPlace = listed.filter(inCountry);
+        const jobs = asks.stretch && sort === "fit" ? inPlace.sort((a, b) => (b.score?.stretch ?? 0) - (a.score?.stretch ?? 0)) : inPlace;
         const all = withoutMuted(open, state.config);
         // A role posted in several places takes one line; a job you already track keeps its own.
         const roles = sameRoles(all.filter((j) => !j.stage));
@@ -677,7 +700,9 @@ export function createApp(state: AppState): App {
           const r = passReasonOf(state.store.stageEvents(j.id).at(-1)?.note);
           return r ? [[j.id, r] as const] : [];
         }));
-        const size = (v: JobsView) => onePerRole(all.filter(inView(v)), roles).length;
+        const size = (v: JobsView) => onePerRole(all.filter((j) => inView(v)(j) && (v !== "new" || fitsUser(j))), roles).length;
+        const weaker = likelyOnly ? onePerRole(withoutMuted(found.filter((j) => !shows(j) && inCountry(j)), state.config), roles).length : 0;
+        const unseen = onePerRole(all.filter(isUnseen(seenAt)), roles);
         send(
           res,
           200,
@@ -700,11 +725,13 @@ export function createApp(state: AppState): App {
               const on = asks.taken.some((t) => t.key === c.key);
               return { ...c, on, text: on ? withoutFilter(text, c.key) : [text.trim(), c.words].filter(Boolean).join(", ") };
             }),
-            duplicates: state.store.counts().duplicates,
+            duplicates: state.store.duplicateCount(),
+            weaker,
             lastRefresh: state.store.lastRun("")?.startedAt,
-            missed: missedNote(readState(state.store.meta(REFRESH_STATE))),
+            missed: checkNote(),
             seenAt,
-            newSinceSeen: all.filter(isUnseen(seenAt)).length,
+            newSinceSeen: unseen.filter(fitsUser).length,
+            unseen: unseen.length,
             knows,
             ukSponsor,
             iePermits,
@@ -1692,13 +1719,13 @@ export function createApp(state: AppState): App {
           const problem = boardProblem(key, board.company ?? board.token, state.store.runStreak(key));
           return { board, key, open: open.get(key) ?? 0, last: state.store.lastRun(key), problem };
         });
-        const feedRuns = FEED_KINDS.map((kind) => ({ kind, enabled: !!state.config.feeds[kind]?.enabled, last: state.store.lastRun(kind) }));
+        const feedRuns = FEED_KINDS.map((kind) => ({ kind, name: FEED_NAMES[kind], hours: FEED_MIN_INTERVAL_HOURS[kind], enabled: !!state.config.feeds[kind]?.enabled, last: state.store.lastRun(kind) }));
         const q = (url.searchParams.get("discover") ?? "").trim().slice(0, 80);
         let discovered: { query: string; results: DiscoveredBoard[] } | undefined;
         if (q) discovered = { query: q, results: await discoverBoards(q, { userAgent: state.config.fetch.userAgent }) };
         const h1b = { years: state.store.h1bYears(), files: listH1bFiles(), busy: h1bBusy };
         const lca = { years: state.store.lcaSummary(), files: listLcaFiles() };
-        send(res, 200, sourcesPage(page("sources"), { missed: missedNote(readState(state.store.meta(REFRESH_STATE))), config: state.config, boardRuns, feedRuns, discovered, h1b, lca, uk: state.store.ukSponsorsLoaded(), ie: state.store.iePermitsLoaded() }));
+        send(res, 200, sourcesPage(page("sources"), { missed: checkNote(), config: state.config, boardRuns, feedRuns, discovered, h1b, lca, uk: state.store.ukSponsorsLoaded(), ie: state.store.iePermitsLoaded() }));
       },
     },
     {
@@ -1727,6 +1754,19 @@ export function createApp(state: AppState): App {
         state.config.boards = state.config.boards.filter((b) => listingKey(b) !== key);
         persistConfig();
         redirect(res, "/sources");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/feeds\/switch$/,
+      fn: ({ res, form }) => {
+        const kind = FEED_KINDS.find((k) => k === form.get("kind"));
+        if (!kind) return send(res, 400, errorPage(page("sources"), 400, "No such feed."));
+        const enabled = form.get("on") === "1";
+        state.config = { ...state.config, feeds: { ...state.config.feeds, [kind]: { ...(state.config.feeds[kind] ?? feedDefaults(kind, state.profile.countries)), enabled } } };
+        persistConfig();
+        flash = enabled ? `${FEED_NAMES[kind]} is on. Press Refresh now to fetch it.` : `${FEED_NAMES[kind]} is off. The jobs it brought in stay.`;
+        redirect(res, "/sources#feeds");
       },
     },
     {

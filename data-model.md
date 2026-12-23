@@ -26,8 +26,8 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
   and the Job sources page. Board health is computed on each view; nothing extra is stored.
 - `meta`: key/value settings such as `enrich_version`, `inbox_seen_at` and `today_aside` (Today entries
   set aside, by key only; a person's key is a hash), `etag:<listing key>` (a board's version tag, when
-  it was last read in full and by which reader version) and `refresh_state` (how many listings the
-  last full refresh missed).
+  it was last read in full and by which reader version) `refresh_state` (how many listings the
+  last full refresh missed) and `refresh_running` (when a full refresh began and its process number; empty once it ends).
 - `ai_outputs`: the latest draft per (job, kind) with its model, time and input hash.
 - `answers`: the answer bank.
 - `form_questions`: questions application forms asked that no saved answer matched: normalised

@@ -25,6 +25,7 @@ Every outside source and program the app calls, and the terms kept. Why each was
 | MoAIJobs | `www.moaijobs.com/ai-jobs.rss` | RSS feed offered without a key, covering the last 30 days; site scraping is not allowed, so only the feed is read. Cached for a day by the provider; 12-hour minimum here. |
 | Himalayas | `himalayas.app/jobs/api/search?q=…` | Public API: name Himalayas with a link, keep its `applicationLink`, never pass jobs on to other boards. Cached for up to 4 hours; 4-hour minimum here, one request per search word, five at most. Only the configured search words are sent. |
 | Jobfound | `jobfound.org/feeds/jobs` | Public Atom feed (named in its robots.txt), no scraping beyond reasonable use; only the feed is read, with its links kept. Hourly minimum here. |
+| Jobicy | `jobicy.com/api/jobs?count=100&industry=…&geo=…&cursor=…` | Public API without a key ([docs](https://github.com/Jobicy/remote-jobs-api)): name Jobicy with a direct link and keep its job link; ask at most once an hour. Covers the last seven days; 3-hour minimum here, up to four pages one after another. Only the configured industries, place, tags and levels are sent. |
 
 Every request carries the `job-autopilot/0.1` user agent, a timeout and bounded retries, and is
 sent with bounded concurrency (6 by default). A download that stops partway is tried again; one that

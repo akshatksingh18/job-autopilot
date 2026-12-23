@@ -120,6 +120,7 @@ export function normalizeConfig(input: unknown): Config {
         search: typeof v.search === "string" ? v.search : undefined,
         seniority: typeof v.seniority === "string" ? v.seniority : undefined,
         pages: typeof v.pages === "number" ? v.pages : undefined,
+        geo: typeof v.geo === "string" ? v.geo : undefined,
       };
     }
   }

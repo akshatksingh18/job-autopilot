@@ -325,9 +325,21 @@ function languageShortfall(job: Scorable, profile: Profile): string | undefined 
   return missing.length ? `Requires ${missing.map(languageLabel).join(" and ")}` : undefined;
 }
 
-/** Mismatches that no amount of keyword overlap should outweigh. */
-function hardCap(job: Scorable, profile: Profile, read?: RequirementRead, degree?: string, noWage?: string, residency?: string, eligibility: string[] = [], closedTo?: { limit: number; reason: string }): { limit: number; reason: string } | undefined {
-  const caps: { limit: number; reason: string }[] = closedTo ? [closedTo] : [];
+interface Cap {
+  limit: number;
+  reason: string;
+  /** Years asked beyond the user's own, when that is what the cap is for. */
+  yearsShort?: number;
+}
+
+/** Up to this many years more than the user has, a good match is still worth a look. */
+const STRETCH_YEARS = 4;
+/** What the rest of the match must reach for that. */
+const STRETCH_MIN = 60;
+
+/** Mismatches that no amount of keyword overlap should outweigh, the strictest first. */
+function hardCaps(job: Scorable, profile: Profile, read?: RequirementRead, degree?: string, noWage?: string, residency?: string, eligibility: string[] = [], closedTo?: Cap): Cap[] {
+  const caps: Cap[] = closedTo ? [closedTo] : [];
   // Someone who names a minimum salary is looking for a job that pays one.
   if (noWage && profile.minSalary) caps.push({ limit: 40, reason: noWage });
   if (degree) caps.push({ limit: 45, reason: degree });
@@ -347,14 +359,14 @@ function hardCap(job: Scorable, profile: Profile, read?: RequirementRead, degree
   // One step below entry level by rank, but a temporary job for students.
   if (job.seniority === "intern" && profile.seniority.length && !profile.seniority.includes("intern")) caps.push({ limit: 45, reason: "An internship, not one of your levels" });
   if (job.minYears !== null && profile.yearsExperience !== undefined && job.minYears - profile.yearsExperience >= 3) {
-    caps.push({ limit: 45, reason: `Asks ${job.minYears}+ years, well above yours` });
+    caps.push({ limit: 45, reason: `Asks ${job.minYears}+ years, well above yours`, yearsShort: job.minYears - profile.yearsExperience });
   }
   const wantsCountry = profile.countries.length === 0 || profile.countries.includes(job.country);
   if (job.country === "other" && !wantsCountry && !(job.remote && profile.countries.includes("other"))) {
     caps.push({ limit: 40, reason: "Outside your countries" });
   }
   if (profile.remote === "only" && !job.remote) caps.push({ limit: 50, reason: "Not remote" });
-  return caps.sort((a, b) => a.limit - b.limit)[0];
+  return caps.sort((a, b) => a.limit - b.limit);
 }
 
 /**
@@ -391,13 +403,15 @@ export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), spon
   const opening = openingStatus(job);
   const closedTo = opening && opening.kind !== "evergreen" ? { limit: opening.kind === "closed" ? 40 : 50, reason: OPENING_NAMES[opening.kind] } : undefined;
   if (closedTo) flags.push(closedTo.reason);
-  const cap = hardCap(job, profile, read, degree, unwaged[0], residency, eligibility, closedTo);
+  const caps = hardCaps(job, profile, read, degree, unwaged[0], residency, eligibility, closedTo);
+  const cap = caps[0];
+  const stretch = caps.length === 1 && cap!.yearsShort !== undefined && cap!.yearsShort <= STRETCH_YEARS && !visa.blocked && sum >= STRETCH_MIN ? Math.min(100, sum) : undefined;
   if (cap && sum > cap.limit) {
     if (!flags.includes(cap.reason)) flags.push(cap.reason);
     parts.push({ key: "cap", label: "Hard mismatch", points: cap.limit - sum, max: 0, detail: `${cap.reason}: total capped at ${cap.limit}` });
   }
   const total = cap ? Math.min(sum, cap.limit) : sum;
-  return { total: Math.max(0, Math.min(100, total)), parts, flags, blocked: visa.blocked, mismatch: cap?.reason, sponsor: sponsorSnapshot(sponsor), pay };
+  return { total: Math.max(0, Math.min(100, total)), parts, flags, blocked: visa.blocked, mismatch: cap?.reason, stretch, sponsor: sponsorSnapshot(sponsor), pay };
 }
 
 /** The posting says it sponsors, or the employer had H-1B approvals for new hires recently. */

@@ -6,8 +6,18 @@ import { VISA_LABELS } from "./visa.ts";
 export function fitWord(score: ScoreResult | null): string {
   if (!score) return "Not scored yet";
   if (score.blocked) return "Something rules this out";
-  return `${score.total >= 85 ? "Strong" : score.total >= 70 ? "Good" : score.total >= 50 ? "Possible" : "Weak"} fit`;
+  return `${score.total >= 85 ? "Strong" : score.total >= 70 ? "Good" : score.total >= LIKELY_FIT ? "Possible" : "Weak"} fit`;
 }
+
+/** Where a fit stops being weak. */
+export const LIKELY_FIT = 50;
+
+/** Worth showing first: nothing rules it out and the fit is not weak. A job without a score yet is not held back. */
+export const likelyFit = (job: Pick<JobRecord, "score">): boolean => !job.score || (!job.score.blocked && job.score.total >= LIKELY_FIT);
+
+/** Said about a good match that only asks for a few more years. */
+export const stretchNote = (score: ScoreResult | null): string | undefined =>
+  score?.stretch === undefined ? undefined : `Worth a stretch: it would score ${score.stretch} without the years it asks for`;
 
 /** The score's flag that helps rather than warns; the badge beside the job shows it. */
 const E_VERIFY_FLAG = "Mentions E-Verify";

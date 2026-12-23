@@ -42,8 +42,9 @@ signing in to job sites for the user, and solving captchas.
 - **Feeds:** Remotive (remote jobs; fetched at most every 6 hours per its terms, with a link back
   to Remotive), Arbeitnow (first pages only), and the current Hacker News "Who is hiring?" thread
   through the Algolia HN API. The pipe-separated headers of HN comments are parsed into company,
-  role and location. Four more are off until enabled: We Work Remotely, MoAIJobs, Himalayas (with
-  its own search words and levels) and Jobfound. They carry every profession, so only titles that
+  role and location. Five more are off until switched on under Job sources: We Work Remotely,
+  MoAIJobs, Himalayas (with its own search words and levels), Jobfound and Jobicy (remote jobs of the
+  last seven days, by industry and place). They carry every profession, so only titles that
   share a word with a target title are kept, and AI-training piecework is dropped.
 
 ## Understanding each job
@@ -92,7 +93,8 @@ signing in to job sites for the user, and solving captchas.
   half its weight, since a posting names only a handful of tools. Hard mismatches cap the total
   and show as a "Hard mismatch" line: two or more levels off target, an internship when that is not a target level, a years ask three or more
   above the profile's, a required degree above the profile's, a graduation window or language the profile misses, a remote job limited to places you do not
-  live, no wage (above), closed applications or a talent pool, onsite outside the chosen countries, or not remote when remote-only. Jobs that
+  live, no wage (above), closed applications or a talent pool, onsite outside the chosen countries, or not remote when remote-only. When a years ask of up to four more is the only cap and the rest reaches 60, the
+  score also keeps what the total would be without it ("Worth a stretch"). Jobs that
   need sponsorship the posting rules out are marked blocked and hidden by default. Once Claude
   has read a job's requirements, the skills part counts the posting's own must-have skills (75%)
   and nice-to-have skills (25%) that the profile or master resume covers, and names the missing

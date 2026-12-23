@@ -26,7 +26,7 @@ node src/cli.ts init
   `needsSponsorship` / `prefersEVerify`. **You** in Settings edits the same file.
 - `config.json`: list the company boards to watch (`ats` is `greenhouse`, `lever`, `ashby`,
   `smartrecruiters`, `recruitee`, `workable` or `personio`, and `token` is the board name from the company's
-  careers URL), turn feeds on or off, seed saved searches, and set `server.port` (default 4517),
+  careers URL), set what each feed asks for (Job sources switches them on and off), seed saved searches, and set `server.port` (default 4517),
   `server.refreshHours` (0 = manual), `alertScore` (default 70), `followUpDays` (default 7; 0
   turns automatic follow-up dates off), `staleDays` (default 21), `weeklyGoal` (default 10 applications from Monday; 0 hides it) and `employerAliases` (job
   company name → USCIS employer name; the job page edits it) and `mutedCompanies` (hidden

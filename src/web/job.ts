@@ -4,7 +4,7 @@
 import { applicationAsks, coverTips } from "../core/asks.ts";
 import { countriesOf } from "../core/places.ts";
 import { excerpt } from "../core/excerpt.ts";
-import { fitWord } from "../core/fitwords.ts";
+import { fitWord, stretchNote } from "../core/fitwords.ts";
 import type { OtherJobs } from "../core/similar.ts";
 import type { StillOpen } from "../core/stillopen.ts";
 import { wasSent } from "../core/preapply.ts";
@@ -94,6 +94,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
 <div class="part" id="overview"><div class="cols side"><div>
   <section class="panel">
     <div class="read-head"><h2 class="g">Why it ${sc && sc.total >= 60 ? "fits" : "scored this way"}: ${sc?.total ?? "–"}/100 <span class="muted small">${fitWord(sc)}</span></h2>${fitRing(sc, 54)}</div>
+    ${stretchNote(sc) ? html`<p class="s">${stretchNote(sc)}.</p>` : ""}
     ${placesLine(d.others.places)}
     ${sc ? html`${reasonList(j, d.needsSponsorship, d.contacts.length, 8)}${breakdown(j)}` : html`<p class="muted">${j.source === "import" ? "Imported from your own tracker. There is no posting text to score." : "Not scored yet."}</p>`}
   </section>

@@ -1,0 +1,174 @@
+// What Jobs puts first: likely fits, good matches that ask for more years, feeds switched on in the
+// app, and checks of the sources that never reached their end.
+
+import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
+import { after, before, test } from "node:test";
+import { normalizeConfig } from "../src/config.ts";
+import { likelyFit, stretchNote } from "../src/core/fitwords.ts";
+import { plainMatcher, readPlain, withoutFilter } from "../src/core/plainsearch.ts";
+import { cutShortNote, readRunning } from "../src/core/refreshstate.ts";
+import { scoreJob } from "../src/core/score.ts";
+import { Store } from "../src/db/store.ts";
+import { REFRESH_RUNNING, refresh } from "../src/refresh.ts";
+import { feedDefaults, fetchFeed, parseJobicy } from "../src/sources/feeds.ts";
+import { setFetcher } from "../src/sources/http.ts";
+import { createApp, type App } from "../src/web/server.ts";
+import { NOW, PROFILE, raw, record } from "./helpers.ts";
+
+const GOOD = "Python, PyTorch and Kubernetes. We sponsor H-1B visas. $150,000 - $200,000 per year.";
+const asks = (years: number, over: Parameters<typeof record>[0] = {}) => record({ title: "Machine Learning Engineer", descriptionText: `${GOOD} ${years}+ years of experience.`, ...over });
+
+test("a good match held back only by a few more years says what it would score", () => {
+  const score = (years: number, over = {}) => scoreJob(asks(years, over), PROFILE, NOW);
+  const near = score(6);
+  assert.equal(near.total, 45);
+  assert.equal(near.stretch, near.parts.filter((p) => p.key !== "cap").reduce((n, p) => n + p.points, 0));
+  assert.match(stretchNote(near)!, /^Worth a stretch: it would score \d\d without the years it asks for$/);
+  assert.equal(score(3).stretch, undefined, "no cap, so nothing is held back");
+  assert.equal(score(7).stretch, undefined, "too many years");
+  assert.equal(score(6, { locationText: "London, UK" }).stretch, undefined, "the place rules it out too");
+  assert.equal(score(6, { descriptionText: "Sales. 6+ years of experience.", title: "Account Manager" }).stretch, undefined, "a weak match");
+  assert.equal(score(6, { descriptionText: `${GOOD.replace("We sponsor", "We do not sponsor")} 6+ years of experience.` }).stretch, undefined, "ruled out by the visa");
+  assert.equal(stretchNote(null), undefined);
+});
+
+test("likely fits are the ones that are neither weak nor ruled out", () => {
+  const with_ = (total: number, blocked = false) => ({ score: { total, blocked, parts: [], flags: [] } });
+  assert.deepEqual([likelyFit(with_(50)), likelyFit(with_(49)), likelyFit(with_(80, true)), likelyFit({ score: null })], [true, false, false, true]);
+});
+
+test("the filter box reads a stretch, and leaves the word alone elsewhere", () => {
+  const q = readPlain("worth a stretch, remote");
+  assert.deepEqual([q.stretch, q.remote, q.words], [true, true, []]);
+  assert.match(q.read.join("; "), /ask for a few more years/);
+  assert.equal(withoutFilter("remote, worth a stretch", "stretch"), "remote");
+  assert.equal(readPlain("Stretch Robotics").stretch, undefined);
+  const near = asks(6);
+  near.score = scoreJob(near, PROFILE, NOW);
+  const plain = record();
+  plain.score = scoreJob(plain, PROFILE, NOW);
+  assert.deepEqual([near, plain].map(plainMatcher(q.remote ? readPlain("worth a stretch") : q)), [true, false]);
+});
+
+const listed = (over: Record<string, unknown> = {}) => ({
+  id: "7", url: "https://jobicy.com/jobs/7-ml", jobTitle: "ML &#8211; Engineer", companyName: "Globex &amp; Co", jobType: ["Full-Time"], jobGeo: "Canada,  USA", jobDescription: "<p>Python</p>",
+  pubDate: "2026-06-09T12:06:49+00:00", expiryDate: "2999-01-22T23:59:59+00:00", salaryMin: "120000", salaryMax: "150000", salaryCurrency: "USD", salaryPeriod: "yearly", ...over,
+});
+
+test("Jobicy: fields, places and pay, page after page until the last", async () => {
+  const [j, anywhere] = parseJobicy({ jobs: [listed(), listed({ id: "8", jobGeo: "Anywhere", salaryPeriod: "", salaryMin: null }), listed({ id: "9", expiryDate: "2020-01-01T00:00:00+00:00" }), listed({ url: "" })] });
+  assert.deepEqual([j!.title, j!.company, j!.locationText, j!.url, j!.postedAt, j!.employmentType], ["ML – Engineer", "Globex & Co", "Remote (Canada; USA)", "https://jobicy.com/jobs/7-ml", "2026-06-09T12:06:49.000Z", "Full-Time"]);
+  assert.deepEqual(j!.salary, { min: 120000, max: 150000, currency: "USD", interval: "year", origin: "structured" });
+  assert.deepEqual([anywhere!.locationText, anywhere!.salary], ["Remote (Anywhere in the world)", undefined]);
+
+  const urls: URL[] = [];
+  setFetcher(async (url) => {
+    urls.push(new URL(url));
+    return Response.json({ jobs: [listed({ id: String(urls.length) })], hasMore: urls.length < 2, nextCursor: "n2" });
+  });
+  const r = await fetchFeed("jobicy", { enabled: true, ...feedDefaults("jobicy", ["US"]) });
+  assert.deepEqual([r.jobs.length, r.complete, r.expireDays, urls.length], [2, false, 30, 2]);
+  assert.deepEqual(urls.map((u) => [u.searchParams.get("geo"), u.searchParams.get("industry"), u.searchParams.get("cursor")]), [["usa", "engineering,data-science", null], ["usa", "engineering,data-science", "n2"]]);
+  setFetcher(async () => Response.json({ success: false }));
+  await assert.rejects(fetchFeed("jobicy", { enabled: true }), /no list of jobs/);
+  setFetcher(null);
+  assert.equal(feedDefaults("jobicy", ["US", "other"]).geo, undefined);
+  assert.equal(normalizeConfig({ feeds: { jobicy: { enabled: true, geo: "usa" } } }).feeds.jobicy!.geo, "usa");
+});
+
+test("a check that was cut short is said, and its jobs are scored and announced by the next one", async () => {
+  const at = Date.parse("2026-06-15T12:00:00Z");
+  const running = readRunning(JSON.stringify({ at: new Date(at).toISOString(), pid: 7 }));
+  assert.equal(cutShortNote(running, () => true, at + 60_000), undefined, "still going");
+  assert.match(cutShortNote(running, () => false, at + 60_000)!, /cut short/);
+  assert.match(cutShortNote(running, () => true, at + 2 * 3_600_000)!, /cut short/, "that number belongs to another process by now");
+  assert.deepEqual([readRunning(""), readRunning("{"), cutShortNote(undefined, () => false)], [undefined, undefined, undefined]);
+
+  const st = new Store(":memory:");
+  // What a check leaves behind when it stops between fetching and scoring.
+  st.upsertListing({ listingKey: "greenhouse:globex", complete: true, jobs: [raw({ externalId: "1", title: "Machine Learning Engineer", descriptionText: GOOD, postedAt: new Date().toISOString() })] });
+  st.setMeta(REFRESH_RUNNING, JSON.stringify({ at: new Date().toISOString(), pid: 7 }));
+  assert.equal(st.unscoredIds().length, 1);
+  let during: string | undefined;
+  setFetcher(async () => {
+    during = st.meta(REFRESH_RUNNING);
+    return Response.json({ jobs: [] });
+  });
+  const cfg = normalizeConfig({ boards: [{ ats: "greenhouse", token: "initech" }], alertScore: 60 });
+  const r = await refresh(st, cfg, PROFILE);
+  assert.equal(readRunning(during)!.pid, process.pid);
+  assert.equal(st.meta(REFRESH_RUNNING), "");
+  assert.deepEqual([r.newMatches.map((j) => j.title), st.unscoredIds()], [["Machine Learning Engineer"], []]);
+  assert.deepEqual((await refresh(st, cfg, PROFILE)).newMatches, [], "told once");
+  setFetcher(null);
+  st.close();
+});
+
+let base = "";
+let app: App;
+let store: Store;
+
+before(async () => {
+  store = new Store(":memory:");
+  const now = new Date().toISOString();
+  store.upsertListing({
+    listingKey: "greenhouse:globex",
+    complete: true,
+    jobs: [
+      raw({ externalId: "1", title: "Machine Learning Engineer", descriptionText: GOOD, postedAt: now }),
+      raw({ externalId: "2", title: "Machine Learning Engineer, Search", descriptionText: `${GOOD} 6+ years of experience.`, postedAt: now }),
+      raw({ externalId: "3", title: "Payroll Clerk", descriptionText: "Payroll.", postedAt: now }),
+    ],
+  });
+  store.rescoreAll(PROFILE);
+  store.setMeta("inbox_seen_at", "2020-01-01T00:00:00.000Z");
+  app = createApp({ store, config: normalizeConfig({}), profile: PROFILE, resume: "", persist: false });
+  await new Promise<void>((r) => app.server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+});
+
+after(() => {
+  setFetcher(null);
+  app.server.close();
+  store.close();
+});
+
+const page = async (path: string) => (await fetch(base + path)).text();
+
+test("For you holds the likely fits, points to the weaker ones, and only they count as new", async () => {
+  const you = await page("/");
+  assert.ok(you.includes(">Machine Learning Engineer<"));
+  assert.ok(!you.includes("Payroll Clerk"));
+  assert.match(you, /2 weaker matches are in <a href="\/\?view=all">All open<\/a>/);
+  assert.match(you, /1 new likely fit since you last marked them seen/);
+  assert.ok((await page("/?view=all")).includes("Payroll Clerk"));
+  const none = await page("/?q=payroll");
+  assert.match(none, /No likely fits here right now/);
+  assert.match(none, /1 weaker match is in <a href="\/\?view=all&amp;q=payroll">All open/);
+
+  const stretch = await page("/?q=worth+a+stretch");
+  assert.ok(stretch.includes("Machine Learning Engineer, Search"));
+  assert.match(stretch, /Worth a stretch: it would score/);
+  assert.ok(!stretch.includes("weaker match"));
+
+  // A tab with its own rules shows all it asks for.
+  store.saveSearch({ name: "Payroll", enabled: true, spec: { ...normalizeConfig({ searches: [{ name: "x", spec: { titleKeywords: ["payroll"] } }] }).searches[0]!.spec } });
+  assert.ok((await page(`/?search=${store.listSearches()[0]!.id}&view=new`)).includes("Payroll Clerk"));
+});
+
+test("a feed is switched on and off on Job sources, with settings to start from", async () => {
+  const flip = (kind: string, on: string) => fetch(`${base}/feeds/switch`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ csrf: app.csrf, kind, on }) });
+  assert.match(await page("/sources"), /aria-label="Turn Jobicy on"/);
+  assert.equal((await flip("jobicy", "1")).status, 303);
+  const on = await page("/sources");
+  assert.match(on, /Jobicy is on\. Press Refresh now/);
+  assert.match(on, /on, at most every 3 hours/);
+  assert.match(on, /aria-label="Turn Jobicy off"/);
+  await flip("jobicy", "0");
+  assert.match(await page("/sources"), /Jobicy is off\. The jobs it brought in stay\./);
+  assert.equal((await flip("nonsense", "1")).status, 400);
+  store.setMeta(REFRESH_RUNNING, JSON.stringify({ at: "2026-06-15T12:00:00.000Z", pid: 1 }));
+  assert.match(await page("/"), /The last check was cut short/);
+  store.setMeta(REFRESH_RUNNING, "");
+});

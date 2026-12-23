@@ -13,7 +13,8 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   lists** holds the whole digest for the past day, three days or week. Beside it: applications this
   week against the weekly goal (`weeklyGoal`, default 10, 0 hides it), the weeks in a row that
   reached it and the best run, the people pages' own week, and what is left to set up.
-- **Jobs:** tabs For you (untriaged), I know someone, Likely sponsors, one per saved search, All open
+- **Jobs:** tabs For you (untriaged jobs that score 50 or more and are not ruled out, with a line that
+  counts the weaker ones and links to them in All open), I know someone, Likely sponsors, one per saved search, All open
   and Not for me; a country and a sort choice; a filter box that reads plain words, with one-tap filters below and a way to keep the filter as a tab. The list sits beside a reading pane
   with the fit in reasons (what counts most first, anything against it always shown), the start of
   the posting, the full posting and the score table; on a phone a job opens its own page. Rows show
@@ -25,8 +26,13 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   dollars), "pay stated", age ("today", "last 3 days", "this week"), sponsorship, "fit over 60",
   entry or mid level, a country, `company:"Name"`, words the title must not have ("not", "no", "-word") and quoted
   words the posting must contain. Every other word must be in the title, company or place. The
-  one-tap filters (Posted this week, Remote, Hybrid, Pay stated, Signs of sponsorship) write into the box and
-  take their words out again.
+  one-tap filters (Posted this week, Remote, Hybrid, Pay stated, Signs of sponsorship, Worth a stretch) write into the box and
+  take their words out again. Worth a stretch lists good matches held back only because they ask for up
+  to four more years than yours, best first by the score they would have without that.
+- **New jobs:** the number beside Jobs and the line under its heading count only new likely fits, one per
+  role. A saved search tab shows everything its own rules let through.
+- **Cut-short checks:** when the last check of the sources never finished (the computer slept or
+  restarted), Jobs and Job sources say so; the next check scores and announces what it had fetched.
 - **Not for me:** asks what put you off, one tap (too senior, wrong kind of work, location, pay, visa,
   this company, just no). The reason is kept on the timeline; one given often enough suggests a
   setting to change. A tick passes on the same role in its other places too. Passed jobs stay in their tab and can be brought back.

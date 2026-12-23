@@ -48,7 +48,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/review.ts` | Last four calendar weeks side by side (applied, first answers, interviews, offers, rejections) and a short reading against the weekly goal; computed on each view of Progress and by `insights`, nothing stored. |
 | `core/skillgaps.ts` | Skills that stored requirement reads keep asking for and the profile and resume do not show, computed on each view of Progress. |
 | `core/todayqueue.ts` | Today's one list: every digest entry and any from the people pages, by urgency, one per job; what was set aside is kept in meta `today_aside`. |
-| `core/fitwords.ts` | The score as a word and the few reasons that count most, from the stored parts. |
+| `core/fitwords.ts` | The score as a word, what counts as a likely fit, the stretch note and the few reasons that count most, from the stored parts. |
 | `core/streak.ts` | Weeks in a row at the weekly goal, and the best run. |
 | `core/excerpt.ts` | The start of a posting, cut at a sentence. |
 | `core/passreasons.ts` | The one-tap reasons for passing on a job (kept as the timeline note) and the setting a repeated one suggests. |
@@ -64,7 +64,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/whattochange.ts` | What the user's own results suggest changing, silent on thin evidence. |
 | `core/peopletoday.ts` | Checks what the people pages offer for Today and turns it into queue entries under hashed keys; nothing stored. |
 | `core/export.ts` | iCalendar (RFC 5545 escaping and folding) and CSV (formula-safe) exports. |
-| `core/refreshstate.ts` | How the last full refresh went, and the line shown when many sources did not answer. |
+| `core/refreshstate.ts` | How the last full refresh went, and the line shown when many sources did not answer or the check never finished. |
 | `sources/http.ts` | `fetch` with a limit on each wait and on the whole download, retry on 429/5xx (honouring Retry-After, capped at 30 s), network errors and stalled bodies, version tags (`fetchTextIfChanged`), a swappable fetcher for tests, and `mapLimit`. |
 | `sources/ats.ts` | Parsers for seven ATSs, per-ATS token rules, board URLs, listing keys, SmartRecruiters paging and detail calls (`BoardContext`), unchanged boards (`BOARD_READING` goes up when a parser reads differently), slug discovery. |
 | `sources/h1b.ts` | Format-tolerant H-1B Employer Data Hub parser (delimiter, encoding and column-name detection), employer-name keys, direct-download URLs. |

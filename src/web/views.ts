@@ -1607,7 +1607,7 @@ export interface SourcesData {
   missed?: string | undefined;
   config: Config;
   boardRuns: { board: Board; key: string; open: number; last: FetchRun | undefined; problem?: BoardProblem | undefined }[];
-  feedRuns: { kind: string; enabled: boolean; last: FetchRun | undefined }[];
+  feedRuns: { kind: string; name: string; hours: number; enabled: boolean; last: FetchRun | undefined }[];
   discovered?: { query: string; results: DiscoveredBoard[] } | undefined;
   h1b: { years: { year: number; employers: number; initial: number }[]; files: string[]; busy: boolean };
   lca: { years: { year: number; employers: number }[]; files: string[] };
@@ -1662,9 +1662,12 @@ ${d.missed ? html`<p class="warn small">${d.missed}</p>` : ""}
           )}</table>`
         : html`<p class="muted">No board found under the usual names on any supported ATS. Check the company's careers page URL for its token.</p>`
       : ""}
-    <h2>Feeds</h2>
-    <table class="list">${d.feedRuns.map((f) => html`<tr><td>${f.kind}</td><td>${f.enabled ? "enabled" : html`<span class="muted">off</span>`}</td><td>${runCell(f.last)}</td></tr>`)}</table>
-    <p class="muted small">Turn feeds on in data/config.json. Each feed is fetched no more often than its provider asks (see sources.md).</p>
+    <h2 id="feeds">Feeds</h2>
+    <p class="muted small">Public lists of jobs from many companies. Those for every profession keep only titles close to yours.</p>
+    <table class="list compact"><thead><tr><th>Feed</th><th>Last fetch</th><th></th></tr></thead>${d.feedRuns.map(
+      (f) => html`<tr><td>${f.name}<div class="muted small">${f.enabled ? `on, at most every ${f.hours === 1 ? "hour" : `${f.hours} hours`}` : "off"}</div></td><td>${runCell(f.last)}</td><td>
+        <form method="post" action="/feeds/switch" class="inline">${csrfField(ctx)}<input type="hidden" name="kind" value="${f.kind}"><button class="small ${f.enabled ? "ghost" : ""}" name="on" value="${f.enabled ? "0" : "1"}" aria-label="Turn ${f.name} ${f.enabled ? "off" : "on"}">Turn ${f.enabled ? "off" : "on"}</button></form></td></tr>`,
+    )}</table>
     <h2>Notifications</h2>
     <form method="post" action="/notify" class="inline">${csrfField(ctx)}
       <label class="check"><input type="checkbox" name="enabled" ${raw(d.config.notify ? "checked" : "")}> Desktop notification when a refresh finds new jobs scoring ${d.config.alertScore}+</label>

@@ -2,7 +2,7 @@
 
 import type { PlainKey } from "../core/plainsearch.ts";
 import { excerpt } from "../core/excerpt.ts";
-import { fitReasons, fitWord } from "../core/fitwords.ts";
+import { fitReasons, fitWord, stretchNote } from "../core/fitwords.ts";
 import type { PassReason, PassTally } from "../core/passreasons.ts";
 import { PASS_REASONS } from "../core/passreasons.ts";
 import { alsoIn } from "../core/roles.ts";
@@ -49,7 +49,11 @@ export interface JobsData {
   missed: string | undefined;
   /** Jobs first seen after this time are marked new until the user marks them seen. */
   seenAt: string;
+  /** New jobs that are likely fits, and every new one. */
   newSinceSeen: number;
+  unseen: number;
+  /** Jobs that match the filter but fit too weakly for this view. */
+  weaker: number;
   /** How many people the user knows at a company. */
   knows: (company: string) => number;
   ukSponsor: (company: string) => UkSponsorFound | null | undefined;
@@ -75,10 +79,12 @@ const VIEW_LABELS: [JobsView, string][] = [
   ["visa", "Likely sponsors"],
 ];
 
+const NUMBER = new Intl.NumberFormat("en-US");
+
 export function payText(job: JobRecord): string {
   const s = job.salary;
   if (!s || (s.min == null && s.max == null)) return "Pay not stated";
-  const n = (v: number | null | undefined) => (v == null ? "" : `${s.currency === "USD" || !s.currency ? "$" : `${s.currency} `}${v.toLocaleString("en-US")}`);
+  const n = (v: number | null | undefined) => (v == null ? "" : `${s.currency === "USD" || !s.currency ? "$" : `${s.currency} `}${NUMBER.format(v)}`);
   const range = s.min != null && s.max != null && s.min !== s.max ? `${n(s.min)} to ${n(s.max)}` : n(s.min ?? s.max);
   return `${range}${s.interval && !/^year/i.test(s.interval) ? ` per ${s.interval}` : ""}`;
 }
@@ -131,6 +137,7 @@ export function jobPane(ctx: PageContext, d: PaneData): Raw {
   const about = excerpt(j.description, 420);
   return html`<div class="read-head"><div class="g"><h2 class="big">${j.title}</h2><p class="s">${j.company} · ${j.locationText || "Location not stated"} · ${payText(j)}</p></div>${fitRing(j.score, 54)}</div>
   <p class="s">${fitWord(j.score)}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}</p>
+  ${stretchNote(j.score) ? html`<p class="s">${stretchNote(j.score)}.</p>` : ""}
   ${placesLine(d.places)}
   ${reasonList(j, d.needsSponsorship, d.knows)}
   <div class="acts">
@@ -176,7 +183,7 @@ ${tabs([...VIEW_LABELS.map(([v, l]) => tab(v, l)), ...d.searches.filter((s) => s
   <select name="sort" data-autosubmit aria-label="Sort by">${SORT_LABELS.map(([v, l]) => html`<option value="${v}" ${raw(v === d.sort ? "selected" : "")}>${l}</option>`)}</select>
   <input type="search" name="q" value="${d.text}" placeholder="Try: remote, over 150k, this week, not senior" aria-label="Filter by title, company, place or plain words">
   <button>Filter</button>
-  ${d.newSinceSeen ? html`<button class="ghost" form="seen">Mark all seen</button>` : ""}
+  ${d.unseen ? html`<button class="ghost" form="seen">Mark all seen</button>` : ""}
 </form>
 <nav class="chips quick" aria-label="Quick filters">${d.quick.map((c) => html`<a class="chip ${c.on ? "on" : ""}" href="${filtered(c.text)}" ${raw(c.on ? 'aria-current="true"' : "")}>${c.label}</a>`)}</nav>
 ${d.read.length ? html`<p class="s read-as">Read as: ${d.read.join("; ")}. <a href="${filtered("")}">Clear</a></p>` : ""}
@@ -187,7 +194,7 @@ ${d.route ? html`<section class="panel"><h2>Working in ${d.route.country}</h2><p
 ${d.view === "dismissed" && d.passed.length ? html`<section class="panel"><h2>What put you off</h2>${d.passed.map((p) => html`<div class="item"><div class="g"><b>${p.reason}</b> <span class="s">${p.count} job${p.count === 1 ? "" : "s"}</span>${p.advice ? html`<div class="s">${p.advice}</div>` : ""}</div>${p.advice ? html`<a class="button small" href="${p.href}">${p.label}</a>` : ""}</div>`)}</section>` : ""}
 ${d.hiddenByCompany ? html`<p class="muted small">${d.hiddenByCompany} job${d.hiddenByCompany === 1 ? "" : "s"} from <a href="/searches#hidden">hidden companies</a> not shown.</p>` : ""}
 ${!first
-    ? html`<p class="empty">${d.view === "dismissed" ? "Nothing here. Jobs you pass on are kept here, so you can bring them back." : d.text || d.country || d.activeSearch || d.view !== "all" ? "No jobs match here. Try All open, or clear the filter." : html`No jobs yet. Add <a href="/sources">job sources</a>, say <a href="/profile">what you're looking for</a>, then press Refresh now.`}</p>`
+    ? html`<p class="empty">${d.view === "dismissed" ? "Nothing here. Jobs you pass on are kept here, so you can bring them back." : d.weaker ? "No likely fits here right now." : d.text || d.country || d.activeSearch || d.view !== "all" ? "No jobs match here. Try All open, or clear the filter." : html`No jobs yet. Add <a href="/sources">job sources</a>, say <a href="/profile">what you're looking for</a>, then press Refresh now.`}</p>`
     : html`<div class="jobs-split">
 <div class="panel picks" data-picks data-back="${back}">${d.jobs.map((j, n) => {
         const known = d.knows(j.company);
@@ -197,9 +204,10 @@ ${!first
 <div class="panel read" id="pane" aria-live="polite">${jobPane(ctx, { job: first, needsSponsorship: d.needsSponsorship, knows: d.knows(first.company), places: placesOf(first), back })}</div>
 </div>
 ${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${d.total}. Narrow with a tab or the filter.</p>` : ""}
-<p class="muted small keys">Keys: <kbd>J</kbd> and <kbd>K</kbd> move, <kbd>S</kbd> saves, <kbd>D</kbd> passes, <kbd>O</kbd> opens, <kbd>U</kbd> undoes.${d.duplicates ? ` ${d.duplicates} repeated posting${d.duplicates === 1 ? "" : "s"} merged.` : ""}</p>`}`;
+<p class="muted small keys">Keys: <kbd>J</kbd> and <kbd>K</kbd> move, <kbd>S</kbd> saves, <kbd>D</kbd> passes, <kbd>O</kbd> opens, <kbd>U</kbd> undoes.${d.duplicates ? ` ${d.duplicates} repeated posting${d.duplicates === 1 ? "" : "s"} merged.` : ""}</p>`}
+${d.weaker ? html`<p class="muted">${NUMBER.format(d.weaker)} weaker match${d.weaker === 1 ? " is" : "es are"} in <a href="${link({ view: "all", ...(d.text ? { q: d.text } : {}) })}">All open</a>.</p>` : ""}`;
   const actions = html`<a class="button" href="/jobs/add">Paste a job</a><form method="post" action="/refresh" class="inline">${csrfField(ctx)}<button ${raw(ctx.refreshing ? "disabled" : "")}>${ctx.refreshing ? "Refreshing…" : "Refresh now"}</button></form>`;
-  return layout(ctx, "Jobs", body, { sub: `${d.newSinceSeen ? `${d.newSinceSeen} new since you last marked them seen` : "Nothing new since you last looked"}, ${checked}`, actions });
+  return layout(ctx, "Jobs", body, { sub: `${d.newSinceSeen ? `${NUMBER.format(d.newSinceSeen)} new likely fit${d.newSinceSeen === 1 ? "" : "s"} since you last marked them seen` : d.unseen ? "No new likely fits since you last looked" : "Nothing new since you last looked"}, ${checked}`, actions });
 }
 
 export function sinceText(at: string, now = Date.now()): string {
