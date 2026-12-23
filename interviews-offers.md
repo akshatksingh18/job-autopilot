@@ -21,7 +21,7 @@ What the app does once an application gets a reply. The rest of the feature set 
   - the hear-by day replaces the usual follow-up wait: no nudge until it passes, then one that says
     so (until the application changes after that day);
   - follow-up notes greet the person by first name.
-- **Update from an employer's email (no Claude):** on Pipeline (linked from Today), a pasted
+- **Update from an employer's email (no Claude):** on Applications, a pasted
   message is read by fixed phrases as a rejection, offer, online assessment, interview invitation
   or confirmation of receipt, and matched to tracked applications by the employer's name or
   sender domain (a named job title first). Nothing is saved until the user picks the application
@@ -59,13 +59,13 @@ What the app does once an application gets a reply. The rest of the feature set 
 - **Questions asked:** after a round (not a cancelled one) the job page takes the questions the
   interviewers asked, one a line. A job's page then lists those asked earlier at the same employer
   (name or alias), and those asked elsewhere in the same kind of round as the next one scheduled.
-  Insights ranks all of them by how many interviews each came up in, ignoring case and punctuation.
-- **Interview stories (no Claude):** kept on Materials (at most 40): a short name, what happened,
+  Progress ranks all of them by how many interviews each came up in, ignoring case and punctuation.
+- **Interview stories (no Claude):** kept in Settings, Resume and answers (at most 40): a short name, what happened,
   and the themes the user ticks (conflict, failure, leading, ownership, unclear requirements,
-  deadlines, trade-offs, learning, working across teams, feedback, proudest work). Materials names
+  deadlines, trade-offs, learning, working across teams, feedback, proudest work). That page names
   the profile skills each shows, the themes with no story and any story without a number. A job's
   page lists the stories that show a skill the posting names or a theme it stresses, and what none
-  of them shows; Today lists up to three of those stories under each interview ahead. Beside each earlier question there and on Insights are up to two stories that
+  of them shows; Today lists up to three of those stories under each interview ahead. Beside each earlier question there and on Progress are up to two stories that
   answer it: a shared theme read from the question's words, or two telling words in common. A
   [prep brief](applying.md) may quote them.
 - **What to say about pay (no Claude):** until there is an offer, the job page suggests a base to
@@ -80,7 +80,7 @@ What the app does once an application gets a reply. The rest of the feature set 
   job to Offer from any earlier stage. The job page shows first-year and usual-year pay, and, with
   LCA filings loaded, where the base falls among the employer's similar certified filings and a
   warning when it is under their median prevailing wage (an H-1B petition must pay at least the
-  prevailing wage). Pipeline compares every offer side by side with days left to decide.
+  prevailing wage). Applications compares every offer side by side with days left to decide.
 - **Negotiation helper:** each offer gets a reasoned counter built only from facts the app holds:
   the employer's similar certified filings (median prevailing wage, median, top of the middle half)
   the user's other offers with a higher base, and the low end of what they told this employer when
@@ -91,7 +91,7 @@ What the app does once an application gets a reply. The rest of the feature set 
   priorities; other numbers, or a draft that leaves out the ask, are flagged. It needs no resume,
   never names another employer and is never sent by the app.
 - **Before an offer deadline (no Claude):** while an offer has a decision date from today on,
-  Pipeline lists, for each such offer, the date to ask for and why (5 days after the last booked
+  Applications lists, for each such offer, the date to ask for and why (5 days after the last booked
   round of another process when that is later than the offer's date, else a week after it; a
   weekend moves to Monday) with a note asking for more time. Beside them are the other
   applications at screening or interviewing, those with a round booked first and a warning when
@@ -100,7 +100,7 @@ What the app does once an application gets a reply. The rest of the feature set 
   the timeline once per decision date; a new date offers the notes again. Sent applications with
   no answer are only counted. Today, the digest text and the job page point to it, and it gives
   way to closing out once an offer is accepted.
-- **Closing out (no Claude):** once an application is marked accepted, Pipeline lists the others
+- **Closing out (no Claude):** once an application is marked accepted, Applications lists the others
   sent before then that are still applied, screening, interviewing or at offer, offers first, each
   with a note to copy that withdraws or declines without naming the accepted employer, and a
   button that records it as withdrawn. Today and the digest count what is left and stop nudging
@@ -124,7 +124,7 @@ What the app does once an application gets a reply. The rest of the feature set 
   phrases (work authorisation, role filled or cancelled, experience, qualifications, location, pay,
   other candidates), otherwise "No reason given". Only the sentence that gives the reason is kept.
   Moving the job to another stage drops it.
-- **Where applications end (Insights):** rejected, no response and withdrawn counted by the furthest
+- **Where applications end (Progress):** rejected, no response and withdrawn counted by the furthest
   round reached, rejection reasons with how many came before any screen, and rejections still
   without a reason. From five rejections it says when 70% or more (resume and screening questions)
   or 30% or fewer (interview preparation) came before a screen, and when three or more came within

@@ -23,7 +23,7 @@ node src/cli.ts init
 
 - `profile.json`: fill in target titles, skills (with aliases and weights), avoid keywords,
   preferred cities, remote preference, countries, levels, years of experience, minimum salary and
-  `needsSponsorship` / `prefersEVerify`. The Profile page in the UI edits the same file.
+  `needsSponsorship` / `prefersEVerify`. **You** in Settings edits the same file.
 - `config.json`: list the company boards to watch (`ats` is `greenhouse`, `lever`, `ashby`,
   `smartrecruiters`, `recruitee` or `workable`, and `token` is the board name from the company's
   careers URL), turn feeds on or off, seed saved searches, and set `server.port` (default 4517),
@@ -31,6 +31,9 @@ node src/cli.ts init
   turns automatic follow-up dates off), `staleDays` (default 21), `weeklyGoal` (default 10 applications from Monday; 0 hides it) and `employerAliases` (job
   company name → USCIS employer name; the job page edits it) and `mutedCompanies` (hidden
   company names; the app edits it).
+- `people.folder` in `config.json` (optional): the full path of a local people tool that serves its pages
+  through its own `bridge.py` and writes `generated/bridge.js`. It adds People to the menu; Settings,
+  **People and LinkedIn data** says whether it was found.
 
 Find a company's board token with `node src/cli.ts discover "Company Name"`. It probes the usual
 slugs on all six ATSs.
@@ -45,7 +48,7 @@ This downloads FY2021–FY2023 from USCIS into `data/h1b/` (about 10 MB) and re-
 serves later years only through the
 [H-1B Employer Data Hub](https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub)
 download: save the CSV in `data/h1b/` with the fiscal year in its name (for example
-`h1b-2025.csv`), then run `node src/cli.ts h1b-import`. The Sources page has the same two
+`h1b-2025.csv`), then run `node src/cli.ts h1b-import`. **Job sources** in Settings has the same two
 buttons.
 
 ## Employer LCA wages
@@ -59,7 +62,7 @@ node src/cli.ts lca-import
 ```
 
 Each file takes a minute or two and the jobs are re-scored afterwards. Earlier quarters of a year
-in the folder are skipped; importing a year again replaces it. The Sources page has the same
+in the folder are skipped; importing a year again replaces it. **Job sources** in Settings has the same
 button.
 
 ## Daily use
@@ -73,22 +76,22 @@ Then open http://127.0.0.1:4517. **Refresh now** fetches every board and feed; w
 commands: `fetch [--only greenhouse:acme] [--force]` (prints new matches at or above
 `alertScore`), `list [--search name] [--all]`, `stats`, `add-board <ats> <token> [company]`,
 `h1b-download [year...]`, `h1b-import [file...]`, `lca-import [file...]`, `contacts-import
-<file> [--replace]`, `applications-import <file> [--dry-run]`, `jobs-export <file> [--min-score n] [--all]`, `digest [--days n]
+<file> [--replace]`, `applications-import <file> [--dry-run]`, `jobs-export <file> [--min-score n] [--all] [--text]`, `digest [--days n]
 [--notify]`, `insights` and `backup [folder]` (see Recovery). Keep exported contacts files and `jobs-export` output outside the
-repository; delete a contacts file once it is imported. Set `notify` to `true` in `data/config.json` (or tick it on Sources)
+repository; delete a contacts file once it is imported. Set `notify` to `true` in `data/config.json` (or tick it on Job sources)
 for a desktop notification when a refresh finds new matches; **Send a test** there checks that
-the system shows it. **Daily digest** on Sources (`digestHour`, 0–23, `null` = off) adds one
+the system shows it. **Daily digest** on Job sources (`digestHour`, 0–23, `null` = off) adds one
 notification a day after that hour while `serve` runs. Without the server, schedule
-`node src/cli.ts digest --notify` with Windows Task Scheduler, cron or launchd instead. The Pipeline page links the
+`node src/cli.ts digest --notify` with Windows Task Scheduler, cron or launchd instead. Applications links the
 follow-up and interview calendar (`.ics`, importable into any calendar app) and the applications CSV. `node src/cli.ts help` prints them.
 
 Claude drafts need Claude Code installed and signed in with the subscription (`claude auth
-status` shows `"authMethod": "claude.ai"`). Then turn them on under **Materials** (or set
+status` shows `"authMethod": "claude.ai"`). Then turn them on under **Resume and answers** in Settings (or set
 `ai.enabled` in `data/config.json`; `ai.model` is `sonnet`, `opus` or `haiku`, and `ai.command`
 can be the full path to `claude.exe`). `ai-check` makes one tiny call to confirm it works, and
 `ai-read [--min-score 70] [--limit 10]` reads requirements for the best open matches.
 
-Tailored resumes read the master from **Materials**: text kept there, or the full path of a
+Tailored resumes read the master from **Resume and answers**: text kept there, or the full path of a
 `.tex`, `.md` or `.txt` file (`resume.file` in `data/config.json`; the file is read, never
 changed). A `.tex` master is compiled to PDF only when a LaTeX distribution is installed (MiKTeX
 on Windows, MacTeX or TeX Live elsewhere); `resume.latexCommand` (default `pdflatex`) can be its
@@ -97,11 +100,11 @@ still offered.
 
 ## Form filler extension
 
-1. Fill in the contact details and the work-authorisation answer on **Profile**.
+1. Fill in the contact details and the work-authorisation answer in Settings, **You**.
 2. In Chrome or Edge, open `chrome://extensions` (or `edge://extensions`), turn on Developer mode,
    choose **Load unpacked** and pick the `extension` folder.
 3. In the extension's options, enter the app address (`http://127.0.0.1:4517` by default) and the
-   pairing token from **Materials**. **Make a new token** there disconnects the old one.
+   pairing token from **Resume and answers**. **Make a new token** there disconnects the old one.
 4. With `serve` running, open a Greenhouse, Lever or Ashby application page and press **Fill from
    Job Autopilot**. Check every highlighted field, fill the listed ones, and submit yourself.
 
@@ -134,7 +137,8 @@ node src/cli.ts backup
 This copies the database (consistent even while the app runs), `config.json`, `profile.json`,
 `resume.md` and `tailored/` into a new folder under `data/backups/`, or into the new or empty folder
 you name; name one on another disk to survive losing this one. It never overwrites or deletes, so
-old backups are yours to clear. A resume file kept elsewhere and the H-1B and LCA downloads are not
+those copies are yours to clear. `fetch` and `serve` also make one copy a day
+(`data/backups/daily-<date>`) and keep the last three. **Backup** in Settings lists them all. A resume file kept elsewhere and the H-1B and LCA downloads are not
 copied. To restore, stop the app, delete `data/jobs.db-wal` and `data/jobs.db-shm` if present, and
 copy the backup's contents into `data/`. Without a backup, run `init` and re-enter the profile; jobs
 refill on the next fetch, but everything you recorded is lost.

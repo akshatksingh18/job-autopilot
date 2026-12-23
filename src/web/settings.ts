@@ -1,5 +1,6 @@
 // Small pages of Settings, and the results page behind the Find box.
 
+import { DAILY_KEPT } from "../backup.ts";
 import type { Hit } from "../core/find.ts";
 import { html, raw } from "./html.ts";
 import { csrfField, layout, type PageContext } from "./layout.ts";
@@ -21,8 +22,9 @@ export interface BackupData {
   resumeFile: string | null;
 }
 
-/** "2026-01-31-093000" as a date and time. */
+/** "2026-01-31-093000" as a date and time, "daily-2026-01-31" as a date. */
 export function copyLabel(name: string): string {
+  if (name.startsWith("daily-")) return `${name.slice(6)}, automatic`;
   const m = /^(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})\d{2}$/.exec(name);
   return m ? `${m[1]}, ${m[2]}:${m[3]}` : name;
 }
@@ -31,6 +33,7 @@ export function backupPage(ctx: PageContext, d: BackupData): string {
   const body = html`<section class="panel">
   <h2>Copy everything now</h2>
   <p>Copies your jobs, applications, notes, profile, settings and tailored resumes to a new folder on this computer. Nothing is overwritten and nothing is sent anywhere.</p>
+  <p>The app also makes one copy a day by itself and keeps the last ${DAILY_KEPT}.</p>
   <form method="post" action="/settings/backup" class="acts">${csrfField(ctx)}<button class="primary" ${raw(d.available ? "" : "disabled")}>Back up now</button></form>
   ${d.resumeFile ? html`<p class="muted small">Your master resume stays where it is, at ${d.resumeFile}. It is not part of the copy.</p>` : ""}
 </section>

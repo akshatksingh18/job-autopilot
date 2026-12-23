@@ -6,13 +6,13 @@ unusual phrasing is missed rather than guessed.
 
 - **Application deadlines:** a date the posting states right after words like "apply by" or
   "applications close" (the latest, if several) is shown on the job page with its quote and, within
-  14 days or once past, as an inbox badge and a before-you-apply check. A saved or started job
+  14 days or once past, as a badge on Jobs and a before-you-apply check. A saved or started job
   closing within 14 days is listed on Today at once, ahead of the rest, and the calendar export adds
   an "Apply by" day for saved and started jobs. Dates without such words are ignored.
 - **Start date:** a month, season or day with its year that follows "start date", "able to start"
   or a role that starts then, shown on the job page with its words; with several choices the
   earliest counts, and "start by" or "no later than" wording is left alone. One after the Profile's
-  latest start date is an inbox badge and a before-you-apply warning. It does not change the score.
+  latest start date is a badge on Jobs and a before-you-apply warning. It does not change the score.
 - **Degree, office days and relocation:** shown on the job page with the posting's words. The degree
   is the lowest one named where a requirement is stated, marked preferred when the posting only
   prefers it (by its wording or heading) and noted when experience is accepted instead. Office days
@@ -49,11 +49,11 @@ unusual phrasing is missed rather than guessed.
 - **Job type and pay warnings:** contract (including freelance), temporary or fixed-term, part-time
   and internship are read from the source's employment field, the title and sentences describing
   this job, with contract-to-hire noted and "Contract Manager"-style titles ignored. Contract,
-  temporary and part-time work is badged in the inbox and is a before-you-apply caution. Unpaid,
+  temporary and part-time work is badged on Jobs and is a before-you-apply caution. Unpaid,
   commission-only, equity-only and candidate-pays-a-fee wording is flagged, quoted on the job page
   and before applying, and caps the score when the profile names a minimum salary.
 - **Not a live opening:** closed applications, a talent pool or expression of interest, and an
-  evergreen listing, from the title or the posting's own sentence, shown as an inbox badge and a job
+  evergreen listing, from the title or the posting's own sentence, shown as a badge on Jobs and a job
   page fact. Closed applications cap the score and are a before-you-apply stop; a talent pool caps
   it and is a caution; an evergreen listing does hire, so it is only a tip. Jobs about talent pools
   or evergreen content, and "once applications are closed" wording, are ignored.

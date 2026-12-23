@@ -49,14 +49,14 @@ form filler. Everything else it does is in [features.md](features.md).
 - **What was sent:** an edited draft (or anything else) can be recorded as sent, optionally
   marking the job applied and naming the resume version used. Records are permanent (the database
   refuses edits) and show their time and content hash.
-- **Materials page:** the master resume, either text kept here (`data/resume.md`) or a `.tex`,
+- **Resume and answers (Settings):** the master resume, either text kept here (`data/resume.md`) or a `.tex`,
   `.md` or `.txt` file on this computer (`resume.file` in config) read fresh whenever it changes
   and never copied or edited, with its bullet and skill-list counts, whether LaTeX runs, and the
   text Claude sees; changing either re-scores. Then named resume
   versions (a new one starts from the master), the answer bank, interview stories, and the Claude
   switch and model (Sonnet, Opus or Haiku). Claude runs through the Claude Code CLI on the
   subscription login, never an API key.
-- **Profile page:** edits the targeting profile and re-scores every open job on save. It also
+- **You (Settings):** edits the targeting profile and re-scores every open job on save. It also
   holds the contact details (name, email, phone, location, country, LinkedIn, GitHub, website),
   education (school, degree, field of study, graduation month), current company and title, earliest start date,
   notice period and the "authorised to work today" answer, all used only for form filling (years of
@@ -87,7 +87,7 @@ form filler. Everything else it does is in [features.md](features.md).
   several "Yes, <visa>" choices) is left for the user. On multi-step forms the button stays, and each press fills the
   step on screen. It never presses submit and never touches
   file uploads, captchas, passwords, signatures, consent boxes or voluntary self-identification
-  questions (gender, race, veteran, disability and similar). The Materials page shows the pairing
+  questions (gender, race, veteran, disability and similar). Resume and answers shows the pairing
   token it needs. After a fill on a job the app knows, a new or saved job moves to "Applying",
   with a timeline note saying the form was filled and not submitted by the app.
   The result panel also shows the job's
@@ -95,7 +95,7 @@ form filler. Everything else it does is in [features.md](features.md).
   and the [pay to name](interviews-offers.md) if the form asks (shown only; it is never typed in).
 - **Questions with no saved answer:** after a fill, the wording of each question nothing stored
   could answer goes to the app (never anything typed; profile facts, self-identification, salary,
-  criminal-history and upload questions are left out). Materials lists up to 15 under the answer
+  criminal-history and upload questions are left out). Resume and answers lists up to 15 under the answer
   bank, most often asked first, with the pages and employers that asked; an answer saved there
   fills them next time, and "Not this one" keeps a question off the list (undone for all at once).
   A job's page lists the open questions its own form asked (or another posting of the same role),

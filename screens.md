@@ -1,0 +1,54 @@
+# Screens
+
+What each page of the app shows and does. The rules behind them are in [features.md](features.md)
+and the files it links. A side menu (a bottom bar on a phone) holds Today, Jobs, Applications,
+People (only when a people folder is set), Companies and Progress, with Settings apart. Every page
+has the Find box and the "Employer calling" button, and follows the system's light or dark theme.
+
+- **Today:** one thing at a time from one list of jobs and people, most urgent first, one entry per
+  job: interviews, offers to decide, outcomes to record, follow-ups, closing dates, at most five
+  strong new jobs and five saved ones still to apply to. Each entry says why it is there and has one
+  main button. **Done** records what it stands for (a follow-up, an application sent, no response) or
+  takes it off the list; **Later** brings it back in three days. **Everything on Today, as full
+  lists** holds the whole digest for the past day, three days or week. Beside it: applications this
+  week against the weekly goal (`weeklyGoal`, default 10, 0 hides it), the weeks in a row that
+  reached it and the best run, the people pages' own week, and what is left to set up.
+- **Jobs:** tabs For you (untriaged), I know someone, Likely sponsors, one per saved search, All open
+  and Not for me; a country and a sort choice; a text filter. The list sits beside a reading pane
+  with the fit in reasons (what counts most first, anything against it always shown), the start of
+  the posting, the full posting and the score table; on a phone a job opens its own page. Rows show
+  the fit, sponsorship, E-Verify, contacts, "Applied here", office days, deadlines and warnings. Keys:
+  `j` / `k` move, `o` opens, `s` saves, `d` passes, `u` undoes, and the place in the list is kept.
+- **Not for me:** asks what put you off, one tap (too senior, wrong kind of work, location, pay, visa,
+  this company, just no). The reason is kept on the timeline; one given often enough suggests a
+  setting to change. Passed jobs stay in their tab and can be brought back.
+- **Countries:** a posting is filed under every country its location names. Choosing one other than
+  the United States shows a common visa route there with a link to the official page: general facts,
+  not advice, and not whether that employer sponsors.
+- **Paste a job:** a job found anywhere else, from its link and text. It is scored and saved like the
+  rest; one already listed (same link, or same role, company and place) is saved, not added twice.
+- **Job page:** a line of stages, then Overview (reasons, posting, facts, visa evidence and H-1B
+  history, pay on file, people you know, other postings of the role), Apply, Interviews, and Notes
+  and history. **Apply** is four steps: check it, fit your resume, prepare your answers, send it
+  yourself. Without JavaScript the parts follow each other on the page.
+- **Applications:** everything under way grouped by stage, closest to an offer first, each with its
+  next step (compare an offer, prepare, write a check-in, apply). Below: ended applications, offer
+  comparison, references, import and exports. **Update from an email** opens the pasted-email reader.
+- **People:** the pages of a separate people folder on this computer (`people.folder` in
+  `config.json`), shown inside this app; see [security.md](security.md). Its waiting replies,
+  follow-ups and target companies join Today and Companies when the folder offers them, with the
+  time they were worked out when that is not today.
+- **Companies:** target companies from the people pages when there are any, companies with open jobs,
+  H-1B sponsors, employers that may hire outside the lottery, and contacts; see
+  [companies.md](companies.md).
+- **Progress:** the funnel, applications per week, what to change (only once enough applications have
+  been answered to compare), quiet applications, and every table folded below; see
+  [insights.md](insights.md).
+- **Settings:** You (profile), Resume and answers, Searches, Job sources, People and LinkedIn data,
+  and Backup.
+- **Find** (`Ctrl+K`): jobs, companies, contacts and pages by name, as you type.
+- **Employer calling:** the [call sheet](interviews-offers.md) in a drawer over the current page.
+- **Undo:** the message after a stage change, snooze or "I followed up" has an Undo button that puts
+  the application back exactly as it was, timeline, follow-up date, rejection reason and kept posting
+  included. Only the latest such change can be undone, and not once the job has changed again or the
+  app has restarted.

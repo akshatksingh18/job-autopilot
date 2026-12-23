@@ -1,9 +1,9 @@
-# Insights page
+# Progress page
 
 What the app says about the search as a whole. The rest of the feature set is in
 [features.md](features.md). All of it is computed on each view, with no Claude.
 
-- **Pipeline figures:** the funnel (applied, heard back, screened, interviewed, offer) with rates,
+- **Funnel and rates:** the funnel (applied, heard back, screened, interviewed, offer) with rates,
   median days to the first response, applications per week, and heard-back and interview rates
   by score band, sponsorship signal, source and, once sent records name one, resume version, and
   by how long after the source's posting date you applied (within 2, 3–7, 8–30 or over 30 days;

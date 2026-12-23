@@ -262,6 +262,7 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line2); border-rad
   .menu a:not(.brand) { flex: 1; min-width: 0; flex-direction: column; gap: 2px; font-size: 10px; padding: 6px 0; }
   main { padding: 16px 16px 96px; }
   .item { flex-wrap: wrap; }
+  .panel { overflow-x: auto; }
   .item > .g { flex-basis: 200px; }
   .find { width: 100%; order: 9; }
   .read { display: none; }

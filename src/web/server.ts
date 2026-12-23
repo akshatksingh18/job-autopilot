@@ -1926,7 +1926,7 @@ export function createApp(state: AppState): App {
       re: /^\/settings\/backup$/,
       fn: ({ res }) => {
         const folder = join(dataDir(), "backups");
-        const copies = state.persist && existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? [e.name] : [])).sort().reverse() : [];
+        const copies = state.persist && existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).flatMap((e) => (e.isDirectory() && !e.name.endsWith(".part") ? [e.name] : [])).sort((a, b) => b.replace("daily-", "").localeCompare(a.replace("daily-", ""))) : [];
         send(res, 200, backupPage(page("backup"), { available: state.persist, folder, copies, resumeFile: state.config.resume.file }));
       },
     },

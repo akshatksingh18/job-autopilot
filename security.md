@@ -9,8 +9,8 @@ How the local server and the extension are protected. The rest of the design is 
   /api/fill/log` can only move a known new or saved job to "Applying" and add form question
   wordings (length-checked, at most 40 a report and 200 kept).
 - The fill API (`GET /api/fill?url=`) answers only with `Authorization: Bearer <pairing token>`,
-  compared in constant time. The token is random, stored in the database's meta table, shown on
-  Materials and replaceable there. The API sends no CORS headers, so web pages cannot read it;
+  compared in constant time. The token is random, stored in the database's meta table, shown in
+  Settings (Resume and answers) and replaceable there. The API sends no CORS headers, so web pages cannot read it;
   only the extension's background worker (with host permission for 127.0.0.1 and localhost) calls
   it, and its options accept only a loopback http address. The Host check still applies.
 - The extension's content scripts run only on the Greenhouse, Lever and Ashby application hosts,
@@ -33,5 +33,14 @@ How the local server and the extension are protected. The rest of the design is 
   `rel="noopener noreferrer"`.
 - Exports are attachments built from stored data: calendar URLs only for http(s) postings, and
   CSV cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading quote.
-- Request bodies are capped at 1 MB. Board tokens are limited to `[A-Za-z0-9._-]` (Recruitee: a
+- Request bodies are capped at 1 MB (12 MB for the people pages, which move whole note files). Board tokens are limited to `[A-Za-z0-9._-]` (Recruitee: a
   lowercase DNS label), checked again before any URL is built.
+- **People pages (`/people/`).** They hold private contacts, so nothing there is answered on trust.
+  Other sites get 403: a request must be same-origin by its fetch metadata, except opening the page
+  itself, and a POST also needs this app's Origin, JSON and an `X-People` header, which a web page
+  elsewhere cannot add without a preflight that is never answered. The Host check applies too. The
+  folder's server gets the key it wrote for itself; the browser never sees that key, and the
+  browser's cookies and Origin are not passed on. Nothing that passes is logged or stored, and paths
+  cannot leave the mount.
+- The people folder's path is read only from the Git-ignored `config.json` and no page can change it,
+  because the app starts `bridge.py` from it (Python in isolated mode, hidden window).

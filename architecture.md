@@ -21,9 +21,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/visa.ts` | Work-authorisation detection with evidence excerpts; precision first. |
 | `core/enrich.ts` | Seniority, minimum years, country, workplace, salary; `ENRICH_VERSION`. |
 | `core/score.ts` | Explainable 0–100 fit score with parts, flags, hard-mismatch caps and a blocked bit. |
-| `core/search.ts` | Saved-search matching with a reject reason, inbox sort orders and dedupe keys. |
-| `core/tuning.ts` | Exclusion suggestions from dismissed titles against kept ones, computed on each view of the Searches page; only the ignored terms are stored (meta `tuning_ignored`). |
-| `core/insights.ts` | Pipeline analytics over application histories: funnel, segments, response time, stale list. |
+| `core/search.ts` | Saved-search matching with a reject reason, sort orders on Jobs and dedupe keys. |
+| `core/tuning.ts` | Exclusion suggestions from dismissed titles against kept ones, computed on each view of Searches; only the ignored terms are stored (meta `tuning_ignored`). |
+| `core/insights.ts` | Analytics over application histories: funnel, segments, response time, stale list. |
 | `core/day.ts` | Calendar-day helpers: the local day of a time, day arithmetic and the Monday of a week. |
 | `core/deadline.ts` | The application deadline a posting states (cue words then a date, precision first); computed from the text on each view, nothing stored. |
 | `core/requirements.ts` | Degree asked, office days a week and relocation statements, precision first; computed from the text on each view and score, nothing stored. |
@@ -32,10 +32,20 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/jobtype.ts` | Job type (source field, title, sentences about this job) and unpaid or unusual-pay wording, precision first with quotes; computed on each view and score, nothing stored. |
 | `core/opening.ts` | Whether a posting is closed, a talent pool or evergreen, from its title and sentences, precision first; computed on each view and score, nothing stored. |
 | `core/asks.ts` | What a posting asks applicants to send (cover letter, samples, transcript, wording and its short token, email address), precision first with the sentence, and the wording it aims at AI software; computed on each view, nothing stored. |
-| `core/sourceyield.ts` | What each watched board and enabled feed has led to (jobs seen, matches, tracked, replies) and when to question one; computed on each view of Insights, nothing stored. |
+| `core/sourceyield.ts` | What each watched board and enabled feed has led to (jobs seen, matches, tracked, replies) and when to question one; computed on each view of Progress, nothing stored. |
 | `core/watch.ts` | Employers with no watched board that are worth watching (pipeline, contacts, strong feed matches), the watched-name matching and the ranking; only turned-down employers are stored (meta `watch_ignored`). |
-| `core/review.ts` | Last four calendar weeks side by side (applied, first answers, interviews, offers, rejections) and a short reading against the weekly goal; computed on each view of Insights and by `insights`, nothing stored. |
-| `core/skillgaps.ts` | Skills that stored requirement reads keep asking for and the profile and resume do not show, computed on each view of Insights. |
+| `core/review.ts` | Last four calendar weeks side by side (applied, first answers, interviews, offers, rejections) and a short reading against the weekly goal; computed on each view of Progress and by `insights`, nothing stored. |
+| `core/skillgaps.ts` | Skills that stored requirement reads keep asking for and the profile and resume do not show, computed on each view of Progress. |
+| `core/todayqueue.ts` | Today's one list: every digest entry and any from the people pages, by urgency, one per job; what was set aside is kept in meta `today_aside`. |
+| `core/fitwords.ts` | The score as a word and the few reasons that count most, from the stored parts. |
+| `core/streak.ts` | Weeks in a row at the weekly goal, and the best run. |
+| `core/excerpt.ts` | The start of a posting, cut at a sentence. |
+| `core/passreasons.ts` | The one-tap reasons for passing on a job (kept as the timeline note) and the setting a repeated one suggests. |
+| `core/countries.ts` | Every country a posting's location names, and a common visa route per country with its official page; computed per request. |
+| `core/setup.ts` | What is left to set up, in order. |
+| `core/find.ts` | The Find box: jobs, companies, contacts and pages by name. |
+| `core/whattochange.ts` | What the user's own results suggest changing, silent on thin evidence. |
+| `core/peopletoday.ts` | Checks what the people pages offer for Today and turns it into queue entries under hashed keys; nothing stored. |
 | `core/export.ts` | iCalendar (RFC 5545 escaping and folding) and CSV (formula-safe) exports. |
 | `sources/http.ts` | `fetch` with timeout, retry on 429/5xx (honouring Retry-After, capped at 30 s), a swappable fetcher for tests, and `mapLimit`. |
 | `sources/ats.ts` | Parsers for six ATSs, per-ATS token rules, board URLs, listing keys, SmartRecruiters paging and detail calls (`BoardContext`), slug discovery. |
@@ -85,7 +95,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `ai/kit.ts` | Kit prompts, JSON schemas, reply validation (tailored resume, cover note, answers, interview prep brief, thank-you note, counter-offer email), requirement coverage and input hashes (`KIT_VERSION`). |
 | `core/apply.ts` | The fill pack for the extension: application-page URL to stored job, the answers allowed into forms. |
 | `core/formquestions.ts` | Questions forms asked without a saved answer: which wordings are kept and which still lack one (matched by the extension's own classifier). |
-| `web/` | HTTP server, escaped HTML templates (`html.ts`), page views and static CSS/JS. |
+| `people.ts` | Passes `/people/` through to the people folder's own local server: refuses other sites, finds or starts that server, forwards. |
+| `web/` | HTTP server, escaped HTML templates (`html.ts`), the page shell (`layout.ts`), one file per screen (`today`, `jobs`, `job`, `applications`, `companies`, `progress`, `settings`), the forms and panels they share (`views.ts`) and static CSS/JS. |
 | `extension/` (outside `src/`) | Manifest V3 browser extension: `classify.js` (pure field classifier, also loaded by the tests), `content.js` (button, filling, panel in a closed shadow root), `background.js` (the only part that calls the app), `options.*`. |
 
 ## Decisions
@@ -194,8 +205,14 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   That file is the whole list, so mutes in the other tool carry over by omission; people are
   matched by profile URL, then by name at the same company. `jobs-export` writes
   `job-autopilot-jobs/1` the other way (company raw and normalised, title, url, score, visa
-  status, location, remote, first seen, stage, app link). Files rather than HTTP because a
+  status, location, remote, countries, first seen, stage, app link). Files rather than HTTP because a
   `file://` page cannot call the local server without loosening its Origin checks.
+- **People pages are passed through, not copied in.** A separate tool on the same computer owns the
+  people, notes and messages. This app shows that tool's pages at its own address so both feel like
+  one app, while names and notes stay in that tool's folder and never enter this database or
+  repository. It reads one summary for Today, holds it in memory and treats it as untrusted input.
+- **Every screen works without JavaScript.** The script adds the reading pane, tabs inside a job, the
+  drawer and Find as you type; without it each is an ordinary page or link.
 - **Interview times are local wall-clock text.** They are stored as `YYYY-MM-DDTHH:MM` with no
   zone and exported as iCalendar floating times, so an interview stays at the time the user typed
   even if the computer's zone changes; "upcoming" compares against local time. The app is

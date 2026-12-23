@@ -4,7 +4,7 @@
 import { withoutMuted } from "./core/muted.ts";
 import { parseArgs } from "node:util";
 import { initDataDir, loadConfig, loadProfile, loadResume, loadStoredResume, paths, saveConfig, dataDir, PROJECT_ROOT } from "./config.ts";
-import { backupData, backupName } from "./backup.ts";
+import { backupData, backupName, dailyBackup } from "./backup.ts";
 import { cliRunner } from "./ai/claude.ts";
 import { kitInputHash, runKit, type Requirements } from "./ai/kit.ts";
 import { ATS_KINDS, type AtsKind } from "./core/types.ts";
@@ -84,6 +84,15 @@ function openStore(): Store {
   return new Store(paths.db());
 }
 
+/** The day's automatic copy, before anything is changed. A failure is said and never stops the command. */
+function backupToday(): void {
+  try {
+    dailyBackup({ dataDir: dataDir(), projectRoot: PROJECT_ROOT });
+  } catch (err) {
+    console.log(`The daily backup failed: ${(err as Error).message}`);
+  }
+}
+
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
   switch (cmd) {
@@ -95,6 +104,7 @@ async function main(argv: string[]): Promise<number> {
     }
     case "fetch": {
       const { values } = parseArgs({ args: rest, options: { only: { type: "string", multiple: true }, force: { type: "boolean" } } });
+      backupToday();
       const store = openStore();
       const config = loadConfig();
       seedSearches(store, config);
@@ -112,6 +122,7 @@ async function main(argv: string[]): Promise<number> {
     }
     case "serve": {
       const { values } = parseArgs({ args: rest, options: { port: { type: "string" }, refresh: { type: "string" } } });
+      backupToday();
       const config = loadConfig();
       const store = openStore();
       seedSearches(store, config);
@@ -122,7 +133,10 @@ async function main(argv: string[]): Promise<number> {
       console.log(`Job Autopilot on http://127.0.0.1:${port}  (Ctrl+C to stop)`);
       let timer: NodeJS.Timeout | undefined;
       // The daily digest is checked every ten minutes; it shows once a day after config.digestHour.
-      const digestTimer = setInterval(() => void app.digestTick(), 600_000);
+      const digestTimer = setInterval(() => {
+        backupToday();
+        void app.digestTick();
+      }, 600_000);
       void app.digestTick();
       if (config.notify && config.digestHour !== null) console.log(`Daily digest after ${String(config.digestHour).padStart(2, "0")}:00.`);
       if (hours > 0) {

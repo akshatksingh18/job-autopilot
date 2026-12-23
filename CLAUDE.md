@@ -15,6 +15,7 @@ open goal in `todo.md`.
 - `README.md` — what the app does and a quick start, for GitHub readers.
 - `setup.md` — install, run, configure and test; read before running or changing the toolchain.
 - `features.md` — what the app does now and its accepted scope; read before adding a feature.
+- `screens.md` — what each page of the app shows and does; read before changing a page.
 - `posting-facts.md` — what is read from a posting's own words (deadlines, degree, graduation,
   languages, office days,
   relocation, where you may live, travel and on call, job type, pay warnings, closed or talent-pool
@@ -23,9 +24,9 @@ open goal in `todo.md`.
   them.
 - `interviews-offers.md` — the same for employer emails, assessments, interview rounds, offers,
   negotiation and why applications end; read before changing them.
-- `companies.md` — the same for employer pages, referral contacts, the Sources page and how boards
+- `companies.md` — the same for employer pages, referral contacts, the Job sources page and how boards
   and feeds are judged; read before changing them.
-- `insights.md` — the same for the Insights page's figures and skill lists.
+- `insights.md` — the same for the Progress page's figures and skill lists.
 - `architecture.md` — modules and the decisions with their reasons; read before changing structure.
 - `sources.md` — each source's endpoint and terms; read before changing a connector.
 - `security.md` — protections of the local server, fill API and extension; read before changing
@@ -34,10 +35,10 @@ open goal in `todo.md`.
 - `todo.md` — the iteration roadmap and open work, highest priority first.
 - `package.json`, `package-lock.json`, `tsconfig.json`, `.nvmrc` — Node 24 TypeScript toolchain
   (type stripping, no build step, no runtime dependencies).
-- `src/` — the app: `core/` (types, text, visa, enrichment, calendar days, deadlines, scoring, search, digest, apply queue, cadence, interview questions and stories, availability times, time zones, rejection outcomes, employer emails, fake-job signs, contacts, history, application import, tuning, board health, boards to watch, source yield, skill gaps, posting snapshot, company view, resume keywords, H-1B cap exemption, pay to name, call sheet, posting requirements, graduation and language eligibility, places to live, working conditions, job type, live openings, what to send, references, what the employer told you, closing out after acceptance, offer deadline against other processes, latest start date, hidden companies, week by week review), `sources/`
+- `src/` — the app: `core/` (types, text, visa, enrichment, calendar days, deadlines, scoring, search, digest, apply queue, cadence, interview questions and stories, availability times, time zones, rejection outcomes, employer emails, fake-job signs, contacts, history, application import, tuning, board health, boards to watch, source yield, skill gaps, posting snapshot, company view, resume keywords, H-1B cap exemption, pay to name, call sheet, posting requirements, graduation and language eligibility, places to live, working conditions, job type, live openings, what to send, references, what the employer told you, closing out after acceptance, offer deadline against other processes, latest start date, hidden companies, week by week review, Today's one list, fit in words, goal streak, posting excerpt, reasons for passing, countries and visa routes, setup steps, Find, what to change, people entries for Today), `sources/`
   (HTTP, ATS boards, feeds, USCIS H-1B files, xlsx reader, DOL LCA rows), `db/store.ts`
-  (SQLite), `core/apply.ts` (fill pack), `core/formquestions.ts` (unanswered form questions), `core/preapply.ts` (checks before applying), `refresh.ts`, `employers.ts` (H-1B and LCA import), `backup.ts`, `notify.ts`, `ai/` (Claude Code
-  runner, evidence checks, kit), `config.ts`, `web/` (server, views, static assets) and `cli.ts`.
+  (SQLite), `core/apply.ts` (fill pack), `core/formquestions.ts` (unanswered form questions), `core/preapply.ts` (checks before applying), `refresh.ts`, `employers.ts` (H-1B and LCA import), `backup.ts`, `notify.ts`, `people.ts` (people pages passed through), `ai/` (Claude Code
+  runner, evidence checks, kit), `config.ts`, `web/` (server, page shell, one file per screen, shared views, static assets) and `cli.ts`.
 - `extension/` — the unpacked Manifest V3 form-filler extension (classifier, content script,
   background worker, options page); see `setup.md` to load it.
 - `test/` — `node --test` suites with synthetic fixtures only.

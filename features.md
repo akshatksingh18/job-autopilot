@@ -59,7 +59,7 @@ signing in to job sites for the user, and solving captchas.
   The job page says how the employer was matched and, for prefix matches or no match, offers a
   field to set the company's USCIS name, which is saved to `employerAliases` and re-scores.
 - **H-1B cap exemption (a lead to confirm):** for a profile that needs sponsorship, a job is
-  badged "May be cap-exempt" in the inbox, with the reason on its page and on the company page, when
+  badged "May be cap-exempt" on Jobs, with the reason on its page and on the company page, when
   the posting says so or the employer's name (which alone also badges the Companies list) is plainly a university, college, institute of technology or national
   laboratory (such employers can file at any time of year, without the lottery). A posting that
   says it is not, or that rules sponsorship out, is never badged. It does not change the score.
@@ -94,7 +94,8 @@ signing in to job sites for the user, and solving captchas.
 
 ## Working the search
 
-- **Today page (daily digest):** what needs attention, for the past day, three days or week:
+- **Screens:** what each page shows and does is in [screens.md](screens.md).
+- **Daily digest (Today's full lists):** what needs attention, for the past day, three days or week:
   offer deadlines in the coming week, interviews from today to a week ahead (with the
   [stories](interviews-offers.md) that fit each), past interviews from
   the last two weeks with no outcome yet (with a reminder that a thank-you note is the user's to
@@ -110,29 +111,15 @@ signing in to job sites for the user, and solving captchas.
   followed up", which notes it on the timeline and hides the row for `followUpDays` (7 when 0)
   without restarting the quiet count; two unanswered follow-ups change the advice to letting it
   rest. Each quiet row has a short note for its stage to copy and send yourself. The same digest
-  comes as one desktop notification a day after `digestHour` while `serve` runs (Sources page
+  comes as one desktop notification a day after `digestHour` while `serve` runs (a Job sources
   setting; needs `notify`), or from `digest --notify`, which an OS scheduler can run; it covers
-  the time since the last digest, at most a week. A weekly goal (`weeklyGoal`, default 10, edited
-  on Today; 0 hides it) shows applications since Monday as a tile and progress bar, and in the
-  digest text.
+  the time since the last digest, at most a week.
 - **Saved, not applied yet (on Today):** best score first, blocked ones last, each with the days
   waiting, the posting's age and one next step: finish a started application, ask a known contact
   for a referral, apply after having asked, apply or let go a posting up 30+ days, or apply while
   it is recent (a repost is called out). Buttons open the apply page, mark it applied, dismiss it
   or snooze it. A follow-up date still ahead hides the job; once due it returns here rather than
   under follow-ups. Imported records are left out, having no posting known to be open.
-- **Inbox:** stat tiles (open, new in 24 hours, companies, applied, interviewing, duplicates
-  merged), tabs per saved search with counts, a New / All open / Dismissed view, a text filter,
-  one-click Save or Dismiss, an "H-1B n new" badge, and "New" markers on jobs first seen since
-  the last "Mark all seen", and an "Applied here ×n" badge on untracked jobs at an employer where
-  you already track n other applications (reposts of the same job excluded). Rows sort by fit,
-  newest posting or highest posted USD pay (unstated last), and note the office days a week a
-  posting states. Keys triage it: `j` / `k` move, `o` opens, `s` saves, `d` dismisses, `u` undoes,
-  and the selected place is kept across the reload.
-- **Undo:** the message after a stage change, snooze or "I followed up" has an Undo button that
-  puts the application back exactly as it was, timeline, follow-up date, rejection reason and kept
-  posting included. Only the latest such change can be undone, and not once the job has changed
-  again or the app has restarted.
 - **Saved searches:** standing filters (keywords, title keywords, exclusions, remote-only, maximum
   age, minimum score, minimum posted pay, most office days, most travel, hide on-call or shift work, hide blocked, hide hard mismatches,
   sponsorship evidence, closing soon, possibly cap-exempt, permanent paid jobs only, sources), seeded from `config.json` and
@@ -146,21 +133,18 @@ signing in to job sites for the user, and solving captchas.
   type and pay warning above, and keeps jobs that say neither.
 - **Days and weeks** are the computer's local calendar: follow-up dates, snoozes, "today", the
   weekly count (from Monday) and shown or exported dates do not move a day early in the evening.
-- **Suggested exclusions (Searches page):** a title word or two-word phrase found in three or more
+- **Suggested exclusions (Settings, Searches):** a title word or two-word phrase found in three or more
   distinct dismissed roles (company and title) and in nothing saved or applied to, never one from the
   target titles, skills or preferred cities. Each shows how many untriaged jobs it touches, with
   examples, and is applied only by its own button: add it to the profile's avoid keywords (lowers
   the score and re-scores), exclude it from one saved search, or mark it not useful (undone for all
   at once). Terms already avoided, or excluded by every enabled search, are not offered.
 - **Hidden companies:** a company can be hidden from its job or company page, or by name on
-  Searches, where it is also shown again. Its untriaged postings are left out of the inbox and tab
+  Searches, where it is also shown again. Its untriaged postings are left out of Jobs and its tab
   counts, Today and the digest, new-match alerts, board suggestions, `list`, `jobs-export` and
-  `ai-read`; the inbox says how many it left out. Saved, applied and dismissed jobs stay, and its
+  `ai-read`; Jobs says how many it left out. Saved, applied and dismissed jobs stay, and its
   boards are still fetched. Legal endings and the configured USCIS alias count as the same
   company; a longer name ("Globex Health" for "Globex") does not.
-- **Job page:** the score breakdown with bars, visa evidence quotes, the employer's H-1B history
-  by fiscal year, its pay on file, facts, other postings of the same role, links to the posting and apply page,
-  interviews, your history with the company, people you know there, and the description as plain text.
 - **Before you apply:** until an application is sent, the job page and the form filler list what to
   look at first, most serious first: already applied through another posting, posting closed,
   work authorisation blocked (with the quote), a posting that is not a live opening, what it asks
@@ -184,12 +168,12 @@ signing in to job sites for the user, and solving captchas.
   [interviews-offers.md](interviews-offers.md).
 - **Companies and people:** referral contacts, your history with an employer, the Companies and
   company pages and boards worth watching; see [companies.md](companies.md).
-- **Pipeline:** stages saved → applying → applied → screening → interviewing → offer, plus outcomes
+- **Stages:** saved → applying → applied → screening → interviewing → offer, plus outcomes
   (accepted, rejected, withdrawn, no response, dismissed). Each change is a timeline event with an
   optional note. The first "applied" date is kept, and the job keeps notes and a follow-up date.
-  The Pipeline page shows a board per stage and the follow-ups that are due. Moving a job to
+  Moving a job to
   "applied" sets a follow-up date `followUpDays` later (default 7) unless one is already ahead.
-- **Latest start date:** an optional Profile day you must be able to start work by. Today and the
+- **Latest start date:** an optional day in Settings you must be able to start work by. Today and the
   digest show the days left, the last day to apply and be on time, and applications in progress,
   until an accepted offer starts in time. The last day to apply allows the median time from
   applying to an offer and from an offer to starting in your own history (two cases or more each),
@@ -198,30 +182,32 @@ signing in to job sites for the user, and solving captchas.
 - **Starting the job:** for the latest accepted offer with a start date, Today and the digest list
   customary steps (notice, first-day details, identity documents, benefits enrolment), each dated
   from the start; late ones show until the first day, and it ends 30 days after.
-- **Insights:** funnel, week by week, response rates, ghosted applications and skill gaps; see
+- **Progress:** funnel, week by week, response rates, ghosted applications and skill gaps; see
   [insights.md](insights.md).
 - **Exports:** follow-up dates, interviews, application deadlines and offer decision dates as an `.ics` calendar file (stable event ids, so
   re-importing updates events; interviews are timed events in local time, and a cancelled one is
   exported as cancelled so calendars drop it) and applications as CSV, with cells that start like a formula neutralised.
   `jobs-export <file>` writes open matches as `job-autopilot-jobs/1` JSON (job facts, score, visa
-  signal, stage and a link back to the app; no profile data) for a local networking tool to show
+  signal, countries, stage and a link back to the app; no profile data) for a local networking tool to show
   next to the people it knows; the user picks the path, outside the repository.
 - **Imported applications:** applications tracked elsewhere (a spreadsheet, or this app's own CSV
-  export) are pasted on Pipeline or loaded with `applications-import`. Company and job title
+  export) are pasted on Applications or loaded with `applications-import`. Company and job title
   columns are required; status, date applied, last update, link, location and notes are used when
   present. Anything past "applying" needs a date applied, and a row with an unreadable date or an
   unknown status is skipped and reported. A preview (`--dry-run`) shows the result before anything
   is saved. A row for a stored posting (same link, or same company and title in a compatible
-  location) tracks that posting, and applications already in the pipeline are never changed. The
-  rest count in Pipeline, company history, Today and Insights but are not open postings: they are
-  not scored or listed in the inbox. A matching posting that a board or feed returns later takes
+  location) tracks that posting, and applications already tracked are never changed. The
+  rest count in Applications, company history, Today and Progress but are not open postings: they are
+  not scored or listed on Jobs. A matching posting that a board or feed returns later takes
   over the record and its history.
-- **Boards and feeds:** what each has led to, board health and the Sources page; see
+- **Boards and feeds:** what each has led to, board health and the Job sources page; see
   [companies.md](companies.md).
 - **New-match alerts:** each refresh reports new jobs scoring at least `alertScore` (default 70)
   in its CLI output and the UI's refresh message. With `notify` on, it also shows a desktop
   notification (Windows toast, macOS Notification Center, Linux `notify-send`) listing the top
-  three; clicking the Windows toast opens the inbox.
+  three; clicking the Windows toast opens Jobs.
+- **Backup:** `backup` or Settings copies everything on demand, and `fetch` and `serve` make one copy
+  a day, keeping the last three; see [setup.md](setup.md#recovery).
 - **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `add-board`,
   `h1b-download`, `h1b-import`, `lca-import`, `contacts-import`, `applications-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
   matches, one at a time), `list`, `stats` and `backup`.

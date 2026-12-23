@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/db/store.ts";
-import { backupData, backupName } from "../src/backup.ts";
+import { backupData, backupName, dailyBackup } from "../src/backup.ts";
 import { raw } from "./helpers.ts";
 
 function seeded(path = ":memory:"): { store: Store; id: number } {
@@ -75,5 +75,20 @@ test("a backup is a readable copy in a new folder, and never overwrites or lands
   assert.equal(existsSync(join(root, "project", "docs")), false);
   assert.throws(() => backupData({ ...opts, dataDir: join(root, "nowhere"), dest: join(root, "out") }), /Nothing to back up/);
   store.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("one automatic copy a day, keeping the last three and every copy made by hand", () => {
+  const root = mkdtempSync(join(tmpdir(), "jap-daily-"));
+  const opts = { dataDir: root, projectRoot: join(root, "project") };
+  assert.equal(dailyBackup(opts), undefined, "nothing to copy yet");
+  seeded(join(root, "jobs.db")).store.close();
+  const folder = join(root, "backups");
+  mkdirSync(join(folder, "2025-12-01-080000"), { recursive: true });
+  mkdirSync(join(folder, "daily-2026-01-05.part"));
+  for (const day of [1, 2, 3, 4, 5]) assert.equal(dailyBackup({ ...opts, now: new Date(2026, 0, day, 9) }), `daily-2026-01-0${day}`);
+  assert.equal(dailyBackup({ ...opts, now: new Date(2026, 0, 5, 18) }), undefined, "already copied that day");
+  assert.deepEqual(readdirSync(folder).sort(), ["2025-12-01-080000", "daily-2026-01-03", "daily-2026-01-04", "daily-2026-01-05"]);
+  assert.equal(existsSync(join(folder, "daily-2026-01-05", "jobs.db")), true);
   rmSync(root, { recursive: true, force: true });
 });

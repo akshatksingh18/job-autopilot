@@ -14,6 +14,9 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable) and free feeds (Remotive, Ar
   page (plus one notification a day) with interviews this week, a weekly application goal,
   follow-ups due, new matches, saved jobs still to apply to, saved jobs that closed and
   applications that look ghosted;
+- takes a job you found anywhere else by its link and text, groups jobs by country with a pointer to that
+  country's official visa page, and learns from the reasons you pass on jobs;
+- can show the pages of a separate local people tool in the same app, locked to this app;
 - merges duplicates across sources, marks closed jobs and spots reposted roles;
 - keeps each posting as it read when you applied, and shows what the employer has changed since;
 - tracks your applications through a pipeline with notes and follow-ups, shows which kinds of
@@ -47,8 +50,8 @@ node src/cli.ts init      # creates data/ with an example config and profile
 node src/cli.ts serve     # open http://127.0.0.1:4517 and press "Refresh now"
 ```
 
-See [setup.md](setup.md) for configuration and commands, [features.md](features.md) and
-[applying.md](applying.md) for what it does, and [architecture.md](architecture.md) for how it works.
+See [setup.md](setup.md) for configuration and commands, [screens.md](screens.md) for the pages,
+[features.md](features.md) and [applying.md](applying.md) for what it does, and [architecture.md](architecture.md) for how it works.
 
 Feed jobs are provided by [Remotive](https://remotive.com), [Arbeitnow](https://www.arbeitnow.com),
 [We Work Remotely](https://weworkremotely.com), [MoAIJobs](https://www.moaijobs.com),

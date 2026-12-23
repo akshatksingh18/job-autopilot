@@ -1,6 +1,6 @@
 // A consistent copy of what only this computer holds, safe to take while the app is running.
 
-import { cpSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { localDay } from "./core/day.ts";
@@ -11,6 +11,28 @@ const COPIED = ["config.json", "profile.json", "resume.md", "tailored"];
 /** A folder name from the local date and time, to the second. */
 export function backupName(now: Date): string {
   return `${localDay(now)}-${[now.getHours(), now.getMinutes(), now.getSeconds()].map((n) => String(n).padStart(2, "0")).join("")}`;
+}
+
+const DAILY = /^daily-\d{4}-\d{2}-\d{2}$/;
+/** Automatic copies kept. The copies made by hand are never removed. */
+export const DAILY_KEPT = 3;
+
+/**
+ * Makes the day's automatic copy in data/backups unless there is one, and returns its folder name when it did. Written
+ * under a temporary name first, so a copy cut short never counts as the day's. Then only automatic copies older than
+ * the newest few are removed.
+ */
+export function dailyBackup(opts: { dataDir: string; projectRoot: string; now?: Date }): string | undefined {
+  const folder = join(opts.dataDir, "backups");
+  const name = `daily-${localDay(opts.now ?? new Date())}`;
+  if (existsSync(join(folder, name)) || !existsSync(join(opts.dataDir, "jobs.db"))) return undefined;
+  const partial = join(folder, `${name}.part`);
+  rmSync(partial, { recursive: true, force: true });
+  backupData({ dataDir: opts.dataDir, projectRoot: opts.projectRoot, dest: partial });
+  renameSync(partial, join(folder, name));
+  const old = readdirSync(folder).filter((n) => DAILY.test(n)).sort().reverse().slice(DAILY_KEPT);
+  for (const n of old) rmSync(join(folder, n), { recursive: true, force: true });
+  return name;
 }
 
 function inside(folder: string, path: string): boolean {

@@ -5,11 +5,11 @@ watches. The rest of the feature set is in [features.md](features.md).
 
 - **Referral helper:** contacts come from a CSV the user exports (a LinkedIn `Connections.csv` or
   any sheet with name and company columns) or from a `job-autopilot-contacts/1` JSON file a local
-  networking tool writes, pasted on Companies or loaded with `contacts-import`. They match job
+  networking tool writes, pasted on Companies, Contacts or loaded with `contacts-import`. They match job
   companies by normalised employer name and aliases. The job page lists them, strongest recorded
   relationship first, with the tool's tier, alumni and referral-status badges, a referral note to
   copy and send yourself, and "I asked …", which notes the ask on the timeline and sets a follow-up
-  in five days if none is set. The inbox shows a contact count per job and Companies a People
+  in five days if none is set. Jobs shows a contact count per job and Companies a People
   column. A JSON import is the whole list (people it leaves out are removed); after one, a CSV
   replaces the list only when asked. "Remove all" needs a ticked box. The app never contacts anyone.
 - **Company history:** the job page lists your other applications at the same employer (name or
@@ -19,6 +19,8 @@ watches. The rest of the feature set is in [features.md](features.md).
   reapplying). A recorded [rejection reason](interviews-offers.md) that carries over adds what to
   check, with its sentence: work authorisation at any age; experience, qualifications, location or
   pay for a year; the latest one per reason. Deterministic; nothing is sent anywhere.
+- **Target companies:** first on Companies when the people pages list any: how many of the five steps
+  are done for each and the next one. They belong to the people pages and are never stored here.
 - **Companies page:** every company with open jobs, its best score, pipeline count and latest
   H-1B year; and the busiest tech and professional-services sponsors (NAICS 51 and 54) not yet
   seen in the jobs, each with a "Find board" link into discovery.
@@ -35,7 +37,7 @@ watches. The rest of the feature set is in [features.md](features.md).
   for aliases and shorter or unspaced forms. Each has "Find board" and "Not this one" (undone for
   all at once), and a job that came from a feed says so on its page with the same link. Adding the
   board stays the user's click.
-- **Source yield (Insights page and `insights`):** for each watched board and enabled feed, the
+- **Source yield (Progress and `insights`):** for each watched board and enabled feed, the
   jobs ever seen (closed ones too), those no other source is showing instead, how many of those
   score at least `alertScore`, and how many were saved, dismissed, applied to, answered and
   interviewed for. Once a source has been seen for 21 days with nothing saved or applied to, it
@@ -43,9 +45,9 @@ watches. The rest of the feature set is in [features.md](features.md).
   jobs were dismissed, or none scored high enough. Removing it stays the user's choice.
 - **Board health:** a watched board is flagged when its last three or more fetches all failed over
   at least a day, or when it has listed no open job on three or more fetches for two weeks. The
-  flag shows on Sources and Today (and in the digest and its notification) with a "Find board" link
+  flag shows on Job sources and Today (and in the digest and its notification) with a "Find board" link
   that searches for the company's new board; removing the old one stays the user's click.
-- **Sources page:** each board's open count and last fetch result (failures shown with their
+- **Job sources (Settings):** each board's open count and last fetch result (failures shown with their
   error), feed status, board discovery, adding or removing boards, the notification switch and a
   test button, the loaded H-1B years with download and import buttons, and the loaded LCA years
   with an import button.

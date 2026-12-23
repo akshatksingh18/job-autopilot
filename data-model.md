@@ -19,8 +19,9 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
   (never the whole message) and updated time; dropped when the stage changes.
 - `searches`: saved searches (spec as JSON).
 - `fetch_runs`: one row per listing fetch with its outcome; drives feed rate limits, board health
-  and the Sources page. Board health is computed on each view; nothing extra is stored.
-- `meta`: key/value settings such as `enrich_version` and `inbox_seen_at`.
+  and the Job sources page. Board health is computed on each view; nothing extra is stored.
+- `meta`: key/value settings such as `enrich_version`, `inbox_seen_at` and `today_aside` (Today entries
+  set aside, by key only; a person's key is a hash).
 - `ai_outputs`: the latest draft per (job, kind) with its model, time and input hash.
 - `answers`: the answer bank.
 - `form_questions`: questions application forms asked that no saved answer matched: normalised
