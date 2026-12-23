@@ -27,6 +27,7 @@ import type {
 } from "../core/types.ts";
 import { enrich, ENRICH_VERSION } from "../core/enrich.ts";
 import { dedupeKey, withDefaults } from "../core/search.ts";
+import { linkCopies } from "../core/duplicates.ts";
 import { scoreJob } from "../core/score.ts";
 import type { SponsorHistory } from "../core/types.ts";
 import type { ListingJob } from "../core/sourceyield.ts";
@@ -653,6 +654,7 @@ export class Store {
         const key = dedupeKey(raw.company, raw.title, raw.locationText, e.remote);
         upd.run(e.remote ? 1 : 0, e.workplace ?? null, e.seniority, e.minYears ?? null, e.country, JSON.stringify(e.visa), e.salary ? JSON.stringify(e.salary) : null, key, Number(r.id));
       }
+      this.linkDuplicates();
     });
     return rows.length;
   }
@@ -837,6 +839,9 @@ export class Store {
     const touch = this.db.prepare("update jobs set last_seen = ?, closed_at = null, listing_key = ? where id = ?");
     this.tx(() => {
       const seenIds: number[] = [];
+      const roles = new Set<string>();
+      const roleOf = this.db.prepare("select dedupe_key from jobs where id = ?");
+      const touchRole = (id: number) => roles.add(splitDedupeKey(String((roleOf.get(id) as Row).dedupe_key)).role);
       const adopt = this.importedAdopter();
       for (const incoming of result.jobs) {
         let existing = find.get(incoming.source, incoming.externalId) as Row | undefined;
@@ -847,6 +852,7 @@ export class Store {
         const hash = hashContent(raw);
         if (!existing) {
           const id = this.insertJob(raw, result.listingKey, hash, now);
+          touchRole(id);
           seenIds.push(id);
           stats.addedIds.push(id);
           stats.added++;
@@ -856,15 +862,50 @@ export class Store {
         seenIds.push(id);
         const pay = raw.salary ? JSON.stringify(raw.salary) : null;
         if (existing.content_hash !== hash || (existing.source_salary ?? null) !== pay) {
+          touchRole(id);
           this.updateJob(id, raw, hash);
+          touchRole(id);
           stats.updated++;
-        }
+        } else if (existing.closed_at !== null) touchRole(id);
         touch.run(now, result.listingKey, id);
       }
-      if (result.complete) stats.closed = this.closeMissing(result.listingKey, seenIds, now);
-      else if (result.expireDays) stats.closed = this.closeMissing(result.listingKey, seenIds, now, result.expireDays);
+      const gone = result.complete ? this.closeMissing(result.listingKey, seenIds, now) : result.expireDays ? this.closeMissing(result.listingKey, seenIds, now, result.expireDays) : [];
+      stats.closed = gone.length;
+      gone.forEach(touchRole);
+      this.linkDuplicates(roles);
     });
     return stats;
+  }
+
+  /**
+   * Works out again which open postings are copies of another, for these roles or all of them. A copy is
+   * kept but not listed; the one shown is tracked, or else from the best source, or else the oldest.
+   */
+  linkDuplicates(roles?: ReadonlySet<string>): void {
+    const columns = "j.id, j.source, j.listing_key, j.location_text, j.remote, j.dedupe_key, j.duplicate_of, a.job_id as tracked from jobs j left join applications a on a.job_id = j.id";
+    // A record typed in or imported is no listing, so it neither hides a posting nor is hidden by one.
+    const open = "j.closed_at is null and j.source != 'import'";
+    const some = this.db.prepare(`select ${columns} where j.dedupe_key >= ? and j.dedupe_key < ? and ${open}`);
+    // "}" sorts right after "|", so this is every key that starts with the role.
+    const rows = (roles ? [...roles].flatMap((r) => some.all(`${r}|`, `${r}}`)) : this.db.prepare(`select ${columns} where ${open}`).all()) as Row[];
+    const text = this.db.prepare("select description from jobs where id = ?");
+    const links = linkCopies(
+      rows.map((r) => ({
+        id: Number(r.id),
+        role: splitDedupeKey(String(r.dedupe_key)).role,
+        listingKey: s(r.listing_key),
+        locationText: String(r.location_text ?? ""),
+        remote: Number(r.remote) === 1,
+        rank: SOURCE_PRIORITY[String(r.source) as SourceKind],
+        tracked: r.tracked !== null,
+        text: () => String((text.get(Number(r.id)) as Row).description ?? ""),
+      })),
+    );
+    const save = this.db.prepare("update jobs set duplicate_of = ? where id = ?");
+    for (const r of rows) {
+      const to = links.get(Number(r.id)) ?? null;
+      if (to !== (r.duplicate_of === null ? null : Number(r.duplicate_of))) save.run(to, Number(r.id));
+    }
   }
 
   /** Turns an imported record into the stored copy of a posting a listing has just returned. */
@@ -999,24 +1040,15 @@ export class Store {
   private insertJob(raw: RawJob, listingKey: string, hash: string, now: string): number {
     const e = enrich(raw);
     const key = dedupeKey(raw.company, raw.title, raw.locationText, e.remote);
-    const open = this.db
-      .prepare("select id, source from jobs where dedupe_key = ? and closed_at is null and duplicate_of is null order by id limit 1")
-      .get(key) as Row | undefined;
     const prior = this.db
       .prepare("select id, repost_count from jobs where dedupe_key = ? and closed_at is not null order by closed_at desc limit 1")
       .get(key) as Row | undefined;
-    let duplicateOf: number | null = null;
-    let demote: number | null = null;
-    if (open) {
-      if (SOURCE_PRIORITY[raw.source] > SOURCE_PRIORITY[String(open.source) as SourceKind]) demote = Number(open.id);
-      else duplicateOf = Number(open.id);
-    }
     const res = this.db
       .prepare(
         `insert into jobs (source, external_id, listing_key, company, title, url, apply_url, location_text, remote, workplace,
           department, employment_type, description, tags, posted_at, first_seen, last_seen, salary, seniority, min_years, country,
-          visa, dedupe_key, duplicate_of, repost_of, repost_count, content_hash)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          visa, dedupe_key, repost_of, repost_count, content_hash)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         raw.source,
@@ -1042,14 +1074,12 @@ export class Store {
         e.country,
         JSON.stringify(e.visa),
         key,
-        duplicateOf,
         prior ? Number(prior.id) : null,
         prior ? Number(prior.repost_count) + 1 : 0,
         hash,
       );
     const id = Number(res.lastInsertRowid);
     this.saveSourceFields(id, raw);
-    if (demote !== null) this.db.prepare("update jobs set duplicate_of = ? where id = ? or duplicate_of = ?").run(id, demote, demote);
     return id;
   }
 
@@ -1066,7 +1096,7 @@ export class Store {
       .prepare(
         `update jobs set company = ?, title = ?, url = ?, apply_url = ?, location_text = ?, remote = ?, workplace = ?, department = ?,
           employment_type = ?, description = ?, tags = ?, posted_at = coalesce(posted_at, ?), salary = ?, seniority = ?, min_years = ?,
-          country = ?, visa = ?, content_hash = ? where id = ?`,
+          country = ?, visa = ?, dedupe_key = ?, content_hash = ? where id = ?`,
       )
       .run(
         raw.company,
@@ -1086,13 +1116,14 @@ export class Store {
         e.minYears ?? null,
         e.country,
         JSON.stringify(e.visa),
+        dedupeKey(raw.company, raw.title, raw.locationText, e.remote),
         hash,
         id,
       );
   }
 
   /** With `olderThanDays` only jobs of that age that the user isn't tracking are closed. */
-  private closeMissing(listingKey: string, seenIds: number[], now: string, olderThanDays?: number): number {
+  private closeMissing(listingKey: string, seenIds: number[], now: string, olderThanDays?: number): number[] {
     const open = (
       olderThanDays === undefined
         ? this.db.prepare("select id from jobs where listing_key = ? and closed_at is null").all(listingKey)
@@ -1103,19 +1134,8 @@ export class Store {
     const seen = new Set(seenIds);
     const gone = open.map((r) => Number(r.id)).filter((id) => !seen.has(id));
     const close = this.db.prepare("update jobs set closed_at = ? where id = ?");
-    const heir = this.db.prepare("select id from jobs where duplicate_of = ? and closed_at is null order by id limit 1");
-    const promote = this.db.prepare("update jobs set duplicate_of = null where id = ?");
-    const repoint = this.db.prepare("update jobs set duplicate_of = ? where duplicate_of = ?");
-    for (const id of gone) {
-      close.run(now, id);
-      // The oldest open copy from another source becomes the primary; the rest point at it.
-      const h = heir.get(id) as Row | undefined;
-      if (h) {
-        promote.run(Number(h.id));
-        repoint.run(Number(h.id), id);
-      }
-    }
-    return gone.length;
+    for (const id of gone) close.run(now, id);
+    return gone;
   }
 
   // ---------- Scoring ----------
@@ -1792,9 +1812,18 @@ export class Store {
     return r ? toRecord(r) : undefined;
   }
 
-  /** Other postings that share this job's dedupe key: duplicates and earlier closed reposts. */
+  /** Other postings of this opening: its copies, and earlier ones that closed. An open posting that is no copy is another opening. */
   relatedJobs(job: JobRecord): JobRecord[] {
-    return (this.db.prepare("select j.*, null as stage from jobs j where dedupe_key = ? and id != ? order by first_seen").all(job.dedupeKey, job.id) as Row[]).map(toRecord);
+    const shown = job.duplicateOf ?? job.id;
+    return (
+      this.db
+        .prepare(
+          `select j.*, null as stage from jobs j
+           where j.id != ? and (j.id = ? or (j.closed_at is null and j.duplicate_of = ?) or (j.dedupe_key = ? and (j.closed_at is not null or j.source = 'import' or ?)))
+           order by j.first_seen`,
+        )
+        .all(job.id, shown, shown, job.dedupeKey, job.source === "import" ? 1 : 0) as Row[]
+    ).map(toRecord);
   }
 
   /** Other applications at the same employer (or its alias), excluding this job and its duplicates. */

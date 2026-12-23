@@ -57,12 +57,13 @@ signing in to job sites for the user, and solving captchas.
   well as "years of experience"; number words and looser wording count only when no plain figure is given.
 - **Stated conditions:** application deadlines, degree, graduation window, spoken languages, office days, relocation, where you may or
   may not live, travel, on-call and shift work, job type (contract, temporary, part-time,
-  internship), unpaid or commission-only wording, whether it is a live opening and what it asks you
+  internship), unpaid or commission-only wording, whether it is a live opening, how often you may apply and what it asks you
   to send are read from the posting and shown with its words; see [posting-facts.md](posting-facts.md).
 - **Work-authorisation signals:** quoted evidence for "no sponsorship" (including OPT, CPT and
   F-1 exclusions and "without current or future sponsorship"), "sponsors visas", "citizenship
   required" (including ITAR and US-person rules) and "clearance required", plus E-Verify
-  mentions, which matter for STEM OPT. The bare word "sponsorship" is ignored, to avoid false
+  mentions, which matter for STEM OPT: a profile that prefers E-Verify employers gets the official employer
+  lookup beside each US job, since the employer must be enrolled whatever the posting says. The bare word "sponsorship" is ignored, to avoid false
   hits. Export-licence sentences, a clearance or citizenship that is only preferred, and
   sponsorship offered in another country are left out.
 - **Sponsorship history:** each company is matched to a USCIS petitioner (alias from config, then
@@ -87,7 +88,7 @@ signing in to job sites for the user, and solving captchas.
   title and not as staff level; and a title naming another function (sales, marketing, docs, recruiting and similar)
   earns at most 5 unless a target title names it. A long skill list reaches full skill points at
   half its weight, since a posting names only a handful of tools. Hard mismatches cap the total
-  and show as a "Hard mismatch" line: two or more levels off target, a years ask three or more
+  and show as a "Hard mismatch" line: two or more levels off target, an internship when that is not a target level, a years ask three or more
   above the profile's, a required degree above the profile's, a graduation window or language the profile misses, a remote job limited to places you do not
   live, no wage (above), closed applications or a talent pool, onsite outside the chosen countries, or not remote when remote-only. Jobs that
   need sponsorship the posting rules out are marked blocked and hidden by default. Once Claude
@@ -108,7 +109,8 @@ signing in to job sites for the user, and solving captchas.
   "also in ...". The job page links each place, and Not for me can pass on all of them at once
   (undo brings them all back). Each posting stays its own record.
 - **Duplicates and reposts:** the same role from several sources is merged, preferring the ATS
-  copy. When that copy closes, the next one takes over. A role that closes and reappears is
+  copy. When that copy closes, the next one takes over. Roles whose titles differ in brackets
+  ("Engineer (Payments)") and postings of one board with different text stay separate. A role that closes and reappears is
   linked to its earlier posting and flagged "Reposted Nx", a ghost-job signal.
 
 ## Working the search
@@ -166,7 +168,7 @@ signing in to job sites for the user, and solving captchas.
   boards are still fetched. Legal endings and the configured USCIS alias count as the same
   company; a longer name ("Globex Health" for "Globex") does not.
 - **Before you apply:** until an application is sent, the job page and the form filler list what to
-  look at first, most serious first: already applied through another posting, posting closed,
+  look at first, most serious first: already applied through another posting, posting closed, the employer's cap on applications reached,
   work authorisation blocked (with the quote), a posting that is not a live opening, what it asks
   you to send, dismissed earlier, pay warnings, contract,
   temporary or part-time work, hard mismatch and score cautions,

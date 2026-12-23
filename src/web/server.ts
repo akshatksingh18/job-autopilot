@@ -476,9 +476,13 @@ export function createApp(state: AppState): App {
 
   const checksFor = (job: JobRecord): Check[] => {
     const aliases = state.config.employerAliases;
+    const earlier = state.store.relatedJobs(job).flatMap((r) => state.store.application(r.id) ?? []);
+    const others = state.store.companyApplications(job, aliases);
     return preApplyChecks(job, {
       application: state.store.application(job.id),
-      earlier: state.store.relatedJobs(job).flatMap((r) => state.store.application(r.id) ?? []),
+      earlier,
+      sentAt: [...earlier, ...others].flatMap((a) => a.appliedAt ?? []),
+      rejectedAt: others.flatMap((a) => a.rejectedAt ?? []),
       historyNotes: historyFor(job).notes,
       refused: state.profile.needsSponsorship && state.store.said(job.id)?.sponsorship === "no",
       people: state.store.contactsAt(job.company, aliases).length,
@@ -753,6 +757,7 @@ export function createApp(state: AppState): App {
           200,
           jobPage(page("job"), {
             needsSponsorship: state.profile.needsSponsorship,
+            prefersEVerify: state.profile.prefersEVerify,
             startBy: state.profile.startBy,
             job,
             muted: muteChecker(state.config)(job.company),

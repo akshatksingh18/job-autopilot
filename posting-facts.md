@@ -75,7 +75,18 @@ unusual phrasing is missed rather than guessed.
   [cover note](applying.md).
 - **Interview steps:** the stages a posting lists under its own heading ("Our interview process"),
   as a list, with arrows or in one sentence, shown on the job's Interviews tab and counted in
-  Compare, with a note when they include work on your own time (a take-home, a case study).
+  Compare, with a note when they include work on your own time (a take-home, a case study). An
+  interview that is or may be in person is quoted there too; arranging interviews as the job and a
+  "virtual onsite" are ignored.
+- **How often you may apply:** a cap on applications in a period ("up to 5 in 30 days") and a wait
+  before applying again, on the job page and, for the cap, the company page with how many you sent
+  there. Reaching a cap is a before-you-apply stop with the day the next one fits (a caution when it
+  is only advice), a rejection still inside the wait is a caution, and an unreached cap is a tip.
+- **When to apply:** applications read on a rolling basis or early ones asked for, on the job page and
+  as a tip when no deadline is stated.
+- **Pay that counts commission:** on-target earnings or commission in the same sentence as the
+  figures shown, noted under Pay and in Compare. General lines about sales roles are ignored.
+  These four do not change the score.
 - **Benefits:** retirement, pension, equity, bonus, health cover, time off, parental leave, learning
   budget, stipend, visa costs, shorter week and sabbatical, with the amount when stated, on the job
   page (the posting's words one tap away) and in Compare. Work about benefits, equity research,

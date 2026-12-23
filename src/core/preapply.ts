@@ -3,11 +3,13 @@
 // decides whether to apply.
 
 import { findAiRules } from "./airules.ts";
+import { findApplyRules, limitUse } from "./applylimits.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "./deadline.ts";
 import { dayOf, localDay } from "./day.ts";
 import { daysUntil } from "./offers.ts";
 import { OLD_POSTING_DAYS } from "./queue.ts";
 import { findRelocation } from "./requirements.ts";
+import { readAsTheyArrive } from "./reviewing.ts";
 import { disputedRemote } from "./workplace.ts";
 import { findShifts, findTravel } from "./conditions.ts";
 import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "./jobtype.ts";
@@ -37,6 +39,9 @@ export interface PreApplyInput {
   refused?: boolean | undefined;
   /** Cautions from the history with this employer. */
   historyNotes?: string[] | undefined;
+  /** The date of each application sent to this employer, and of each rejection from it. */
+  sentAt?: string[] | undefined;
+  rejectedAt?: string[] | undefined;
   /** Contacts at the employer. */
   people?: number | undefined;
   /** Profile skills the posting names that the resume never says. */
@@ -120,10 +125,25 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     if (CAUTION_FLAG.test(flag) && !cap?.detail.startsWith(flag)) add("warn", `${flag}.`);
   }
   for (const note of input.historyNotes ?? []) add("warn", note);
+  const rules = findApplyRules(job.description);
+  if (rules?.limit) {
+    const { max, period, soft, quote } = rules.limit;
+    const { used, freeOn } = limitUse(rules.limit, input.sentAt ?? [], now);
+    const sent = `You sent ${used} application${used === 1 ? "" : "s"} here in the last ${period.replace(/^an? /, "")}`;
+    if (freeOn) add(soft ? "warn" : "stop", `${sent}, and they ${soft ? "advise at most" : "allow"} ${max}. The next one fits from ${freeOn}: “${quote}”`);
+    else add("tip", `${used ? `${sent}. ` : ""}They limit how often you can apply, so pick the roles that fit best: “${quote}”`);
+  }
+  const wait = rules?.reapply;
+  const refusedOn = [...(input.rejectedAt ?? [])].sort().at(-1);
+  if (wait && refusedOn && (wait.days === null || now - Date.parse(refusedOn) < wait.days * 86_400_000)) {
+    add("warn", `They turned you down on ${dayOf(refusedOn)}, and ask people to wait before trying again: “${wait.quote}”`);
+  }
   if (job.repostCount > 0) add("warn", `Reposted ${job.repostCount} time${job.repostCount === 1 ? "" : "s"} after closing, which can mean a ghost job.`);
   const posted = job.postedAt ? Date.parse(job.postedAt) : NaN;
   const age = Math.floor((now - posted) / 86_400_000);
   if (age >= OLD_POSTING_DAYS) add("tip", `Posted ${age} days ago, so apply soon if you are going to.`);
+  const arriving = deadline ? undefined : readAsTheyArrive(job.description);
+  if (arriving) add("tip", `Sooner is better here: “${arriving}”`);
   const location = job.score?.parts.find((p) => p.key === "location");
   if (location && location.points < location.max && !job.remote) {
     const relocation = findRelocation(job.description);

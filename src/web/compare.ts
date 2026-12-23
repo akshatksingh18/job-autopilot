@@ -10,6 +10,7 @@ import { deadlineLabel, jobDeadline } from "../core/deadline.ts";
 import { annualTop } from "../core/enrich.ts";
 import { fitReasons, fitWord } from "../core/fitwords.ts";
 import { officeDaysNeeded } from "../core/requirements.ts";
+import { inPersonInterview, payWithCommission } from "../core/reviewing.ts";
 import { stillOpen } from "../core/stillopen.ts";
 import type { JobRecord } from "../core/types.ts";
 import { html, raw, type Raw } from "./html.ts";
@@ -59,7 +60,7 @@ export function comparePage(ctx: PageContext, d: CompareData): string {
   <thead><tr><th><span class="muted small">Job</span></th>${d.chosen.map((j) => html`<th scope="col"><a class="title" href="/job/${j.id}">${j.title}</a><div class="s">${companyLink(j.company)}</div></th>`)}</tr></thead>
   <tbody>
   ${row("Fit", (j) => html`<span class="fit-line">${fitRing(j.score)}<span>${fitWord(j.score)}${topFit !== undefined && j.score?.total === topFit ? html` <span class="badge accent">Best</span>` : ""}</span></span>`)}
-  ${row("Pay", (j, n) => html`${payText(j)}${topPay !== undefined && pay[n] === topPay ? html` <span class="badge accent">Highest</span>` : ""}`)}
+  ${row("Pay", (j, n) => html`${payText(j)}${payWithCommission(j) ? ", with commission" : ""}${topPay !== undefined && pay[n] === topPay ? html` <span class="badge accent">Highest</span>` : ""}`)}
   ${row("Place", (j) => j.locationText || "Not stated")}
   ${row("Office", office)}
   ${row("Level", (j) => `${j.seniority === "unknown" ? "Not stated" : j.seniority[0]!.toUpperCase() + j.seniority.slice(1)}${j.minYears !== null ? `, ${j.minYears}+ years` : ""}`)}
@@ -67,8 +68,9 @@ export function comparePage(ctx: PageContext, d: CompareData): string {
   ${row("Benefits", (j) => findBenefits(j.description).map((b) => b.label).join(", ") || html`<span class="muted">None stated</span>`)}
   ${row("Interviews", (j) => {
     const s = findInterviewSteps(j.description);
-    if (!s) return html`<span class="muted">Not described</span>`;
-    return `${s.steps.length ? `${s.steps.length} steps` : "Described"}${s.homework ? ", with work on your own time" : ""}`;
+    const inPerson = inPersonInterview(j.description) ? "may be in person" : "";
+    if (!s) return inPerson ? "May be in person" : html`<span class="muted">Not described</span>`;
+    return [s.steps.length ? `${s.steps.length} steps` : "Described", s.homework ? "with work on your own time" : "", inPerson].filter(Boolean).join(", ");
   })}
   ${row("Reports to", (j) => findReportsTo(j.description)?.who ?? html`<span class="muted">Not stated</span>`)}
   ${row("Company funding", (j) => findFunding(j.description)?.label ?? html`<span class="muted">Not stated</span>`)}

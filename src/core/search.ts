@@ -130,13 +130,29 @@ export function matches(job: MatchableJob, spec: SearchSpec, now = Date.now()): 
   return rejectReason(job, spec, now) === undefined;
 }
 
+/** What a bracket in a title may hold without making it another job: gender notes and work modes. */
+const BRACKET_NOISE = /^(?:(?:m|f|d|w|x|h|n|mwd|mfd|gn|all genders?|remote|hybrid|on ?site|full time)(?: |$))+$/;
+
 const COMPANY_SUFFIX = /\b(?:inc|llc|ltd|limited|corp|corporation|co|company|gmbh|plc|sa|ag|bv|technologies|technology|labs|hq)\b/g;
 export function companyKey(company: string): string {
-  return normalizeText(company).replace(/[.+#]/g, " ").replace(COMPANY_SUFFIX, " ").replace(/\s+/g, " ").trim();
+  const key = normalizeText(company).replace(/[.+#]/g, " ").replace(COMPANY_SUFFIX, " ").replace(/\s+/g, " ").trim();
+  // Feeds write "Mistral" for "Mistral AI".
+  return key.replace(/(?<=\w) ai$/, "");
 }
 
 export function titleKey(title: string): string {
   return expandTitle(title.replace(/\([^)]*\)/g, " ")).replace(/[.+#]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** The title with its brackets kept: "Engineer (Training)" and "Engineer (Security)" are two jobs. */
+export function fullTitleKey(title: string, locationText = ""): string {
+  const place = ` ${normalizeText(locationText)} `;
+  return titleKey(
+    title.replace(/\(([^)]*)\)/g, (_, inner: string) => {
+      const words = normalizeText(inner);
+      return !words || BRACKET_NOISE.test(words) || place.includes(` ${words} `) ? " " : ` ${words} `;
+    }),
+  );
 }
 
 function locationKey(locationText: string, remote: boolean): string {
@@ -145,7 +161,7 @@ function locationKey(locationText: string, remote: boolean): string {
   return first || "any";
 }
 
-/** Same company, same normalised title, same primary location bucket. */
+/** Same company, same normalised title with its brackets, same primary location bucket. */
 export function dedupeKey(company: string, title: string, locationText: string, remote: boolean): string {
-  return `${companyKey(company)}|${titleKey(title)}|${locationKey(locationText, remote)}`;
+  return `${companyKey(company)}|${fullTitleKey(title, locationText)}|${locationKey(locationText, remote)}`;
 }

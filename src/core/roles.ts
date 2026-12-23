@@ -82,12 +82,12 @@ export function onePerRole(jobs: readonly JobRecord[], roles = sameRoles(jobs)):
   });
 }
 
-/** "also in Austin, TX and 2 more places"; empty for a role posted once. */
-export function alsoIn(others: readonly JobRecord[]): string {
-  const places = [...new Set(others.map((j) => j.locationText.trim()).filter(Boolean))];
+/** "also in Austin, TX and 2 more places"; empty for a role posted once. `here` is the shown posting's own place. */
+export function alsoIn(others: readonly JobRecord[], here = ""): string {
+  const places = [...new Set(others.map((j) => j.locationText.trim()).filter((p) => p && p !== here.trim()))];
   if (!others.length) return "";
   if (!places.length) return `${others.length + 1} postings`;
   const first = places[0]!.length > 40 ? `${places[0]!.slice(0, 40).replace(/[\s,;]+\S*$/, "")}…` : places[0]!;
-  const more = others.length - 1;
+  const more = places.length - 1;
   return `also in ${first}${more ? ` and ${more} more place${more === 1 ? "" : "s"}` : ""}`;
 }

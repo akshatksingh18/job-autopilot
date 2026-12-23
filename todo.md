@@ -26,8 +26,3 @@ The people pages open inside this app. What is left, in order:
 
 - Check the LCA import against a real FY workbook (only synthetic workbooks are tested) and
   record its time and memory use in `setup.md`.
-
-## Open questions
-
-- Confirm the current STEM OPT employer rules (E-Verify enrolment, I-983) against official USCIS
-  pages before treating E-Verify as more than a preference signal.

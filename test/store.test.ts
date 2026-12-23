@@ -52,11 +52,11 @@ test("cross-source duplicates prefer the ATS copy and survive its closing", () =
   // A lower-priority newcomer becomes a duplicate of the open ATS job.
   st.upsertListing({ listingKey: "remotive::", complete: true, jobs: [raw({ source: "remotive", externalId: "r1", title: "Senior ML Engineer" })] }, T2);
   assert.equal(st.listJobs().length, 1);
-  // The ATS job closes: the oldest remaining copy is promoted.
+  // The ATS job closes: the remaining copy from the better source is shown.
   st.upsertListing({ listingKey: "greenhouse:acme", complete: true, jobs: [] }, T3);
   open = st.listJobs();
   assert.equal(open.length, 1);
-  assert.equal(open[0]?.source, "hn");
+  assert.equal(open[0]?.source, "remotive");
   const related = st.relatedJobs(open[0]!);
   assert.equal(related.length, 2);
   st.close();

@@ -22,12 +22,15 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/enrich.ts` | Seniority, minimum years, country, workplace, salary; `ENRICH_VERSION`. |
 | `core/workplace.ts` | Where the work happens in the posting's own words (hybrid, in the office, remote), precision first with the quote; `enrich.ts` stores it when the source and place say nothing. |
 | `core/score.ts` | Explainable 0–100 fit score with parts, flags, hard-mismatch caps and a blocked bit. |
+| `core/duplicates.ts` | Which stored postings are the same opening and which one stands for it; `Store.linkDuplicates` writes the answer to `duplicate_of`. |
 | `core/search.ts` | Saved-search matching with a reject reason, sort orders on Jobs and dedupe keys. |
 | `core/tuning.ts` | Exclusion suggestions from dismissed titles against kept ones, computed on each view of Searches; only the ignored terms are stored (meta `tuning_ignored`). |
 | `core/insights.ts` | Analytics over application histories: funnel, segments, response time, stale list. |
 | `core/day.ts` | Calendar-day helpers: the local day of a time, day arithmetic and the Monday of a week. |
 | `core/deadline.ts` | The application deadline a posting states (cue words then a date, precision first); computed from the text on each view, nothing stored. |
 | `core/requirements.ts` | Degree asked, office days a week and relocation statements, precision first; computed from the text on each view and score, nothing stored. |
+| `core/applylimits.ts` | An employer's cap on applications and its wait before applying again, and how much of the cap your own applications used; computed on each view, nothing stored. |
+| `core/reviewing.ts` | Whether applications are read as they arrive, an interview is in person, and the shown pay counts commission; computed on each view, nothing stored. |
 | `core/interviewsteps.ts` | The interview stages a posting lists under its own heading, and whether they include work on your own time; computed on each view, nothing stored. |
 | `core/benefits.ts` | Benefits a posting offers, with stated amounts and its words; duties and refusals are left out; computed on each view, nothing stored. |
 | `core/airules.ts` | What an employer says about using AI to apply (no, limits, yes, guide) and about AI reading applications, precision first with the sentence; computed per job page, nothing stored. |
@@ -132,17 +135,20 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   list. Only complete listings close missing jobs. Feeds that are read partially never do, except
   that one with `expireDays` closes untracked jobs that left it and are older than that; Arbeitnow
   and HN never close anything.
-- **Cross-source dedupe.** The key is normalised company (suffixes dropped) + normalised title
-  (sr→senior, ml→machine learning and similar) + location bucket (remote, or the first location
-  segment). Source priority is any ATS 3, Remotive and We Work Remotely 2, HN 0, other feeds 1: a higher-priority newcomer
-  demotes the open copy. When a primary closes, its oldest open duplicate is promoted and the
-  others point at it.
+- **Dedupe is precision first,** since a wrong match hides a real job. The key is normalised company
+  (suffixes and a trailing "AI" dropped) + normalised title (sr→senior, ml→machine learning and similar; what
+  brackets say stays unless it is a gender, place or work mode) + location bucket (remote, or the
+  first location segment). Two postings of one board are copies only with the same key words, place and
+  text; copies from different sources need the same company and title and a place in common. The
+  copy shown is the tracked one, else the best source (any ATS 3, Remotive and We Work Remotely 2,
+  HN 0, other feeds 1), else the oldest. Links are worked out again for the roles a listing touches
+  and for every open posting in each refresh, so a closing copy hands over by itself.
 - **Reposts.** A new job whose key matches a closed job links to it with `repost_of` and an
   incremented `repost_count`; scoring flags it as a ghost-job signal.
 - **Enrichment is versioned.** Raw source fields (`source_workplace`, `source_salary`) are stored
   so that bumping `ENRICH_VERSION` re-derives every row on the next open. A rules fix therefore
   reaches old jobs without refetching. Dedupe keys are recomputed with it, so a new title spelling
-  rule also matches old rows; existing duplicate and repost links stay.
+  rule also matches old rows, and duplicate links are worked out again; repost links stay.
 - **Scores are stored, not computed per view.** `rescoreAll` runs after each refresh and profile
   save, and the JSON breakdown is kept for the job page.
 - **Visa detection favours precision.** A false "blocked" would hide real options, so patterns

@@ -203,7 +203,9 @@ function salaryPart(job: Scorable, profile: Profile, flags: string[], pay?: PayB
     return { key: "salary", label: "Salary", points: 1, max, detail: `${detail}, below your minimum` };
   }
   const cur = job.salary.currency ?? "USD";
-  const range = `${cur} ${Math.round((job.salary.min ?? mid) / 1000)}k-${Math.round((job.salary.max ?? mid) / 1000)}k/${job.salary.interval ?? "year"}`;
+  const { min, max: most, interval } = job.salary;
+  const amount = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : n.toLocaleString("en-US"));
+  const range = `${cur} ${[...new Set([min ?? most ?? mid, most ?? min ?? mid].map(amount))].join("-")}/${interval ?? "year"}`;
   if (!profile.minSalary || cur !== "USD") return { key: "salary", label: "Salary", points: 3, max, detail: range };
   const top = annualMid({ ...job.salary, min: job.salary.max ?? job.salary.min }) ?? mid;
   if (mid >= profile.minSalary) return { key: "salary", label: "Salary", points: 5, max, detail: `${range}, meets your minimum` };
@@ -331,6 +333,8 @@ function hardCap(job: Scorable, profile: Profile, read?: RequirementRead, degree
       else if (Math.min(...ranks) - i >= 2) caps.push({ limit: 45, reason: "Well below your level" });
     }
   }
+  // One step below entry level by rank, but a temporary job for students.
+  if (job.seniority === "intern" && profile.seniority.length && !profile.seniority.includes("intern")) caps.push({ limit: 45, reason: "An internship, not one of your levels" });
   if (job.minYears !== null && profile.yearsExperience !== undefined && job.minYears - profile.yearsExperience >= 3) {
     caps.push({ limit: 45, reason: `Asks ${job.minYears}+ years, well above yours` });
   }

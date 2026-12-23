@@ -47,7 +47,7 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   next step (compare an offer, prepare, write a check-in, apply). Below: ended applications, offer
   comparison, references, import and exports. **Update from an email** opens the pasted-email reader.
 - **Compare:** up to four saved or started jobs side by side (fit, pay, place, office, level, visa,
-  people you know, age, still open or not, closing date, benefits, who it reports to, funding, interview steps, for and against), opened from "To apply" once two are saved.
+  people you know, age, still open or not, closing date, benefits, who it reports to, funding, interview steps, an in-person round, commission in the pay, for and against), opened from "To apply" once two are saved.
 - **People:** the pages of a separate people folder on this computer (`people.folder` in
   `config.json`), shown inside this app; see [security.md](security.md). Its waiting replies,
   follow-ups and target companies join Today and Companies when the folder offers them, with the

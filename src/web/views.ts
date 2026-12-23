@@ -12,12 +12,14 @@ import type { KeywordCheck, Wording } from "../core/keywords.ts";
 import { capExempt } from "../core/capexempt.ts";
 import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "../core/jobtype.ts";
 import { openingStatus, OPENING_NAMES } from "../core/opening.ts";
+import { findApplyRules, limitLabel, limitUse } from "../core/applylimits.ts";
 import { applicationAsks, askLabel } from "../core/asks.ts";
 import { headsUpNote, MAX_REFEREES, REFEREE_STATUS_LABELS, REFEREE_STATUSES, type Referee, type RefereeState } from "../core/referees.ts";
 import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { wasSent, type Check } from "../core/preapply.ts";
 import { DEGREE_NAMES, findDegree, findOfficeDays, findRelocation } from "../core/requirements.ts";
+import { inPersonInterview, payWithCommission, readAsTheyArrive } from "../core/reviewing.ts";
 import { disputedRemote, statedWorkplace } from "../core/workplace.ts";
 import { findExcludedStates, findResidency, residencyPlaces } from "../core/residency.ts";
 import { findGraduationWindow, findLanguages, languageLabel, windowLabel } from "../core/eligibility.ts";
@@ -202,7 +204,13 @@ export function openingBadge(job: JobRecord): Raw | string {
 export function applyingFacts(job: JobRecord): Raw {
   const o = openingStatus(job);
   const quote = (text: string) => html`<div class="muted small">“${text}”</div>`;
+  const rules = findApplyRules(job.description);
+  const arriving = readAsTheyArrive(job.description);
+  const wait = rules?.reapply;
   return html`${o ? html`<dt>Opening</dt><dd>${OPENING_NAMES[o.kind]}${quote(o.quote)}</dd>` : ""}
+    ${arriving ? html`<dt>When to apply</dt><dd>Sooner is better${quote(arriving)}</dd>` : ""}
+    ${rules?.limit ? html`<dt>Application limit</dt><dd>${limitLabel(rules.limit)}${quote(rules.limit.quote)}</dd>` : ""}
+    ${wait ? html`<dt>Applying again</dt><dd>${wait.days === null ? "Wait for the next season" : `Wait ${wait.days} days`}${quote(wait.quote)}</dd>` : ""}
     ${applicationAsks(job).map((a) => html`<dt>To send</dt><dd>${askLabel(a)}${quote(a.quote)}</dd>`)}`;
 }
 
@@ -250,10 +258,30 @@ export function benefitFacts(job: JobRecord): Raw | string {
 /** The interview stages the posting lists, for the job's Interviews tab. */
 export function stepsPanel(job: JobRecord): Raw | string {
   const s = findInterviewSteps(job.description);
-  if (!s) return "";
+  const inPerson = inPersonInterview(job.description);
+  if (!s && !inPerson) return "";
   return html`<section class="panel" id="steps"><h2>What the posting says to expect</h2>
-    ${s.steps.length ? html`<ol class="steps">${s.steps.map((x) => html`<li>${x}</li>`)}</ol>` : html`<p>“${s.text}”</p>`}
-    ${s.homework ? html`<p class="s">Includes work to do on your own time.</p>` : ""}</section>`;
+    ${!s ? "" : s.steps.length ? html`<ol class="steps">${s.steps.map((x) => html`<li>${x}</li>`)}</ol>` : html`<p>“${s.text}”</p>`}
+    ${s?.homework ? html`<p class="s">Includes work to do on your own time.</p>` : ""}
+    ${inPerson ? html`<p class="s">An interview may be in person, so ask who pays for the trip.</p><ul class="quotes"><li>“${inPerson}”</li></ul>` : ""}</section>`;
+}
+
+/** Under the pay: the range is what you earn when you meet your sales targets, not a fixed salary. */
+export function commissionNote(job: JobRecord): Raw | string {
+  const quote = payWithCommission(job);
+  return quote ? html`<p class="small warn">This counts commission or a target bonus, so the fixed salary is lower.</p><p class="muted small">“${quote}”</p>` : "";
+}
+
+/** For someone on STEM OPT, whose employer must be enrolled in E-Verify whatever the posting says. */
+export const everifyNote = (job: JobRecord): Raw =>
+  html`<p class="muted small">${job.visa.everify ? "The posting mentions E-Verify." : "The posting does not mention E-Verify."} STEM OPT needs an enrolled employer: <a href="https://www.e-verify.gov/e-verify-employer-search" target="_blank" rel="noopener noreferrer">look ${job.company} up</a>, and ask them if it is not listed.</p>`;
+
+/** The employer's own cap on applications, from any of its postings, against what you sent there. */
+function companyLimit(v: CompanyView): Raw | string {
+  const limit = [...v.open, ...v.tracked.map((r) => r.job)].map((j) => findApplyRules(j.description)?.limit).find((l) => l !== undefined);
+  if (!limit) return "";
+  const { used, freeOn } = limitUse(limit, v.tracked.flatMap((r) => r.appliedAt ?? []));
+  return html`<p class="small ${freeOn ? "warn" : ""}">${limitLabel(limit)}. You sent ${used}${freeOn ? `, so the next one fits from ${freeOn}` : ""}.</p><p class="muted small">“${limit.quote}”</p>`;
 }
 
 const inUk = (locationText: string) => countriesOf(locationText).includes("United Kingdom");
@@ -400,6 +428,7 @@ ${d.boards.length ? html`<section class="panel"><h2>Boards to check <span class=
 
 export interface JobData {
   needsSponsorship: boolean;
+  prefersEVerify?: boolean | undefined;
   startBy?: string | undefined;
   muted?: boolean | undefined;
   job: JobRecord;
@@ -1788,6 +1817,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
   </section>
   <section class="panel">
     <h2>Your history here <span class="count">${v.tracked.length}</span></h2>
+    ${companyLimit(v)}
     ${v.notes.map((n) => html`<p class="small warn">${n}</p>`)}
     ${v.tracked.length
       ? html`<ul class="related">${v.tracked.map(

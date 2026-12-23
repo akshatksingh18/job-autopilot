@@ -14,7 +14,7 @@ import { aiNote, hiringFacts, ieSection, inIreland, successPanel, teamFacts } fr
 import { ageText, breakdown, payText, placesLine, reasonList } from "./jobs.ts";
 import { csrfField, fitRing, icon, layout, type PageContext } from "./layout.ts";
 import {
-  applyingFacts, benefitFacts, capFact, changesPanel, checksSection, companyLink, deadlineFact, endingSection, findBoard, historySection, interviewsSection, kitParts, muteLine,
+  applyingFacts, benefitFacts, capFact, changesPanel, checksSection, commissionNote, companyLink, deadlineFact, endingSection, everifyNote, findBoard, historySection, interviewsSection, kitParts, muteLine,
   offerSection, payAskSection, paySection, peopleSection, refereeSection, requirementFacts, saidSection, sponsorSection, STAGE_LABELS, startFact, stepsPanel, typeFacts, ukSection, visaBadge, workplaceFact,
   type JobData,
 } from "./views.ts";
@@ -119,12 +119,14 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     <p>${visaBadge(j)}</p>
     ${j.visa.evidence.length ? html`<ul class="quotes">${j.visa.evidence.map((e) => html`<li>“${e}”</li>`)}</ul>` : html`<p class="muted small">The posting does not mention sponsorship, citizenship or clearance.</p>`}
     ${d.needsSponsorship ? html`<dl class="facts">${capFact(j)}</dl>` : ""}
+    ${d.prefersEVerify && j.country === "US" ? everifyNote(j) : ""}
     ${countriesOf(j.locationText).includes("United Kingdom") ? ukSection(d.uk) : ""}
     ${inIreland(j.locationText) ? ieSection(d.ie) : ""}
     <div class="scroll">${sponsorSection(ctx, id, d.sponsor, d.alias)}</div>
   </section>
   <section class="panel"><h2>Pay</h2>
     <p>${payText(j)}${j.salary ? html` <span class="muted small">(${j.salary.origin})</span>` : ""}</p>
+    ${commissionNote(j)}
     <div class="scroll">${paySection(d.pay, d.needsSponsorship)}</div>
   </section>
   <section class="panel" id="people">${peopleSection(ctx, d) || html`<h3>People you know here</h3><p class="muted small">Nobody in your contacts works at ${j.company}.</p>`}</section>

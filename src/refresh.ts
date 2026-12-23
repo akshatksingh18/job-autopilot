@@ -126,6 +126,8 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
     }
   });
   outcomes.push(...results);
+  // Triage since the last refresh can change which copy is the one to show.
+  store.linkDuplicates();
   const rescored = store.rescoreAll(profile, { employerAliases: config.employerAliases, resume: opts.resume });
   const added = new Set(results.flatMap((r) => r.stats?.addedIds ?? []));
   const newMatches = added.size

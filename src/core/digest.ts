@@ -117,7 +117,7 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
   // A role you already keep or applied to in one city is not news in another.
   const roles = sameRoles([...added, ...input.open.filter((j) => j.stage && j.stage !== "dismissed")]);
   const newMatches = onePerRole(added.filter((j) => !roles.get(j.id)?.some((r) => r.stage)), roles);
-  const newAlsoIn = new Map(newMatches.flatMap((j) => (roles.has(j.id) ? [[j.id, alsoIn(roles.get(j.id)!.filter((r) => r.id !== j.id))] as const] : [])));
+  const newAlsoIn = new Map(newMatches.flatMap((j) => (roles.has(j.id) ? [[j.id, alsoIn(roles.get(j.id)!.filter((r) => r.id !== j.id), j.locationText)] as const] : [])));
   const fresh = new Set(added.map((j) => j.id));
   const closing = matches
     .flatMap((job) => {
