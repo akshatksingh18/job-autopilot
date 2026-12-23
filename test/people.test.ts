@@ -7,10 +7,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { normalizeConfig, normalizeProfile } from "../src/config.ts";
 import { Store } from "../src/db/store.ts";
+import { parsePeopleToday, peopleItems, peopleWeekText } from "../src/core/peopletoday.ts";
 import { createApp, type App } from "../src/web/server.ts";
 
 const KEY = "k".repeat(43);
 const SECRET = "made-up private note";
+
+const TODAY = {
+  week: { done: 2, goal: 5 },
+  due: [
+    { id: "sam-rivera", kind: "reply", title: "Sam Rivera wrote back <b>", why: "They asked when you are free.", due: null, href: "#p=sam-rivera" },
+    { id: "x", kind: "constructor", title: "Say thanks", why: "", due: "2026-01-09", href: "javascript:alert(1)" },
+    { id: "", title: "no id" },
+    "junk",
+  ],
+  targets: [{ company: "Globex", done: 9, of: 5, next: "Ask for a chat", href: "#targets" }],
+};
 
 interface Seen { method: string; url: string; headers: IncomingHttpHeaders; body: string }
 let seen: Seen[] = [];
@@ -31,6 +43,7 @@ async function startBridge(): Promise<void> {
       if (req.headers["x-key"] !== KEY) return res.writeHead(403).end();
       seen.push({ method: req.method!, url: req.url!, headers: req.headers, body });
       const page = req.url === "/app/";
+      if (req.url === "/app/api/today") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(TODAY));
       if (req.url === "/app/unknown") return res.writeHead(404, { "content-type": "application/json" }).end('{"error":"unknown"}');
       res.writeHead(200, { "content-type": page ? "text/html; charset=utf-8" : "application/json; charset=utf-8", "access-control-allow-origin": "null", "set-cookie": "a=b" });
       res.end(page ? "<h1>People</h1>" : JSON.stringify({ note: SECRET, body }));
@@ -138,6 +151,35 @@ test("the page always opens at one address, where unsaved changes wait", async (
   const r = await call("/people/", { headers: { host: `localhost:${port}` } });
   assert.equal(r.status, 302);
   assert.equal(r.headers.location, `http://127.0.0.1:${port}/people/`);
+});
+
+test("what the people pages say is checked, and stored entries never name anyone", () => {
+  const p = parsePeopleToday(TODAY);
+  assert.equal(p.due.length, 2);
+  assert.equal(p.due[1]!.href, "");
+  assert.deepEqual([p.targets[0]!.done, p.targets[0]!.of], [5, 5]);
+  const items = peopleItems(p, "2026-01-08");
+  assert.equal(items[0]!.go.href, "/people/#p=sam-rivera");
+  assert.equal(items[0]!.tag, "Reply");
+  assert.equal(items[1]!.tag, "Keep in touch in 1 day");
+  assert.ok(items[0]!.rank < items[1]!.rank);
+  assert.match(items[0]!.key, /^person:[0-9a-f]{16}$/);
+  assert.equal(peopleWeekText(p), "2 of 5 messages this week.");
+  for (const bad of [null, [], "x", { due: "x", week: 3 }]) assert.deepEqual(parsePeopleToday(bad), { week: undefined, due: [], targets: [] });
+  assert.deepEqual(peopleItems(undefined, "2026-01-08"), []);
+});
+
+test("Today mixes people with jobs, and Companies shows the ones being worked on", async () => {
+  const today = await call("/today");
+  assert.match(today.text, /Sam Rivera wrote back &lt;b&gt;/);
+  assert.match(today.text, /2 of 5 messages this week/);
+  assert.match(today.text, /href="\/people\/#p=sam-rivera"/);
+  assert.ok(seen.every((r) => r.headers["x-app-url"] === undefined));
+  const key = /name="key" value="(person:[0-9a-f]+)"/.exec(today.text)![1]!;
+  const csrf = /name="csrf" value="([^"]+)"/.exec(today.text)![1]!;
+  await call("/today/done", { method: "POST", headers: { origin: `http://127.0.0.1:${port}`, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ csrf, key, how: "done" }).toString() });
+  assert.doesNotMatch((await call("/today")).text, /<h2 class="big">Sam Rivera/);
+  assert.match((await call("/companies")).text, /Ask for a chat/);
 });
 
 test("a save too big to hold is refused", async () => {

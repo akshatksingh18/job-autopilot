@@ -14,6 +14,7 @@ export const PEOPLE_BODY_LIMIT = 12 * 1024 * 1024;
 const TIMEOUT_MS = 9 * 60_000;
 const START_WAIT_MS = 10_000;
 const RETRY_MS = 250;
+const READ_LIMIT = 1_000_000;
 
 export interface PeopleRequest {
   method: "GET" | "POST";
@@ -127,6 +128,35 @@ export class PeoplePages {
       probe.on("timeout", () => probe.destroy());
       probe.on("error", () => resolve(false));
       probe.end();
+    });
+  }
+
+  /** Reads one JSON answer for this app's own use, starting the server if needed; undefined when it has none. */
+  async read(rest: string, timeoutMs = 5000): Promise<unknown> {
+    if (!existsSync(join(this.folder, "bridge.py"))) return undefined;
+    if (!(await this.listening())) await this.start();
+    const door = this.door();
+    if (!door) return undefined;
+    return new Promise((resolve) => {
+      const out = request({ host: "127.0.0.1", port: door.port, path: `/app/${rest}`, agent: false, timeout: timeoutMs, headers: { host: `127.0.0.1:${door.port}`, "x-key": door.key } }, (answer) => {
+        let text = "";
+        answer.setEncoding("utf8");
+        answer.on("data", (c: string) => {
+          text += c;
+          if (text.length > READ_LIMIT) out.destroy();
+        });
+        answer.on("error", () => resolve(undefined));
+        answer.on("close", () => {
+          try {
+            resolve(answer.statusCode === 200 ? JSON.parse(text) : undefined);
+          } catch {
+            resolve(undefined);
+          }
+        });
+      });
+      out.on("timeout", () => out.destroy());
+      out.on("error", () => resolve(undefined));
+      out.end();
     });
   }
 

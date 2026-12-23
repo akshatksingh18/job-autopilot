@@ -2,6 +2,7 @@
 
 import { capExempt } from "../core/capexempt.ts";
 import type { SponsorLeader } from "../db/store.ts";
+import type { PeopleTarget } from "../core/peopletoday.ts";
 import { watchReason, type WatchSuggestion } from "../core/watch.ts";
 import { html, type Raw } from "./html.ts";
 import { csrfField, layout, type PageContext } from "./layout.ts";
@@ -16,6 +17,8 @@ export interface CompaniesData {
   contactTotal: number;
   watch: WatchSuggestion[];
   watchIgnored: number;
+  /** Companies being worked on through people, when the people pages are connected. */
+  targets?: PeopleTarget[] | undefined;
 }
 
 const SHOWN = 400;
@@ -49,8 +52,12 @@ function hiringTable(d: CompaniesData, rows: CompaniesData["companies"], mark: b
 export function companiesPage(ctx: PageContext, d: CompaniesData): string {
   const exempt = d.needsSponsorship ? d.companies.filter((c) => capExempt(alone(c.company))) : [];
   const body = html`<nav class="tabs" data-parts aria-label="Companies">
-  <a class="tab" href="#hiring">Hiring <span class="count">${d.companies.length}</span></a><a class="tab" href="#sponsors">H-1B sponsors</a>${d.needsSponsorship ? html`<a class="tab" href="#exempt">No lottery <span class="count">${exempt.length}</span></a>` : ""}<a class="tab" href="#contacts">Contacts <span class="count">${d.contactTotal}</span></a>
+  ${d.targets?.length ? html`<a class="tab" href="#targets">Targets <span class="count">${d.targets.length}</span></a>` : ""}<a class="tab" href="#hiring">Hiring <span class="count">${d.companies.length}</span></a><a class="tab" href="#sponsors">H-1B sponsors</a>${d.needsSponsorship ? html`<a class="tab" href="#exempt">No lottery <span class="count">${exempt.length}</span></a>` : ""}<a class="tab" href="#contacts">Contacts <span class="count">${d.contactTotal}</span></a>
 </nav>
+${d.targets?.length
+    ? html`<div class="part" id="targets"><section class="panel"><h2>Companies you are working on</h2><div class="scroll"><table class="list"><thead><tr><th>Company</th><th>Steps done</th><th>Next</th><th></th></tr></thead>
+  ${d.targets.map((t) => html`<tr><td>${companyLink(t.company)}</td><td>${t.done} of ${t.of}</td><td>${t.next || html`<span class="muted">Nothing left</span>`}</td><td><a class="small" href="/people/${t.href}">Open in People</a></td></tr>`)}</table></div></section></div>`
+    : ""}
 <div class="part" id="hiring">
   ${watchPanel(ctx, d.watch, d.watchIgnored)}
   <section class="panel"><h2>Companies with open jobs <span class="count">${d.companies.length}</span></h2>${d.companies.length ? hiringTable(d, d.companies, d.needsSponsorship) : html`<p class="muted">None yet. <a href="/sources">Add a job source</a> first.</p>`}</section>

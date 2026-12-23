@@ -4,6 +4,7 @@
 import { closeout } from "../core/closeout.ts";
 import { askedNote, decision, toldNote } from "../core/decision.ts";
 import type { AppHistory } from "../core/insights.ts";
+import { parsePeopleToday, peopleItems, peopleWeekText, type PeopleToday } from "../core/peopletoday.ts";
 import { PEOPLE_BODY_LIMIT, PEOPLE_PATH, PeoplePages, refusal, type PeopleOptions } from "../people.ts";
 import { isReferralAsk, parseContactsAny, referralAskNote } from "../core/contacts.ts";
 import { preApplyChecks, type Check } from "../core/preapply.ts";
@@ -142,6 +143,10 @@ const SECURITY_HEADERS = {
   "cache-control": "no-store",
 };
 
+/** How long an answer from the people pages is used, and how long a page waits for a new one. */
+const PEOPLE_FRESH_MS = 60_000;
+const PEOPLE_WAIT_MS = 1200;
+
 export interface App {
   server: Server;
   csrf: string;
@@ -247,13 +252,37 @@ export function createApp(state: AppState): App {
   };
 
   const peopleOn = () => !!state.config.people.folder;
+  let people: { folder: string; pages: PeoplePages } | undefined;
+  const peoplePages = (): PeoplePages | undefined => {
+    const folder = state.config.people.folder;
+    if (!folder) return undefined;
+    if (people?.folder !== folder) people = { folder, pages: new PeoplePages(folder, state.people) };
+    return people.pages;
+  };
+  /** What the people pages last said is due: kept in memory only, since it names people. */
+  let peopleNow: { at: number; value: PeopleToday } | undefined;
+  let peopleAsk: Promise<void> | undefined;
+  /** Asks again when the last answer is old, and waits a moment for it; a slow or missing answer never holds a page up. */
+  const askPeople = async (): Promise<void> => {
+    const pages = peoplePages();
+    if (!pages) return void (peopleNow = undefined);
+    if (peopleNow && Date.now() - peopleNow.at < PEOPLE_FRESH_MS) return;
+    peopleAsk ??= pages
+      .read("api/today")
+      .then((v) => {
+        peopleNow = { at: Date.now(), value: parsePeopleToday(v) };
+        counted = undefined;
+      })
+      .finally(() => (peopleAsk = undefined));
+    await Promise.race([peopleAsk, new Promise((r) => setTimeout(r, PEOPLE_WAIT_MS).unref())]);
+  };
   /** Applications in each of the last weeks, this week first. */
   const weeksOf = () => buildReview(state.store.applicationHistories(), { goal: state.config.weeklyGoal, weeks: STREAK_WEEKS }).weeks.map((w) => w.applied);
   const asideNow = () => parseAside(state.store.meta("today_aside"));
   /** What still needs the user, most urgent first, without what they set aside. */
   const queueFrom = (digest: Digest): TodayItem[] =>
     remaining(
-      todayQueue(digest, { today: localDay(), knows: knowsFn(), histories: state.store.applicationHistories(), senderName: senderName() }),
+      todayQueue(digest, { today: localDay(), extra: peopleItems(peopleNow?.value, localDay()), knows: knowsFn(), histories: state.store.applicationHistories(), senderName: senderName() }),
       asideNow(),
       localDay(),
     );
@@ -1267,7 +1296,8 @@ export function createApp(state: AppState): App {
     {
       method: "GET",
       re: /^\/today$/,
-      fn: ({ res, url }) => {
+      fn: async ({ res, url }) => {
+        await askPeople();
         const days = [1, 3, 7].includes(Number(url.searchParams.get("days"))) ? Number(url.searchParams.get("days")) : 1;
         const digest = todayDigest(days);
         const ctx = page("today");
@@ -1284,6 +1314,7 @@ export function createApp(state: AppState): App {
             toTell: storiesAhead(digest),
             streak: goalStreak(weeksOf(), state.config.weeklyGoal),
             newJobs: ctx.counts?.jobs ?? 0,
+            peopleWeek: peopleWeekText(peopleNow?.value),
             setup: setupSteps({
               titles: state.profile.targetTitles.length,
               resume: !!resumeText().trim(),
@@ -1708,13 +1739,14 @@ export function createApp(state: AppState): App {
     {
       method: "GET",
       re: /^\/companies$/,
-      fn: ({ res }) => {
+      fn: async ({ res }) => {
+        await askPeople();
         const companies = state.store.companySummaries();
         const h1bLoaded = state.store.h1bLoaded();
         const seen = companies.map((c) => employerKey(c.company)).filter((k) => k.length >= 3);
         const watched = (key: string) => seen.some((k) => key === k || key.startsWith(`${k} `));
         const leaders = h1bLoaded ? state.store.topSponsors({ naicsPrefixes: ["51", "54"], limit: 120 }).filter((l) => !watched(l.key)).slice(0, 40) : [];
-        send(res, 200, companiesPage(page("companies"), { companies, needsSponsorship: state.profile.needsSponsorship, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: toWatch().slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length }));
+        send(res, 200, companiesPage(page("companies"), { companies, needsSponsorship: state.profile.needsSponsorship, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: toWatch().slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length, targets: peopleNow?.value.targets }));
       },
     },
     {
@@ -1982,7 +2014,6 @@ export function createApp(state: AppState): App {
       req.on("error", reject);
     });
 
-  let people: { folder: string; pages: PeoplePages } | undefined;
   const servePeople = async (req: IncomingMessage, res: ServerResponse, url: URL, port: number): Promise<void> => {
     const opening = url.pathname === PEOPLE_PATH;
     const headers = { ...SECURITY_HEADERS, "cross-origin-resource-policy": "same-origin" };
@@ -2007,9 +2038,9 @@ export function createApp(state: AppState): App {
         return res.destroyed ? undefined : fail(413, "That is too much to save at once.");
       }
     }
-    const folder = state.config.people.folder!;
-    if (people?.folder !== folder) people = { folder, pages: new PeoplePages(folder, state.people) };
-    const ok = await people.pages.pass({ method: req.method as "GET" | "POST", rest: url.pathname.slice(PEOPLE_PATH.length) + url.search, body }, res, headers, home);
+    const ok = await peoplePages()!.pass({ method: req.method as "GET" | "POST", rest: url.pathname.slice(PEOPLE_PATH.length) + url.search, body }, res, headers, home);
+    // Something saved there may finish an entry on Today.
+    if (req.method === "POST") peopleNow = undefined;
     if (ok) return;
     if (!opening) return fail(502, "The people pages aren't running.");
     send(res, 502, errorPage(page("people"), 502, "The people pages didn't start. Check the people folder in Settings, then try again. Nothing was lost."));
