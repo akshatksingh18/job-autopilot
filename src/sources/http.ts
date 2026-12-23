@@ -15,10 +15,13 @@ export interface HttpOptions {
 export class HttpError extends Error {
   readonly status: number;
   readonly url: string;
-  constructor(status: number, url: string, message: string) {
+  /** How long the server said to wait before asking again, when it said so. */
+  readonly retryAfterMs: number | undefined;
+  constructor(status: number, url: string, message: string, retryAfterMs?: number) {
     super(message);
     this.status = status;
     this.url = url;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -101,6 +104,16 @@ async function once(url: string, init: RequestInit, waitMs: number, deadline: nu
   }
 }
 
+/** A Retry-After header, given in seconds or as a date. */
+function retryAfter(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const ms = /^\d+$/.test(value.trim()) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return ms > 0 ? ms : undefined;
+}
+
+/** The longest pause worth sitting out; a longer one is reported instead of being cut short. */
+const LONGEST_WAIT_MS = 30_000;
+
 async function fetchOk(url: string, opts: HttpOptions, etag?: string): Promise<Reply> {
   const retries = opts.retries ?? 2;
   const waitMs = opts.timeoutMs ?? 20_000;
@@ -129,12 +142,12 @@ async function fetchOk(url: string, opts: HttpOptions, etag?: string): Promise<R
     }
     if ((res.status >= 200 && res.status < 300) || (etag && res.status === 304)) return res;
     const retryable = res.status === 429 || res.status >= 500;
-    if (retryable && attempt++ < retries) {
-      const after = Number(res.headers.get("retry-after"));
-      await sleep(Number.isFinite(after) && after > 0 ? Math.min(after, 30) * 1000 : 800 * 2 ** attempt);
+    const asked = retryable ? retryAfter(res.headers.get("retry-after")) : undefined;
+    if (retryable && (asked ?? 0) <= LONGEST_WAIT_MS && attempt++ < retries) {
+      await sleep(asked ?? 800 * 2 ** attempt);
       continue;
     }
-    throw new HttpError(res.status, url, `HTTP ${res.status} from ${new URL(url).host}`);
+    throw new HttpError(res.status, url, `HTTP ${res.status} from ${new URL(url).host}`, asked);
   }
 }
 

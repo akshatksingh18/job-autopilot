@@ -30,6 +30,11 @@ but guessed board names, never repeats a request, and stops asking a service tha
 | Jobfound | `jobfound.org/feeds/jobs` | Public Atom feed (named in its robots.txt), no scraping beyond reasonable use; only the feed is read, with its links kept. Hourly minimum here. |
 | Jobicy | `jobicy.com/api/jobs?count=100&industry=…&geo=…&cursor=…` | Public API without a key ([docs](https://github.com/Jobicy/remote-jobs-api)): name Jobicy with a direct link and keep its job link; ask at most once an hour. Covers the last seven days; 3-hour minimum here, up to four pages one after another. Only the configured industries, place, tags and levels are sent. |
 
+A service that still answers 429 after its retries, or asks for more than 30 seconds, is left alone by
+every check and board search, forced ones too: for 50 minutes, then twice as long each time it refuses
+again, up to a day, and never for less than it asked. Its other boards are skipped in the same check, their
+jobs stay open as last seen, and Job sources says until when.
+
 Every request carries the `job-autopilot/0.1` user agent, a timeout and bounded retries, and is
 sent with bounded concurrency (6 by default). A download that stops partway is tried again; one that
 keeps arriving is left to finish, up to two minutes in all. Boards whose service gives a version tag

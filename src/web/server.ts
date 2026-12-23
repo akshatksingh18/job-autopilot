@@ -34,8 +34,8 @@ import { skillGaps } from "../core/skillgaps.ts";
 import { boardProblem, type BoardProblem } from "../core/boardhealth.ts";
 import type { Store, TopFiler } from "../db/store.ts";
 import { REFRESH_RUNNING, REFRESH_STATE, refresh, type RefreshSummary } from "../refresh.ts";
-import { boardsWanted, FIND_LIMIT, findBoards, followedNames, followFind, openFinds, turnedDown, unfollowedFilers, withClues, worthFollowing } from "../boardfinder.ts";
-import { discoverBoards, listingKey, refusedText, validToken } from "../sources/ats.ts";
+import { boardsWanted, FIND_LIMIT, findBoards, followedNames, followFind, lookUpCompany, openFinds, turnedDown, unfollowedFilers, withClues, worthFollowing } from "../boardfinder.ts";
+import { ATS_NAMES, listingKey, refusedText, validToken } from "../sources/ats.ts";
 import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "../core/history.ts";
 import { parseSaid } from "../core/recruiter.ts";
@@ -101,6 +101,7 @@ import type { UkSponsorFound } from "../sources/uksponsors.ts";
 import { countryCounts, visaRoute } from "../core/countries.ts";
 import { likelyFit } from "../core/fitwords.ts";
 import { FEED_MIN_INTERVAL_HOURS, feedDefaults } from "../sources/feeds.ts";
+import { pausedNow } from "../core/pauses.ts";
 import { cutShortNote, missedNote, readRunning, readState } from "../core/refreshstate.ts";
 import { countriesOf, COUNTRY_NAMES } from "../core/places.ts";
 import { isPassReason, passNote, passReasonOf, passTallies } from "../core/passreasons.ts";
@@ -1770,13 +1771,15 @@ export function createApp(state: AppState): App {
           return { board, key, open: open.get(key) ?? 0, last: state.store.lastRun(key), problem };
         });
         const feedRuns = FEED_KINDS.map((kind) => ({ kind, name: FEED_NAMES[kind], hours: FEED_MIN_INTERVAL_HOURS[kind], enabled: !!state.config.feeds[kind]?.enabled, last: state.store.lastRun(kind) }));
+        const pauses = state.store.pauses();
+        const paused = Object.keys(pauses).filter((s) => pausedNow(pauses, s)).map((s) => ({ service: ATS_NAMES[s as AtsKind] ?? (FEED_NAMES as Record<string, string>)[s] ?? s, until: pauses[s]!.until }));
         const q = (url.searchParams.get("discover") ?? "").trim().slice(0, 80);
         let discovered: SourcesData["discovered"];
-        if (q) discovered = { query: q, ...(await discoverBoards(q, { userAgent: state.config.fetch.userAgent })) };
+        if (q) discovered = { query: q, ...(await lookUpCompany(state.store, q, { userAgent: state.config.fetch.userAgent })) };
         const h1b = { years: state.store.h1bYears(), files: listH1bFiles(), busy: h1bBusy };
         const quarters = state.store.lcaQuarters();
         const lca = { years: state.store.lcaSummary().map((y) => ({ ...y, quarters: quarters[y.year] ?? [] })), files: listLcaFiles(), newer: newerQuarterLikely(quarters) };
-        send(res, 200, sourcesPage(page("sources"), { missed: checkNote(), config: state.config, boardRuns, feedRuns, discovered, h1b, lca, uk: state.store.ukSponsorsLoaded(), ie: state.store.iePermitsLoaded() }));
+        send(res, 200, sourcesPage(page("sources"), { missed: checkNote(), paused, config: state.config, boardRuns, feedRuns, discovered, h1b, lca, uk: state.store.ukSponsorsLoaded(), ie: state.store.iePermitsLoaded() }));
       },
     },
     {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { boardProof, boardTokens } from "../src/core/boardmatch.ts";
-import { boardFit, boardName, boardsWanted, FIND_KINDS, findBoards, followFind, openFinds, unfollowedFilers, withClues } from "../src/boardfinder.ts";
+import { boardFit, boardName, boardsWanted, FIND_KINDS, findBoards, followFind, lookUpCompany, openFinds, unfollowedFilers, withClues } from "../src/boardfinder.ts";
 import { normalizeConfig } from "../src/config.ts";
 import type { WatchSuggestion } from "../src/core/watch.ts";
 import { Store } from "../src/db/store.ts";
@@ -122,6 +122,15 @@ test("a service that asks for a pause is named rather than counted as no board",
     assert.deepEqual(r, { boards: [], refused: ["workable"] });
     assert.match(refusedText(r.refused), /^Workable asked for a pause, so its boards were not all checked/);
     assert.equal(refusedText([]), "");
+
+    // The refusal is remembered: the next search does not ask it, and still names it.
+    const store = new Store(":memory:");
+    await lookUpCompany(store, "Globex");
+    const asked: string[] = [];
+    setFetcher(async (url) => (asked.push(url), new Response("", { status: 404 })));
+    assert.deepEqual((await lookUpCompany(store, "Initech")).refused, ["workable"]);
+    assert.ok(asked.length && !asked.some((u) => u.includes("workable")));
+    store.close();
   } finally {
     setFetcher(null);
   }

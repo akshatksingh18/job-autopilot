@@ -60,10 +60,10 @@ watches. The rest of the feature set is in [features.md](features.md).
   says why it may not be worth watching: everything repeats another source, five or more of its
   jobs were dismissed, or none scored high enough. Removing it stays the user's choice.
 - **Board health:** a watched board is flagged when its last three or more fetches all failed over
-  at least a day, or when it has listed no open job on three or more fetches for two weeks. The
+  at least a day (a service turning away too many requests is not counted), or when it has listed no open job on three or more fetches for two weeks. The
   flag shows on Job sources and Today (and in the digest and its notification) with a "Find board" link
   that searches for the company's new board; removing the old one stays the user's click.
-- **Job sources (Settings):** each board's open count and last fetch result (failures shown with their
+- **Job sources (Settings):** any service left alone because it asked for fewer requests, and until when; each board's open count and last fetch result (failures shown with their
   error), feed status, board discovery, adding or removing boards, the notification switch and a
   test button, the loaded H-1B years with download and import buttons, the UK register and the Irish permits with their dates and download buttons, and the loaded years and quarters
   of visa filings with download and import buttons.

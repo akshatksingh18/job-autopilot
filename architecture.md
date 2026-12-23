@@ -65,8 +65,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/whattochange.ts` | What the user's own results suggest changing, silent on thin evidence. |
 | `core/peopletoday.ts` | Checks what the people pages offer for Today and turns it into queue entries under hashed keys; nothing stored. |
 | `core/export.ts` | iCalendar (RFC 5545 escaping and folding) and CSV (formula-safe) exports. |
+| `core/pauses.ts` | How long a job service that answered "too many requests" is left alone: 50 minutes, doubled each time it refuses again up to a day, or as long as it asks. Kept in meta `pauses`. |
 | `core/refreshstate.ts` | How the last full refresh went, and the line shown when many sources did not answer or the check never finished. |
-| `sources/http.ts` | `fetch` with a limit on each wait and on the whole download, retry on 429/5xx (honouring Retry-After, capped at 30 s), network errors and stalled bodies, version tags (`fetchTextIfChanged`), a swappable fetcher for tests, and `mapLimit`. |
+| `sources/http.ts` | `fetch` with a limit on each wait and on the whole download, retry on 429/5xx (sitting out a Retry-After of up to 30 s; a longer one is reported at once, not cut short), network errors and stalled bodies, version tags (`fetchTextIfChanged`), a swappable fetcher for tests, and `mapLimit`. |
 | `sources/ats.ts` | Parsers for seven ATSs, per-ATS token rules, board URLs, listing keys, SmartRecruiters paging and detail calls (`BoardContext`), unchanged boards (`BOARD_READING` goes up when a parser reads differently), slug discovery. |
 | `sources/h1b.ts` | Format-tolerant H-1B Employer Data Hub parser (delimiter, encoding and column-name detection), employer-name keys, direct-download URLs. |
 | `sources/uksponsors.ts` | UK register of licensed sponsors: finding the current file, parsing it by employer name, and how well a name fits a company. |

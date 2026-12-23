@@ -56,6 +56,7 @@ import type { EmployerSaid, SaidInput, SponsorAnswer } from "../core/recruiter.t
 import type { Story, StoryInput } from "../core/stories.ts";
 import type { Interview, InterviewInput, InterviewKind, InterviewOutcome, UpcomingInterview } from "../core/interviews.ts";
 import type { RunStreak } from "../core/boardhealth.ts";
+import { nextPause, readPauses, type Pause, type Pauses } from "../core/pauses.ts";
 import { KEEP_STAGES, WATCH_STAGES, type PostingSnapshot, type Repost } from "../core/snapshot.ts";
 
 export interface StoredKit {
@@ -2379,6 +2380,25 @@ export class Store {
   }
 
   // ---------- Fetch log ----------
+
+  /** Services that asked for a pause, those whose pause has ended included. */
+  pauses(): Pauses {
+    return readPauses(this.meta("pauses"));
+  }
+
+  /** Leaves a service alone for a while after it refused a request for asking too often. */
+  pauseService(service: string, askedMs?: number, now = Date.now()): Pause {
+    const all = this.pauses();
+    const pause = nextPause(all[service], askedMs, now);
+    this.setMeta("pauses", JSON.stringify({ ...all, [service]: pause }));
+    return pause;
+  }
+
+  /** The service answers again, so the next refusal starts from the shortest pause. */
+  endPause(service: string): void {
+    const { [service]: ended, ...rest } = this.pauses();
+    if (ended) this.setMeta("pauses", JSON.stringify(rest));
+  }
 
   startRun(listingKey: string, now = new Date().toISOString()): number {
     return Number(this.db.prepare("insert into fetch_runs (listing_key, started_at) values (?, ?)").run(listingKey, now).lastInsertRowid);

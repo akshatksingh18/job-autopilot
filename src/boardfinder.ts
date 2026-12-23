@@ -9,11 +9,12 @@ import { LIKELY_FIT } from "./core/fitwords.ts";
 import { scoreJob } from "./core/score.ts";
 import { companyKeys } from "./core/company.ts";
 import { splitList } from "./core/text.ts";
-import { STAGES, type AtsKind, type Profile, type RawJob, type Stage } from "./core/types.ts";
+import { ATS_KINDS, STAGES, type AtsKind, type Profile, type RawJob, type Stage } from "./core/types.ts";
+import { pausedNow } from "./core/pauses.ts";
 import { mutedKeys } from "./core/muted.ts";
 import { FEED_SOURCES, watchSuggestions, type WatchSuggestion } from "./core/watch.ts";
 import type { Store, TopFiler } from "./db/store.ts";
-import { listingKey, probeBoards } from "./sources/ats.ts";
+import { discoverBoards, listingKey, probeBoards, type Discovery } from "./sources/ats.ts";
 import { employerKey } from "./sources/h1b.ts";
 import { mapLimit, type HttpOptions } from "./sources/http.ts";
 
@@ -147,6 +148,20 @@ export function boardName(w: Pick<BoardWanted, "name" | "hires">, ats: AtsKind, 
   return w.hires && plain === plain.toUpperCase() ? given : plain;
 }
 
+/** Services that asked for a pause that has not ended. */
+export function pausedServices(store: Store, now = Date.now()): AtsKind[] {
+  const pauses = store.pauses();
+  return ATS_KINDS.filter((k) => pausedNow(pauses, k, now));
+}
+
+/** One company's boards on every service that is not paused; a new refusal is remembered. */
+export async function lookUpCompany(store: Store, name: string, opts: HttpOptions = {}): Promise<Discovery> {
+  const paused = pausedServices(store);
+  const result = await discoverBoards(name, opts, paused);
+  for (const k of result.refused) if (!paused.includes(k)) store.pauseService(k);
+  return result;
+}
+
 export interface FindRun {
   asked: number;
   found: number;
@@ -162,7 +177,7 @@ export async function findBoards(
   wanted: readonly BoardWanted[],
   opts: HttpOptions & { onStep?: (done: number, find: BoardFind) => void } = {},
 ): Promise<FindRun> {
-  const refused = new Set<AtsKind>();
+  const refused = new Set(pausedServices(store).filter((k) => FIND_KINDS.includes(k)));
   const taken = new Set(config.boards.map(listingKey));
   let asked = 0;
   let found = 0;
@@ -170,7 +185,10 @@ export async function findBoards(
     const kinds = FIND_KINDS.filter((k) => !refused.has(k));
     if (!kinds.length) return;
     const probe = await probeBoards(w.key, boardTokens(w.key), kinds, { userAgent: config.fetch.userAgent, ...opts });
-    for (const k of probe.refused) refused.add(k);
+    for (const k of probe.refused) {
+      if (!refused.has(k)) store.pauseService(k);
+      refused.add(k);
+    }
     const boards = probe.boards.flatMap((b) => {
       if (!b.jobs.length || taken.has(listingKey(b))) return [];
       const proof = boardProof(w, b.token, b.jobs);
@@ -189,7 +207,7 @@ export async function findBoards(
     asked++;
     const find: BoardFind = { key: w.key, name: w.name, hires: w.hires, board };
     // An answer with a service missing is not "no board".
-    if (board || !probe.refused.length) store.saveBoardFind(find);
+    if (board || (kinds.length === FIND_KINDS.length && !probe.refused.length)) store.saveBoardFind(find);
     opts.onStep?.(asked, find);
   });
   return { asked, found, refused: [...refused] };

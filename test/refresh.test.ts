@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { normalizeConfig } from "../src/config.ts";
+import { boardProblem } from "../src/core/boardhealth.ts";
+import { nextPause, pausedNow, readPauses } from "../src/core/pauses.ts";
 import { missedNote, nextState, readState } from "../src/core/refreshstate.ts";
 import { Store } from "../src/db/store.ts";
 import { REFRESH_STATE, refresh } from "../src/refresh.ts";
@@ -136,4 +138,60 @@ test("the note needs many missed sources, and the last complete check is kept", 
   assert.match(missedNote({ ...next, failed: 30, network: 2 })!, /^At the last check, 30 of 70/);
   assert.equal(missedNote(undefined), undefined);
   assert.equal(readState("not json"), undefined);
+});
+
+test("a pause doubles each time the service refuses again, and never ends before the service said", () => {
+  const now = Date.parse("2026-01-05T12:00:00Z");
+  const at = (p: { until: string }) => (Date.parse(p.until) - now) / 60_000;
+  const first = nextPause(undefined, 0, now);
+  assert.equal(at(first), 50);
+  // Several boards refused in one go are one refusal.
+  assert.deepEqual(nextPause(first, 0, now + 1000), first);
+  const second = nextPause(first, 0, now + 3_600_000);
+  assert.equal(at(second), 60 + 110);
+  assert.equal(nextPause({ until: first.until, hours: 24 }, 0, now + 3_600_000).hours, 24);
+  assert.equal(at(nextPause(undefined, 5 * 3_600_000, now)), 300);
+  assert.equal(at(nextPause(undefined, 1e12, now)), 7 * 1440);
+  assert.equal(pausedNow({ lever: first }, "lever", now + 51 * 60_000), undefined);
+  assert.deepEqual([readPauses("{bad"), readPauses(undefined), readPauses('{"lever":{"until":"soon","hours":1}}')], [{}, {}, {}]);
+});
+
+test("a service that asks for a pause is left alone, its jobs stay, and the others are still read", async () => {
+  const st = new Store(":memory:");
+  const cfg = normalizeConfig({ boards: [{ ats: "greenhouse", token: "globex" }, { ats: "lever", token: "initech" }, { ats: "lever", token: "acme" }], fetch: { concurrency: 1, timeoutMs: 1000 } });
+  let refuse = false;
+  let lever = 0;
+  setFetcher(async (url) => {
+    if (!url.includes("lever")) return Response.json({ jobs: [board(1)] });
+    lever++;
+    return refuse ? new Response("", { status: 429, headers: { "retry-after": "7200" } }) : Response.json([{ id: `x${lever}`, text: "Data Engineer", hostedUrl: "https://example.com/l", categories: { location: "Austin, TX" }, descriptionPlain: "SQL" }]);
+  });
+  await refresh(st, cfg, PROFILE);
+  assert.equal(st.listJobs().length, 3);
+
+  refuse = true;
+  lever = 0;
+  const cut = await refresh(st, cfg, PROFILE);
+  // Told to wait two hours: no retry, and the service's other board is not asked either.
+  assert.equal(lever, 1);
+  assert.deepEqual([cut.failed, cut.closed, cut.outcomes.filter((o) => o.skipped).length], [1, 0, 1]);
+  assert.ok(Date.parse(st.pauses().lever!.until) > Date.now() + 119 * 60_000);
+  const next = await refresh(st, cfg, PROFILE, { force: true });
+  assert.deepEqual([lever, next.failed, st.listJobs().length], [1, 0, 3]);
+  assert.equal(st.runStreak("lever:initech").failures + st.runStreak("lever:acme").failures, 1);
+
+  // Once the pause is over it is asked again, and an answer clears it.
+  refuse = false;
+  st.setMeta("pauses", JSON.stringify({ lever: { until: "2026-01-01T00:00:00Z", hours: 8 } }));
+  await refresh(st, cfg, PROFILE);
+  assert.equal(lever, 3);
+  assert.deepEqual(st.pauses(), {});
+  st.close();
+});
+
+test("a board is not called broken because its service turns requests away", () => {
+  const streak = { failures: 9, failingSince: "2026-01-01T00:00:00Z", error: "HTTP 429 from example.com", emptyRuns: 0, emptySince: null };
+  const now = Date.parse("2026-01-05T00:00:00Z");
+  assert.equal(boardProblem("workable:acme", "ACME", streak, now), undefined);
+  assert.equal(boardProblem("workable:acme", "ACME", { ...streak, error: "HTTP 404 from example.com" }, now)?.kind, "failing");
 });

@@ -11,7 +11,8 @@ import { containsTerm } from "./core/text.ts";
 import { inferCountry } from "./core/places.ts";
 import { onePerRole } from "./core/roles.ts";
 import { FEED_MIN_INTERVAL_HOURS, GENERAL_FEEDS, fetchFeed, isGig } from "./sources/feeds.ts";
-import { mapLimit, NetworkError } from "./sources/http.ts";
+import { HttpError, mapLimit, NetworkError } from "./sources/http.ts";
+import { pausedNow, serviceOf } from "./core/pauses.ts";
 import { nextState, readState } from "./core/refreshstate.ts";
 
 export interface RefreshOutcome {
@@ -144,8 +145,13 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
   const until = Date.now() + (opts.maxMs ?? MAX_FETCH_MS);
 
   const runs = new Map<string, number>();
+  const refusedNow = new Set<string>();
   const ask = async (t: (typeof tasks)[number]): Promise<RefreshOutcome> => {
     if (Date.now() >= until) return { key: t.key, ok: false, error: "Left for the next refresh: the connection is slow", network: true };
+    const service = serviceOf(t.key);
+    const pause = pausedNow(store.pauses(), service);
+    // Not a failed check: it says nothing about the board, and the ones left out are asked first next time.
+    if (pause) return { key: t.key, ok: true, skipped: `${service} asked for a pause, until ${pause.until}` };
     // A second turn is the same run in the log.
     const runId = runs.get(t.key) ?? store.startRun(t.key);
     runs.set(t.key, runId);
@@ -154,11 +160,16 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
       const stats = listing.unchanged ? store.listingUnchanged(listing.listingKey) : store.upsertListing(listing);
       if (!listing.unchanged && t.reading !== undefined) store.setMeta(`etag:${t.key}`, listing.etag ? [listing.etag, new Date().toISOString(), t.reading].join("\n") : "");
       store.finishRun(runId, { ok: true, stats });
+      if (!refusedNow.has(service)) store.endPause(service);
       log(listing.unchanged ? `${t.key}: ${stats.seen} open, nothing changed` : `${t.key}: ${stats.seen} open, +${stats.added} new, ${stats.closed} closed`);
       return { key: t.key, ok: true, stats };
     } catch (err) {
       const error = (err as Error).message;
       store.finishRun(runId, { ok: false, error });
+      if (err instanceof HttpError && err.status === 429) {
+        refusedNow.add(service);
+        store.pauseService(service, err.retryAfterMs);
+      }
       log(`${t.key}: failed (${error})`);
       return { key: t.key, ok: false, error, network: err instanceof NetworkError };
     }
@@ -166,7 +177,7 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
   let results = await mapLimit(tasks, config.fetch.concurrency, ask);
   const again = new Set(results.filter((r) => r.network).map((r) => r.key));
   // With no answer from anyone the connection is down, and asking again only takes longer.
-  if (again.size && results.some((r) => r.ok) && Date.now() < until) {
+  if (again.size && results.some((r) => r.ok && !r.skipped) && Date.now() < until) {
     log(`Asking ${again.size} source${again.size === 1 ? "" : "s"} once more after a slow connection.`);
     const second = new Map((await mapLimit(tasks.filter((t) => again.has(t.key)), SECOND_TURN, ask)).map((r) => [r.key, r]));
     results = results.map((r) => second.get(r.key) ?? r);

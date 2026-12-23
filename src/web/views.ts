@@ -1691,6 +1691,8 @@ ${hiddenPanel(ctx, hidden)}`;
 export interface SourcesData {
   /** Said when much of the last check failed. */
   missed?: string | undefined;
+  /** Services left alone for now because they asked for it. */
+  paused: { service: string; until: string }[];
   config: Config;
   boardRuns: { board: Board; key: string; open: number; last: FetchRun | undefined; problem?: BoardProblem | undefined }[];
   feedRuns: { kind: string; name: string; hours: number; enabled: boolean; last: FetchRun | undefined }[];
@@ -1711,6 +1713,7 @@ function runCell(last: FetchRun | undefined): Raw {
 export function sourcesPage(ctx: PageContext, d: SourcesData): string {
   const body = html`
 ${d.missed ? html`<p class="warn small">${d.missed}</p>` : ""}
+${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer requests, so it is left alone until ${new Date(p.until).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Its jobs are shown as last seen.</p>`)}
 <div class="cols">
   <section class="panel">
     <h2>Company boards <span class="count">${d.boardRuns.length}</span></h2>

@@ -12,9 +12,9 @@ import { VISA_LABELS } from "./core/visa.ts";
 import { DEFAULT_SPEC, matches } from "./core/search.ts";
 import { Store } from "./db/store.ts";
 import { refresh, seedSearches } from "./refresh.ts";
-import { boardsWanted, FIND_LIMIT, findBoards, unfollowedFilers, withClues, worthFollowing } from "./boardfinder.ts";
+import { boardsWanted, FIND_LIMIT, findBoards, lookUpCompany, unfollowedFilers, withClues, worthFollowing } from "./boardfinder.ts";
 import { PROOF_TEXT } from "./core/boardmatch.ts";
-import { discoverBoards, listingKey, refusedText, validToken } from "./sources/ats.ts";
+import { listingKey, refusedText, validToken } from "./sources/ats.ts";
 import { computeInsights } from "./core/insights.ts";
 import { buildReview } from "./core/review.ts";
 import { sourceYields } from "./core/sourceyield.ts";
@@ -226,7 +226,9 @@ async function main(argv: string[]): Promise<number> {
     case "discover": {
       const name = rest.join(" ").trim();
       if (!name) return usage("discover needs a company name");
-      const { boards: found, refused } = await discoverBoards(name, { userAgent: loadConfig().fetch.userAgent });
+      const store = openStore();
+      const { boards: found, refused } = await lookUpCompany(store, name, { userAgent: loadConfig().fetch.userAgent });
+      store.close();
       if (refused.length) console.log(refusedText(refused));
       if (!found.length) console.log("No board found under the usual slugs. Look for the token in the company's careers URL.");
       for (const b of found) console.log(`${b.ats}\t${b.token}\t${b.jobCount} jobs\t-> add-board ${b.ats} ${b.token}`);

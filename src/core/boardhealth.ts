@@ -35,6 +35,8 @@ export const EMPTY_DAYS = 14;
 
 export function boardProblem(key: string, name: string, streak: RunStreak, now = Date.now()): BoardProblem | undefined {
   const age = (since: string) => now - Date.parse(since);
+  // A service that turns away too many requests says nothing about the board.
+  if (streak.error?.startsWith("HTTP 429 ")) return undefined;
   if (streak.failures >= FAILING_RUNS && streak.failingSince && age(streak.failingSince) >= FAILING_HOURS * 3_600_000) {
     return { key, name, kind: "failing", since: streak.failingSince, runs: streak.failures, error: streak.error };
   }

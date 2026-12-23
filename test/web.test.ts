@@ -137,6 +137,10 @@ test("saved searches, boards and profile round-trip through forms", async () => 
   assert.equal((await post("/boards/add", { csrf, ats: "lever", token: "bad token!" })).status, 400);
   assert.equal((await post("/boards/add", { csrf, ats: "lever", token: "acme" })).status, 303);
   assert.match(await (await fetch(`${base}/sources`)).text(), /lever:acme/);
+  store.pauseService("lever");
+  assert.match(await (await fetch(`${base}/sources`)).text(), /Lever asked for fewer requests, so it is left alone until [A-Z][a-z]{2} \d/);
+  store.endPause("lever");
+  assert.doesNotMatch(await (await fetch(`${base}/sources`)).text(), /asked for fewer requests/);
 
   const res = await post("/profile", { csrf, targetTitles: "Data Scientist", skills: "Python | py *2\nSQL", remote: "only", countries: "US", seniority: "mid", needsSponsorship: "on" });
   assert.equal(res.status, 303);

@@ -526,15 +526,15 @@ export interface Discovery {
   refused: AtsKind[];
 }
 
-/** Probes every supported ATS for boards that match a company name. */
-export async function discoverBoards(name: string, opts: HttpOptions = {}): Promise<Discovery> {
-  const { boards, refused } = await probeBoards(name, slugCandidates(name), ATS_KINDS, opts);
-  return { boards: boards.map(({ jobs, ...b }) => ({ ...b, jobCount: jobs.length })), refused };
+/** Probes every supported ATS for boards that match a company name, but for those `paused`. */
+export async function discoverBoards(name: string, opts: HttpOptions = {}, paused: readonly AtsKind[] = []): Promise<Discovery> {
+  const { boards, refused } = await probeBoards(name, slugCandidates(name), ATS_KINDS.filter((k) => !paused.includes(k)), opts);
+  return { boards: boards.map(({ jobs, ...b }) => ({ ...b, jobCount: jobs.length })), refused: [...paused, ...refused] };
 }
 
 /** "Workable asked for a pause, so its boards were not checked." Empty when every service answered. */
 export function refusedText(kinds: readonly AtsKind[]): string {
   if (!kinds.length) return "";
   const names = kinds.map((k) => ATS_NAMES[k]);
-  return `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]} asked for a pause, so ${names.length > 1 ? "their" : "its"} boards were not all checked. Try again in an hour.`;
+  return `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]} asked for a pause, so ${names.length > 1 ? "their" : "its"} boards were not all checked. Try again later.`;
 }
