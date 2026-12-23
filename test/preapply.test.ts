@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Store } from "../src/db/store.ts";
-import { preApplyChecks, wasSent } from "../src/core/preapply.ts";
+import { preApplyChecks, referralAdvice, wasSent } from "../src/core/preapply.ts";
 import type { JobRecord, ScoreResult } from "../src/core/types.ts";
 import { NOW, daysAgo, raw } from "./helpers.ts";
 
@@ -60,6 +60,17 @@ test("blockers come first, then cautions, then things to do first", () => {
 });
 
 test("a referral already asked for is not suggested again", () => {
-  assert.equal(preApplyChecks(job(), { people: 1, now: NOW }).length, 1);
+  const [tip, ...rest] = preApplyChecks(job(), { people: 1, now: NOW });
+  assert.match(tip!.text, /before you apply/);
+  assert.equal(rest.length, 0);
   assert.deepEqual(preApplyChecks(job(), { people: 1, asked: true, now: NOW }), []);
+});
+
+test("people you know are asked before applying, and the advice follows the application", () => {
+  assert.match(referralAdvice(undefined, false), /^Ask one person before you apply/);
+  assert.match(referralAdvice({ stage: "applying", appliedAt: null }, false), /^Ask one person before you apply/);
+  assert.match(referralAdvice({ stage: "saved", appliedAt: null }, true), /Give it a few days/);
+  assert.match(referralAdvice({ stage: "applied", appliedAt: daysAgo(1) }, false), /can still add a referral/);
+  assert.doesNotMatch(referralAdvice({ stage: "applied", appliedAt: daysAgo(1) }, true), /worth asking/);
+  assert.match(referralAdvice({ stage: "rejected", appliedAt: daysAgo(30) }, false), /another role/);
 });

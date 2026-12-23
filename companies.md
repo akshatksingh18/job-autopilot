@@ -9,7 +9,9 @@ watches. The rest of the feature set is in [features.md](features.md).
   companies by normalised employer name and aliases. The job page lists them, strongest recorded
   relationship first, with the tool's tier, alumni and referral-status badges, a referral note to
   copy and send yourself, and "I asked …", which notes the ask on the timeline and sets a follow-up
-  in five days if none is set. Jobs shows a contact count per job and Companies a People
+  in five days if none is set. It says to ask before applying, since some employers cannot add a
+  referral afterwards; once you asked, to give it a few days; and once the application is sent, that
+  asking may still help. Jobs shows a contact count per job and Companies a People
   column. A JSON import is the whole list (people it leaves out are removed); after one, a CSV
   replaces the list only when asked. "Remove all" needs a ticked box. The app never contacts anyone.
 - **Company history:** the job page lists your other applications at the same employer (name or

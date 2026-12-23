@@ -4,7 +4,7 @@ import { END_STAGES, REJECTION_REASONS, daysToRejection, reachedBeforeEnd, type 
 import { canFollowUp, followUpDraft } from "../core/cadence.ts";
 import { WITHDRAWN_NOTE, withdrawalDraft, type Closeout } from "../core/closeout.ts";
 import { extensionDraft, speedUpDraft, type Decision } from "../core/decision.ts";
-import { referralNote, type Connection } from "../core/contacts.ts";
+import { isReferralAsk, referralNote, type Connection } from "../core/contacts.ts";
 import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applications.ts";
 import type { ImportOutcome } from "../db/store.ts";
 import type { CompanyHistory } from "../core/history.ts";
@@ -17,7 +17,7 @@ import { applicationAsks, askLabel } from "../core/asks.ts";
 import { headsUpNote, MAX_REFEREES, REFEREE_STATUS_LABELS, REFEREE_STATUSES, type Referee, type RefereeState } from "../core/referees.ts";
 import type { FormQuestion } from "../core/formquestions.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
-import { wasSent, type Check } from "../core/preapply.ts";
+import { referralAdvice, wasSent, type Check } from "../core/preapply.ts";
 import { DEGREE_NAMES, findDegree, findOfficeDays, findRelocation } from "../core/requirements.ts";
 import { inPersonInterview, payWithCommission, readAsTheyArrive } from "../core/reviewing.ts";
 import { disputedRemote, statedWorkplace } from "../core/workplace.ts";
@@ -763,7 +763,7 @@ export function peopleSection(ctx: PageContext, d: JobData): Raw | string {
   if (!d.contactTotal) return html`<h3>People you know here</h3><p class="muted small">Import your contacts on <a href="/companies">Companies</a> to see who you know at each employer.</p>`;
   if (!d.contacts.length) return "";
   return html`<h3>People you know here <span class="count">${d.contacts.length}</span></h3>
-    <p class="muted small">A referral usually gets an application read sooner. Ask one person, before or right after you apply.</p>
+    <p class="muted small">${referralAdvice(d.application, d.events.some((e) => isReferralAsk(e.note)))}</p>
     <ul class="people">${d.contacts.slice(0, 20).map(
       (c) => html`<li>${c.url ? html`<a href="${safeUrl(c.url)}" target="_blank" rel="noopener noreferrer">${c.name}</a>` : c.name}${c.title ? html` <span class="muted">· ${c.title}</span>` : ""}${c.tier || (c.strength !== null && c.strength >= 40) ? html` <span class="badge ${c.strength !== null && c.strength >= 40 ? "good" : ""}" title="${c.strength !== null ? `Recorded activity ${c.strength} of 100` : "From your networking tool"}">${c.tier ?? "Warm"}</span>` : ""}${c.alumni ? html` <span class="badge">Alumni</span>` : ""}${c.referral ? html` <span class="badge accent">Referral: ${c.referral}</span>` : ""}${c.lastContact ? html` <span class="muted small">· last talked ${c.lastContact}</span>` : ""}
         <details><summary class="small">Referral note</summary>

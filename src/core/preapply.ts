@@ -58,6 +58,17 @@ const SENT: Stage[] = ["applied", "screening", "interviewing", "offer", "accepte
 /** True once an application has gone out, whatever happened to it afterwards. */
 export const wasSent = (a: Tracked | undefined): boolean => !!a && (a.appliedAt !== null || SENT.includes(a.stage));
 
+/** When to ask the people you know: some employers cannot add a referral once the application is in. */
+export function referralAdvice(application: Tracked | undefined, asked: boolean): string {
+  if (!wasSent(application)) {
+    return asked
+      ? "You asked for a referral. Give it a few days before you apply, unless the posting closes sooner."
+      : "Ask one person before you apply: some employers cannot add a referral once the application is in.";
+  }
+  if (application!.stage !== "applied" && application!.stage !== "screening") return "For another role here, ask one person before you apply.";
+  return asked ? "Your application is in and you asked for a referral." : "Your application is in. Some employers can still add a referral, so one person is worth asking.";
+}
+
 const on = (at: string | null) => (at ? ` on ${dayOf(at)}` : "");
 
 /** Score flags that are reasons to think twice on their own. */
@@ -168,7 +179,7 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
   }
   const people = input.people ?? 0;
   if (people > 0 && !input.asked) {
-    add("tip", `You know ${people === 1 ? "someone" : `${people} people`} at ${job.company}: a referral is worth asking for first.`);
+    add("tip", `You know ${people === 1 ? "someone" : `${people} people`} at ${job.company}: ask for a referral before you apply, since some employers cannot add one afterwards.`);
   }
   return out.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
 }
