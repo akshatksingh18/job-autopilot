@@ -41,6 +41,10 @@ export function jobRefFromUrl(raw: string): JobRef | undefined {
     const m = new RegExp(`^/[^/]+/(${UUID})`, "i").exec(path);
     if (m) return { source: "ashby", externalId: m[1]!.toLowerCase() };
   }
+  if (/^[a-z0-9-]+\.jobs\.personio\.(?:de|com)$/.test(host)) {
+    const m = /^\/job\/(\d+)/.exec(path);
+    if (m) return { source: "personio", externalId: m[1]! };
+  }
   return undefined;
 }
 

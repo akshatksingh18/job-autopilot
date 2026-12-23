@@ -7,11 +7,12 @@ import type { PassReason, PassTally } from "../core/passreasons.ts";
 import { PASS_REASONS } from "../core/passreasons.ts";
 import type { InboxSort } from "../core/search.ts";
 import type { JobRecord, SavedSearch } from "../core/types.ts";
+import type { UkSponsorFound } from "../sources/uksponsors.ts";
 import type { VisaRoute } from "../core/countries.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { csrfField, fitRing, icon, layout, tabs, type PageContext } from "./layout.ts";
 import {
-  age, appliedBadge, capBadge, deadlineBadge, knowsBadge, officeNote, openingBadge, SORT_LABELS, STAGE_LABELS, startBadge, typeBadge, visaBadge,
+  age, appliedBadge, capBadge, deadlineBadge, knowsBadge, officeNote, openingBadge, SORT_LABELS, STAGE_LABELS, startBadge, typeBadge, ukBadge, visaBadge,
 } from "./views.ts";
 
 export type JobsView = "new" | "know" | "visa" | "all" | "dismissed";
@@ -44,6 +45,7 @@ export interface JobsData {
   newSinceSeen: number;
   /** How many people the user knows at a company. */
   knows: (company: string) => number;
+  ukSponsor: (company: string) => UkSponsorFound | null | undefined;
   /** How many other roles at the job's employer are already tracked as applications. */
   appliedHere: (job: JobRecord) => number;
   passed: PassTally[];
@@ -129,6 +131,13 @@ export function jobPane(ctx: PageContext, d: PaneData): Raw {
   ${j.url ? html`<p class="small"><a href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">Open the posting</a></p>` : ""}`;
 }
 
+/** A first name for a kept filter: its own words, short enough for a tab. */
+export function tabName(text: string, country: string): string {
+  const words = text.replace(/["“”]/g, "").replace(/\s+/g, " ").trim();
+  const name = [words, country].filter(Boolean).join(", ");
+  return name.length > 32 ? `${name.slice(0, 32).replace(/[\s,]+\S*$/, "")}` : name;
+}
+
 export function jobsPage(ctx: PageContext, d: JobsData): string {
   const keep: Record<string, string> = { ...(d.sort === "fit" ? {} : { sort: d.sort }), ...(d.country ? { country: d.country } : {}) };
   const link = (params: Record<string, string>) => `/?${new URLSearchParams({ ...params, ...keep })}`;
@@ -150,6 +159,7 @@ ${tabs([...VIEW_LABELS.map(([v, l]) => tab(v, l)), ...d.searches.filter((s) => s
 </form>
 <nav class="chips quick" aria-label="Quick filters">${d.quick.map((c) => html`<a class="chip ${c.on ? "on" : ""}" href="${filtered(c.text)}" ${raw(c.on ? 'aria-current="true"' : "")}>${c.label}</a>`)}</nav>
 ${d.read.length ? html`<p class="s read-as">Read as: ${d.read.join("; ")}. <a href="${filtered("")}">Clear</a></p>` : ""}
+${(d.text.trim() || d.country) && d.view !== "dismissed" ? html`<details class="keep"><summary>Keep this filter as a tab</summary><form method="post" action="/searches/keep" class="row">${csrfField(ctx)}<input type="hidden" name="q" value="${d.text}"><input type="hidden" name="country" value="${d.country}">${d.activeSearch ? html`<input type="hidden" name="search" value="${d.activeSearch.id}">` : ""}<input name="name" required maxlength="80" aria-label="Name of the tab" placeholder="Name of the tab" value="${tabName(d.text, d.country)}"><button>Keep it</button><span class="s">It looks at every new job. Change or delete it on <a href="/searches">Searches</a>.</span></form></details>` : ""}
 <form method="post" action="/inbox/seen" id="seen">${csrfField(ctx)}<input type="hidden" name="back" value="${back}"></form>
 ${d.route ? html`<section class="panel"><h2>Working in ${d.route.country}</h2><p>${d.route.text}</p><p class="s"><a href="${d.route.url}" target="_blank" rel="noopener noreferrer">${d.route.source}</a>. Rules change, so read the official page before you plan on it.</p></section>` : ""}
 ${d.view === "dismissed" && d.passed.length ? html`<section class="panel"><h2>What put you off</h2>${d.passed.map((p) => html`<div class="item"><div class="g"><b>${p.reason}</b> <span class="s">${p.count} job${p.count === 1 ? "" : "s"}</span>${p.advice ? html`<div class="s">${p.advice}</div>` : ""}</div>${p.advice ? html`<a class="button small" href="${p.href}">${p.label}</a>` : ""}</div>`)}</section>` : ""}
@@ -160,7 +170,7 @@ ${!first
 <div class="panel picks" data-picks data-back="${back}">${d.jobs.map((j, n) => {
         const known = d.knows(j.company);
         const why = d.view === "dismissed" ? d.passReason(j.id) : undefined;
-        return html`<a class="pick ${j.score?.blocked ? "dim" : ""} ${n ? "" : "on"}" href="/job/${j.id}" data-job="${j.id}">${fitRing(j.score)}<span class="g"><span class="t">${j.title}</span><span class="s">${[j.company, j.locationText, ageText(j)].filter(Boolean).join(" · ")}</span><span class="pills">${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span>` : ""}${j.stage && j.stage !== "dismissed" ? html`<span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${visaBadge(j)}${pill(knowsBadge(known))}${j.stage ? "" : pill(appliedBadge(d.appliedHere(j)))}${pill(openingBadge(j))}${pill(typeBadge(j))}${pill(deadlineBadge(j))}${pill(startBadge(j, d.startBy))}${d.needsSponsorship ? pill(capBadge(j)) : ""}${officeNote(j)}${why ? html`<span class="badge">${why}</span>` : ""}</span></span></a>`;
+        return html`<a class="pick ${j.score?.blocked ? "dim" : ""} ${n ? "" : "on"}" href="/job/${j.id}" data-job="${j.id}">${fitRing(j.score)}<span class="g"><span class="t">${j.title}</span><span class="s">${[j.company, j.locationText, ageText(j)].filter(Boolean).join(" · ")}</span><span class="pills">${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span>` : ""}${j.stage && j.stage !== "dismissed" ? html`<span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${visaBadge(j)}${ukBadge(j, d.ukSponsor)}${pill(knowsBadge(known))}${j.stage ? "" : pill(appliedBadge(d.appliedHere(j)))}${pill(openingBadge(j))}${pill(typeBadge(j))}${pill(deadlineBadge(j))}${pill(startBadge(j, d.startBy))}${d.needsSponsorship ? pill(capBadge(j)) : ""}${officeNote(j)}${why ? html`<span class="badge">${why}</span>` : ""}</span></span></a>`;
       })}</div>
 <div class="panel read" id="pane" aria-live="polite">${jobPane(ctx, { job: first, needsSponsorship: d.needsSponsorship, knows: d.knows(first.company), back })}</div>
 </div>

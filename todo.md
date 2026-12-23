@@ -12,8 +12,8 @@ The people pages open inside this app. What is left, in order:
   second set of stages, the second fit score (this app caps other countries at 40, so one score must
   cover every country first) and the two exchange files. `data/` must have a backup off this disk
   before any stage moves here.
-- Mark employers that may sponsor in other countries, from each government's public register (a new
-  source, so its terms come first).
+- Mark employers that may sponsor in countries beyond the US and UK, from each government's public
+  register (a new source, so its terms come first).
 
 ## Next: form filler, step three
 

@@ -182,7 +182,8 @@ function feedItems(xml: string, tag: "item" | "entry"): string[] {
   return items;
 }
 
-function tagText(item: string, name: string): string {
+/** The text of an element's first occurrence, CDATA or escaped. */
+export function tagText(item: string, name: string): string {
   const m = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`).exec(item);
   const body = m?.[1] ?? "";
   const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(body);

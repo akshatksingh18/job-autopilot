@@ -36,6 +36,13 @@ export function decodeEntities(input: string): string {
 /** Converts posting HTML to readable plain text. Handles entity-escaped HTML (Greenhouse). */
 export function htmlToText(html: string | null | undefined): string {
   if (!html) return "";
+  const once = stripHtml(html);
+  // Some feeds put escaped HTML inside real HTML, so tags are left after the first pass. Two closing
+  // block tags show it is markup and not a posting that names a tag.
+  return (once.match(/<\/(?:p|li|ul|ol|div|h[1-6]|strong)>/gi)?.length ?? 0) > 1 ? stripHtml(once) : once;
+}
+
+function stripHtml(html: string): string {
   let s = html;
   // Greenhouse returns HTML whose tags are entity-escaped; decode once when that is the case.
   if (/&lt;\/?[a-z]/i.test(s) && !/<\/?[a-z][^>]*>/i.test(s)) s = decodeEntities(s);

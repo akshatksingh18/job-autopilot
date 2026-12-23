@@ -1,5 +1,7 @@
 // Compare: saved jobs side by side, on what is already known about each.
 
+import { findBenefits } from "../core/benefits.ts";
+import { findInterviewSteps } from "../core/interviewsteps.ts";
 import { daysUntil } from "../core/offers.ts";
 import { localDay } from "../core/day.ts";
 import { deadlineLabel, jobDeadline } from "../core/deadline.ts";
@@ -60,6 +62,12 @@ export function comparePage(ctx: PageContext, d: CompareData): string {
   ${row("Office", office)}
   ${row("Level", (j) => `${j.seniority === "unknown" ? "Not stated" : j.seniority[0]!.toUpperCase() + j.seniority.slice(1)}${j.minYears !== null ? `, ${j.minYears}+ years` : ""}`)}
   ${d.needsSponsorship ? row("Visa", (j) => visaBadge(j)) : ""}
+  ${row("Benefits", (j) => findBenefits(j.description).map((b) => b.label).join(", ") || html`<span class="muted">None stated</span>`)}
+  ${row("Interviews", (j) => {
+    const s = findInterviewSteps(j.description);
+    if (!s) return html`<span class="muted">Not described</span>`;
+    return `${s.steps.length ? `${s.steps.length} steps` : "Described"}${s.homework ? ", with work on your own time" : ""}`;
+  })}
   ${row("People you know", (j) => String(d.knows(j.company) || "Nobody yet"))}
   ${row("Posted", (j) => ageText(j) || "Not stated")}
   ${row("Still open?", (j) => stillOpen(j, undefined)?.verdict ?? "Not known")}

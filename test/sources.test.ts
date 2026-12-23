@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { parseAshby, parseGreenhouse, parseLever, fetchBoard, slugCandidates } from "../src/sources/ats.ts";
+import { jobRefFromUrl } from "../src/core/apply.ts";
+import { parseAshby, parseGreenhouse, parseLever, parsePersonio, fetchBoard, slugCandidates } from "../src/sources/ats.ts";
 import { fetchFeed, isGig, parseArbeitnow, parseHimalayas, parseHnHeader, parseHnThread, parseJobfound, parseMoAIJobs, parseRemotive, parseWeWorkRemotely } from "../src/sources/feeds.ts";
 import { fetchJson, HttpError, setFetcher, mapLimit } from "../src/sources/http.ts";
 
@@ -186,4 +187,26 @@ test("slugCandidates and mapLimit", async () => {
   });
   assert.deepEqual(out, [2, 4, 6, 8, 10]);
   assert.ok(peak <= 2);
+});
+
+const PERSONIO = `<?xml version="1.0" encoding="UTF-8"?><workzag-jobs>
+<position><id>11</id><subcompany>Globex GmbH</subcompany><office>Berlin</office><additionalOffices><office>Munich</office></additionalOffices><department>Data</department>
+<name>ML Engineer &amp; Researcher</name><jobDescriptions><jobDescription><name> Your tasks </name><value><![CDATA[<ul><li>Train models</li></ul>]]></value></jobDescription></jobDescriptions>
+<employmentType>permanent</employmentType><seniority>entry-level</seniority><schedule>full-time</schedule><createdAt>2026-06-01T08:00:00+00:00</createdAt></position>
+<position><id>12</id><office>Berlin</office><name>Working Student</name><jobDescriptions></jobDescriptions><employmentType>working_student</employmentType></position>
+</workzag-jobs>`;
+
+test("Personio: positions, every office, own title and link; no positions is an empty list", async () => {
+  const [a, b] = parsePersonio(PERSONIO, { ats: "personio", token: "globex" });
+  assert.deepEqual([a!.externalId, a!.title, a!.company, a!.locationText, a!.url], ["11", "ML Engineer & Researcher", "Globex GmbH", "Berlin; Munich", "https://globex.jobs.personio.de/job/11"]);
+  assert.match(a!.descriptionText, /^Your tasks\n[\s\S]*Train models/);
+  assert.deepEqual([a!.employmentType, b!.title, b!.employmentType], ["permanent, full-time", "Working Student", "working student"]);
+  assert.deepEqual(parsePersonio("<workzag-jobs></workzag-jobs>", { ats: "personio", token: "globex" }), []);
+  assert.throws(() => parsePersonio("<!doctype html><title>Jobs</title>", { ats: "personio", token: "globex" }), /not a Personio/);
+  const asked: string[] = [];
+  setFetcher(async (url) => (asked.push(url), new Response(PERSONIO, { headers: { "content-type": "text/xml" } })));
+  const r = await fetchBoard({ ats: "personio", token: "globex" });
+  setFetcher(null);
+  assert.deepEqual([asked, r.complete, r.listingKey, r.jobs.length], [["https://globex.jobs.personio.de/xml?language=en"], true, "personio:globex", 2]);
+  assert.deepEqual(jobRefFromUrl("https://globex.jobs.personio.com/job/11?language=en"), { source: "personio", externalId: "11" });
 });

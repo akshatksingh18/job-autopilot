@@ -1,6 +1,6 @@
 // Domain types shared by sources, storage, matching and the web UI.
 
-export const ATS_KINDS = ["greenhouse", "lever", "ashby", "smartrecruiters", "recruitee", "workable"] as const;
+export const ATS_KINDS = ["greenhouse", "lever", "ashby", "smartrecruiters", "recruitee", "workable", "personio"] as const;
 export type AtsKind = (typeof ATS_KINDS)[number];
 
 export const FEED_KINDS = ["remotive", "arbeitnow", "hn", "weworkremotely", "moaijobs", "himalayas", "jobfound"] as const;
@@ -272,6 +272,10 @@ export interface SearchSpec {
   hideMismatch: boolean;
   /** Hide contract, temporary, part-time, internship, unpaid and commission-only jobs (unstated passes). */
   permanentOnly: boolean;
+  /** Words as typed in the Jobs filter box, read by the same rules; empty means no filter. */
+  plain: string;
+  /** A country the job's stated place must be in; empty means any. */
+  country: string;
   sources: SourceKind[];
 }
 

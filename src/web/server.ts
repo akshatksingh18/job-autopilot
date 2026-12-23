@@ -39,7 +39,7 @@ import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "../core/history.ts";
 import { parseSaid } from "../core/recruiter.ts";
 import { keywordCheck, wordingGaps } from "../core/keywords.ts";
-import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
+import { defaultDownloadYears, downloadH1b, downloadUkSponsors, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
 import { fillAnswers, fillContact, heardFrom, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
 import { buildDigest, digestDue, digestNotice, digestSince, type Digest } from "../core/digest.ts";
@@ -86,7 +86,8 @@ import { backupPage, findPage, peopleSettingsPage } from "./settings.ts";
 import { parseAside, remaining, setAside, todayQueue, type TodayItem } from "../core/todayqueue.ts";
 import { goalStreak } from "../core/streak.ts";
 import { setupSteps } from "../core/setup.ts";
-import { countriesOf, countryCounts, visaRoute } from "../core/countries.ts";
+import type { UkSponsorFound } from "../sources/uksponsors.ts";
+import { countriesOf, COUNTRY_NAMES, countryCounts, visaRoute } from "../core/countries.ts";
 import { isPassReason, passNote, passReasonOf, passTallies } from "../core/passreasons.ts";
 import { canFollowUp, followUpDraft } from "../core/cadence.ts";
 import { applicationsPage, needYou, type AppRow } from "./applications.ts";
@@ -506,6 +507,19 @@ export function createApp(state: AppState): App {
       ignored: ignoredTerms(),
     });
 
+  /** Undefined until the register is loaded. Remembered per company, as a list asks about many. */
+  const ukKnown = new Map<string, UkSponsorFound | null>();
+  let ukAt: string | undefined;
+  const ukSponsor = (company: string): UkSponsorFound | null | undefined => {
+    const at = state.store.meta("uk_sponsors_at");
+    if (!at) return undefined;
+    if (at !== ukAt) ukKnown.clear();
+    ukAt = at;
+    let found = ukKnown.get(company);
+    if (found === undefined) ukKnown.set(company, (found = state.store.ukSponsor(company, state.config.employerAliases)));
+    return found;
+  };
+
   const h1bTask = (label: string, run: () => Promise<H1bImportResult> | H1bImportResult) => {
     if (h1bBusy) return;
     h1bBusy = true;
@@ -668,6 +682,7 @@ export function createApp(state: AppState): App {
             seenAt,
             newSinceSeen: all.filter(isUnseen(seenAt)).length,
             knows,
+            ukSponsor,
             appliedHere: appliedFn(),
             needsSponsorship: state.profile.needsSponsorship,
             startBy: state.profile.startBy,
@@ -728,6 +743,7 @@ export function createApp(state: AppState): App {
             sponsor: state.store.h1bLoaded() ? state.store.sponsorHistory(job.company, state.config.employerAliases) : undefined,
             pay: payFor(job),
             alias: aliasFor(job.company, state.config.employerAliases),
+            uk: ukSponsor(job.company),
             kit: kitData(job),
             interviews: state.store.interviews(job.id),
             schedule: scheduleFor(url.searchParams),
@@ -1566,6 +1582,27 @@ export function createApp(state: AppState): App {
     },
     {
       method: "POST",
+      re: /^\/searches\/keep$/,
+      fn: ({ res, form }) => {
+        const name = (form.get("name") ?? "").trim().slice(0, 80);
+        const text = (form.get("q") ?? "").trim();
+        const country = COUNTRY_NAMES.find((c) => c === form.get("country")) ?? "";
+        if (!name || (!text && !country)) return send(res, 400, errorPage(page("inbox"), 400, "Give the tab a name and at least one filter."));
+        // Made while another tab was open, it narrows that tab, as the list on screen did.
+        const from = state.store.getSearch(Number(form.get("search")) || 0)?.spec ?? { ...DEFAULT_SPEC, hideBlocked: false };
+        const plain = [from.plain, text].filter(Boolean).join(", ");
+        if (plain.length > 300) return send(res, 400, errorPage(page("inbox"), 400, "That filter is too long to keep. Shorten it and try again."));
+        try {
+          const id = state.store.saveSearch({ name, enabled: true, spec: { ...from, plain, country: country || from.country } });
+          flash = `Kept as the tab "${name}".`;
+          redirect(res, `/?search=${id}`);
+        } catch {
+          send(res, 400, errorPage(page("inbox"), 400, "You already have a tab with that name."));
+        }
+      },
+    },
+    {
+      method: "POST",
       re: /^\/searches\/save$/,
       fn: ({ res, form }) => {
         const name = (form.get("name") ?? "").trim().slice(0, 80);
@@ -1589,6 +1626,8 @@ export function createApp(state: AppState): App {
           minPay: optionalNumber(form.get("minPay"), 10_000_000) || null,
           hideMismatch: form.has("hideMismatch"),
           permanentOnly: form.has("permanentOnly"),
+          plain: (form.get("plain") ?? "").trim().slice(0, 300),
+          country: COUNTRY_NAMES.find((c) => c === form.get("country")) ?? "",
           sources,
         };
         const id = Number(form.get("id")) || undefined;
@@ -1624,7 +1663,7 @@ export function createApp(state: AppState): App {
         if (q) discovered = { query: q, results: await discoverBoards(q, { userAgent: state.config.fetch.userAgent }) };
         const h1b = { years: state.store.h1bYears(), files: listH1bFiles(), busy: h1bBusy };
         const lca = { years: state.store.lcaSummary(), files: listLcaFiles() };
-        send(res, 200, sourcesPage(page("sources"), { config: state.config, boardRuns, feedRuns, discovered, h1b, lca }));
+        send(res, 200, sourcesPage(page("sources"), { config: state.config, boardRuns, feedRuns, discovered, h1b, lca, uk: state.store.ukSponsorsLoaded() }));
       },
     },
     {
@@ -1768,6 +1807,7 @@ export function createApp(state: AppState): App {
             contacts,
             interviews: state.store.allInterviews().filter((i) => ids.has(i.jobId)),
             sponsor: state.store.h1bLoaded() ? state.store.sponsorHistory(name, aliases) : undefined,
+            uk: rows.some((r) => !r.job.closedAt && countriesOf(r.job.locationText).includes("United Kingdom")) ? { found: ukSponsor(name) } : undefined,
             watched: watchChecker(watchedNames(), aliases)(name),
           }),
         );
@@ -1929,6 +1969,20 @@ export function createApp(state: AppState): App {
               h1bBusy = false;
             }
           })();
+        }
+        redirect(res, "/sources");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/uk\/download$/,
+      fn: ({ res }) => {
+        if (!h1bBusy) {
+          h1bBusy = true;
+          flash = "Downloading the UK register from GOV.UK. Reload in a moment.";
+          void downloadUkSponsors(state.store, { userAgent: state.config.fetch.userAgent })
+            .then((n) => void (flash = `UK register loaded: ${n.toLocaleString("en-US")} names.`), (err: Error) => void (flash = `The UK register could not be loaded: ${err.message}.`))
+            .finally(() => void (h1bBusy = false));
         }
         redirect(res, "/sources");
       },

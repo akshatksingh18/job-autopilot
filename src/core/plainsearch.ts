@@ -3,8 +3,7 @@
 
 import { countriesOf, COUNTRY_NAMES, UNITED_STATES } from "./countries.ts";
 import { annualTop } from "./enrich.ts";
-import { ageDays } from "./score.ts";
-import { hasSponsorEvidence } from "./search.ts";
+import { ageDays, hasSponsorEvidence } from "./score.ts";
 import { containsTerm, expandTitle, normalizeText } from "./text.ts";
 import type { JobRecord, Level } from "./types.ts";
 

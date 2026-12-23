@@ -58,6 +58,10 @@ import { rangeText, type PayAdvice, type StatedPay } from "../core/salary.ts";
 import type { EmployerSaid } from "../core/recruiter.ts";
 import { CALL_NOTE_LIMIT, CALL_NOTE_PREFIX, type CallCandidate, type CallQuestion } from "../core/callsheet.ts";
 import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, type CounterPlan } from "../core/offers.ts";
+import { findBenefits } from "../core/benefits.ts";
+import { findInterviewSteps } from "../core/interviewsteps.ts";
+import { SKILLED_WORKER, UK_REGISTER_PAGE, type UkSponsorFound } from "../sources/uksponsors.ts";
+import { countriesOf, COUNTRY_NAMES } from "../core/countries.ts";
 import { newJobLines, stepWhen } from "../core/newjob.ts";
 import { findStartDate, startLines, startsTooLate } from "../core/startby.ts";
 
@@ -231,6 +235,44 @@ export function requirementFacts(job: JobRecord): Raw {
     ${shifts ? html`<dt>Nights, weekends or shifts</dt><dd>Mentioned${quote(shifts.quote)}</dd>` : ""}`;
 }
 
+/** What the posting says it gives on top of pay; the words are one tap away, as there can be many. */
+export function benefitFacts(job: JobRecord): Raw | string {
+  const all = findBenefits(job.description);
+  if (!all.length) return "";
+  return html`<dt>Benefits</dt><dd>${all.map((b) => b.label).join(", ")}<details class="inline-more"><summary>The posting's words</summary><ul class="quotes">${all.map((b) => html`<li>${b.label}: “${b.quote}”</li>`)}</ul></details></dd>`;
+}
+
+/** The interview stages the posting lists, for the job's Interviews tab. */
+export function stepsPanel(job: JobRecord): Raw | string {
+  const s = findInterviewSteps(job.description);
+  if (!s) return "";
+  return html`<section class="panel" id="steps"><h2>What the posting says to expect</h2>
+    ${s.steps.length ? html`<ol class="steps">${s.steps.map((x) => html`<li>${x}</li>`)}</ol>` : html`<p>“${s.text}”</p>`}
+    ${s.homework ? html`<p class="s">Includes work to do on your own time.</p>` : ""}</section>`;
+}
+
+const inUk = (locationText: string) => countriesOf(locationText).includes("United Kingdom");
+
+/** Shown beside UK jobs only, and only for a sure match: being listed allows sponsoring, it does not promise it. */
+export function ukBadge(job: JobRecord, find: (company: string) => UkSponsorFound | null | undefined): Raw | string {
+  if (!inUk(job.locationText)) return "";
+  const e = find(job.company);
+  return e?.match === "exact" && e.routes.includes(SKILLED_WORKER) && !e.bRated ? html` <span class="badge good" title="On the UK register of licensed sponsors as ${e.name}">UK licensed sponsor</span>` : "";
+}
+
+/** The employer on the UK register, for a UK job or a company with UK openings. */
+export function ukSection(e: UkSponsorFound | null | undefined): Raw {
+  const page = html`<a href="${UK_REGISTER_PAGE}" target="_blank" rel="noopener noreferrer">UK register of licensed sponsors</a>`;
+  if (e === undefined) return html`<h3>Sponsoring in the UK</h3><p class="muted small">Load the ${page} on <a href="/sources">Sources</a> to see whether this employer may sponsor there.</p>`;
+  if (e === null) return html`<h3>Sponsoring in the UK</h3><p class="muted small">Not found on the ${page} under this name. The legal name may differ, so ask them.</p>`;
+  const skilled = e.routes.includes(SKILLED_WORKER);
+  return html`<h3>Sponsoring in the UK</h3>
+    <p class="small">${e.match === "exact" ? html`On the ${page} as <b>${e.name}</b>` : html`A similar name, <b>${e.name}</b>, is on the ${page}; check it is the same employer`}${e.town ? `, ${e.town}` : ""}.
+      ${skilled ? "Licensed for the Skilled Worker route, the usual one for a new hire." : `Licensed only for ${e.routes.join(", ")}, not the usual Skilled Worker route.`}
+      ${e.bRated ? "Its licence is B rated, so it cannot sponsor anyone new until that is fixed." : ""}</p>
+    <p class="muted small">Being listed lets them sponsor. It does not promise it for this job.</p>`;
+}
+
 export function appliedBadge(n: number): Raw | string {
   return n ? html` · <span class="badge" title="You have tracked ${n} other application${n === 1 ? "" : "s"} at this employer">Applied here${n > 1 ? ` ×${n}` : ""}</span>` : "";
 }
@@ -349,6 +391,8 @@ export interface JobData {
   /** undefined: no employer data loaded; null: loaded, no match. */
   sponsor: SponsorHistory | null | undefined;
   alias: string | undefined;
+  /** The employer on the UK register, for a UK job; undefined: not loaded; null: not found. */
+  uk: UkSponsorFound | null | undefined;
   kit: KitData;
   /** undefined: no LCA data loaded; null: loaded, no employer match. */
   pay: PayBenchmark | null | undefined;
@@ -1391,6 +1435,8 @@ export function importPreviewPage(ctx: PageContext, csv: string, outcomes: Impor
 function specFields(spec: SearchSpec): Raw {
   return html`
   <label>Keywords (any, title or description) <input name="keywords" value="${spec.keywords.join(", ")}" placeholder="machine learning, mlops"></label>
+  <label>In plain words, as in the Jobs filter <input name="plain" maxlength="300" value="${spec.plain}" placeholder="remote, over 150k, this week, not senior"></label>
+  <label>Country <select name="country"><option value="">Any</option>${COUNTRY_NAMES.map((c) => html`<option ${raw(c === spec.country ? "selected" : "")}>${c}</option>`)}</select></label>
   <label>Title keywords (any) <input name="titleKeywords" value="${spec.titleKeywords.join(", ")}" placeholder="engineer, scientist"></label>
   <label>Exclude from title <input name="exclude" value="${spec.exclude.join(", ")}" placeholder="manager, intern"></label>
   <div class="row">
@@ -1482,6 +1528,7 @@ export interface SourcesData {
   discovered?: { query: string; results: DiscoveredBoard[] } | undefined;
   h1b: { years: { year: number; employers: number; initial: number }[]; files: string[]; busy: boolean };
   lca: { years: { year: number; employers: number }[]; files: string[] };
+  uk: { at: string; names: number } | undefined;
 }
 
 function runCell(last: FetchRun | undefined): Raw {
@@ -1496,7 +1543,7 @@ export function sourcesPage(ctx: PageContext, d: SourcesData): string {
 <div class="cols">
   <section class="panel">
     <h2>Company boards <span class="count">${d.boardRuns.length}</span></h2>
-    <p class="muted small">Each board is a company's public ATS job list (Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee or Workable). A posting that disappears from its board is marked closed.</p>
+    <p class="muted small">Each board is a company's public ATS job list (Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee, Workable or Personio). A posting that disappears from its board is marked closed.</p>
     <table class="list">
       <thead><tr><th>Company</th><th>ATS</th><th>Open</th><th>Last fetch</th><th></th></tr></thead>
       ${d.boardRuns.map(
@@ -1547,6 +1594,10 @@ export function sourcesPage(ctx: PageContext, d: SourcesData): string {
     <form method="post" action="/h1b/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>Download FY2021–FY2023 from USCIS</button></form>
     <form method="post" action="/h1b/import" class="inline">${csrfField(ctx)}<button class="ghost" ${raw(d.h1b.busy || !d.h1b.files.length ? "disabled" : "")}>Import ${d.h1b.files.length} file(s) in data/h1b</button></form>
     <p class="muted small">For FY2024 and later, use the <a href="https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub" target="_blank" rel="noopener noreferrer">H-1B Employer Data Hub</a> download (CSV), save it in data/h1b with the year in its name, then import.</p>
+    <h2>UK licensed sponsors</h2>
+    <p class="muted">${d.uk ? `Loaded ${new Date(d.uk.at).toLocaleDateString()}: ${d.uk.names.toLocaleString("en-US")} names.` : "Not loaded. UK jobs then show whether the employer may sponsor workers there."}</p>
+    <form method="post" action="/uk/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.uk ? "Update" : "Download"} from GOV.UK</button></form>
+    <p class="muted small">The <a href="${UK_REGISTER_PAGE}" target="_blank" rel="noopener noreferrer">register of licensed sponsors</a> is updated often; the file is about 11 MB. Contains public sector information licensed under the Open Government Licence v3.0.</p>
     <h2>Employer LCA wage filings</h2>
     ${d.lca.years.length
       ? html`<table class="list compact"><thead><tr><th>Fiscal year</th><th>Employers</th></tr></thead>${d.lca.years.map((y) => html`<tr><td>FY${y.year}</td><td>${y.employers}</td></tr>`)}</table>`
@@ -1644,6 +1695,8 @@ export interface CompanyData {
   interviews: (Interview & { jobId: number; title: string })[];
   /** undefined: no employer data loaded; null: loaded, no match. */
   sponsor: SponsorHistory | null | undefined;
+  /** As on a job, when the company has UK openings. */
+  uk?: { found: UkSponsorFound | null | undefined } | undefined;
   needsSponsorship: boolean;
   /** The company's own job board is one of the watched ones. */
   watched: boolean;
@@ -1709,6 +1762,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
         <p class="muted small">Referral notes are on each job's page.</p>`
       : ""}
     ${sponsorSection(ctx, null, d.sponsor, undefined)}
+    ${d.uk ? ukSection(d.uk.found) : ""}
   </section>
 </div>`;
   return layout(ctx, d.name, body);

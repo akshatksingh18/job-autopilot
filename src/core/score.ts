@@ -384,3 +384,8 @@ export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), spon
   const total = cap ? Math.min(sum, cap.limit) : sum;
   return { total: Math.max(0, Math.min(100, total)), parts, flags, blocked: visa.blocked, mismatch: cap?.reason, sponsor: sponsorSnapshot(sponsor), pay };
 }
+
+/** The posting says it sponsors, or the employer had H-1B approvals for new hires recently. */
+export function hasSponsorEvidence(job: Pick<JobRecord, "visa" | "score">): boolean {
+  return job.visa.status === "sponsors" || (job.score?.sponsor?.initial ?? 0) > 0;
+}

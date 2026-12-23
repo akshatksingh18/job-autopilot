@@ -34,6 +34,7 @@ import type { AppHistory } from "../core/insights.ts";
 import type { FollowUp } from "../core/export.ts";
 import { canFollowUp, FOLLOW_UP_NOTE } from "../core/cadence.ts";
 import { employerKey, employerKeys, sameBusiness, type H1bRow } from "../sources/h1b.ts";
+import { ukMatch, type UkSponsor, type UkSponsorFound } from "../sources/uksponsors.ts";
 import { readRequirements, requirementRead, type AnswerBankEntry, type KitKind } from "../ai/kit.ts";
 import type { PayBenchmark, RequirementRead } from "../core/types.ts";
 import { payBenchmark, type LcaGroup } from "../core/pay.ts";
@@ -372,6 +373,16 @@ const MIGRATIONS: string[] = [
   `,
   // The Companies page looks up one open posting per company.
   `create index jobs_company on jobs (company) where closed_at is null;`,
+  // Employers on the UK register of licensed sponsors, by normalised name.
+  `
+  create table uk_sponsors (
+    employer_key text primary key,
+    name text not null,
+    town text not null default '',
+    routes text not null,
+    b_rated integer not null default 0
+  ) without rowid;
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -381,6 +392,7 @@ const SOURCE_PRIORITY: Record<SourceKind, number> = {
   smartrecruiters: 3,
   recruitee: 3,
   workable: 3,
+  personio: 3,
   remotive: 2,
   weworkremotely: 2,
   moaijobs: 1,
@@ -1171,6 +1183,54 @@ export class Store {
 
   h1bLoaded(): boolean {
     return !!this.db.prepare("select 1 from h1b limit 1").get();
+  }
+
+  // ---------- UK licensed sponsors ----------
+
+  /** Replaces the whole register, which is always published complete. */
+  importUkSponsors(entries: Map<string, UkSponsor>, at = new Date().toISOString()): number {
+    const ins = this.db.prepare("insert into uk_sponsors (employer_key, name, town, routes, b_rated) values (?, ?, ?, ?, ?)");
+    this.tx(() => {
+      this.db.exec("delete from uk_sponsors");
+      for (const [key, e] of entries) ins.run(key, e.name, e.town, JSON.stringify(e.routes), e.bRated ? 1 : 0);
+      this.setMeta("uk_sponsors_at", at);
+    });
+    return entries.size;
+  }
+
+  /** When the register was last loaded, and how many names it holds; undefined before the first time. */
+  ukSponsorsLoaded(): { at: string; names: number } | undefined {
+    const at = this.meta("uk_sponsors_at");
+    if (!at) return undefined;
+    return { at, names: Number((this.db.prepare("select count(*) as n from uk_sponsors").get() as Row).n) };
+  }
+
+  /** The company's entry: its own name, then with the words a UK arm adds, then the user's legal name for it. */
+  ukSponsor(company: string, aliases?: Record<string, string>): UkSponsorFound | null {
+    const alias = aliasFor(company, aliases);
+    return this.ukSponsorByName(company) ?? (alias ? this.ukSponsorByName(alias) : null);
+  }
+
+  private ukSponsorByName(company: string): UkSponsorFound | null {
+    const key = employerKey(company);
+    if (key.length < 3) return null;
+    const found = (r: Row, match: UkSponsorFound["match"]): UkSponsorFound => ({
+      name: String(r.name), town: String(r.town), routes: JSON.parse(String(r.routes)) as string[], bRated: Boolean(r.b_rated), match,
+    });
+    const own = this.db.prepare("select * from uk_sponsors where employer_key = ?").get(key) as Row | undefined;
+    // "The Globe" is not "Globe", though both have the same key.
+    if (own && (key.includes(" ") || /^the\s/i.test(String(own.name)) === /^the\s/i.test(company.trim()))) return found(own, "exact");
+    const near = (this.db.prepare("select * from uk_sponsors where employer_key >= ? and employer_key < ? limit 500").all(`${key} `, `${key}!`) as Row[])
+      .flatMap((r) => {
+        const match = ukMatch(key, String(r.employer_key));
+        return match ? [found(r, match)] : [];
+      })
+      .sort((a, b) => Number(a.match === "similar") - Number(b.match === "similar") || a.name.length - b.name.length);
+    if (near[0]) return near[0];
+    // A one-word brand can be two words in law: "Hexagrid" is "Hexa Grid Ltd".
+    if (key.includes(" ") || key.length < 7) return null;
+    const joined = this.db.prepare("select * from uk_sponsors where replace(employer_key, ' ', '') = ? limit 1").get(key) as Row | undefined;
+    return joined ? found(joined, "similar") : null;
   }
 
   // ---------- Employer LCA filings ----------

@@ -16,7 +16,7 @@ import { discoverBoards, listingKey, validToken } from "./sources/ats.ts";
 import { computeInsights } from "./core/insights.ts";
 import { buildReview } from "./core/review.ts";
 import { sourceYields } from "./core/sourceyield.ts";
-import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
+import { defaultDownloadYears, downloadH1b, importH1bFiles, downloadUkSponsors, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
 import { LCA_PAGE } from "./sources/lca.ts";
 import { desktopNotifier, matchNotice } from "./notify.ts";
 import { openBrowser, whatRuns } from "./open.ts";
@@ -43,7 +43,7 @@ Commands
   discover <company>           Look for the company's board on every supported ATS
   add-board <ats> <token> [company]
                                Watch a board (ats: greenhouse | lever | ashby |
-                               smartrecruiters | recruitee | workable)
+                               smartrecruiters | recruitee | workable | personio)
   digest [--days n] [--notify] What needs you today: follow-ups due, new matches, saved
                                jobs that closed, likely ghosted (default: since the
                                last digest, at most a week); --notify also shows it
@@ -60,6 +60,8 @@ Commands
   lca-import [file...]         Load DOL LCA disclosure workbooks (default: every
                                .xlsx in data/lca; save them there from the DOL
                                Performance Data page), then re-score
+  uk-sponsors                  Download the UK register of licensed sponsors from GOV.UK
+                               (about 11 MB), so UK jobs show whether the employer is on it
   contacts-import <file> [--replace]
                                Load people you know for referral asks: a LinkedIn
                                Connections.csv, any CSV with name and company columns,
@@ -328,6 +330,13 @@ async function main(argv: string[]): Promise<number> {
       }
       store.close();
       return result.years.length ? 0 : 1;
+    }
+    case "uk-sponsors": {
+      const store = openStore();
+      const names = await downloadUkSponsors(store, { userAgent: loadConfig().fetch.userAgent });
+      store.close();
+      console.log(`Loaded ${names} names from the UK register of licensed sponsors.`);
+      return 0;
     }
     case "lca-import": {
       const files = rest.length ? rest : listLcaFiles();

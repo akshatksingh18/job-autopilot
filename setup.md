@@ -25,7 +25,7 @@ node src/cli.ts init
   preferred cities, remote preference, countries, levels, years of experience, minimum salary and
   `needsSponsorship` / `prefersEVerify`. **You** in Settings edits the same file.
 - `config.json`: list the company boards to watch (`ats` is `greenhouse`, `lever`, `ashby`,
-  `smartrecruiters`, `recruitee` or `workable`, and `token` is the board name from the company's
+  `smartrecruiters`, `recruitee`, `workable` or `personio`, and `token` is the board name from the company's
   careers URL), turn feeds on or off, seed saved searches, and set `server.port` (default 4517),
   `server.refreshHours` (0 = manual), `alertScore` (default 70), `followUpDays` (default 7; 0
   turns automatic follow-up dates off), `staleDays` (default 21), `weeklyGoal` (default 10 applications from Monday; 0 hides it) and `employerAliases` (job
@@ -50,6 +50,15 @@ serves later years only through the
 download: save the CSV in `data/h1b/` with the fiscal year in its name (for example
 `h1b-2025.csv`), then run `node src/cli.ts h1b-import`. **Job sources** in Settings has the same two
 buttons.
+
+## UK licensed sponsors
+
+```powershell
+node src/cli.ts uk-sponsors
+```
+
+This replaces the stored UK register with the current one from GOV.UK (about 11 MB). **Job sources**
+in Settings has the same button. It is not refreshed on its own.
 
 ## Employer LCA wages
 
@@ -77,7 +86,7 @@ app: close it to stop. For a desktop shortcut, point one at `start.cmd` with `st
 `server.refreshHours` above 0 the server also refreshes on that interval while it runs. Other
 commands: `fetch [--only greenhouse:acme] [--force]` (prints new matches at or above
 `alertScore`), `list [--search name] [--all]`, `stats`, `add-board <ats> <token> [company]`,
-`h1b-download [year...]`, `h1b-import [file...]`, `lca-import [file...]`, `contacts-import
+`h1b-download [year...]`, `h1b-import [file...]`, `uk-sponsors`, `lca-import [file...]`, `contacts-import
 <file> [--replace]`, `applications-import <file> [--dry-run]`, `jobs-export <file> [--min-score n] [--all] [--text]`, `digest [--days n]
 [--notify]`, `insights` and `backup [folder]` (see Recovery). Keep exported contacts files and `jobs-export` output outside the
 repository; delete a contacts file once it is imported. Set `notify` to `true` in `data/config.json` (or tick it on Job sources)

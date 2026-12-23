@@ -159,10 +159,10 @@ const CORPORATE_TAIL = new Set([
  * True when `full` is `prefix` plus only corporate words, so a prefix match names the same business.
  * "cohere" -> "cohere health" and "harvey" -> "harvey nash" are other companies.
  */
-export function sameBusiness(prefix: string, full: string): boolean {
+export function sameBusiness(prefix: string, full: string, also?: ReadonlySet<string>): boolean {
   if (full === prefix) return true;
   if (!full.startsWith(`${prefix} `)) return false;
-  return full.slice(prefix.length + 1).split(" ").every((w) => CORPORATE_TAIL.has(w));
+  return full.slice(prefix.length + 1).split(" ").every((w) => CORPORATE_TAIL.has(w) || (also?.has(w) ?? false));
 }
 
 /** Keys an employer row is indexed under: its legal name and, for "X DBA Y", the trade name too. */

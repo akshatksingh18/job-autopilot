@@ -2,6 +2,7 @@
 // the script shows one at a time, and without it they follow each other.
 
 import { applicationAsks, coverTips } from "../core/asks.ts";
+import { countriesOf } from "../core/countries.ts";
 import { excerpt } from "../core/excerpt.ts";
 import { fitWord } from "../core/fitwords.ts";
 import type { OtherJobs } from "../core/similar.ts";
@@ -12,8 +13,8 @@ import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { ageText, breakdown, payText, reasonList } from "./jobs.ts";
 import { csrfField, fitRing, icon, layout, type PageContext } from "./layout.ts";
 import {
-  applyingFacts, capFact, changesPanel, checksSection, companyLink, deadlineFact, endingSection, findBoard, historySection, interviewsSection, kitParts, muteLine,
-  offerSection, payAskSection, paySection, peopleSection, refereeSection, requirementFacts, saidSection, sponsorSection, STAGE_LABELS, startFact, typeFacts, visaBadge,
+  applyingFacts, benefitFacts, capFact, changesPanel, checksSection, companyLink, deadlineFact, endingSection, findBoard, historySection, interviewsSection, kitParts, muteLine,
+  offerSection, payAskSection, paySection, peopleSection, refereeSection, requirementFacts, saidSection, sponsorSection, STAGE_LABELS, startFact, stepsPanel, typeFacts, ukSection, visaBadge,
   type JobData,
 } from "./views.ts";
 
@@ -101,7 +102,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     <details open><summary>The facts</summary><dl class="facts">
       <dt>Level</dt><dd>${j.seniority}${j.minYears !== null ? ` · asks ${j.minYears}+ years` : ""}</dd>
       <dt>Workplace</dt><dd>${j.remote ? "Remote" : j.workplace ?? "Not stated"}${j.department ? ` · ${j.department}` : ""}${j.employmentType ? ` · ${j.employmentType}` : ""}</dd>
-      ${deadlineFact(j)}${startFact(j, d.startBy)}${applyingFacts(j)}${typeFacts(j)}${requirementFacts(j)}
+      ${deadlineFact(j)}${startFact(j, d.startBy)}${applyingFacts(j)}${typeFacts(j)}${requirementFacts(j)}${benefitFacts(j)}
       <dt>Reposts</dt><dd>${j.repostCount ? `Reposted ${j.repostCount} time(s) after closing` : "None seen"}</dd>
       <dt>Found through</dt><dd>${j.source}${j.source in FEED_NAMES ? ` (via ${FEED_NAMES[j.source as FeedKind]})` : ""}, first seen ${new Date(j.firstSeen).toLocaleDateString()}${j.closedAt ? html` · <b>closed ${new Date(j.closedAt).toLocaleDateString()}</b>` : ""}</dd>
     </dl></details>
@@ -116,6 +117,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     <p>${visaBadge(j)}</p>
     ${j.visa.evidence.length ? html`<ul class="quotes">${j.visa.evidence.map((e) => html`<li>“${e}”</li>`)}</ul>` : html`<p class="muted small">The posting does not mention sponsorship, citizenship or clearance.</p>`}
     ${d.needsSponsorship ? html`<dl class="facts">${capFact(j)}</dl>` : ""}
+    ${countriesOf(j.locationText).includes("United Kingdom") ? ukSection(d.uk) : ""}
     <div class="scroll">${sponsorSection(ctx, id, d.sponsor, d.alias)}</div>
   </section>
   <section class="panel"><h2>Pay</h2>
@@ -136,6 +138,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
 </section></div>
 
 <div class="part" id="talks"><div class="cols side"><div>
+  ${stepsPanel(j)}
   <section class="panel">${interviewsSection(ctx, d)}</section>
   <section class="panel">${kit.prep}</section>
 </div><div>

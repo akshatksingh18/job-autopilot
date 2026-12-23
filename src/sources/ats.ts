@@ -6,12 +6,15 @@
 //   SmartRecruiters: https://developers.smartrecruiters.com/docs/posting-api (paged list; descriptions
 //                    come from one detail call per posting, so only likely matches are fetched)
 //   Recruitee:  https://docs.recruitee.com/reference/offers (careers-site API, {company}.recruitee.com)
+//   Personio:   https://developer.personio.de/v1.0/reference/get_xml (XML, {company}.jobs.personio.de/xml;
+//               only for companies that switched the feed on)
 //   Workable:   https://apply.workable.com/api/v1/widget/accounts/{account}?details=true (careers widget)
 
 import type { AtsKind, ListingResult, RawJob, Salary, Workplace } from "../core/types.ts";
 import { ATS_KINDS } from "../core/types.ts";
 import { htmlToText } from "../core/text.ts";
-import { fetchJson, mapLimit, type HttpOptions } from "./http.ts";
+import { tagText } from "./feeds.ts";
+import { fetchJson, fetchText, mapLimit, type HttpOptions } from "./http.ts";
 
 export interface Board {
   ats: AtsKind;
@@ -278,6 +281,36 @@ export function parseWorkable(json: unknown, board: Board): RawJob[] {
   });
 }
 
+// ---------- Personio ----------
+
+export function parsePersonio(xml: string, board: Board): RawJob[] {
+  // A company without the feed answers with a web page; a feed with no positions means none are open.
+  if (!/<workzag-jobs[\s>/]/.test(xml)) throw new Error("not a Personio job feed");
+  return (xml.match(/<position>[\s\S]*?<\/position>/g) ?? []).map((p) => {
+    const sections = (p.match(/<jobDescription>[\s\S]*?<\/jobDescription>/g) ?? [])
+      .map((d) => `${tagText(d, "name")}\n${htmlToText(tagText(d, "value"))}`.trim())
+      .filter(Boolean);
+    // The sections have names of their own, and further offices repeat the office tag.
+    const extra = /<additionalOffices>[\s\S]*?<\/additionalOffices>/.exec(p)?.[0] ?? "";
+    const own = p.replace(extra, "").replace(/<jobDescriptions>[\s\S]*<\/jobDescriptions>/, "");
+    const offices = [tagText(own, "office"), ...(extra.match(/<office>[\s\S]*?<\/office>/g) ?? []).map((o) => tagText(o, "office"))];
+    const id = tagText(own, "id");
+    return {
+      source: "personio",
+      externalId: id,
+      company: board.company || tagText(own, "subcompany") || prettyToken(board.token),
+      title: tagText(own, "name"),
+      url: /^\d+$/.test(id) ? `https://${board.token}.jobs.personio.de/job/${id}` : "",
+      locationText: [...new Set(offices.filter(Boolean))].join("; "),
+      department: tagText(own, "department") || undefined,
+      employmentType: [tagText(own, "employmentType"), tagText(own, "schedule")].filter(Boolean).join(", ").replace(/_/g, " ") || undefined,
+      descriptionText: sections.join("\n\n") || htmlToText(tagText(own, "jobDescriptionCombined")),
+      postedAt: iso(tagText(own, "createdAt")),
+      tags: [tagText(own, "seniority"), tagText(own, "occupation")].filter(Boolean).map((t) => t.replace(/[-_]/g, " ")),
+    } satisfies RawJob;
+  });
+}
+
 // ---------- Fetching ----------
 
 const TOKEN_RE: Record<AtsKind, RegExp> = {
@@ -288,6 +321,7 @@ const TOKEN_RE: Record<AtsKind, RegExp> = {
   // The token becomes a subdomain, so only DNS-label characters are allowed.
   recruitee: /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/,
   workable: /^[A-Za-z0-9._-]{1,80}$/,
+  personio: /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/,
 };
 
 export function validToken(ats: AtsKind, token: string): boolean {
@@ -310,6 +344,8 @@ export function boardUrl(board: Board): string {
       return `https://${t}.recruitee.com/api/offers/`;
     case "workable":
       return `https://apply.workable.com/api/v1/widget/accounts/${t}?details=true`;
+    case "personio":
+      return `https://${t}.jobs.personio.de/xml?language=en`;
   }
 }
 
@@ -329,6 +365,8 @@ export function boardPageUrl(board: Board): string {
       return `https://${t}.recruitee.com/`;
     case "workable":
       return `https://apply.workable.com/${t}/`;
+    case "personio":
+      return `https://${t}.jobs.personio.de/`;
   }
 }
 
@@ -336,7 +374,7 @@ export function listingKey(board: Pick<Board, "ats" | "token">): string {
   return `${board.ats}:${board.token.toLowerCase()}`;
 }
 
-const PARSERS: Record<Exclude<AtsKind, "smartrecruiters">, (json: unknown, board: Board) => RawJob[]> = {
+const PARSERS: Record<Exclude<AtsKind, "smartrecruiters" | "personio">, (json: unknown, board: Board) => RawJob[]> = {
   greenhouse: parseGreenhouse,
   lever: parseLever,
   ashby: parseAshby,
@@ -387,8 +425,8 @@ async function fetchSmartRecruiters(board: Board, opts: HttpOptions, ctx: BoardC
 
 export async function fetchBoard(board: Board, opts: HttpOptions = {}, ctx: BoardContext = {}): Promise<ListingResult> {
   if (board.ats === "smartrecruiters") return fetchSmartRecruiters(board, opts, ctx);
-  const json = await fetchJson(boardUrl(board), opts);
-  const jobs = PARSERS[board.ats](json, board).filter((j) => j.externalId && j.title && j.url);
+  const found = board.ats === "personio" ? parsePersonio(await fetchText(boardUrl(board), opts), board) : PARSERS[board.ats](await fetchJson(boardUrl(board), opts), board);
+  const jobs = found.filter((j) => j.externalId && j.title && j.url);
   return { listingKey: listingKey(board), complete: true, jobs };
 }
 

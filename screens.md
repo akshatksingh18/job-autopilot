@@ -14,7 +14,7 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   week against the weekly goal (`weeklyGoal`, default 10, 0 hides it), the weeks in a row that
   reached it and the best run, the people pages' own week, and what is left to set up.
 - **Jobs:** tabs For you (untriaged), I know someone, Likely sponsors, one per saved search, All open
-  and Not for me; a country and a sort choice; a filter box that reads plain words, with one-tap filters below. The list sits beside a reading pane
+  and Not for me; a country and a sort choice; a filter box that reads plain words, with one-tap filters below and a way to keep the filter as a tab. The list sits beside a reading pane
   with the fit in reasons (what counts most first, anything against it always shown), the start of
   the posting, the full posting and the score table; on a phone a job opens its own page. Rows show
   the fit, sponsorship, E-Verify, contacts, "Applied here", office days, deadlines and warnings. Keys:
@@ -35,7 +35,7 @@ has the Find box and the "Employer calling" button, and follows the system's lig
 - **Paste a job:** a job found anywhere else, from its link and text. It is scored and saved like the
   rest; one already listed (same link, or same role, company and place) is saved, not added twice.
 - **Job page:** a line of stages, then Overview (reasons, posting, facts, visa evidence and H-1B
-  history, pay on file, people you know, other postings of the role, whether it is still open, similar
+  history, the UK register for UK jobs, pay on file, people you know, other postings of the role, whether it is still open, similar
   jobs), Apply, Interviews, and Notes
   and history. **Apply** is four steps: check it, fit your resume, prepare your answers, send it
   yourself. **Is it still open?** gathers the signs already stored: when the company's own board last
@@ -46,7 +46,7 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   next step (compare an offer, prepare, write a check-in, apply). Below: ended applications, offer
   comparison, references, import and exports. **Update from an email** opens the pasted-email reader.
 - **Compare:** up to four saved or started jobs side by side (fit, pay, place, office, level, visa,
-  people you know, age, still open or not, closing date, for and against), opened from "To apply" once two are saved.
+  people you know, age, still open or not, closing date, benefits, interview steps, for and against), opened from "To apply" once two are saved.
 - **People:** the pages of a separate people folder on this computer (`people.folder` in
   `config.json`), shown inside this app; see [security.md](security.md). Its waiting replies,
   follow-ups and target companies join Today and Companies when the folder offers them, with the

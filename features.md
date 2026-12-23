@@ -15,16 +15,22 @@ signing in to job sites for the user, and solving captchas.
 
 ## Sources
 
-- **Company ATS boards:** Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee and Workable public
+- **Company ATS boards:** Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee, Workable and Personio public
   job-board APIs. Each board returns the company's complete open list, so a job missing on the
   next fetch is marked closed. SmartRecruiters lists come without descriptions, so its
   descriptions are fetched only for new jobs whose title shares a word with a target title and
   whose location is not clearly outside the profile's countries (at most 40 a fetch). Boards are
-  added from the Sources page, `add-board`, or `discover`, which probes likely slugs on all six
+  added from the Sources page, `add-board`, or `discover`, which probes likely slugs on all seven
   ATSs.
 - **Employer H-1B history:** USCIS H-1B Employer Data Hub files, downloaded for the newest years
   USCIS serves directly (FY2021–FY2023) or imported from a hub download saved in `data/h1b/`
   (any year; comma or tab separated, UTF-8 or UTF-16, renamed columns tolerated).
+- **UK licensed sponsors:** the UK register of employers licensed to sponsor workers, downloaded
+  from GOV.UK on request. UK jobs whose employer is on it for the Skilled Worker route get a badge;
+  the job and company pages say which entry matched, its town and any other route or B rating. The
+  same name, a trading name or one with only UK-arm words ("UK", "London", "Bank") is a match;
+  other corporate words make it a similar name to check, with no badge. A licence is not a promise
+  to sponsor, a missing name is not proof of none, and neither changes the score.
 - **Employer LCA wages:** DOL Labor Condition Application disclosure workbooks (H-1B, H-1B1 and
   E-3), saved by hand in `data/lca/` because the DOL site refuses scripted downloads. Only the
   latest quarter per fiscal year is read (quarters are cumulative), keeping certified full-time
@@ -120,10 +126,11 @@ signing in to job sites for the user, and solving captchas.
   it is recent (a repost is called out). Buttons open the apply page, mark it applied, dismiss it
   or snooze it. A follow-up date still ahead hides the job; once due it returns here rather than
   under follow-ups. Imported records are left out, having no posting known to be open.
-- **Saved searches:** standing filters (keywords, title keywords, exclusions, remote-only, maximum
+- **Saved searches:** standing filters (plain words read as in the Jobs filter box, a country, keywords, title keywords, exclusions, remote-only, maximum
   age, minimum score, minimum posted pay, most office days, most travel, hide on-call or shift work, hide blocked, hide hard mismatches,
   sponsorship evidence, closing soon, possibly cap-exempt, permanent paid jobs only, sources), seeded from `config.json` and
-  edited in the UI. "Sponsorship evidence" keeps jobs whose posting says it
+  edited in the UI. **Keep this filter as a tab** on Jobs turns the words and country on screen into
+  one, on top of the tab they were typed in. "Sponsorship evidence" keeps jobs whose posting says it
   sponsors or whose employer had new-employment H-1B approvals; "closing soon" keeps jobs whose
   stated application deadline is within 14 days and not past. "Minimum pay" compares the top of a
   posted USD range, per year; "office days" counts the posting's figure, or five for a plainly
@@ -211,7 +218,7 @@ signing in to job sites for the user, and solving captchas.
 - **Start by double-click:** `start.cmd` starts the app and opens Today in the browser, or only opens the
   page when the app is already running.
 - **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `add-board`,
-  `h1b-download`, `h1b-import`, `lca-import`, `contacts-import`, `applications-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
+  `h1b-download`, `h1b-import`, `uk-sponsors`, `lca-import`, `contacts-import`, `applications-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
   matches, one at a time), `list`, `stats` and `backup`.
 
 ## Privacy and safety

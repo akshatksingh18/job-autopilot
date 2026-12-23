@@ -2,7 +2,9 @@
 
 import type { JobRecord, SearchSpec } from "./types.ts";
 import { containsAny, expandTitle, normalizeText } from "./text.ts";
-import { ageDays } from "./score.ts";
+import { countriesOf } from "./countries.ts";
+import { plainMatcher, readPlain } from "./plainsearch.ts";
+import { ageDays, hasSponsorEvidence } from "./score.ts";
 import { localDay } from "./day.ts";
 import { CLOSING_SOON_DAYS, jobDeadline } from "./deadline.ts";
 import { daysUntil } from "./offers.ts";
@@ -29,6 +31,8 @@ export const DEFAULT_SPEC: SearchSpec = {
   minPay: null,
   hideMismatch: false,
   permanentOnly: false,
+  plain: "",
+  country: "",
   sources: [],
 };
 
@@ -38,13 +42,8 @@ export function withDefaults(spec: Partial<SearchSpec>): SearchSpec {
 
 export type MatchableJob = Pick<
   JobRecord,
-  "company" | "title" | "description" | "remote" | "source" | "postedAt" | "firstSeen" | "score" | "closedAt" | "duplicateOf" | "visa" | "salary" | "workplace" | "employmentType"
+  "company" | "title" | "description" | "remote" | "source" | "postedAt" | "firstSeen" | "score" | "closedAt" | "duplicateOf" | "visa" | "salary" | "workplace" | "employmentType" | "locationText" | "seniority"
 >;
-
-/** The posting says it sponsors, or the employer had H-1B approvals for new hires recently. */
-export function hasSponsorEvidence(job: Pick<JobRecord, "visa" | "score">): boolean {
-  return job.visa.status === "sponsors" || (job.score?.sponsor?.initial ?? 0) > 0;
-}
 
 /** Stored scores from before `mismatch` still show a cap that lowered them. */
 function isMismatch(score: JobRecord["score"]): boolean {
@@ -64,6 +63,19 @@ function overTravel(description: string, limit: number): boolean {
   return t?.amount === "occasional" ? limit === 0 : (t?.percent ?? 0) > limit;
 }
 
+/** The last few typed filters, read once each, as every job in a list is held against the same one. */
+const typed = new Map<string, { at: number; fits: ReturnType<typeof plainMatcher> }>();
+
+function fitsTyped(job: MatchableJob, text: string, now: number): boolean {
+  let known = typed.get(text);
+  if (!known || Math.abs(now - known.at) > 60_000) {
+    if (typed.size > 50) typed.clear();
+    known = { at: now, fits: plainMatcher(readPlain(text), now) };
+    typed.set(text, known);
+  }
+  return known.fits(job);
+}
+
 /** Returns undefined when the job passes, otherwise the first reason it fails. */
 export function rejectReason(job: MatchableJob, spec: SearchSpec, now = Date.now()): string | undefined {
   if (job.closedAt) return "closed";
@@ -78,6 +90,8 @@ export function rejectReason(job: MatchableJob, spec: SearchSpec, now = Date.now
   if (spec.hideBlocked && job.score?.blocked) return "work authorisation";
   if (spec.sponsorEvidence && !hasSponsorEvidence(job)) return "no sponsor evidence";
   if ((job.score?.total ?? 0) < spec.minScore) return "score";
+  if (spec.country && !countriesOf(job.locationText).includes(spec.country)) return "country";
+  if (spec.plain.trim() && !fitsTyped(job, spec.plain, now)) return "words";
   if (spec.hideMismatch && isMismatch(job.score)) return "hard mismatch";
   if (spec.minPay !== null) {
     const top = annualTop(job.salary);

@@ -1,13 +1,14 @@
-// Loading employer data into the store: USCIS H-1B counts (from data/h1b/ or USCIS directly) and
-// DOL LCA wage filings (from workbooks the user saves to data/lca/).
+// Loading employer data into the store: USCIS H-1B counts (from data/h1b/ or USCIS directly), DOL LCA
+// wage filings (from workbooks the user saves to data/lca/) and the UK register of licensed sponsors.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { paths } from "./config.ts";
 import type { Store } from "./db/store.ts";
 import { H1B_DIRECT_YEARS, decodeText, h1bUrl, parseH1bExport, yearFromFileName, type H1bRow } from "./sources/h1b.ts";
-import { fetchText, type HttpOptions } from "./sources/http.ts";
+import { fetchJson, fetchText, type HttpOptions } from "./sources/http.ts";
 import { fiscalYearFromFileName, LcaAggregate, lcaRows } from "./sources/lca.ts";
+import { parseUkRegister, UK_REGISTER_LOOKUP, ukRegisterFile } from "./sources/uksponsors.ts";
 import { xlsxRows } from "./sources/xlsx.ts";
 
 export interface H1bImportResult {
@@ -64,6 +65,16 @@ export async function downloadH1b(store: Store, years: number[], http: HttpOptio
   }
   const res = importH1bFiles(store, saved);
   return { ...res, files: [...res.files, ...failed] };
+}
+
+// ---------- UK register of licensed sponsors ----------
+
+/** Two requests to GOV.UK: which file is current, then the file (about 11 MB). Returns the names loaded. */
+export async function downloadUkSponsors(store: Store, http: HttpOptions = {}): Promise<number> {
+  const file = ukRegisterFile(await fetchJson(UK_REGISTER_LOOKUP, http));
+  const entries = parseUkRegister(await fetchText(file, { ...http, timeoutMs: Math.max(http.timeoutMs ?? 0, 120_000) }));
+  if (!entries.size) throw new Error("the register file has no employers");
+  return store.importUkSponsors(entries);
 }
 
 // ---------- DOL LCA disclosure files ----------

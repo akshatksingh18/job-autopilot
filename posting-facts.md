@@ -66,3 +66,10 @@ unusual phrasing is missed rather than guessed.
   applies by itself are ignored. These do not change the score. A short plain word or code that the
   wording names is also read on its own, with whether it belongs in a subject line, for the
   [cover note](applying.md).
+- **Interview steps:** the stages a posting lists under its own heading ("Our interview process"),
+  as a list, with arrows or in one sentence, shown on the job's Interviews tab and counted in
+  Compare, with a note when they include work on your own time (a take-home, a case study).
+- **Benefits:** retirement, pension, equity, bonus, health cover, time off, parental leave, learning
+  budget, stipend, visa costs, shorter week and sabbatical, with the amount when stated, on the job
+  page (the posting's words one tap away) and in Compare. Work about benefits, equity research,
+  refusals and visa duties are ignored. These do not change the score.
