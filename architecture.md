@@ -95,6 +95,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `ai/kit.ts` | Kit prompts, JSON schemas, reply validation (tailored resume, cover note, answers, interview prep brief, thank-you note, counter-offer email), requirement coverage and input hashes (`KIT_VERSION`). |
 | `core/apply.ts` | The fill pack for the extension: application-page URL to stored job, the answers allowed into forms. |
 | `core/formquestions.ts` | Questions forms asked without a saved answer: which wordings are kept and which still lack one (matched by the extension's own classifier). |
+| `open.ts` | For `serve --open` (`start.cmd`): whether the app already runs at its address, and opening it in the browser. |
 | `people.ts` | Passes `/people/` through to the people folder's own local server: refuses other sites, finds or starts that server, forwards. |
 | `web/` | HTTP server, escaped HTML templates (`html.ts`), the page shell (`layout.ts`), one file per screen (`today`, `jobs`, `job`, `applications`, `companies`, `progress`, `settings`), the forms and panels they share (`views.ts`) and static CSS/JS. |
 | `extension/` (outside `src/`) | Manifest V3 browser extension: `classify.js` (pure field classifier, also loaded by the tests), `content.js` (button, filling, panel in a closed shadow root), `background.js` (the only part that calls the app), `options.*`. |

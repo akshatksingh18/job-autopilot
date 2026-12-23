@@ -33,11 +33,12 @@ open goal in `todo.md`.
   routes, forms or the extension.
 - `data-model.md` — the SQLite tables; read before changing storage.
 - `todo.md` — the iteration roadmap and open work, highest priority first.
+- `start.cmd`, `start.ico` — double-click start on Windows, and the icon for a shortcut to it.
 - `package.json`, `package-lock.json`, `tsconfig.json`, `.nvmrc` — Node 24 TypeScript toolchain
   (type stripping, no build step, no runtime dependencies).
 - `src/` — the app: `core/` (types, text, visa, enrichment, calendar days, deadlines, scoring, search, digest, apply queue, cadence, interview questions and stories, availability times, time zones, rejection outcomes, employer emails, fake-job signs, contacts, history, application import, tuning, board health, boards to watch, source yield, skill gaps, posting snapshot, company view, resume keywords, H-1B cap exemption, pay to name, call sheet, posting requirements, graduation and language eligibility, places to live, working conditions, job type, live openings, what to send, references, what the employer told you, closing out after acceptance, offer deadline against other processes, latest start date, hidden companies, week by week review, Today's one list, fit in words, goal streak, posting excerpt, reasons for passing, countries and visa routes, setup steps, Find, what to change, people entries for Today), `sources/`
   (HTTP, ATS boards, feeds, USCIS H-1B files, xlsx reader, DOL LCA rows), `db/store.ts`
-  (SQLite), `core/apply.ts` (fill pack), `core/formquestions.ts` (unanswered form questions), `core/preapply.ts` (checks before applying), `refresh.ts`, `employers.ts` (H-1B and LCA import), `backup.ts`, `notify.ts`, `people.ts` (people pages passed through), `ai/` (Claude Code
+  (SQLite), `core/apply.ts` (fill pack), `core/formquestions.ts` (unanswered form questions), `core/preapply.ts` (checks before applying), `refresh.ts`, `employers.ts` (H-1B and LCA import), `backup.ts`, `notify.ts`, `people.ts` (people pages passed through), `open.ts` (open in the browser), `ai/` (Claude Code
   runner, evidence checks, kit), `config.ts`, `web/` (server, page shell, one file per screen, shared views, static assets) and `cli.ts`.
 - `extension/` — the unpacked Manifest V3 form-filler extension (classifier, content script,
   background worker, options page); see `setup.md` to load it.

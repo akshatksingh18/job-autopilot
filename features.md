@@ -208,6 +208,8 @@ signing in to job sites for the user, and solving captchas.
   three; clicking the Windows toast opens Jobs.
 - **Backup:** `backup` or Settings copies everything on demand, and `fetch` and `serve` make one copy
   a day, keeping the last three; see [setup.md](setup.md#recovery).
+- **Start by double-click:** `start.cmd` starts the app and opens Today in the browser, or only opens the
+  page when the app is already running.
 - **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `add-board`,
   `h1b-download`, `h1b-import`, `lca-import`, `contacts-import`, `applications-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
   matches, one at a time), `list`, `stats` and `backup`.

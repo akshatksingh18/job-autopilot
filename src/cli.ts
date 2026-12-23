@@ -19,6 +19,7 @@ import { sourceYields } from "./core/sourceyield.ts";
 import { defaultDownloadYears, downloadH1b, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "./employers.ts";
 import { LCA_PAGE } from "./sources/lca.ts";
 import { desktopNotifier, matchNotice } from "./notify.ts";
+import { openBrowser, whatRuns } from "./open.ts";
 import { createApp, digestFrom, watchedSources } from "./web/server.ts";
 import { digestNotice, digestSince, digestText } from "./core/digest.ts";
 import { dayOf, localDay } from "./core/day.ts";
@@ -37,7 +38,8 @@ Commands
   init                         Create data/ with an example config and profile
   fetch [--only key] [--force] Fetch watched boards and feeds once, then re-score
   serve [--port n]             Start the web UI on 127.0.0.1 (refreshes every
-        [--refresh hours]      server.refreshHours, or --refresh, when above 0)
+        [--refresh hours]      server.refreshHours, or --refresh, when above 0);
+        [--open]               --open also opens it in the browser
   discover <company>           Look for the company's board on every supported ATS
   add-board <ats> <token> [company]
                                Watch a board (ats: greenhouse | lever | ashby |
@@ -121,16 +123,28 @@ async function main(argv: string[]): Promise<number> {
       return sum.failed && sum.failed === sum.outcomes.filter((o) => !o.skipped).length ? 1 : 0;
     }
     case "serve": {
-      const { values } = parseArgs({ args: rest, options: { port: { type: "string" }, refresh: { type: "string" } } });
-      backupToday();
+      const { values } = parseArgs({ args: rest, options: { port: { type: "string" }, refresh: { type: "string" }, open: { type: "boolean" } } });
       const config = loadConfig();
+      const port = values.port ? Number(values.port) : config.server.port;
+      const url = `http://127.0.0.1:${port}/`;
+      const running = await whatRuns(url);
+      if (running === "app" && values.open) {
+        console.log(`Job Autopilot is already running on ${url}`);
+        openBrowser(url + "today");
+        return 0;
+      }
+      if (running !== "nothing") {
+        console.error(running === "app" ? `Job Autopilot is already running on ${url}` : `Another program is using port ${port}. Close it, or set another server.port in data/config.json.`);
+        return 1;
+      }
+      backupToday();
       const store = openStore();
       seedSearches(store, config);
-      const port = values.port ? Number(values.port) : config.server.port;
-      const app = createApp({ store, config, profile: loadProfile(), resume: loadStoredResume(), persist: true, baseUrl: `http://127.0.0.1:${port}/` });
+      const app = createApp({ store, config, profile: loadProfile(), resume: loadStoredResume(), persist: true, baseUrl: url });
       const hours = values.refresh ? Number(values.refresh) : config.server.refreshHours;
       await new Promise<void>((resolve) => app.server.listen(port, "127.0.0.1", resolve));
       console.log(`Job Autopilot on http://127.0.0.1:${port}  (Ctrl+C to stop)`);
+      if (values.open) openBrowser(url + "today");
       let timer: NodeJS.Timeout | undefined;
       // The daily digest is checked every ten minutes; it shows once a day after config.digestHour.
       const digestTimer = setInterval(() => {

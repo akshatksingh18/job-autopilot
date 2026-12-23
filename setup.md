@@ -71,7 +71,9 @@ button.
 node src/cli.ts serve
 ```
 
-Then open http://127.0.0.1:4517. **Refresh now** fetches every board and feed; with
+Then open http://127.0.0.1:4517. On Windows, double-clicking `start.cmd` does both in one step (it runs
+`serve --open`), and opens the page again when the app is already running. The window it opens is the
+app: close it to stop. For a desktop shortcut, point one at `start.cmd` with `start.ico` as its icon. **Refresh now** fetches every board and feed; with
 `server.refreshHours` above 0 the server also refreshes on that interval while it runs. Other
 commands: `fetch [--only greenhouse:acme] [--force]` (prints new matches at or above
 `alertScore`), `list [--search name] [--all]`, `stats`, `add-board <ats> <token> [company]`,
