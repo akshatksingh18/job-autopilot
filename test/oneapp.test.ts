@@ -30,6 +30,7 @@ test("today is one queue: most urgent first, one entry per job", () => {
   });
   const q = todayQueue(d, { today: "2026-03-01", knows: (c) => (c === "Globex" ? 2 : 0) });
   assert.deepEqual(q.map((i) => [i.jobId, i.tag]), [[1, "Interview tomorrow"], [2, "New job"]]);
+  assert.match(q[1]!.text, /^Fit \d+ of 100\. (Visa sponsorship not stated|Sponsors visas)\./);
   assert.equal(q[0]!.go.href, "/job/1#prep");
   assert.match(q[1]!.text, /You know 2 people there/);
 });

@@ -206,7 +206,7 @@ export function todayQueue(d: Digest, o: QueueOptions): TodayItem[] {
       tag: "New job",
       title: j.title,
       who: j.company,
-      text: `Fit ${j.score?.total ?? 0} of 100. ${VISA_LABELS[j.visa.status]}.${known ? ` You know ${known === 1 ? "someone" : `${known} people`} there.` : ""}`,
+      text: `Fit ${j.score?.total ?? 0} of 100. ${j.visa.status === "unknown" ? "Visa sponsorship not stated" : VISA_LABELS[j.visa.status]}.${known ? ` You know ${known === 1 ? "someone" : `${known} people`} there.` : ""}`,
       go: { label: "Look at it", href: `/job/${j.id}` },
       done: seenIt,
       rank: 26 + n * 3,
