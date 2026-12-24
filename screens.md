@@ -2,8 +2,13 @@
 
 What each page of the app shows and does. The rules behind them are in [features.md](features.md)
 and the files it links. A side menu (a bottom bar on a phone) holds Today, Jobs, Applications,
-People (only when a people folder is set), Companies and Progress, with Settings apart. Every page
-has the Find box and the "Employer calling" button, and follows the system's light or dark theme.
+People (only when a people folder is set), Companies, Progress and Guide, with Settings apart (on a phone
+Guide is reached from Today or Find). Every page has the Find box, **Ask Claude** and "Employer calling".
+
+- **Light and dark:** the button at the bottom of the menu switches between them, and Settings, You also offers
+  "Same as my computer", which is the start. The choice is kept in the browser and covers the people pages.
+  Each section has its own colour (menu, heading mark, open tab), and so has each stage and level of fit;
+  a colour never says anything the words beside it don't.
 
 - **Today:** one thing at a time from one list of jobs and people, most urgent first, one entry per
   job: interviews, offers to decide, outcomes to record, follow-ups, closing dates, at most five
@@ -13,7 +18,9 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   takes it off the list; **Later** brings it back in three days. **Everything on Today, as full
   lists** holds the whole digest for the past day, three days or week. Beside it: applications this
   week against the weekly goal (`weeklyGoal`, default 10, 0 hides it), the weeks in a row that
-  reached it and the best run, the people pages' own week, and what is left to set up.
+  reached it and the best run, the people pages' own week, and what is left to set up. With a guide set, the
+  **Daily checklist** is above those: its daily items with their links, unticked again each morning, and the
+  one-time items folded below.
 - **Jobs:** tabs For you (untriaged jobs that score 50 or more and are not ruled out, with a line that
   counts the weaker ones and links to them in All open), I know someone, Likely sponsors, one per saved search, All open
   and Not for me; a country and a sort choice; a filter box that reads plain words, with one-tap filters below and a way to keep the filter as a tab. The list sits beside a reading pane
@@ -68,7 +75,13 @@ has the Find box and the "Employer calling" button, and follows the system's lig
 - **Progress:** the funnel, applications per week, what to change (only once enough applications have
   been answered to compare), quiet applications, and every table folded below; see
   [insights.md](insights.md).
-- **Settings:** You (profile), Resume and answers, Searches, Job sources, People and LinkedIn data,
+- **Guide:** the user's own notes, read from their files each time (`guide.files`): a section at a time, with
+  search across all of them and a Copy button on every text block meant for pasting. Empty sections are left out.
+- **Ask Claude:** a question in plain words, in a drawer over the current page, answered from the app's jobs,
+  applications, people, guide and resume. Opened on a job page, "this job" means that one. A change it suggests
+  (save a job, move its stage, add a note) waits behind **Do it**, and can be undone. Changes made from Claude
+  Code are listed there too. The chat is gone when the app stops. Needs Claude drafts turned on.
+- **Settings:** You (profile, light or dark), Resume and answers, Searches, Job sources, People and LinkedIn data,
   and Backup (copies on this computer, and the second copy in another folder).
 - **Find** (`Ctrl+K`): jobs, companies, contacts and pages by name, as you type.
 - **Employer calling:** the [call sheet](interviews-offers.md) in a drawer over the current page.

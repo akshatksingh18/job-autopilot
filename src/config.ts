@@ -51,6 +51,8 @@ export interface Config {
   people: { folder: string | null };
   /** A folder outside the project for a small second copy of applications and notes; null makes none. Set only in config.json. */
   backup: { folder: string | null };
+  /** Markdown files with the user's own job-hunting guide, shown on the Guide page and read fresh each time. Set only in config.json. */
+  guide: { files: string[] };
 }
 
 export const PROJECT_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -87,6 +89,7 @@ const DEFAULT_CONFIG: Config = {
   resume: { file: null, latexCommand: "pdflatex" },
   people: { folder: null },
   backup: { folder: null },
+  guide: { files: [] },
 };
 
 export const DEFAULT_PROFILE: Profile = {
@@ -169,6 +172,7 @@ export function normalizeConfig(input: unknown): Config {
     },
     people: { folder: isObj(c.people) && typeof c.people.folder === "string" && c.people.folder.trim() ? c.people.folder.trim() : null },
     backup: { folder: isObj(c.backup) && typeof c.backup.folder === "string" && c.backup.folder.trim() ? c.backup.folder.trim() : null },
+    guide: { files: isObj(c.guide) ? strList(c.guide.files).map((v) => v.trim()).filter(Boolean).slice(0, 10) : [] },
   };
 }
 

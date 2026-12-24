@@ -10,6 +10,10 @@ export function fitWord(score: ScoreResult | null): string {
   return `${score.total >= 85 ? "Strong" : score.total >= 70 ? "Good" : score.total >= LIKELY_FIT ? "Possible" : "Weak"} fit`;
 }
 
+/** The same steps for colouring. */
+export const fitLevel = (score: Pick<ScoreResult, "total" | "blocked">): "blocked" | "strong" | "good" | "possible" | "weak" =>
+  score.blocked ? "blocked" : score.total >= 85 ? "strong" : score.total >= 70 ? "good" : score.total >= LIKELY_FIT ? "possible" : "weak";
+
 /** Where a fit stops being weak. */
 export const LIKELY_FIT = 50;
 

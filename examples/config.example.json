@@ -35,5 +35,6 @@
   "employerAliases": {},
   "mutedCompanies": [],
   "ai": { "enabled": false, "command": "claude", "model": "sonnet", "timeoutMs": 180000 },
-  "resume": { "file": null, "latexCommand": "pdflatex" }
+  "resume": { "file": null, "latexCommand": "pdflatex" },
+  "guide": { "files": [] }
 }

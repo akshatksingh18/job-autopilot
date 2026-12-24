@@ -63,6 +63,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/setup.ts` | What is left to set up, in order. |
 | `core/find.ts` | The Find box: jobs, companies, contacts and pages by name. |
 | `core/whattochange.ts` | What the user's own results suggest changing, silent on thin evidence. |
+| `core/guide.ts` | Splits the guide's Markdown into sections, finds its checklists, and changes one checkbox in the text; ticks of an earlier day don't count. |
+| `guidefile.ts` | Reads the files in `guide.files` on each view, and writes one-time ticks back. |
+| `today.ts` | Today's entries and the application rows, shared by the pages and Claude's tools. |
 | `core/peopletoday.ts` | Checks what the people pages offer for Today and turns it into queue entries under hashed keys; nothing stored. |
 | `core/export.ts` | iCalendar (RFC 5545 escaping and folding) and CSV (formula-safe) exports. |
 | `core/pauses.ts` | How long a job service that answered "too many requests" is left alone: 50 minutes, doubled each time it refuses again up to a day, or as long as it asks. Kept in meta `pauses`. |
@@ -114,7 +117,11 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `personalcopy.ts` | The second copy: a small `jobs.db` with only what the user recorded and the jobs it belongs to, written to `backup.folder` when something changed, read back, newest seven kept. An empty list never replaces a copy that has applications. |
 | `refresh.ts` | One refresh cycle, version tags kept per board, the second turn for network failures, the detail-call prefilter, new-match alerts and saved-search seeding. |
 | `config.ts` | `data/` paths, config and profile loading with validation, `init`. |
-| `ai/claude.ts` | Runs `claude -p` (Claude Code print mode) with structured output, no tools, no MCP, no settings, no saved session, and an environment without `ANTHROPIC_*` variables. |
+| `ai/claude.ts` | Runs `claude -p` (Claude Code print mode) with structured output for drafts and reads, no tools, no MCP, no settings, no saved session, and an environment without `ANTHROPIC_*` variables. |
+| `ai/jobtools.ts` | The tools Claude gets over the store, guide, resume and contacts, and what each answers. |
+| `ai/changes.ts` | The three changes Claude may make: checked, made and undone (meta `claude_changes`). |
+| `ai/chat.ts` | The Ask Claude panel's question: runs `claude -p` with only `ai/jobtools.ts`, reads the answer and the changes it suggested. |
+| `mcp.ts` | The `mcp` command: the Model Context Protocol over standard input and output, written by hand for the few messages it needs. |
 | `ai/evidence.ts` | Verbatim quote matching (typography-tolerant) and the numbers-must-be-in-the-quote rule. |
 | `core/resume-doc.ts` | Master resume parsing (`.tex` with comments and `excludecomment` environments masked, or text/Markdown) into bullet groups and skill lists with source offsets, and the tailored rendering: only those spans change, unchanged bullets keep their raw source, new text is LaTeX-escaped. |
 | `core/tailor-build.ts` | Writes a tailored resume to `data/tailored/<job id>/`, compiles a `.tex` one with `-no-shell-escape` (build folder first on `TEXINPUTS`, then the master's folder) and trims bullets until it has no more pages than the master. |
@@ -127,7 +134,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `sources/jobform.ts` | A job's form questions from Greenhouse's public API, on request. |
 | `open.ts` | For `serve --open` (`start.cmd`): whether the app already runs at its address, and opening it in the browser. |
 | `people.ts` | Passes `/people/` through to the people folder's own local server: refuses other sites, finds or starts that server, forwards. The opening page can be changed on its way through, which is how it gets the menu. The app also reads that server's Today summary and contacts itself; `/people/stages` is answered by this app, never passed on. |
-| `web/` | HTTP server, escaped HTML templates (`html.ts`), the page shell (`layout.ts`), one file per screen (`today`, `jobs`, `job`, `applications`, `compare`, `companies`, `progress`, `settings`), the forms and panels they share (`views.ts`) and static CSS/JS. `shell.css` and `menu.js` (menu, tabs, menu size) are also loaded by the people pages. |
+| `web/` | HTTP server, escaped HTML templates (`html.ts`), the page shell (`layout.ts`), one file per screen (`today`, `jobs`, `job`, `applications`, `compare`, `companies`, `progress`, `settings`, `guide`, `ask`), Markdown as escaped HTML (`markdown.ts`), the forms and panels they share (`views.ts`) and static CSS/JS. `shell.css` and `menu.js` (menu, tabs, menu size) are also loaded by the people pages. |
 | `extension/` (outside `src/`) | Manifest V3 browser extension: `classify.js` (pure field classifier, also loaded by the tests), `content.js` (button, filling, panel in a closed shadow root), `background.js` (the only part that calls the app), `options.*`. |
 
 ## Decisions
@@ -263,14 +270,21 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   people, notes and messages. This app shows that tool's pages at its own address so both feel like
   one app. Notes, messages and muted people stay in that tool's folder and never enter this database;
   nothing of it enters the repository. It reads one summary for Today, holds it in memory and treats it as untrusted input.
-- **One menu, drawn here.** The people page marks three places with `<!--shell:NAME-->…<!--/shell-->`:
-  `menu`, `actions` (Employer calling) and `settings` (the Settings tabs). `withShell` in
+- **One menu, drawn here.** The people page marks four places with `<!--shell:NAME-->…<!--/shell-->`:
+  `menu`, `mark` (the heading's icon), `actions` (Ask Claude, Employer calling) and `settings` (the Settings tabs). `withShell` in
   `web/layout.ts` replaces what is between them as the page passes. A page without the marks keeps its
   own menu, and the marked page opened as a plain file does too, so either side can be updated alone.
   Links carry `data-section` so the page can show which one is open.
 - **The list of open jobs is read once per page.** A page and its menu counts ask for it several times,
   and it holds every posting's text, so the store keeps it for three seconds and drops it at any write,
   its own or another process's.
+- **Suggest in the panel, do from Claude Code.** Both run the same tools. The panel starts them with `--suggest`,
+  where a change does nothing; the app reads from Claude's own tool calls what it wanted, checks it, and shows a
+  button. In Claude Code the user is already in a conversation that can ask, so a change is made at once and can
+  be undone there or in the app.
+- **Each colour is written once, for both looks.** `shell.css` gives every colour as `light-dark(…)`; `menu.js`
+  puts the choice on the page as `data-theme`. A section, stage or level of fit sets `data-hue`, and shared
+  parts use the `--c` and `--csoft` that follow. `look.test.ts` holds every pair of text and background to 4.5:1.
 - **Every screen works without JavaScript.** The script adds the reading pane, tabs inside a job, the
   drawer and Find as you type; without it each is an ordinary page or link.
 - **Interview times are local wall-clock text.** They are stored as `YYYY-MM-DDTHH:MM` with no

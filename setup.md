@@ -35,6 +35,11 @@ node src/cli.ts init
   through its own `bridge.py` and writes `generated/bridge.js`. It adds People to the menu; Settings,
   **People and LinkedIn data** says whether it was found.
 
+- `guide.files` in `config.json` (optional): full paths of your own Markdown notes, the main one first. It adds
+  Guide to the menu. In the first file, checkboxes under a `###` heading with "daily" in it become the daily checklist on
+  Today, and any others there the one-time list. A `###` heading with a link on the next line gives its site to
+  the items that name it.
+
 Find a company's board token with `node src/cli.ts discover "Company Name"`. It probes the usual
 slugs on all seven ATSs. `node src/cli.ts find-boards [--limit n]` looks up the employers that sponsor
 roles like yours, 120 at a time; follow the finds on Companies.
@@ -115,6 +120,15 @@ status` shows `"authMethod": "claude.ai"`). Then turn them on under **Resume and
 `ai.enabled` in `data/config.json`; `ai.model` is `sonnet`, `opus` or `haiku`, and `ai.command`
 can be the full path to `claude.exe`). `ai-check` makes one tiny call to confirm it works, and
 `ai-read [--min-score 70] [--limit 10]` reads requirements for the best open matches.
+
+**Ask Claude** uses the same switch. To use the app's jobs and applications from Claude Code itself, add its
+connection once, with the full path to this folder:
+
+```powershell
+claude mcp add --scope user jobs -- node C:\path\to\job-autopilot\src\cli.ts mcp
+```
+
+It works whether or not the app is open. `claude mcp remove --scope user jobs` takes it out again.
 
 Tailored resumes read the master from **Resume and answers**: text kept there, or the full path of a
 `.tex`, `.md` or `.txt` file (`resume.file` in `data/config.json`; the file is read, never

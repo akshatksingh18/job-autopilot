@@ -4,13 +4,13 @@
 import { closeout } from "../core/closeout.ts";
 import { askedNote, decision, toldNote } from "../core/decision.ts";
 import type { AppHistory } from "../core/insights.ts";
-import { parsePeopleToday, peopleItems, peopleWeekText, type PeopleToday } from "../core/peopletoday.ts";
+import { parsePeopleToday, peopleWeekText, type PeopleToday } from "../core/peopletoday.ts";
 import { PEOPLE_BODY_LIMIT, PEOPLE_PATH, PeoplePages, refusal, type PeopleOptions } from "../people.ts";
 import { isReferralAsk, parseContactsAny, readContacts, referralAskNote, type ContactRow } from "../core/contacts.ts";
 import { preApplyChecks, type Check } from "../core/preapply.ts";
 import { addDays, dayOf, localDay } from "../core/day.ts";
 import { jobDeadline } from "../core/deadline.ts";
-import { changedPostings, postingChanges } from "../core/snapshot.ts";
+import { postingChanges } from "../core/snapshot.ts";
 import { parseApplications } from "../core/applications.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -32,7 +32,6 @@ import { suggestExclusions } from "../core/tuning.ts";
 import { FEED_SOURCES, watchChecker, WATCH_LIMIT } from "../core/watch.ts";
 import { muteChecker, setMuted, withoutMuted } from "../core/muted.ts";
 import { skillGaps } from "../core/skillgaps.ts";
-import { boardProblem, type BoardProblem } from "../core/boardhealth.ts";
 import type { Store, TopFiler } from "../db/store.ts";
 import { REFRESH_RUNNING, REFRESH_STATE, refresh, type RefreshSummary } from "../refresh.ts";
 import { boardsWanted, FIND_LIMIT, findBoards, followedNames, followFind, lookUpCompany, openFinds, turnedDown, unfollowedFilers, withClues, worthFollowing } from "../boardfinder.ts";
@@ -45,7 +44,8 @@ import { newerQuarterLikely } from "../core/filings.ts";
 import { downloadH1b, downloadIePermits, downloadLca, downloadUkSponsors, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
 import { fillAnswers, fillContact, heardFrom, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
-import { buildDigest, digestDue, digestNotice, digestSince, type Digest } from "../core/digest.ts";
+import { boardProblem } from "../core/boardhealth.ts";
+import { digestDue, digestNotice, digestSince, type Digest } from "../core/digest.ts";
 import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
 import { computeInsights } from "../core/insights.ts";
 import { buildReview } from "../core/review.ts";
@@ -94,8 +94,15 @@ import { pageLinks, withShell, type PageContext } from "./layout.ts";
 import { addJobPage, jobPane, jobsPage, type JobsView } from "./jobs.ts";
 import { jobPage } from "./job.ts";
 import { todayPage } from "./today.ts";
+import { guidePage } from "./guide.ts";
+import { currentGuide, TICKS, tickInFile } from "../guidefile.ts";
+import { searchGuide, ticksOn, withTick } from "../core/guide.ts";
 import { backupPage, findPage, peopleSettingsPage } from "./settings.ts";
-import { parseAside, remaining, setAside, todayQueue, type TodayItem } from "../core/todayqueue.ts";
+import { parseAside, setAside, type TodayItem } from "../core/todayqueue.ts";
+import { applicationRows, digestFrom, openItems, recentDigest, senderName as nameOf } from "../today.ts";
+import { askPage, lookedAt, type AskTurn } from "./ask.ts";
+import { chatPrompt, chatRunner, type ChatRunner } from "../ai/chat.ts";
+import { isChangeTool, madeChanges, makeChange, planChange, undoChange, type Change } from "../ai/changes.ts";
 import { goalStreak } from "../core/streak.ts";
 import { setupSteps } from "../core/setup.ts";
 import type { IePermitsFound } from "../sources/iepermits.ts";
@@ -107,8 +114,7 @@ import { pausedNow } from "../core/pauses.ts";
 import { cutShortNote, missedNote, readRunning, readState } from "../core/refreshstate.ts";
 import { countriesOf, COUNTRY_NAMES } from "../core/places.ts";
 import { isPassReason, passNote, passReasonOf, passTallies } from "../core/passreasons.ts";
-import { canFollowUp, followUpDraft } from "../core/cadence.ts";
-import { applicationsPage, needYou, type AppRow } from "./applications.ts";
+import { applicationsPage, needYou } from "./applications.ts";
 import { companiesPage } from "./companies.ts";
 import { progressPage } from "./progress.ts";
 import { comparePage, COMPARE_MOST } from "./compare.ts";
@@ -154,6 +160,8 @@ export interface AppState {
   persist: boolean;
   /** Replaces the Claude Code CLI runner (tests). */
   ai?: AiRunner | undefined;
+  /** Replaces the CLI that answers questions (tests). */
+  chat?: ChatRunner | undefined;
   /** Replaces the LaTeX compiler for tailored resumes (tests). */
   latex?: LatexCompiler | undefined;
   /** Where tailored resumes are written; defaults to data/tailored. */
@@ -203,14 +211,6 @@ export interface App {
   digestTick: (now?: Date) => Promise<boolean>;
 }
 
-/** Watched boards that keep failing or have listed nothing for weeks. */
-function boardProblems(store: Store, config: Config, now: number): BoardProblem[] {
-  return config.boards.flatMap((b) => {
-    const key = listingKey(b);
-    return boardProblem(key, b.company ?? b.token, store.runStreak(key), now) ?? [];
-  });
-}
-
 /** Where an answer-bank form goes back to: the job page it was on, else the Materials page. */
 function backFrom(form: URLSearchParams, fallback: string): string {
   const job = form.get("job") ?? "";
@@ -227,34 +227,6 @@ export function watchedSources(config: Config): WatchedSource[] {
   ];
 }
 
-/** The digest from the store since a moment. */
-export function digestFrom(store: Store, config: Config, since: string, now = Date.now(), startBy?: string): Digest {
-  const midnight = new Date(now);
-  midnight.setHours(0, 0, 0, 0);
-  return buildDigest(
-    {
-      open: withoutMuted(store.listJobs(), config),
-      tracked: store.listJobs({ includeInactive: true, stages: ["saved", "applying"] }),
-      followUps: store.followUps(),
-      histories: store.applicationHistories(),
-      alertScore: config.alertScore,
-      staleDays: config.staleDays,
-      interviews: store.upcomingInterviews(localStamp(midnight), localStamp(new Date(midnight.getTime() + 8 * 86_400_000))),
-      clashes: clashes(store.allInterviews(), localStamp(new Date(now))),
-      weeklyGoal: config.weeklyGoal,
-      offers: store.offers(),
-      awaiting: store.interviewsAwaiting(localStamp(new Date(midnight.getTime() - 14 * 86_400_000)), localStamp(new Date(now))),
-      boards: boardProblems(store, config, now),
-      changed: changedPostings(store.keptPostings()),
-      peopleAt: (company) => store.contactsAt(company, config.employerAliases).length,
-      today: localDay(midnight),
-      startBy,
-    },
-    since,
-    now,
-  );
-}
-
 /** A whole number typed into an optional field, held to 0..max; null when left empty. */
 function optionalNumber(value: string | null, max: number): number | null {
   const n = Number(value);
@@ -268,6 +240,9 @@ export function createApp(state: AppState): App {
   /** The last one-click change to a job, kept until it is undone or another takes its place. */
   let lastMove: { id: number; back: string; message: string; restore: () => boolean } | undefined;
   let moves = 0;
+  /** The chat with Claude, kept only while the app runs. Each suggestion keeps the checked change behind it. */
+  let chat: (AskTurn & { changes: Change[] })[] = [];
+  let turns = 0;
   let h1bBusy = false;
   const kitBusy = new Set<number>();
   const staticCache = new Map<string, string>();
@@ -302,6 +277,17 @@ export function createApp(state: AppState): App {
   };
 
   const peopleOn = () => !!state.config.people.folder;
+  /** The job a question is asked from, when it was asked on a job's page. */
+  const jobAsked = (from: string | null) => {
+    const id = /^\/job\/(\d{1,12})$/.exec(from ?? "")?.[1];
+    return id ? state.store.getJob(Number(id)) : undefined;
+  };
+  const askBack = (form: URLSearchParams) => {
+    const job = jobAsked(form.get("from"));
+    return job ? `/ask?from=/job/${job.id}` : "/ask";
+  };
+  const guideOn = () => state.config.guide.files.length > 0;
+  const guideNow = () => currentGuide(state.store, state.config);
   let people: { folder: string; pages: PeoplePages } | undefined;
   const peoplePages = (): PeoplePages | undefined => {
     const folder = state.config.people.folder;
@@ -345,14 +331,8 @@ export function createApp(state: AppState): App {
   /** Applications in each of the last weeks, this week first. */
   const weeksOf = () => buildReview(state.store.applicationHistories(), { goal: state.config.weeklyGoal, weeks: STREAK_WEEKS }).weeks.map((w) => w.applied);
   const asideNow = () => parseAside(state.store.meta("today_aside"));
-  /** What still needs the user, most urgent first, without what they set aside. */
-  const queueFrom = (digest: Digest): TodayItem[] =>
-    remaining(
-      todayQueue(digest, { today: localDay(), extra: peopleItems(peopleNow?.value, localDay()), histories: state.store.applicationHistories(), senderName: senderName() }),
-      asideNow(),
-      localDay(),
-    );
-  const todayDigest = (days: number) => digestFrom(state.store, state.config, new Date(Date.now() - days * 86_400_000).toISOString(), Date.now(), state.profile.startBy);
+  const queueFrom = (digest: Digest): TodayItem[] => openItems(state.store, digest, state.profile, peopleNow?.value);
+  const todayDigest = (days: number) => recentDigest(state.store, state.config, state.profile, days);
   const seenSince = () => {
     let seenAt = state.store.meta("inbox_seen_at");
     if (!seenAt) state.store.setMeta("inbox_seen_at", (seenAt = new Date().toISOString()));
@@ -366,24 +346,6 @@ export function createApp(state: AppState): App {
 
   /** The numbers beside the menu, recounted after any change and at least once a minute. */
   let counted: { at: number; counts: PageContext["counts"] } | undefined;
-  const applicationRows = (histories: AppHistory[]): AppRow[] => {
-    const jobs = state.store.listJobs({ includeInactive: true, stages: STAGES.filter((st) => st !== "dismissed") });
-    const byJob = new Map(histories.map((h) => [h.jobId, h]));
-    const today = localDay();
-    const interviews = new Map<number, Interview>();
-    // The round still to come, else the last one with nothing recorded about it.
-    for (const iv of state.store.allInterviews().sort((a, b) => a.at.localeCompare(b.at))) {
-      const have = interviews.get(iv.jobId);
-      if (!iv.outcome && (!have || have.at.slice(0, 10) < today)) interviews.set(iv.jobId, iv);
-    }
-    const deadlines = new Map(state.store.offers().map((o) => [o.jobId, o.deadline]));
-    return jobs.flatMap((job) => {
-      const app = state.store.application(job.id);
-      const h = byJob.get(job.id);
-      if (!app) return [];
-      return [{ job, ...app, interview: interviews.get(job.id), deadline: deadlines.get(job.id), draft: h && canFollowUp(h.stage) ? followUpDraft(h, senderName()) : undefined }];
-    });
-  };
   const menuCounts = (): PageContext["counts"] => {
     if (!counted || Date.now() - counted.at > 60_000) {
       const histories = state.store.applicationHistories();
@@ -393,7 +355,7 @@ export function createApp(state: AppState): App {
         counts: {
           today: queue.length,
           jobs: onePerRole(withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config).filter(isUnseen(seenSince())).filter((j) => fitsUser(j))).length,
-          applications: needYou(applicationRows(histories), !!currentDecision(histories)).length,
+          applications: needYou(applicationRows(state.store, state.profile, histories), !!currentDecision(histories)).length,
           people: peopleNow?.value.due.length ?? 0,
         },
       };
@@ -402,7 +364,7 @@ export function createApp(state: AppState): App {
   };
 
   /** What the menu needs. A waiting message stays for the next page that can show it. */
-  const frame = (nav: PageContext["nav"]): PageContext => ({ csrf, nav, refreshing: !!refreshing, counts: menuCounts(), people: peopleOn() });
+  const frame = (nav: PageContext["nav"]): PageContext => ({ csrf, nav, refreshing: !!refreshing, counts: menuCounts(), people: peopleOn(), guide: guideOn(), ask: state.config.ai.enabled });
   const page = (nav: PageContext["nav"]): PageContext => {
     // Undo is offered only beside the message about that very change.
     const ctx: PageContext = { ...frame(nav), flash, undo: lastMove && lastMove.message === flash ? lastMove.id : undefined };
@@ -479,8 +441,7 @@ export function createApp(state: AppState): App {
   };
   const tailoredDir = (jobId: number) => join(state.tailoredDir ?? paths.tailored(), String(jobId));
   let latexOk: Promise<boolean> | undefined;
-  /** The name that signs copy-only notes. */
-  const senderName = () => [state.profile.contact?.preferredName || state.profile.contact?.firstName, state.profile.contact?.lastName].filter(Boolean).join(" ");
+  const senderName = () => nameOf(state.profile);
   /** How many imported contacts work at a company, through its employer alias too. */
   const knowsFn = () => {
     const counts = state.store.contactCounts();
@@ -1499,6 +1460,8 @@ export function createApp(state: AppState): App {
             streak: goalStreak(weeksOf(), state.config.weeklyGoal),
             newJobs: ctx.counts?.jobs ?? 0,
             peopleWeek: peopleWeekText(peopleNow?.value),
+            guide: guideNow(),
+            onceOpen: url.searchParams.get("list") === "once",
             needsSponsorship: state.profile.needsSponsorship,
             knows: look ? knowsFn()(look.company) : 0,
             places: look ? placesOf(look).length : 0,
@@ -1558,10 +1521,120 @@ export function createApp(state: AppState): App {
     },
     {
       method: "GET",
+      re: /^\/ask$/,
+      fn: ({ res, url }) => {
+        if (!state.config.ai.enabled) return send(res, 404, errorPage(page("ask"), 404, html`Claude is turned off. Turn it on under <a href="/materials">Resume and answers</a>.`));
+        const job = jobAsked(url.searchParams.get("from"));
+        send(res, 200, askPage(page("ask"), { turns: chat, outside: madeChanges(state.store).filter((c) => c.outside), job: job && { id: job.id, name: `${job.title} at ${job.company}` } }));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/ask$/,
+      fn: async ({ res, form }) => {
+        const question = (form.get("q") ?? "").trim().slice(0, 2000);
+        const back = askBack(form);
+        if (!state.config.ai.enabled || !question) return redirect(res, back);
+        if (chat.some((t) => t.answer === undefined)) {
+          flash = "Claude is still answering your last question.";
+          return redirect(res, back);
+        }
+        const earlier = chat.flatMap((t) => (t.failed ? [] : [{ question: t.question, answer: t.answer! }]));
+        const turn: (typeof chat)[number] = { id: ++turns, question, looked: [], suggestions: [], changes: [] };
+        chat = [...chat, turn].slice(-30);
+        try {
+          const reply = await (state.chat ?? chatRunner(state.config.ai))(chatPrompt(question, earlier, jobAsked(form.get("from"))?.id));
+          // Read again from what Claude asked for, never taken from what it says.
+          for (const use of reply.used) {
+            const change = isChangeTool(use.name) ? planChange(state.store, use.name, use.input) : undefined;
+            if (!change || typeof change === "string" || turn.changes.length >= 10 || turn.changes.some((c) => c.ask === change.ask)) continue;
+            turn.changes.push(change);
+            turn.suggestions.push({ jobId: change.jobId, ask: change.ask, done: change.done, state: "open" });
+          }
+          turn.looked = lookedAt(reply.used.map((u) => u.name));
+          turn.answer = reply.text;
+        } catch (e) {
+          turn.failed = true;
+          turn.answer = e instanceof Error ? e.message : "Claude could not answer.";
+        }
+        redirect(res, back);
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/ask\/do$/,
+      fn: ({ res, form }) => {
+        const turn = chat.find((t) => String(t.id) === form.get("turn"));
+        const n = Number(form.get("n"));
+        const s = turn?.suggestions[n];
+        const change = turn?.changes[n];
+        const what = form.get("do");
+        if (s && change && s.state === "open") {
+          if (what === "yes") {
+            s.change = makeChange(state.store, state.config, change, false).id;
+            s.state = "done";
+          } else if (what === "no") s.state = "no";
+        } else if (s && s.state === "done" && what === "undo") {
+          if (undoChange(state.store, s.change)?.undone) s.state = "undone";
+          else flash = "That job has changed since, so nothing was undone.";
+        }
+        redirect(res, askBack(form));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/ask\/undo$/,
+      fn: ({ res, form }) => {
+        const r = undoChange(state.store, Number(form.get("change")));
+        flash = r?.undone ? `Taken back: ${r.change.done}` : "That job has changed since, so nothing was undone.";
+        redirect(res, askBack(form));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/ask\/new$/,
+      fn: ({ res, form }) => {
+        chat = chat.filter((t) => t.answer === undefined);
+        redirect(res, askBack(form));
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/guide$/,
+      fn: ({ res, url }) => {
+        if (!guideOn()) return send(res, 404, errorPage(page("inbox"), 404, "No guide is set. Name its files under guide.files in the app's config.json."));
+        const query = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
+        const guide = guideNow();
+        const shown = guide ? searchGuide(guide.sections, query) : [];
+        send(res, 200, guidePage(page("guide"), { guide, shown, section: shown.find((x) => x.id === url.searchParams.get("section")) ?? shown[0], query }));
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/checklist$/,
+      fn: ({ res, form }) => {
+        const key = form.get("key") ?? "";
+        const on = form.get("on") === "1";
+        const once = form.get("kind") === "once";
+        const guide = guideNow();
+        if (!(once ? guide?.once : guide?.daily)?.some((i) => i.key === key)) flash = "That is no longer on the list in your guide file.";
+        else if (!once) state.store.setMeta(TICKS, withTick(ticksOn(state.store.meta(TICKS), localDay()), key, on, localDay()));
+        else {
+          try {
+            if (!tickInFile(state.config.guide.files[0]!, key, on)) flash = "Your guide file could not be changed.";
+          } catch {
+            flash = "Your guide file could not be changed. It may be open in another program.";
+          }
+        }
+        redirect(res, `/today${once ? "?list=once" : ""}#checklist`);
+      },
+    },
+    {
+      method: "GET",
       re: /^\/find$/,
       fn: ({ req, res, url }) => {
         const query = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
-        const hits = findAnything(query, { jobs: () => state.store.listJobs({ includeInactive: true, text: query }), pages: pageLinks(peopleOn()), people: query ? state.store.connections() : [], stageLabel: (st) => STAGE_LABELS[st] });
+        const hits = findAnything(query, { jobs: () => state.store.listJobs({ includeInactive: true, text: query }), pages: pageLinks(peopleOn(), guideOn(), state.config.ai.enabled), people: query ? state.store.connections() : [], stageLabel: (st) => STAGE_LABELS[st] });
         if (/\bapplication\/json\b/.test(req.headers.accept ?? "")) return sendJson(res, 200, hits.slice(0, 6));
         send(res, 200, findPage(page("find"), query, hits));
       },
@@ -1667,7 +1740,7 @@ export function createApp(state: AppState): App {
           res,
           200,
           applicationsPage(page("pipeline"), {
-            rows: applicationRows(histories),
+            rows: applicationRows(state.store, state.profile, histories),
             offers,
             closing: closeout(histories),
             decision: currentDecision(histories),

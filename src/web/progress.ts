@@ -49,6 +49,9 @@ const fold = (title: string, body: Raw | string, open = false): Raw | string => 
 
 const table = (title: string, segments: Segment[]) => (segments.length ? segmentTable(title, segments) : "");
 
+/** The steps from applying to an offer, in the colours their stages have elsewhere. */
+const STEP_HUES = ["applied", "applying", "screening", "interviewing", "offer"];
+
 export function progressPage(ctx: PageContext, p: ProgressData): string {
   const d = p.insights;
   const applied = d.funnel[0]?.count ?? 0;
@@ -57,7 +60,7 @@ export function progressPage(ctx: PageContext, p: ProgressData): string {
   const maxWeek = Math.max(1, ...d.weekly.map((w) => w.count));
   const body = html`<div class="cols side"><div>
 <section class="panel"><h2>From applying to offer</h2>
-  ${d.funnel.map((f) => html`<div class="funnel"><span>${f.label}</span><div class="meter"><i style="width:${applied ? Math.round((f.count / applied) * 100) : 0}%"></i></div><span><b>${f.count}</b>${f.key === "applied" ? "" : html` <span class="muted small">${pct(f.count, applied)}</span>`}</span></div>`)}
+  ${d.funnel.map((f, n) => html`<div class="funnel" data-hue="${STEP_HUES[n]}"><span>${f.label}</span><div class="meter"><i style="width:${applied ? Math.round((f.count / applied) * 100) : 0}%"></i></div><span><b>${f.count}</b>${f.key === "applied" ? "" : html` <span class="muted small">${pct(f.count, applied)}</span>`}</span></div>`)}
   ${d.medianDaysToResponse === null ? "" : html`<p class="s">An answer usually takes ${d.medianDaysToResponse} day${d.medianDaysToResponse === 1 ? "" : "s"}, over ${d.responses} answer${d.responses === 1 ? "" : "s"}.</p>`}
   ${d.stageWaits.length ? html`<p class="s">Between stages: ${d.stageWaits.map((w) => `${w.from} to ${w.to} ${w.median} day${w.median === 1 ? "" : "s"} (${w.cases})`).join("; ")}.</p>` : ""}
 </section>
@@ -67,7 +70,7 @@ export function progressPage(ctx: PageContext, p: ProgressData): string {
 </div><div>
 <section class="panel"><h2>Applications per week</h2>
   <div class="weeks" role="img" aria-label="Applications in the last ${p.weeks.length} weeks, oldest first: ${p.weeks.join(", ")}">${p.weeks.map((n) => html`<i class="${p.goal && n >= p.goal ? "on" : ""}" style="height:${Math.round((n / top) * 72)}px"></i>`)}</div>
-  ${p.goal ? html`<p class="s">Blue weeks met your goal of ${p.goal}.</p>` : html`<p class="s">Set a weekly goal on <a href="/today">Today</a> to see which weeks met it.</p>`}
+  ${p.goal ? html`<p class="s">Green weeks met your goal of ${p.goal}.</p>` : html`<p class="s">Set a weekly goal on <a href="/today">Today</a> to see which weeks met it.</p>`}
   ${streakText(p.streak) ? html`<p>${streakText(p.streak)}</p>` : ""}
 </section>
 <section class="panel" id="quiet"><h2>No answer in a while <span class="count">${d.stale.length}</span></h2>

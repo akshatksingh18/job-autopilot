@@ -15,7 +15,7 @@ import type { VisaRoute } from "../core/countries.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { csrfField, fitRing, icon, layout, tabs, type PageContext } from "./layout.ts";
 import {
-  age, appliedBadge, capBadge, deadlineBadge, knowsBadge, officeNote, openingBadge, SORT_LABELS, STAGE_LABELS, startBadge, typeBadge, ukBadge, visaBadge,
+  age, appliedBadge, capBadge, deadlineBadge, knowsBadge, officeNote, openingBadge, SORT_LABELS, stageBadge, startBadge, typeBadge, ukBadge, visaBadge,
 } from "./views.ts";
 
 export type JobsView = "new" | "know" | "visa" | "all" | "dismissed";
@@ -138,7 +138,7 @@ export function jobPane(ctx: PageContext, d: PaneData): Raw {
     html`<form method="post" action="/job/${j.id}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="${to}"><button name="stage" value="${stage}" class="${cls}">${label}</button></form>`;
   const about = excerpt(j.description, 420);
   return html`<div class="read-head"><div class="g"><h2 class="big">${j.title}</h2><p class="s">${j.company} · ${j.locationText || "Location not stated"} · ${payText(j)}</p></div>${fitRing(j.score, 54)}</div>
-  <p class="s">${fitWord(j.score)}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}</p>
+  <p class="s">${fitWord(j.score)}${j.stage ? html` · ${stageBadge(j.stage)}` : ""}</p>
   ${stretchNote(j.score) ? html`<p class="s">${stretchNote(j.score)}.</p>` : ""}
   ${placesLine(d.places)}
   ${reasonList(j, d.needsSponsorship, d.knows)}
@@ -201,7 +201,7 @@ ${!first
 <div class="panel picks" data-picks data-back="${back}">${d.jobs.map((j, n) => {
         const known = d.knows(j.company);
         const why = d.view === "dismissed" ? d.passReason(j.id) : undefined;
-        return html`<a class="pick ${j.score?.blocked ? "dim" : ""} ${n ? "" : "on"}" href="/job/${j.id}" data-job="${j.id}">${fitRing(j.score)}<span class="g"><span class="t">${j.title}</span><span class="s">${[j.company, j.locationText, alsoIn(placesOf(j), j.locationText), ageText(j)].filter(Boolean).join(" · ")}</span><span class="pills">${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span>` : ""}${j.stage && j.stage !== "dismissed" ? html`<span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}${visaBadge(j)}${ukBadge(j, d.ukSponsor)}${ieBadge(j, d.iePermits)}${pill(knowsBadge(known))}${j.stage ? "" : pill(appliedBadge(d.appliedHere(j)))}${pill(openingBadge(j))}${pill(typeBadge(j))}${pill(deadlineBadge(j))}${pill(startBadge(j, d.startBy))}${d.needsSponsorship ? pill(capBadge(j)) : ""}${officeNote(j)}${why ? html`<span class="badge">${why}</span>` : ""}</span></span></a>`;
+        return html`<a class="pick ${j.score?.blocked ? "dim" : ""} ${n ? "" : "on"}" href="/job/${j.id}" data-job="${j.id}">${fitRing(j.score)}<span class="g"><span class="t">${j.title}</span><span class="s">${[j.company, j.locationText, alsoIn(placesOf(j), j.locationText), ageText(j)].filter(Boolean).join(" · ")}</span><span class="pills">${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span>` : ""}${j.stage && j.stage !== "dismissed" ? stageBadge(j.stage) : ""}${visaBadge(j)}${ukBadge(j, d.ukSponsor)}${ieBadge(j, d.iePermits)}${pill(knowsBadge(known))}${j.stage ? "" : pill(appliedBadge(d.appliedHere(j)))}${pill(openingBadge(j))}${pill(typeBadge(j))}${pill(deadlineBadge(j))}${pill(startBadge(j, d.startBy))}${d.needsSponsorship ? pill(capBadge(j)) : ""}${officeNote(j)}${why ? html`<span class="badge">${why}</span>` : ""}</span></span></a>`;
       })}</div>
 <div class="panel read" id="pane" aria-live="polite">${jobPane(ctx, { job: first, needsSponsorship: d.needsSponsorship, knows: d.knows(first.company), places: placesOf(first), back })}</div>
 </div>

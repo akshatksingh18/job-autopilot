@@ -1,21 +1,15 @@
-/* Plain, neutral UI: system fonts, flat surfaces, one accent. */
+/* Plain UI: system fonts, flat surfaces, one blue for what can be pressed. Each part of the app has its own colour,
+   set in shell.css. Every colour is written once, light then dark; menu.js says which of the two is shown. */
 :root {
-  --bg: #f6f7f9; --surface: #fff; --soft: #f3f5f8; --track: #e6eaf0;
-  --text: #1d2330; --text2: #4f5868; --muted: #667085;
-  --line: #e3e6eb; --line2: #c5ccd6;
-  --accent: #2563eb; --asoft: #e8f0fe; --onaccent: #fff;
-  --good: #1a7f45; --gsoft: #e6f4ec; --warn: #8f5200; --wsoft: #fdf1dd; --bad: #b42318; --bsoft: #fde8e6;
   color-scheme: light dark;
+  --bg: light-dark(#f4f6fb, #0e1218); --surface: light-dark(#fff, #171c25); --soft: light-dark(#f1f4fa, #1e2530); --track: light-dark(#e4e9f2, #2b3442);
+  --text: light-dark(#1b2130, #e8ebf1); --text2: light-dark(#4d566a, #b5bdca); --muted: light-dark(#646d80, #929cac);
+  --line: light-dark(#e1e6ef, #2a323e); --line2: light-dark(#c3cbd9, #3e4857);
+  --accent: light-dark(#1f5ae0, #6ea8ff); --asoft: light-dark(#e6eefe, #1b2c4a); --onaccent: light-dark(#fff, #0b1220);
+  --good: light-dark(#177a41, #4fc987); --gsoft: light-dark(#dff4e7, #14341f); --warn: light-dark(#8f5200, #ecb04a); --wsoft: light-dark(#fdefd6, #3a2c10); --bad: light-dark(#b42318, #f58a7f); --bsoft: light-dark(#fde6e3, #40201c);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1318; --surface: #171c23; --soft: #1d232b; --track: #2a323d;
-    --text: #e6e9ee; --text2: #b3bbc7; --muted: #8f99a8;
-    --line: #2a313b; --line2: #3c4552;
-    --accent: #5b9bff; --asoft: #1c2a42; --onaccent: #0b1220;
-    --good: #4cc283; --gsoft: #16301f; --warn: #e3a640; --wsoft: #382b12; --bad: #f07a6e; --bsoft: #3b1e1b;
-  }
-}
+[data-theme=light] { color-scheme: light; }
+[data-theme=dark] { color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
 a { color: var(--accent); text-decoration: none; }
@@ -32,7 +26,8 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 /* Page heading, Find and the drawer. The menu, the page frame and the tabs are in shell.css. */
 .app > main { max-width: 1160px; }
 .head { display: flex; gap: 12px 10px; align-items: flex-start; margin-bottom: 20px; flex-wrap: wrap; }
-.head > .g { flex: 1; min-width: 220px; }
+.head > .g { flex: 1; min-width: 220px; display: flex; gap: 12px; align-items: center; }
+.head > .g > .g { min-width: 0; }
 .head p { margin-top: 2px; color: var(--text2); }
 .find { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); padding: 0 12px; color: var(--muted); width: 240px; height: 36px; position: relative; }
 .find:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -40,7 +35,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .hits { position: absolute; top: 40px; left: -1px; right: -1px; background: var(--surface); border: 1px solid var(--line2); border-radius: 8px; z-index: 9; overflow: hidden; }
 .hits a, .hits span { display: block; padding: 8px 12px; color: var(--text); }
 .hits a:hover, .hits a.on { background: var(--soft); text-decoration: none; }
-.flash { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; padding: 10px 14px; background: var(--asoft); border-radius: 8px; }
+.flash { border-left: 4px solid var(--c, var(--accent)); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; padding: 10px 14px; background: var(--asoft); border-radius: 8px; }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); background: var(--surface); border-left: 1px solid var(--line2); padding: 16px 22px 30px; overflow: auto; z-index: 20; }
 .drawer > .close { display: flex; justify-content: flex-end; }
 .drawer .panel { border: 0; padding: 0; margin: 0 0 16px; }
@@ -120,7 +115,7 @@ p + .item, p + .step { margin-top: 12px; }
 .filters input[type=search] { flex: 1; min-width: 160px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 16px; }
 .stats div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
-.stats b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.stats b { color: var(--c, var(--text)); display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
 .stats span { color: var(--text2); font-size: 13px; }
 
 /* Lists of jobs, with the reading pane beside them. */
@@ -129,7 +124,7 @@ p + .item, p + .step { margin-top: 12px; }
 .pick { display: flex; gap: 12px; border-left: 3px solid transparent; border-bottom: 1px solid var(--line); padding: 13px 14px; color: var(--text); }
 .pick:last-child { border-bottom: 0; }
 .pick:hover { background: var(--soft); text-decoration: none; }
-.pick.on { background: var(--asoft); border-left-color: var(--accent); }
+.pick.on { background: var(--csoft); border-left-color: var(--c); }
 .pick.dim > .g { opacity: .7; }
 .pick .g { min-width: 0; flex: 1; }
 .pick .t, .pick .s { display: block; overflow-wrap: anywhere; }
@@ -140,11 +135,16 @@ p + .item, p + .step { margin-top: 12px; }
 .badge.warn { background: var(--wsoft); color: var(--warn); }
 .badge.accent { background: var(--asoft); color: var(--accent); }
 .badge.bad { background: var(--bsoft); color: var(--bad); }
+.badge.hue { background: var(--csoft); color: var(--c); }
 .pick.on .badge:not(.good):not(.warn):not(.bad) { background: var(--surface); }
 .fit { flex: none; }
 .fit text { font: 600 12px system-ui, sans-serif; fill: var(--text); }
 .fit .track, .ring .track { stroke: var(--track); }
-.fit .value, .ring .value { stroke: var(--accent); }
+.fit .value { stroke: var(--accent); }
+.ring .value { stroke: var(--c, var(--accent)); }
+.fit.strong .value { stroke: light-dark(#159a52, #4fc987); }
+.fit.possible .value { stroke: light-dark(#d97706, #ecb04a); }
+.fit.weak .value { stroke: var(--muted); }
 .fit.blocked .value { stroke: var(--bad); }
 .ring text { font: 600 16px system-ui, sans-serif; fill: var(--text); }
 .why { list-style: none; margin: 10px 0 0; padding: 0; }
@@ -156,7 +156,7 @@ p + .item, p + .step { margin-top: 12px; }
 .path div { text-align: center; font-size: 12px; color: var(--muted); }
 .path span { display: block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line2); margin: 0 auto 4px; }
 .path .on { color: var(--text); }
-.path .on span { background: var(--accent); border-color: var(--accent); }
+.path .on span { background: var(--c); border-color: var(--c); }
 .path i { flex: 1; height: 2px; background: var(--line2); margin-bottom: 20px; }
 .step { display: flex; gap: 14px; border-top: 1px solid var(--line); padding: 16px 0; }
 .step:first-child { border-top: 0; padding-top: 0; }
@@ -170,6 +170,9 @@ p + .item, p + .step { margin-top: 12px; }
 .read-head > .g, .ring-line > .s { flex: 1; min-width: 0; }
 .read-head h2 { margin: 0; }
 h2.big { font-size: 20px; line-height: 1.3; }
+.now { border-top: 4px solid var(--c); }
+.stage { border-left: 4px solid var(--c); }
+.stage > h2 { color: var(--c); }
 .now h2.big { margin: 4px 0 2px; }
 .now .say { margin: 14px 0; font-size: 15px; }
 .now textarea { margin-top: 4px; }
@@ -216,11 +219,11 @@ table.list details textarea { min-width: 280px; margin: 4px 0; }
 .bar.neg > span, .score.blocked .bar > span { background: var(--bad); }
 .bar.wide { width: 100%; }
 .meter { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
-.meter i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.meter i { display: block; height: 100%; background: var(--c, var(--accent)); border-radius: 4px; }
 .funnel { display: grid; grid-template-columns: 110px 1fr 40px; gap: 10px; align-items: center; padding: 6px 0; }
 .weeks { display: flex; gap: 6px; align-items: flex-end; height: 72px; margin-top: 12px; }
 .weeks i { flex: 1; background: var(--line2); border-radius: 3px 3px 0 0; min-height: 3px; }
-.weeks i.on { background: var(--accent); }
+.weeks i.on { background: var(--c, var(--accent)); }
 .flags { margin-top: 3px; display: flex; gap: 4px; flex-wrap: wrap; }
 .flag { font-size: 13px; color: var(--warn); }
 .flag + .flag::before { content: "· "; color: var(--muted); }
@@ -244,6 +247,45 @@ dd details.inline-more { border-top: 0; padding: 2px 0; font-size: 13px; }
 form.bank { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 12px; }
 kbd { font: inherit; font-size: 12px; border: 1px solid var(--line2); border-radius: 4px; padding: 0 5px; }
 
+/* The checklist. */
+.todo { display: flex; width: 100%; min-height: 0; gap: 10px; align-items: flex-start; padding: 8px 6px; border: 0; background: none; text-align: left; white-space: normal; }
+.todo .tick { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border: 2px solid var(--line2); border-radius: 6px; }
+.todo:hover .tick { border-color: var(--good); }
+.todo.done { color: var(--muted); }
+.todo.done .tick { background: var(--good); border-color: var(--good); color: var(--surface); }
+.todo.done svg.i { width: 14px; height: 14px; stroke-width: 3; }
+.sites { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: -4px 0 6px 36px; font-size: 13px; }
+#checklist > .meter { margin: 6px 0 8px; }
+
+/* The guide. */
+.guide { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; align-items: start; }
+.toc { display: grid; gap: 2px; position: sticky; top: 16px; }
+.toc a { border-radius: 8px; padding: 7px 10px; color: var(--text2); }
+.toc a:hover { background: var(--soft); text-decoration: none; }
+.toc a.on { background: var(--csoft); color: var(--c); font-weight: 600; }
+.doc { max-width: 760px; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.doc h2 { font-size: 20px; }
+.doc h3 { font-size: 16px; margin: 24px 0 6px; }
+.doc p, .doc ul, .doc ol, .bot p, .bot ul, .bot ol { margin: 8px 0; }
+.doc ul, .doc ol, .bot ul, .bot ol { padding-left: 22px; }
+.doc li + li { margin-top: 5px; }
+.doc blockquote { margin: 10px 0; padding: 2px 14px; border-left: 3px solid var(--c); color: var(--text2); }
+.copy { position: relative; margin: 10px 0; }
+.copy pre { margin: 0; padding: 12px 84px 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); font: 13px/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.copy button { position: absolute; top: 8px; right: 8px; }
+:root:not([data-js]) [data-copy] { display: none; }
+mark { background: var(--wsoft); color: inherit; border-radius: 3px; }
+
+/* Ask Claude. */
+.msgs { display: grid; gap: 14px; margin-bottom: 16px; }
+.msgs > p, .msgs .chips { margin: 0; }
+.me { justify-self: end; max-width: 85%; padding: 9px 14px; border-radius: 14px 14px 4px 14px; background: var(--csoft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.bot { min-width: 0; overflow-wrap: anywhere; }
+.bot > :first-child { margin-top: 0; }
+.look { font-size: 12px; color: var(--muted); }
+.ask .chips button { white-space: normal; text-align: left; }
+.ask .foot { margin-top: 14px; }
+
 /* Tailored resume preview: a page in the resume's own look, with each change labelled. */
 .paper { background: #fff; color: #111; font: 13px/1.4 "Latin Modern Roman", "CMU Serif", Georgia, serif; border: 1px solid var(--line); border-radius: 4px; padding: 18px 24px; margin: 10px 0; }
 .paper .ph { font-weight: bold; margin-top: 8px; }
@@ -266,6 +308,9 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line2); border-rad
   .panel { overflow-x: auto; }
   .item > .g { flex-basis: 200px; }
   .find { width: 100%; order: 9; }
+  .guide { grid-template-columns: minmax(0, 1fr); }
+  .toc { position: static; display: flex; overflow-x: auto; scrollbar-width: none; margin-right: -16px; }
+  .toc a { flex: none; }
   .read { display: none; }
   .facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .facts dd { margin-bottom: 8px; }

@@ -39,7 +39,12 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable, Personio) and free feeds (Re
 - with its browser extension, fills Greenhouse, Lever and Ashby application forms from your
   profile and approved answers when you press a button, and leaves checking and submitting to you.
 
-Everything runs on your computer and stays there. It never applies to a job by itself.
+- shows your own job-search notes as a searchable guide, with a daily checklist beside the day's work;
+- answers questions about your search through Claude, in the app or from Claude Code, and can save a job, move
+  its stage or add a note when you say so;
+- comes in light and dark.
+
+Your data is kept on your computer; only what you ask Claude about goes to Claude. It never applies to a job by itself.
 
 ## Quick start
 

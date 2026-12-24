@@ -24,7 +24,12 @@ import { downloadH1b, importH1bFiles, downloadIePermits, downloadLca, downloadUk
 import { LCA_PAGE } from "./sources/lca.ts";
 import { desktopNotifier, matchNotice } from "./notify.ts";
 import { openBrowser, whatRuns } from "./open.ts";
-import { createApp, digestFrom, watchedSources } from "./web/server.ts";
+import { currentGuide } from "./guidefile.ts";
+import { parsePeopleToday } from "./core/peopletoday.ts";
+import { serveMcp } from "./mcp.ts";
+import { PeoplePages } from "./people.ts";
+import { digestFrom } from "./today.ts";
+import { createApp, watchedSources } from "./web/server.ts";
 import { digestNotice, digestSince, digestText } from "./core/digest.ts";
 import { dayOf, localDay } from "./core/day.ts";
 import { parseContactsAny } from "./core/contacts.ts";
@@ -49,6 +54,8 @@ Commands
   add-board <ats> <token> [company]
                                Watch a board (ats: greenhouse | lever | ashby |
                                smartrecruiters | recruitee | workable | personio)
+  mcp                          Let Claude Code use this app: a tool server on standard input and
+                               output, started by Claude Code itself (see setup.md)
   digest [--days n] [--notify] What needs you today: follow-ups due, new matches, saved
                                jobs that closed, likely ghosted (default: since the
                                last digest, at most a week); --notify also shows it
@@ -135,6 +142,29 @@ async function main(argv: string[]): Promise<number> {
       if (notice) await desktopNotifier(notice).catch((err: Error) => console.log(`Notification failed: ${err.message}`));
       store.close();
       return sum.failed && sum.failed === sum.outcomes.filter((o) => !o.skipped).length ? 1 : 0;
+    }
+    case "mcp": {
+      const { values } = parseArgs({ args: rest, options: { suggest: { type: "boolean" } } });
+      // Only messages may go to standard output, and nothing here is worth another line there.
+      console.log = console.error;
+      const store = openStore();
+      const config = loadConfig();
+      const folder = config.people.folder;
+      await serveMcp(
+        {
+          store,
+          config,
+          profile: loadProfile(),
+          resume: () => loadResume(config),
+          guide: () => currentGuide(store, config),
+          people: async () => (folder ? parsePeopleToday(await new PeoplePages(folder).read("api/today", 4000)) : undefined),
+        },
+        values.suggest ? "suggest" : "do",
+        process.stdin,
+        process.stdout,
+      );
+      store.close();
+      return 0;
     }
     case "serve": {
       const { values } = parseArgs({ args: rest, options: { port: { type: "string" }, refresh: { type: "string" }, open: { type: "boolean" } } });

@@ -91,6 +91,9 @@ export const STAGE_LABELS: Record<Stage | "new", string> = {
   dismissed: "Not for me",
 };
 
+/** A stage in its own colour. */
+export const stageBadge = (stage: Stage): Raw => html`<span class="badge hue" data-hue="${stage}">${STAGE_LABELS[stage] ?? stage}</span>`;
+
 /** Hides a company's untriaged postings, or shows them again. */
 function muteForm(ctx: PageContext, name: string, hide: boolean, back: string, label: string): Raw {
   return html`<form method="post" action="/company/mute" class="inline">${csrfField(ctx)}<input type="hidden" name="name" value="${name}"><input type="hidden" name="hide" value="${hide ? "1" : "0"}"><input type="hidden" name="back" value="${back}"><button class="small ghost">${label}</button></form>`;
@@ -785,7 +788,7 @@ export function historySection(d: JobData): Raw | string {
   return html`<h3>Your history with this company <span class="count">${h.rows.length}</span></h3>
     ${wasSent(d.application) ? h.notes.map((n) => html`<p class="small warn">${n}</p>`) : ""}
     <ul class="related">${h.rows.map(
-      (r) => html`<li><a href="/job/${r.jobId}">${r.title}</a> <span class="badge">${STAGE_LABELS[r.stage] ?? r.stage}</span> <span class="muted small">${r.appliedAt ? `applied ${dayOf(r.appliedAt)}` : ""}${r.closed ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
+      (r) => html`<li><a href="/job/${r.jobId}">${r.title}</a> ${stageBadge(r.stage)} <span class="muted small">${r.appliedAt ? `applied ${dayOf(r.appliedAt)}` : ""}${r.closed ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
     )}</ul>`;
 }
 
@@ -1475,7 +1478,7 @@ export function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null 
       const checks = offerChecks(o, pay, startBy);
       const left = o.deadline ? daysUntil(o.deadline, today) : null;
       return html`<tr>
-        <td><a href="/job/${o.jobId}#offer">${o.title}</a> <span class="muted">· ${o.company}</span>${o.stage && o.stage !== "offer" ? html` <span class="badge">${STAGE_LABELS[o.stage]}</span>` : ""}</td>
+        <td><a href="/job/${o.jobId}#offer">${o.title}</a> <span class="muted">· ${o.company}</span>${o.stage && o.stage !== "offer" ? html` ${stageBadge(o.stage)}` : ""}</td>
         <td>${usd(o.base)}</td><td>${o.bonus ? usd(o.bonus) : "–"}</td><td>${o.equityPerYear ? usd(o.equityPerYear) : "–"}</td><td>${o.signOn + o.relocation ? usd(o.signOn + o.relocation) : "–"}</td>
         <td>${usd(firstYear(o))}</td><td>${yearly(o) === best && offers.length > 1 ? html`<b>${usd(yearly(o))}</b>` : usd(yearly(o))}</td>
         <td class="small">${checks.length ? checks.map((c) => html`<div class="${c.tone === "warn" ? "warn" : "muted"}">${c.text}</div>`) : html`<span class="muted">${pay === undefined ? "Load LCA filings on Sources" : "No similar filings"}</span>`}</td>
@@ -1936,7 +1939,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
     ${v.open.length
       ? html`<table class="list"><thead><tr><th>Fit</th><th>Role</th><th>First seen</th></tr></thead>
         ${v.open.slice(0, 200).map(
-          (j) => html`<tr><td>${scoreBar(j.score)}</td><td><a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.locationText || "Location not stated"}${j.stage ? html` · <span class="badge accent">${STAGE_LABELS[j.stage]}</span>` : ""}</div></td><td class="muted nowrap">${new Date(j.firstSeen).toLocaleDateString()}</td></tr>`,
+          (j) => html`<tr><td>${scoreBar(j.score)}</td><td><a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.locationText || "Location not stated"}${j.stage ? html` · ${stageBadge(j.stage)}` : ""}</div></td><td class="muted nowrap">${new Date(j.firstSeen).toLocaleDateString()}</td></tr>`,
         )}</table>`
       : html`<p class="muted">No open roles are stored.</p>`}
     ${patternPanel(v)}
@@ -1947,7 +1950,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
     ${v.notes.map((n) => html`<p class="small warn">${n}</p>`)}
     ${v.tracked.length
       ? html`<ul class="related">${v.tracked.map(
-          (r) => html`<li><a href="/job/${r.job.id}">${r.job.title}</a> <span class="badge">${STAGE_LABELS[r.job.stage!]}</span> <span class="muted small">${r.appliedAt ? `applied ${dayOf(r.appliedAt)}` : ""}${r.job.closedAt ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
+          (r) => html`<li><a href="/job/${r.job.id}">${r.job.title}</a> ${stageBadge(r.job.stage!)} <span class="muted small">${r.appliedAt ? `applied ${dayOf(r.appliedAt)}` : ""}${r.job.closedAt ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
         )}</ul>`
       : html`<p class="muted">Nothing saved or applied to yet.</p>`}
     ${d.interviews.length
@@ -1965,6 +1968,11 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
 </div>`;
   return layout(ctx, d.name, body);
 }
+
+/** Light, dark or the computer's choice; menu.js fills in and keeps the answer, and without it the page follows the computer. */
+const lookPanel = html`<section class="panel narrow" id="appearance"><h2>Light or dark</h2>
+  <div class="row">${[["light", "Light"], ["dark", "Dark"], ["system", "Same as my computer"]].map(([v, l]) => html`<label class="check"><input type="radio" name="look" value="${v}"> ${l}</label>`)}</div>
+  <p class="muted small">Kept in this browser. The button at the bottom of the menu switches it too.</p></section>`;
 
 export function profilePage(ctx: PageContext, p: Profile, inResume: string[] = []): string {
   const skills = p.skills.map((s) => `${s.name}${s.aliases?.length ? ` | ${s.aliases.join(" | ")}` : ""}${s.weight && s.weight !== 1 ? ` *${s.weight}` : ""}`).join("\n");
@@ -2033,7 +2041,7 @@ export function profilePage(ctx: PageContext, p: Profile, inResume: string[] = [
   </form>
   ${inResume.length ? html`<form method="post" action="/profile/from-resume" id="from-resume">${csrfField(ctx)}</form>` : ""}
 </section>`;
-  return layout(ctx, "Profile", body);
+  return layout(ctx, "Profile", html`${lookPanel}${body}`);
 }
 
 export function errorPage(ctx: PageContext, status: number, message: string | Raw): string {

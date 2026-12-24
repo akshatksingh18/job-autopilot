@@ -252,9 +252,14 @@ signing in to job sites for the user, and solving captchas.
   interviews, answers and saved searches goes there when they change; see [setup.md](setup.md#recovery).
 - **Start by double-click:** `start.cmd` starts the app and opens Today in the browser, or only opens the
   page when the app is already running.
+- **Guide and daily checklist:** the user's own notes stay in their files; the app reads them, never copies them.
+  Daily ticks belong to the app and start empty each day; a one-time tick is written back to the file.
+- **Ask Claude, and the connection for Claude Code:** the same tools behind both: find and read jobs, list
+  applications, today's work, people known, the guide and the resume, plus three changes that can be undone.
+  Limits: [security.md](security.md); setting it up: [setup.md](setup.md).
 - **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `find-boards`, `add-board`,
   `h1b-download`, `h1b-import`, `uk-sponsors`, `ie-permits`, `lca-download`, `lca-import`, `contacts-import`, `applications-import`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
-  matches, one at a time), `list`, `stats` and `backup`.
+  matches, one at a time), `list`, `stats`, `backup` and `mcp` (the connection for Claude Code).
 
 ## Privacy and safety
 

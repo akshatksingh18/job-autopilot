@@ -104,7 +104,7 @@ after(() => {
 
 test("Today shows a new match's place, pay and reasons, and it can be kept or passed on there", async () => {
   const first = await page("/today");
-  assert.match(first, /1 of 2 · New job/);
+  assert.match(first, /data-hue="jobs">New job<\/span> 1 of 2/);
   assert.match(first, /New York, NY · \$150/);
   assert.match(first, /class="why"/);
   assert.match(first, /Leave it in Jobs/);
@@ -112,7 +112,7 @@ test("Today shows a new match's place, pay and reasons, and it can be kept or pa
   assert.equal((await post(`/job/${id}/stage`, { stage: "saved", back: "/today" })).headers.get("location"), "/today");
   const next = await page("/today");
   assert.match(next, /Saved: (Machine Learning Engineer|Data Scientist)/);
-  assert.match(next, /1 of 1 · New job/);
+  assert.match(next, /data-hue="jobs">New job<\/span> 1 of 1/);
   const other = /class="button primary" href="\/job\/(\d+)"/.exec(next)![1]!;
   assert.notEqual(other, id);
   await post(`/job/${other}/stage`, { stage: "dismissed", why: "Pay", back: "/today" });

@@ -126,9 +126,9 @@ test("the people page is drawn inside the app's own menu, and only where it asks
   try {
     const r = await call("/people/");
     assert.doesNotMatch(r.text, /Their own menu/);
-    assert.match(r.text, /<a href="\/people" title="People" data-section="people" class="on" aria-current="page">/);
+    assert.match(r.text, /<a href="\/people" title="People" data-section="people" data-hue="people" class="on" aria-current="page">/);
     for (const href of ["/today", "/", "/pipeline", "/companies", "/insights", "/profile"]) assert.ok(r.text.includes(`<a href="${href}" title=`), href);
-    assert.match(r.text, /<div id="settingstabs" hidden>/);
+    assert.match(r.text, /<div id="settingstabs" data-hue="settings" hidden>/);
     assert.match(r.text, /class="tab on" href="\/people\/#data" aria-current="true">People and LinkedIn data/);
     assert.match(r.text, /class="button" href="\/call"/);
     assert.ok(r.text.includes("<h1>Sam & $& Rivera</h1>") && r.text.includes("kept"));
@@ -144,7 +144,7 @@ test("the people page is drawn inside the app's own menu, and only where it asks
   }
   const settings = await call("/settings/people");
   assert.match(settings.text, /href="\/people\/#data"/);
-  assert.match(settings.text, /data-section="settings" class="on"/);
+  assert.match(settings.text, /data-section="settings" data-hue="settings" class="on"/);
   const found = JSON.parse((await call("/find?q=follow-ups", { headers: { accept: "application/json" } })).text) as { href: string }[];
   assert.ok(found.some((h) => h.href === "/people/#followups"));
 });

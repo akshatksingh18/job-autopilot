@@ -45,6 +45,8 @@ if (!parts.length && location.hash) {
 const drawer = $("#drawer");
 let openedFrom;
 async function openDrawer(href, from) {
+  // Claude is told which job is open, so "this job" means that one.
+  if (from?.dataset.drawer === "ask" && location.pathname.startsWith("/job/")) href += `?${new URLSearchParams({ from: location.pathname })}`;
   const res = await fetch(href).catch(() => undefined);
   const page = res?.ok ? new DOMParser().parseFromString(await res.text(), "text/html") : undefined;
   const content = page && $("#content", page);
@@ -58,9 +60,11 @@ async function openDrawer(href, from) {
   title.textContent = $("h1", page)?.textContent ?? "";
   drawer.replaceChildren(bar, title, ...content.childNodes);
   drawer.hidden = false;
-  (drawer.querySelector("input[type=search], input[name=q]") ?? close).focus();
+  (drawer.querySelector("input[type=search], input[name=q]:not([type=hidden]), textarea") ?? close).focus();
 }
 function closeDrawer() {
+  // Something was changed in here, so the page behind is out of date.
+  if (drawer.dataset.changed) return void location.reload();
   drawer.hidden = true;
   drawer.replaceChildren();
   openedFrom?.focus();
@@ -82,6 +86,77 @@ drawer?.addEventListener("submit", (e) => {
   e.preventDefault();
   openDrawer(`${form.action}?${new URLSearchParams(new FormData(form))}`);
 });
+
+// A form that names a part of the page changes only that part: the checklist, and the chat with Claude.
+document.addEventListener("submit", async (e) => {
+  const form = e.target;
+  const part = form.dataset.swap;
+  if (!part || e.defaultPrevented) return;
+  e.preventDefault();
+  const old = form.closest(part);
+  if (!old || old.hasAttribute("aria-busy")) return;
+  const sent = new URLSearchParams(new FormData(form, e.submitter));
+  old.setAttribute("aria-busy", "true");
+  if (form.getAttribute("action") === "/ask") {
+    const messages = $(".msgs", old);
+    if (!$(".me", messages)) messages.replaceChildren();
+    messages.append(Object.assign(document.createElement("p"), { className: "me", textContent: sent.get("q") }), Object.assign(document.createElement("p"), { className: "s", textContent: "Claude is looking. This can take a minute." }));
+    for (const el of all("button, textarea", old)) el.disabled = true;
+    messages.lastChild.scrollIntoView({ block: "nearest" });
+  }
+  const res = await fetch(form.action, { method: "POST", body: sent }).catch(() => undefined);
+  const page = res?.ok ? new DOMParser().parseFromString(await res.text(), "text/html") : undefined;
+  const next = page && $(part, page);
+  if (!next) return void location.reload();
+  old.replaceWith(next);
+  if (/^\/ask\/(do|undo)$/.test(form.getAttribute("action"))) next.closest(".drawer")?.setAttribute("data-changed", "1");
+  $(".flash")?.remove();
+  const said = $(".flash", page);
+  if (said) $("#content").before(said);
+  // The keyboard stays where it was.
+  const key = sent.get("key");
+  if (key) all("input[name=key]", next).find((i) => i.value === key)?.form.querySelector("button").focus({ preventScroll: true });
+  const box = $("textarea", next);
+  if (box) {
+    box.focus({ preventScroll: true });
+    all(".me", next).at(-1)?.scrollIntoView({ block: "start" });
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing || !(e.target instanceof Element) || !e.target.matches(".ask textarea")) return;
+  e.preventDefault();
+  e.target.form.requestSubmit();
+});
+
+// Copy buttons beside text meant to be pasted elsewhere.
+document.addEventListener("click", async (e) => {
+  const button = e.target instanceof Element ? e.target.closest("[data-copy]") : null;
+  if (!button) return;
+  const text = button.previousElementSibling;
+  const copied = await navigator.clipboard.writeText(text.textContent).then(() => true, () => false);
+  if (!copied) getSelection().selectAllChildren(text);
+  button.textContent = copied ? "Copied" : "Press Ctrl+C";
+  setTimeout(() => (button.textContent = "Copy"), 2000);
+});
+
+// The words searched for in the guide, marked where they stand.
+for (const doc of all("[data-mark]")) {
+  const words = doc.dataset.mark.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+  if (!words.length) continue;
+  const found = new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi");
+  const texts = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (texts.nextNode()) nodes.push(texts.currentNode);
+  for (const node of nodes) {
+    let at = 0;
+    const bits = [];
+    for (const m of node.data.matchAll(found)) {
+      bits.push(node.data.slice(at, m.index), Object.assign(document.createElement("mark"), { textContent: m[0] }));
+      at = m.index + m[0].length;
+    }
+    if (bits.length) node.replaceWith(...bits, node.data.slice(at));
+  }
+}
 
 // Find: results as you type.
 const find = $("[data-find]");

@@ -1,5 +1,21 @@
 /* The menu, the page frame and the rows of tabs. The people pages load this file too, so both parts look like one app:
    it uses only variables that both define, and nothing here may depend on app.css. */
+/* A colour for each part of the app and each stage of applying, light then dark. data-hue picks one. */
+[data-hue] { --csoft: color-mix(in srgb, var(--c) 13%, var(--surface)); }
+[data-hue=today] { --c: light-dark(#1f5ae0, #6ea8ff); }
+[data-hue=jobs], [data-hue=applying] { --c: light-dark(#6d3fd8, #b49bff); }
+[data-hue=applications], [data-hue=screening] { --c: light-dark(#ab4009, #ff9d63); }
+[data-hue=people] { --c: light-dark(#be1e63, #ff8dba); }
+[data-hue=companies], [data-hue=interviewing] { --c: light-dark(#0b7269, #45cabb); }
+[data-hue=progress], [data-hue=offer], [data-hue=accepted] { --c: light-dark(#177a41, #5ccb8a); }
+[data-hue=guide] { --c: light-dark(#8a5a00, #eabb4d); }
+[data-hue=saved], [data-hue=applied] { --c: light-dark(#1f5ae0, #6ea8ff); }
+[data-hue=settings], [data-hue=rejected], [data-hue=withdrawn], [data-hue=ghosted], [data-hue=dismissed] { --c: light-dark(#4d5a70, #a9b5c6); }
+[data-hue=claude] { --c: light-dark(#a8471f, #f0a07c); }
+.hued { display: inline-flex; color: var(--c); }
+.mark { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 12px; background: var(--csoft); color: var(--c); }
+.mark svg.i { width: 24px; height: 24px; }
+
 .app { display: flex; min-height: 100vh; }
 .app > main { flex: 1; min-width: 0; padding: 24px 32px 60px; }
 .menu { width: 200px; flex: none; border-right: 1px solid var(--line); background: var(--surface); padding: 18px 10px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100vh; overflow: auto; }
@@ -7,16 +23,17 @@
 .menu .brand a { font-size: 15px; font-weight: 700; color: var(--text); white-space: nowrap; }
 .menu .brand button { display: grid; place-items: center; width: 30px; height: 30px; min-height: 0; flex: none; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text2); cursor: pointer; }
 .menu .brand button:hover { background: var(--soft); }
-.menu > a { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 8px; color: var(--text2); }
-.menu > a:hover { background: var(--soft); text-decoration: none; }
-.menu > a.on { background: var(--asoft); color: var(--accent); font-weight: 600; }
+.menu > a, .menu > button { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border: 0; border-radius: 8px; background: none; color: var(--text2); font: inherit; text-align: left; cursor: pointer; }
+.menu > a:hover, .menu > button:hover { background: var(--soft); text-decoration: none; }
+.menu > a svg.i { color: var(--c); }
+.menu > a.on { background: var(--csoft); color: var(--c); font-weight: 600; }
 .menu .n { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); }
 .menu .gap { flex: 1; }
 .menu svg.i { width: 18px; height: 18px; flex: none; }
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 14px; }
 .tab { border-radius: 8px; padding: 7px 12px; color: var(--text2); }
 .tab:hover { background: var(--soft); text-decoration: none; }
-.tab.on { background: var(--asoft); color: var(--accent); font-weight: 600; }
+.tab.on { background: var(--csoft, var(--asoft)); color: var(--c, var(--accent)); font-weight: 600; }
 
 /* The menu made small: pictures only, each with its name as a tooltip. */
 @media (min-width: 901px) {
@@ -27,8 +44,9 @@
 /* On a phone the menu runs along the bottom and the tabs are one row that slides. */
 @media (max-width: 900px) {
   .menu { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: auto; height: auto; flex-direction: row; justify-content: space-around; border-right: 0; border-top: 1px solid var(--line); padding: 4px; z-index: 15; overflow: visible; }
-  .menu .brand, .menu .gap, .menu .n { display: none; }
-  .menu > a { flex: 1; min-width: 0; flex-direction: column; gap: 2px; font-size: 10px; padding: 6px 0; }
+  .menu .brand, .menu .gap, .menu .n, .menu > button { display: none; }
+  .menu > a[data-section=guide] { display: none; } /* no room; Today and Find lead to it */
+  .menu > a { flex: 1 1 auto; min-width: 0; flex-direction: column; gap: 2px; font-size: 10px; padding: 6px 0; }
   .app > main { padding: 16px 16px 96px; }
   .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -16px; }
   .tab { flex: none; white-space: nowrap; }

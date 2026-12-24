@@ -6,6 +6,8 @@ import type { Story } from "../core/stories.ts";
 import { streakText, type Streak } from "../core/streak.ts";
 import type { TodayItem } from "../core/todayqueue.ts";
 import type { JobRecord } from "../core/types.ts";
+import type { Guide } from "../core/guide.ts";
+import { checklist } from "./guide.ts";
 import { html, raw, type Raw } from "./html.ts";
 import { ageText, passForm, payText, reasonList } from "./jobs.ts";
 import { csrfField, fitRing, goalRing, layout, type PageContext } from "./layout.ts";
@@ -25,6 +27,10 @@ export interface TodayData {
   /** One line on messages and answers this week, when the people pages are connected. */
   peopleWeek?: string | undefined;
   needsSponsorship: boolean;
+  /** The daily and one-time checklist from the guide, when one is set. */
+  guide?: Guide | undefined;
+  /** Whether the one-time list starts open, as when an item in it was just ticked. */
+  onceOpen?: boolean | undefined;
   /** For the first entry, when it is a job to decide on: people known there, and other places it is open in. */
   knows: number;
   places: number;
@@ -34,10 +40,14 @@ const asideForm = (ctx: PageContext, key: string, buttons: Raw) => html`<form me
 
 const facts = (j: JobRecord) => [j.locationText || "Location not stated", payText(j), ageText(j)].filter(Boolean).join(" · ");
 
+/** An entry's colour says what kind of thing it is: a person, a new job, or an application. */
+const tagHue = (i: TodayItem) => (i.key.startsWith("person:") ? "people" : i.look ? "jobs" : i.jobId === undefined ? "settings" : "applications");
+const tag = (i: TodayItem) => html`<span class="badge hue" data-hue="${tagHue(i)}">${i.tag}</span>`;
+
 /** A job not decided on yet: what it is, why it fits or not, and the choice. */
 function decide(ctx: PageContext, i: TodayItem, j: JobRecord, d: TodayData): Raw {
   return html`<section class="panel now">
-  <p class="s">1 of ${d.queue.length} · ${i.tag}</p>
+  <p class="s">${tag(i)} 1 of ${d.queue.length}</p>
   <div class="read-head"><div class="g"><h2 class="big"><a class="title" href="/job/${j.id}">${j.title}</a></h2>
   <p class="s">${i.who} · ${facts(j)}</p></div>${fitRing(j.score, 54)}</div>
   ${reasonList(j, d.needsSponsorship, d.knows, 5)}
@@ -53,7 +63,7 @@ function current(ctx: PageContext, i: TodayItem, d: TodayData): Raw {
   if (i.look) return decide(ctx, i, i.look, d);
   const total = d.queue.length;
   return html`<section class="panel now">
-  <p class="s">1 of ${total} · ${i.tag}</p>
+  <p class="s">${tag(i)} 1 of ${total}</p>
   <h2 class="big">${i.jobId === undefined ? i.title : html`<a class="title" href="/job/${i.jobId}">${i.title}</a>`}</h2>
   <p class="s">${i.who}</p>
   <p class="say">${i.text}</p>
@@ -72,12 +82,13 @@ export function todayPage(ctx: PageContext, d: TodayData): string {
   const body = html`<div class="cols side"><div>
 ${first
     ? html`${current(ctx, first, d)}
-<section class="panel"><h2>After this</h2>${rest.length ? rest.map((i) => html`<div class="item"><div class="g"><a class="title" href="${i.jobId === undefined ? i.go.href : `/job/${i.jobId}`}">${i.title}</a> <span class="s">${i.look ? `${i.who} · ${facts(i.look)}` : i.who}</span></div><span class="s">${i.tag}</span></div>`) : html`<p class="s">Nothing else today.</p>`}</section>`
+<section class="panel"><h2>After this</h2>${rest.length ? rest.map((i) => html`<div class="item"><div class="g"><a class="title" href="${i.jobId === undefined ? i.go.href : `/job/${i.jobId}`}">${i.title}</a> <span class="s">${i.look ? `${i.who} · ${facts(i.look)}` : i.who}</span></div><span class="badge hue" data-hue="${tagHue(i)}">${i.tag}</span></div>`) : html`<p class="s">Nothing else today.</p>`}</section>`
     : html`<section class="panel now"><h2 class="big">You're done for today</h2><p>${d.newJobs ? `${d.newJobs} new job${d.newJobs === 1 ? "" : "s"} that may fit came in, if you want to keep going.` : "Nothing needs you. New matches show up here after a refresh."}</p><div class="acts"><a class="button primary" href="/">${d.newJobs ? "Look at new jobs" : "Look at jobs"}</a></div></section>`}
 <p class="muted small">Heard back from an employer? <a href="/pipeline#mail">Update from their email</a>.</p>
 <details class="panel lists" ${raw(d.listsOpen ? "open" : "")}><summary>Everything on Today, as full lists</summary>${todayLists(ctx, d.digest, d.days, d.senderName, d.toTell)}</details>
 </div><div>
-<section class="panel"><h2>This week</h2>
+${d.guide ? checklist(ctx, d.guide, d.onceOpen) : ""}
+<section class="panel" data-hue="applications"><h2>This week</h2>
   ${w.goal
     ? html`<div class="ring-line">${goalRing(w.applied, w.goal)}<div class="s">application${w.applied === 1 ? "" : "s"} sent. ${left > 0 ? `${left} more by Sunday reaches your goal.` : "You reached your goal."}</div></div>${streakText(d.streak) ? html`<p class="s">${streakText(d.streak)}</p>` : ""}`
     : html`<p class="s">${w.applied} application${w.applied === 1 ? "" : "s"} sent. No weekly goal is set.</p>`}

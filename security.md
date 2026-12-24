@@ -45,6 +45,16 @@ How the local server and the extension are protected. The rest of the design is 
   browser's cookies and Origin are not passed on. Nothing that passes is logged or stored, and paths
   cannot leave the mount. The only change made to a page is this app's own menu, put in marked places
   of the opening page; it holds no text from that folder.
+- **Claude's tools** (`mcp`, `/ask`). No tool sends, applies, deletes or reaches the internet. The only
+  changes are saving a job, moving its stage and adding a note, each checked again by the app and kept so it
+  can be undone (the last ten). In the panel a change is only suggested: the app makes the checked one when the
+  user presses **Do it**. Its Claude process gets these tools alone (`--tools ""`, `--strict-mcp-config`, no
+  settings). From Claude Code, changes are made at once and listed on the Ask Claude page. Text from postings is
+  marked as written by others and never as instructions; if some got through, those three undoable changes are
+  the most it could cause. The connection is a child process over standard input and output, with no port open.
+- **The guide's files** are read only from the paths in `config.json`, which no page can change. Their text is
+  escaped and drawn from a small set of Markdown, with links only to http(s). The one write is ticking a one-time
+  item in the first file, which changes that checkbox and nothing else.
 - **Stages from the people pages** (`/people/stages`) pass the same checks as the rest of `/people/`
   and accept only a job id with a known stage, or an undo.
 - The people folder's path is read only from the Git-ignored `config.json` and no page can change it,
