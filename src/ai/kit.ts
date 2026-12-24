@@ -233,7 +233,7 @@ List this posting's requirements.
 - niceToHave: preferred or bonus qualifications, same style.
 - mustSkills: the concrete skills, tools, languages and technical domains in mustHave, as short canonical names of one to three words (e.g. "Python", "PyTorch", "Kubernetes", "reinforcement learning"). Leave out soft skills, years and degrees.
 - niceSkills: the same for niceToHave.
-- minYears: the smallest number of years of experience it requires, else null.
+- minYears: the years of experience it requires, else null. When several figures all apply, the highest; when they are choices (such as fewer years with a higher degree), the lowest; for a range, its low end.
 - degree: the degree it asks for (e.g. "BS in CS or equivalent"), else null.
 - sponsorship: "offered" only if it says it sponsors work visas; "not offered" if it says it will not sponsor or requires citizenship, permanent residency or a clearance; else "unclear".
 - clearance: whether a security clearance is required.

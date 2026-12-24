@@ -5,6 +5,7 @@ import { inferCountry } from "./places.ts";
 import { normalizeText } from "./text.ts";
 import { detectVisa } from "./visa.ts";
 import { statedWorkplace } from "./workplace.ts";
+import { inferMinYears } from "./years.ts";
 
 const word = (alts: string) => new RegExp(String.raw`(?:^|[^a-z0-9])(?:${alts})(?=[^a-z0-9]|$)`);
 const SENIORITY_RULES: [RegExp, Level][] = [
@@ -30,49 +31,6 @@ export function inferSeniority(title: string): Level {
   for (const [re, level] of SENIORITY_RULES.slice(2)) if (re.test(t)) return level;
   const numbered = NUMBERED_LEVEL.exec(title);
   return numbered ? NUMBER_LEVELS[numbered[1]!]! : "unknown";
-}
-
-const NUMBER_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-/** "5+", "3-5", "5 to 8", "five or more", then the word years. */
-const years = (count: string): string => String.raw`(${count})\s*(?:\+|or more\s|(?:-|–|—|to)\s*(?:${count})\s*\+?)?\s*(?:years?|yrs?)\b`;
-const YEARS = years(String.raw`\d{1,2}|${NUMBER_WORDS.join("|")}`);
-/** "Less than two years of experience" asks for none. */
-const AT_MOST = /\b(?:less than|fewer than|under|up to|no more than)\s*$/i;
-const YEAR_PATTERNS = [
-  new RegExp(String.raw`(?<![\w.])${years(String.raw`\d{1,2}`)}[^.\n]{0,40}?(?:experience|exp\b|industry|professional|working)`, "gi"),
-  // "4+ years of software development", "3-5 years building ..." say it without "experience".
-  // "For 10+ years, building ..." is the employer talking about itself.
-  /(?<!\b(?:for|past|last)\s(?:over\s)?)\b(\d{1,2})\s*(?:\+|(?:-|–|to)\s*\d{1,2}\s*\+?)\s*(?:years?|yrs?)\s+(?:of\s+)?(?:(?:hands-on|relevant|professional)\s+)?(?:software|engineering|development|programming|coding|building|developing|designing|shipping)\b/gi,
-];
-/**
- * Other ways to say it, read only when the plain ones find nothing: next to "8+ years of experience" a
- * line such as "2+ years managing engineers" is a second ask, not a lower one.
- */
-const LOOSER_YEAR_PATTERNS = [
-  // "At least five years of progressive professional experience".
-  new RegExp(String.raw`(?<![\w.-])${YEARS}[^.\n]{0,40}?(?:experience|exp\b|industry|professional)`, "gi"),
-  // A bullet that opens with it: "- You have 6+ years in site reliability engineering".
-  new RegExp(String.raw`(?:^|\n)[^\w\n]*(?:(?:you|we|have|has|bring|hold|with|need|you['’]ve got|you['’]ll have|a|an?|at least|minimum|min\.?|of|requires?|typically|ideally|around|approximately|experience:)\s+)*${YEARS}(?!['’]?\s*(?:ago|old|of (?:employment|service|age|growth|tenure)|in (?:business|a row)|vest))\s+(?:in|of|as|across|with|on|leading|managing|building|writing|operating|running|working|delivering|supporting|designing)\b`, "gi"),
-  // "Years of Experience: 12+ years", "Experience: 0-2 years".
-  new RegExp(String.raw`\bexperience(?:\s+(?:required|level|needed))?\s*[:–-]\s*(?:at least\s+|minimum\s+)?${YEARS}`, "gi"),
-];
-
-/** Smallest "N+ years" figure stated in the posting, ignoring numbers above 20; 0 for "0-2 years". */
-export function inferMinYears(text: string): number | undefined {
-  return fewestYears(text, YEAR_PATTERNS) ?? fewestYears(text, LOOSER_YEAR_PATTERNS);
-}
-
-function fewestYears(text: string, patterns: RegExp[]): number | undefined {
-  let best: number | undefined;
-  for (const re of patterns) {
-    for (const m of text.matchAll(re)) {
-      const at = NUMBER_WORDS.indexOf(m[1]!.toLowerCase());
-      const digitsAt = m.index + m[0].indexOf(m[1]!);
-      const n = AT_MOST.test(text.slice(Math.max(0, digitsAt - 15), digitsAt)) ? 0 : at >= 0 ? at + 1 : Number(m[1]);
-      if (n <= 20 && (best === undefined || n < best)) best = n;
-    }
-  }
-  return best;
 }
 
 /** The source's own field first, then the place and title, then the posting's words. */
@@ -177,7 +135,7 @@ export function annualTop(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 16;
+export const ENRICH_VERSION = 17;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;

@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildDigest } from "../src/core/digest.ts";
-import { inferMinYears, parseSalaryText } from "../src/core/enrich.ts";
+import { parseSalaryText } from "../src/core/enrich.ts";
+import { inferMinYears } from "../src/core/years.ts";
 import { countriesOf, inferCountry } from "../src/core/places.ts";
 import { alsoIn, onePerRole, otherPlaces, sameRoles } from "../src/core/roles.ts";
 import type { JobRecord } from "../src/core/types.ts";

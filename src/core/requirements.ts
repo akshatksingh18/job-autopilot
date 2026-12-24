@@ -52,12 +52,12 @@ const REQUIREMENT_CUE =
 /** Sentences about the people already there, or about not needing a degree. */
 const NOT_A_REQUIREMENT =
   /\bour (?:team|founders|researchers|engineers|staff)\b|\bteam (?:of|includes|comprises)\b|\bfounded by\b|\b(?:work|collaborat|partner)(?:e|es|ing)? (?:closely )?(?:with|alongside)\b|\bno (?:\w+ )?degree\b|\bdegree (?:is )?not (?:required|necessary)\b|\b(?:don['’]t|do not) (?:need|require) (?:a |an )?(?:\w+ )?degree\b|\bwe welcome\b|\bplans? to attend\b|\b(?:source|sourcing|attract|attracting|recruiters)\b|https?:\/\//i;
-const PREFERRED = /\bprefer(?:red|ably|ence)?\b|\ba plus\b|\bbonus\b|\bnice[- ]to[- ]have\b|\bideal(?:ly)?\b|\badvantage(?:ous)?\b|\bdesired\b|\boptional\b|\bhelpful\b|\bnot required\b/i;
+export const PREFERRED = /\bprefer(?:red|ably|ence)?\b|\ba plus\b|\bbonus\b|\bnice[- ]to[- ]have\b|\bideal(?:ly)?\b|\badvantage(?:ous)?\b|\bdesired\b|\boptional\b|\bhelpful\b|\bnot required\b/i;
 const OR_EXPERIENCE =
   /\bor (?:equivalent|comparable)\b|\bequivalen(?:cy|ce) of (?:education|experience)\b|\bequivalent (?:combination|mix) of\b|\b(?:combination|mix) of education and\b|\bor (?:similar |related |relevant )?(?:practical |professional |work |industry )(?:experience)\b|\bequivalent (?:practical |professional |work |industry |relevant )?experience\b|\bin lieu of\b|\bor (?:have )?(?:an? )?(?:equivalent|comparable|(?:\w+ )?(?:research|faculty|industry) experience)\b|\bequivalent track record\b|\bor \d+\+?\s*(?:years?|yrs?)\b|\bin industry or\b/i;
 const EXPERIENCE_ACCEPTED = /\bequivalent (?:\w+ )?experience (?:will be |is |may be )?(?:also )?(?:considered|accepted|welcome)/i;
 export const PREFERRED_HEADING = /prefer|nice[- ]to[- ]have|bonus|plus points|extra credit|stand out/i;
-const REQUIRED_HEADING = /requirements?|qualifications?|what you(?:['’]?ll)? (?:need|bring)|must[- ]haves?|you have|about you|who you are|minimum|basic/i;
+export const REQUIRED_HEADING = /requirements?|qualifications?|what you(?:['’]?ll)? (?:need|bring)|must[- ]haves?|you have|about you|who you are|minimum|basic/i;
 
 const tidy = (s: string): string => s.replace(/\s+/g, " ").replace(/^[\s•*–—-]+/, "").trim().slice(0, 220);
 

@@ -19,7 +19,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/types.ts` | Shared types and constants (sources, levels, stages, records). |
 | `core/text.ts` | HTML to text (including Greenhouse's entity-escaped HTML), normalisation, word-boundary term matching that copes with `c++` and `.net`. |
 | `core/visa.ts` | Work-authorisation detection with evidence excerpts; precision first. |
-| `core/enrich.ts` | Seniority, minimum years, country, workplace, salary; `ENRICH_VERSION`. |
+| `core/years.ts` | The minimum years a posting asks for: the highest that applies to everybody, the lowest among choices, preferred years only when none are required. |
+| `core/enrich.ts` | Seniority, country, workplace, salary; `ENRICH_VERSION`. |
 | `core/workplace.ts` | Where the work happens in the posting's own words (hybrid, in the office, remote), precision first with the quote; `enrich.ts` stores it when the source and place say nothing. |
 | `core/score.ts` | Explainable 0–100 fit score with parts, flags, hard-mismatch caps and a blocked bit. |
 | `core/duplicates.ts` | Which stored postings are the same opening and which one stands for it; `Store.linkDuplicates` writes the answer to `duplicate_of`. |

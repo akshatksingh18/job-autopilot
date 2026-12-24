@@ -72,6 +72,9 @@ signing in to job sites for the user, and solving captchas.
   dollar range wins when several are given). A number after the job noun ("Engineer 2",
   "SDE 3") reads like I, II and III, and years are read from "N+ years of software development" as
   well as "years of experience"; number words and looser wording count only when no plain figure is given.
+  When a posting names several figures, the highest one that applies to everybody counts; between choices
+  (a degree or more years, one level or another) the lowest does. Preferred years count only when none
+  are required, and the employer's own years in business never do.
 - **Stated conditions:** application deadlines, degree, graduation window, spoken languages, office days, relocation, where you may or
   may not live, travel, on-call and shift work, job type (contract, temporary, part-time,
   internship), unpaid or commission-only wording, whether it is a live opening, how often you may apply and what it asks you
@@ -83,7 +86,7 @@ signing in to job sites for the user, and solving captchas.
   lookup beside each US job, since the employer must be enrolled whatever the posting says. For a profile
   that needs sponsorship, each US job also has the official facts on the $100,000 H-1B payment, with
   the page they come from and when it was read. The bare word "sponsorship" is ignored, to avoid false
-  hits. Export-licence sentences, a clearance or citizenship that is only preferred, and
+  hits, and so are refusals that cover only some jobs or visa types. Export-licence sentences, a clearance or citizenship that is only preferred, and
   sponsorship offered in another country are left out.
 - **Sponsorship history:** each company is matched to a USCIS petitioner (alias from config, then
   the exact normalised name, then the busiest petitioner whose name is it plus corporate words
