@@ -139,6 +139,23 @@ document.addEventListener("click", async (e) => {
   setTimeout(() => (button.textContent = "Copy"), 2000);
 });
 
+// Parts of a page that change while something runs in the background: fetched again until it ends.
+const watch = async () => {
+  const at = document.querySelector("[data-watch]");
+  if (!at) return;
+  if (!document.hidden) {
+    const page = await fetch(at.dataset.watch).then((r) => (r.ok ? r.text() : "")).catch(() => "");
+    const parts = new DOMParser().parseFromString(page, "text/html").body.children;
+    // Someone about to press a button in a part keeps it until the next look.
+    for (const part of [...parts]) {
+      const old = document.getElementById(part.id);
+      if (old && !old.contains(document.activeElement)) old.replaceWith(part);
+    }
+  }
+  setTimeout(watch, 4000);
+};
+setTimeout(watch, 4000);
+
 // The words searched for in the guide, marked where they stand.
 for (const doc of all("[data-mark]")) {
   const words = doc.dataset.mark.toLowerCase().split(/\s+/).filter((w) => w.length > 1);

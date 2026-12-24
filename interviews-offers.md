@@ -64,7 +64,9 @@ What the app does once an application gets a reply. The rest of the feature set 
 - **Interview stories (no Claude):** kept in Settings, Resume and answers (at most 40): a short name, what happened,
   and the themes the user ticks (conflict, failure, leading, ownership, unclear requirements,
   deadlines, trade-offs, learning, working across teams, feedback, proudest work). That page names
-  the profile skills each shows, the themes with no story and any story without a number. A job's
+  the profile skills each shows, the themes with no story and any story without a number. **Start from your resume**
+  offers up to five resume lines no story tells yet, ones with a result in figures first, each opening as a story
+  part written with its likely themes ticked; nothing is kept until it is saved. A job's
   page lists the stories that show a skill the posting names or a theme it stresses, and what none
   of them shows; Today lists up to three of those stories under each interview ahead. Beside each earlier question there and on Progress are up to two stories that
   answer it: a shared theme read from the question's words, or two telling words in common. A

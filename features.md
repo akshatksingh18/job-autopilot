@@ -191,7 +191,7 @@ signing in to job sites for the user, and solving captchas.
   look at first, most serious first: already applied through another posting, posting closed, the employer's cap on applications reached,
   work authorisation blocked (with the quote), a posting that is not a live opening, what it asks
   you to send, dismissed earlier, pay warnings, contract,
-  temporary or part-time work, hard mismatch and score cautions,
+  temporary or part-time work, a staffing agency's posting or an employer that mostly places people elsewhere, hard mismatch and score cautions,
   the company-history cautions, reposts, a posting 30+ days old, travel of 25% or more, night, weekend or shift work, profile skills the posting names
   that the resume never says, and contacts not yet asked for a referral. Advice only; nothing is
   blocked.

@@ -1,7 +1,7 @@
 // Synthetic data only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { missingThemes, storiesForJob, storiesForQuestion, storiesText, storyInput, storySkills, THEME_KEYS, themesIn, type Story } from "../src/core/stories.ts";
+import { missingThemes, storiesForJob, storiesForQuestion, storiesText, storyInput, storySkills, storyStarters, THEME_KEYS, themesIn, type Story } from "../src/core/stories.ts";
 import { prepExtra, prepPrompt, readPrep } from "../src/ai/kit.ts";
 import { Store } from "../src/db/store.ts";
 import { PROFILE, raw } from "./helpers.ts";
@@ -77,4 +77,20 @@ test("a prep brief may quote the stories, and they count towards it being curren
   const points = readPrep(reply, job, "Shipped PyTorch models.", undefined, stories).stories;
   assert.deepEqual(points.map((p) => [p.ok, p.from]), [[true, undefined], [true, "stories"], [false, undefined], [false, undefined]]);
   assert.equal(readPrep(reply, job, "Shipped PyTorch models.", undefined).stories[1]!.ok, false);
+});
+
+test("resume lines become story starters, results first, leaving out what a story already tells", () => {
+  const groups = [{ heading: "Globex", items: [
+    { text: "Moved the Globex model service to k8s and cut deploys from 40 to 5 minutes" },
+    { text: "Mentored two new engineers on the data team" },
+    { text: "Reduced report time by 60% with a Python cache" },
+    { text: "Wrote docs" },
+  ] }];
+  const got = storyStarters(groups, [serving]);
+  assert.deepEqual(got.map((s) => s.title), ["Reduced report time by 60% with a Python", "Mentored two new engineers on the data team"]);
+  assert.deepEqual(got[0]!.themes, ["achievement"]);
+  assert.ok(got[1]!.themes.includes("leadership"));
+  assert.match(got[0]!.body, /\(Globex\)[\s\S]*What I did: Reduced report time by 60%/);
+  assert.equal(storyStarters(groups, [], 1).length, 1);
+  assert.deepEqual(storyStarters([], []), []);
 });

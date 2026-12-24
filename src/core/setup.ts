@@ -16,6 +16,7 @@ export interface SetupFacts {
 }
 
 export interface SetupStep {
+  key?: "contact" | undefined;
   text: string;
   href: string;
   done: boolean;
@@ -28,7 +29,7 @@ export function setupSteps(f: SetupFacts): SetupStep[] {
     { text: "add the job boards to check", href: "/sources", done: f.sources > 0 },
     ...(f.needsSponsorship ? [{ text: "add sponsor history, so jobs that stay silent on visas are scored better", href: "/companies", done: f.sponsorData }] : []),
     { text: "add the people you know, so jobs show who can refer you", href: f.peopleHref ?? "/companies#contacts", done: f.people },
-    { text: "add your name, email and phone, so forms can be filled for you", href: "/profile#contact", done: f.contact },
+    { key: "contact", text: "add your name, email and phone, so forms can be filled for you", href: "/profile#contact", done: f.contact },
     { text: "save the answers application forms keep asking for", href: "/materials#answers", done: f.answers > 0 },
     { text: "turn on alerts for strong new matches", href: "/sources", done: f.alerts },
   ];

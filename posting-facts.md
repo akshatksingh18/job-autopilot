@@ -68,6 +68,11 @@ unusual phrasing is missed rather than guessed.
   page fact. Closed applications cap the score and are a before-you-apply stop; a talent pool caps
   it and is a caution; an evergreen listing does hire, so it is only a tip. Jobs about talent pools
   or evergreen content, and "once applications are closed" wording, are ignored.
+- **Staffing agencies:** a posting that fills a job at another company, from sentences such as "our client is seeking",
+  "W2 only" or "no C2C", an agency describing itself, or a company name with "staffing" or "recruitment". It is a
+  before-you-apply caution to ask who you would work for and who would employ you. Employers that serve clients, work with
+  recruiters or refuse agencies' candidates are ignored. For someone who needs sponsorship, an employer most of
+  whose newest yearly visa filings place people elsewhere gets the same caution. The score does not change.
 - **What to send:** a cover letter (asked, optional or not wanted), work samples or links, a
   transcript, names of references (not ones asked for later or on request), particular wording (a
   subject line, a phrase or reference code to quote) and an email

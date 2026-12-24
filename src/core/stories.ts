@@ -165,6 +165,41 @@ export function storiesForQuestion(question: string, stories: Story[], limit = 2
     .map((x) => x.story);
 }
 
+/** A line of the resume to start a story from. */
+export interface StoryStarter {
+  title: string;
+  body: string;
+  themes: ThemeKey[];
+}
+
+const RESULT = /\d\s?%|\$\s?\d|\b\d+(?:\.\d+)?x\b|\bfrom [\w$.]+ to [\w$.]+|\b\d[\d,]{2,}\b/i;
+
+/** The bullets that would make the best stories and that none tells yet: a result you can count first. */
+export function storyStarters(groups: { heading: string; items: { text: string }[] }[], stories: Story[], limit = 5): StoryStarter[] {
+  const told = stories.map((s) => words(`${s.title} ${s.body}`));
+  return groups
+    .flatMap((g) => g.items.map((i) => ({ heading: g.heading.replace(/\s+/g, " ").trim(), text: i.text.replace(/\s+/g, " ").trim() })))
+    .flatMap(({ heading, text }, n) => {
+      const own = [...words(text)];
+      if (own.length < 4 || told.some((t) => own.filter((w) => t.has(w)).length >= own.length * 0.6)) return [];
+      const result = RESULT.test(text);
+      const themes = THEME_KEYS.filter((k) => (k === "achievement" ? result : THEMES[k].question.test(text) || THEMES[k].posting.test(text)));
+      const start = text.split(" ").slice(0, 8).join(" ").replace(/[\s,;:.]+$/, "");
+      return [{
+        n,
+        score: (result ? 3 : 0) + themes.length,
+        starter: {
+          title: start.slice(0, STORY_TITLE_LIMIT),
+          body: `The situation${heading ? ` (${heading.slice(0, 200)})` : ""}: \n\nWhat I did: ${text}\n\nWhat came of it: `,
+          themes,
+        },
+      }];
+    })
+    .sort((a, b) => b.score - a.score || a.n - b.n)
+    .slice(0, limit)
+    .map((x) => x.starter);
+}
+
 /** Themes no story is ticked for. */
 export function missingThemes(stories: Story[]): ThemeKey[] {
   return THEME_KEYS.filter((k) => !stories.some((s) => s.themes.includes(k)));

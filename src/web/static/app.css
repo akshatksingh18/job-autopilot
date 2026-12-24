@@ -24,9 +24,15 @@ p + p, p + table, p + form, table + p, ul + p { margin-top: 8px; }
 svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 /* Page heading, Find and the drawer. The menu, the page frame and the tabs are in shell.css. */
-.app > main { max-width: 1160px; }
-.head { display: flex; gap: 12px 10px; align-items: flex-start; margin-bottom: 20px; flex-wrap: wrap; }
-.head > .g { flex: 1; min-width: 220px; display: flex; gap: 12px; align-items: center; }
+.panel.stage > h2 + .acts { margin-bottom: 12px; }
+.tools { display: flex; gap: 10px; justify-content: flex-end; margin: -8px 0 14px; }
+.copies { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 20px; margin: 8px 0; }
+.copy-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.copy-row .s { flex: 0 0 96px; }
+.copy-row .v { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.head { display: flex; gap: 12px 16px; align-items: center; margin-bottom: 18px; flex-wrap: wrap; }
+.head > .does { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.head > .g { flex: 1 1 380px; min-width: 0; display: flex; gap: 12px; align-items: center; }
 .head > .g > .g { min-width: 0; }
 .head p { margin-top: 2px; color: var(--text2); }
 .find { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); padding: 0 12px; color: var(--muted); width: 240px; height: 36px; position: relative; }
@@ -174,8 +180,9 @@ p + .item, p + .step { margin-top: 12px; }
 .read-head, .ring-line { display: flex; gap: 14px; align-items: center; }
 .read-head > .g, .ring-line > .s { flex: 1; min-width: 0; }
 .read-head h2 { margin: 0; }
+.read-head + .step { margin-top: 14px; }
 h2.big { font-size: 20px; line-height: 1.3; }
-.now { border-top: 4px solid var(--c); }
+.panel.now { border-top: 4px solid var(--c); }
 .stage { border-left: 4px solid var(--c); }
 .stage > h2 { color: var(--c); }
 .now h2.big { margin: 4px 0 2px; }
@@ -223,6 +230,7 @@ table.list details textarea { min-width: 280px; margin: 4px 0; }
 .bar > span { display: block; height: 100%; background: var(--accent); }
 .bar.neg > span, .score.blocked .bar > span { background: var(--bad); }
 .bar.wide { width: 100%; }
+.meter + p, .step .acts + p, #tailoring .acts + p { margin-top: 10px; }
 .meter { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--c, var(--accent)); border-radius: 4px; }
 .funnel { display: grid; grid-template-columns: 110px 1fr 40px; gap: 10px; align-items: center; padding: 6px 0; }
@@ -322,7 +330,12 @@ mark { background: var(--wsoft); color: inherit; border-radius: 3px; }
   .item { flex-wrap: wrap; }
   .panel { overflow-x: auto; }
   .item > .g { flex-basis: 200px; }
-  .find { width: 100%; order: 9; }
+  .tools { margin: 0 0 12px; gap: 8px; }
+  .tools .find { flex: 1; width: auto; min-width: 0; }
+  .tools .button { padding: 6px 10px; }
+  .tools .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .head { margin-bottom: 14px; gap: 10px; }
+  .head > .g { flex-basis: 200px; }
   .guide { grid-template-columns: minmax(0, 1fr); }
   .toc { position: static; display: flex; overflow-x: auto; scrollbar-width: none; margin-right: -16px; }
   .toc a { flex: none; }

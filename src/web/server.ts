@@ -40,7 +40,7 @@ import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "../core/history.ts";
 import { parseSaid } from "../core/recruiter.ts";
 import { keywordCheck, wordingGaps } from "../core/keywords.ts";
-import { newerQuarterLikely } from "../core/filings.ts";
+import { newerQuarterLikely, placesStaff } from "../core/filings.ts";
 import { downloadH1b, downloadIePermits, downloadLca, downloadUkSponsors, importH1bFiles, importLcaFiles, listH1bFiles, listLcaFiles, type H1bImportResult } from "../employers.ts";
 import { payBenchmark } from "../core/pay.ts";
 import { fillAnswers, fillContact, heardFrom, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
@@ -52,7 +52,7 @@ import { buildReview } from "../core/review.ts";
 import { sourceYields, type WatchedSource } from "../core/sourceyield.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
 import { askedBefore, parseQuestions, questionBank } from "../core/debrief.ts";
-import { MAX_STORIES, storiesForJob, storiesText, storyInput, type Story } from "../core/stories.ts";
+import { MAX_STORIES, storiesForJob, storiesText, storyInput, storyStarters, type Story } from "../core/stories.ts";
 import { endings, isRejectionReason, readRejection } from "../core/outcomes.ts";
 import { aliasFor } from "../db/store.ts";
 import { companyKeys, companyView, postingPattern } from "../core/company.ts";
@@ -89,6 +89,9 @@ import {
   type SponsorRecord,
 } from "./views.ts";
 import { inIreland } from "./postingextras.ts";
+import { applyOrder } from "../core/applylist.ts";
+import { addToQueue, afterRestart, going, readQueue, setState, stopWaiting, type TailorEntry } from "../core/tailorqueue.ts";
+import { applyProgress, applyRunPage, type ApplyRunData } from "./applyrun.ts";
 import { html } from "./html.ts";
 import { pageLinks, withShell, type PageContext } from "./layout.ts";
 import { addJobPage, jobPane, jobsPage, type JobsView } from "./jobs.ts";
@@ -213,6 +216,8 @@ export interface App {
   refreshNow: () => Promise<RefreshSummary | undefined>;
   /** Shows the daily digest notification when it is due; returns whether one was shown. */
   digestTick: (now?: Date) => Promise<boolean>;
+  /** Carries on with resumes that were waiting to be tailored when the app last stopped. */
+  resumeTailoring: () => Promise<void>;
 }
 
 /** Where an answer-bank form goes back to: the job page it was on, else the Materials page. */
@@ -428,6 +433,8 @@ export function createApp(state: AppState): App {
     }
   };
   const resumeText = () => resumeDoc().text;
+  /** Contact details the resume has and the profile lacks, by name. */
+  const inResume = () => Object.keys(missingFromProfile(state.profile.contact, resumeText())).map((k) => FOUND_NAMES[k as keyof typeof FOUND_NAMES]);
   const resumeSourceInfo = (latex: boolean) => {
     const file = state.config.resume.file;
     const doc = resumeDoc();
@@ -525,7 +532,104 @@ export function createApp(state: AppState): App {
       asked: state.store.stageEvents(job.id).some((e) => isReferralAsk(e.note)),
       unsaid: keywordsFor(job)?.missing,
       startBy: state.profile.startBy,
+      needsSponsorship: state.profile.needsSponsorship,
+      places: placesPeople(job.company),
     });
+  };
+  /** The employer's newest filing year when most of it places people elsewhere; looked up only for someone who needs a visa. */
+  const placesPeople = (company: string) => {
+    const year = state.profile.needsSponsorship && state.store.lcaLoaded() ? state.store.filingHistory(company, state.config.employerAliases)?.years[0] : undefined;
+    return year && placesStaff(year) ? year : undefined;
+  };
+
+  /** Tailors the resume to one job and keeps the result; throws with the reason when it cannot. */
+  const tailorFor = async (job: JobRecord): Promise<void> => {
+    const run = state.ai ?? cliRunner(state.config.ai);
+    const doc = resumeDoc();
+    const model = state.config.ai.model;
+    const req = state.store.kitOutputs(job.id).requirements?.output as Requirements | undefined;
+    const r = await runKit("tailor", job, { run, model, profile: state.profile, resume: doc.text, bank: state.store.answerBank(), doc }, { req });
+    const compile = doc.format === "tex" ? (state.latex ?? latexCompiler(state.config.resume.latexCommand, sourceDirOf(state.config.resume.file))) : null;
+    const output = await buildTailored(doc, r.output as TailorDraft, tailoredDir(job.id), compile);
+    state.store.saveKitOutput(job.id, { kind: "tailor", inputHash: r.inputHash, model, output });
+  };
+
+  const tailorQueue = () => readQueue(state.store.meta("tailor_queue"));
+  const saveQueue = (q: TailorEntry[]) => state.store.setMeta("tailor_queue", JSON.stringify(q));
+  let tailoring = false;
+  let closed = false;
+  /** Works through the waiting resumes one at a time. Two failures in a row end it: the cause is then rarely the job. */
+  const runTailoring = async (): Promise<void> => {
+    if (tailoring) return;
+    tailoring = true;
+    let failures = 0;
+    try {
+      while (!closed) {
+        const waiting = tailorQueue().filter((e) => e.state === "waiting");
+        if (!waiting.length) break;
+        if (!state.config.ai.enabled || failures >= 2) {
+          saveQueue(stopWaiting(tailorQueue()));
+          break;
+        }
+        const next = waiting.find((e) => !kitBusy.has(e.id));
+        if (!next) {
+          await new Promise((r) => setTimeout(r, 2000).unref());
+          continue;
+        }
+        kitBusy.add(next.id);
+        saveQueue(setState(tailorQueue(), next.id, "running"));
+        let why: string | undefined;
+        try {
+          const job = state.store.getJob(next.id);
+          if (!job) throw new Error("This job is no longer kept.");
+          await tailorFor(job);
+          failures = 0;
+        } catch (err) {
+          why = (err as Error).message.slice(0, 300) || "No reason given.";
+          failures++;
+        } finally {
+          kitBusy.delete(next.id);
+        }
+        if (!closed) saveQueue(setState(tailorQueue(), next.id, why ? "failed" : "done", why));
+      }
+    } catch (err) {
+      if (!closed) console.error(err);
+    } finally {
+      tailoring = false;
+    }
+  };
+  const resumeTailoring = async (): Promise<void> => {
+    if (!going(tailorQueue())) return;
+    saveQueue(afterRestart(tailorQueue()));
+    await runTailoring();
+  };
+  const hasTailored = (id: number) => (["pdf", "source"] as const).some((kind) => existsSync(tailoredFile(tailoredDir(id), resumeDoc().format, kind)));
+  const cannotTailor = () =>
+    !state.config.ai.enabled
+      ? { text: "Claude drafts are off, so your usual resume is used.", href: "/materials", label: "Turn them on" }
+      : !resumeDoc().groups.length
+        ? { text: "There is no resume with bullet points to tailor yet.", href: "/materials#resume", label: "Add your resume" }
+        : undefined;
+  const applyList = () => applyOrder(state.store.listJobs({ stages: ["saved", "applying"] }));
+  const applyRun = (asked: string | null): ApplyRunData => {
+    const list = applyList();
+    const job = list.find((j) => j.id === Number(asked)) ?? list[0];
+    const kit = job && kitData(job);
+    const facts = fillFacts(job);
+    return {
+      list,
+      job,
+      checks: job ? checksFor(job) : [],
+      contact: facts.contact,
+      inResume: inResume(),
+      answers: facts.answers,
+      open: job ? (formView(job).fields ?? []).filter((f) => f.state === "answer").map((f) => f.label) : [],
+      files: kit?.tailorFiles ?? { pdf: false, source: false },
+      stale: !!kit?.stale.includes("tailor"),
+      tailored: new Set(list.flatMap((j) => (hasTailored(j.id) ? [j.id] : []))),
+      queue: tailorQueue(),
+      cannotTailor: cannotTailor(),
+    };
   };
   const watchedNames = (): string[] => followedNames(state.store, state.config);
   const watchIgnored = (): string[] => turnedDown(state.store);
@@ -909,6 +1013,12 @@ export function createApp(state: AppState): App {
           return redirect(res, back);
         }
         kitBusy.add(id);
+        if (kind === "tailor") {
+          await tailorFor(job)
+            .catch((err: Error) => (flash = `Draft failed: ${err.message}`))
+            .finally(() => kitBusy.delete(id));
+          return redirect(res, back);
+        }
         try {
           const run = state.ai ?? cliRunner(state.config.ai);
           const req = state.store.kitOutputs(id).requirements?.output as Requirements | undefined;
@@ -926,10 +1036,6 @@ export function createApp(state: AppState): App {
               return c && { offer: offerInput(c.offer), plan: c.plan, priorities: (form.get("priorities") ?? "").trim().slice(0, 1000) };
             })() : undefined,
           });
-          if (kind === "tailor") {
-            const compile = doc.format === "tex" ? (state.latex ?? latexCompiler(state.config.resume.latexCommand, sourceDirOf(state.config.resume.file))) : null;
-            r.output = await buildTailored(doc, r.output as TailorDraft, tailoredDir(id), compile);
-          }
           state.store.saveKitOutput(id, { kind, inputHash: r.inputHash, model: state.config.ai.model, output: r.output });
           if (kind === "requirements") rescore([id]);
         } catch (err) {
@@ -1009,6 +1115,7 @@ export function createApp(state: AppState): App {
             askedDismissed: state.store.formQuestions().filter((q) => q.dismissed).length,
             versions: state.store.resumeVersions(),
             stories: state.store.stories(),
+            starters: storyStarters(resumeDoc().groups, state.store.stories()),
             profile: state.profile,
           }),
         ),
@@ -1470,6 +1577,8 @@ export function createApp(state: AppState): App {
             needsSponsorship: state.profile.needsSponsorship,
             knows: look ? knowsFn()(look.company) : 0,
             places: look ? placesOf(look).length : 0,
+            inResume: inResume(),
+            toApply: applyList().length,
             setup: setupSteps({
               contact: contactReady(state.profile.contact),
               titles: state.profile.targetTitles.length,
@@ -1759,6 +1868,37 @@ export function createApp(state: AppState): App {
             startBy: state.profile.startBy,
           }),
         );
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/apply$/,
+      fn: ({ res, url }) => send(res, 200, applyRunPage(page("pipeline"), applyRun(url.searchParams.get("job")))),
+    },
+    {
+      // Not through page(): a waiting message belongs to the next page opened, not to this look.
+      method: "GET",
+      re: /^\/apply\/progress$/,
+      fn: ({ res, url }) => send(res, 200, applyProgress(frame("pipeline"), applyRun(url.searchParams.get("job")))),
+    },
+    {
+      method: "POST",
+      re: /^\/apply\/tailor$/,
+      fn: ({ res, form }) => {
+        const list = applyList();
+        const one = list.find((j) => j.id === Number(form.get("job")));
+        const at = one ?? list.find((j) => j.id === Number(form.get("at")));
+        const why = cannotTailor();
+        if (form.has("stop")) {
+          saveQueue(stopWaiting(tailorQueue()));
+          flash = "Stopping after the resume being tailored now.";
+        } else if (why) flash = why.text;
+        else {
+          const asked = one ? [one] : form.get("job") ? [] : list.filter((j) => !j.score?.blocked && !hasTailored(j.id));
+          saveQueue(addToQueue(tailorQueue(), asked.map((j) => j.id)));
+          void runTailoring();
+        }
+        redirect(res, at ? `/apply?job=${at.id}` : "/apply");
       },
     },
     {
@@ -2405,12 +2545,12 @@ export function createApp(state: AppState): App {
     {
       method: "GET",
       re: /^\/profile$/,
-      fn: ({ res }) => send(res, 200, profilePage(page("profile"), state.profile, Object.keys(missingFromProfile(state.profile.contact, resumeText())).map((k) => FOUND_NAMES[k as keyof typeof FOUND_NAMES]))),
+      fn: ({ res }) => send(res, 200, profilePage(page("profile"), state.profile, inResume())),
     },
     {
       method: "POST",
       re: /^\/profile\/from-resume$/,
-      fn: ({ res }) => {
+      fn: ({ res, form }) => {
         const found = missingFromProfile(state.profile.contact, resumeText());
         const names = Object.keys(found).map((k) => FOUND_NAMES[k as keyof typeof FOUND_NAMES]);
         if (names.length) {
@@ -2418,7 +2558,8 @@ export function createApp(state: AppState): App {
           if (state.persist) saveProfile(state.profile);
         }
         flash = names.length ? `Copied from your resume: ${names.join(", ")}. Check them before you use them on a form.` : "Your resume has nothing that is missing here.";
-        redirect(res, "/profile#contact");
+        const from = form.get("back") ?? "";
+        redirect(res, /^\/(today|apply\?job=\d+)$/.test(from) ? from : "/profile#contact");
       },
     },
     {
@@ -2616,5 +2757,7 @@ export function createApp(state: AppState): App {
     return true;
   };
 
-  return { server, csrf, refreshNow, digestTick };
+  server.on("close", () => (closed = true));
+
+  return { server, csrf, refreshNow, digestTick, resumeTailoring };
 }

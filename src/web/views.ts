@@ -55,7 +55,7 @@ import { localZone, ZONES, type Zone } from "../core/zones.ts";
 import { MAIL_KINDS, type MailCandidate, type MailKind, type MailMatches, type MailReading } from "../core/mail.ts";
 import { SCAM_SIGNS, scamWarnings } from "../core/scam.ts";
 import type { AskedBefore, AskedQuestion } from "../core/debrief.ts";
-import { MAX_STORIES, missingThemes, STORY_BODY_LIMIT, STORY_TITLE_LIMIT, storiesForQuestion, storySkills, THEME_KEYS, THEMES, type JobStories, type Story } from "../core/stories.ts";
+import { MAX_STORIES, missingThemes, STORY_BODY_LIMIT, STORY_TITLE_LIMIT, storiesForQuestion, storySkills, THEME_KEYS, THEMES, type JobStories, type Story, type StoryStarter } from "../core/stories.ts";
 import type { OtherJobs } from "../core/similar.ts";
 import type { StillOpen } from "../core/stillopen.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
@@ -750,10 +750,13 @@ export function interviewsSection(ctx: PageContext, d: JobData): Raw {
 const CHECK_LABELS = { stop: "Stop", warn: "Check", tip: "Tip" } as const;
 const CHECK_BADGES = { stop: "bad", warn: "", tip: "accent" } as const;
 
+export const checkList = (checks: Check[]): Raw =>
+  html`<ul class="reqs">${checks.map((c) => html`<li class="small"><span class="badge ${CHECK_BADGES[c.level]}">${CHECK_LABELS[c.level]}</span> ${c.text}</li>`)}</ul>`;
+
 export function checksSection(d: JobData): Raw | string {
   if (wasSent(d.application) || !d.checks.length) return "";
   return html`<h3>Before you apply</h3>
-    <ul class="reqs">${d.checks.map((c) => html`<li class="small"><span class="badge ${CHECK_BADGES[c.level]}">${CHECK_LABELS[c.level]}</span> ${c.text}</li>`)}</ul>`;
+    ${checkList(d.checks)}`;
 }
 
 const CHANGE_LINES = 15;
@@ -1090,6 +1093,7 @@ export interface MaterialsData {
   askedDismissed: number;
   versions: ResumeVersion[];
   stories: Story[];
+  starters: StoryStarter[];
   /** For naming the skills each story shows. */
   profile: Profile;
 }
@@ -1105,11 +1109,12 @@ function resumeSourceForm(ctx: PageContext, r: MaterialsData["resumeSource"]): R
   </form>`;
 }
 
-function storyForm(ctx: PageContext, story: Story | undefined): Raw {
+function storyForm(ctx: PageContext, story: Story | undefined, start?: StoryStarter): Raw {
+  const from = story ?? start;
   return html`<form method="post" action="/materials/story" class="stack bank">${csrfField(ctx)}${story ? html`<input type="hidden" name="id" value="${story.id}">` : ""}
-    <input name="title" value="${story?.title ?? ""}" placeholder="Short name, such as Cut training cost" maxlength="${STORY_TITLE_LIMIT}" required>
-    <textarea name="body" rows="${story ? 7 : 5}" maxlength="${STORY_BODY_LIMIT}" placeholder="The situation, what you did, and what came of it" required>${story?.body ?? ""}</textarea>
-    <fieldset><legend>What it shows</legend>${THEME_KEYS.map((k) => html`<label class="check"><input type="checkbox" name="theme" value="${k}" ${raw(story?.themes.includes(k) ? "checked" : "")}> ${THEMES[k].label}</label>`)}</fieldset>
+    <input name="title" value="${from?.title ?? ""}" placeholder="Short name, such as Cut training cost" maxlength="${STORY_TITLE_LIMIT}" required>
+    <textarea name="body" rows="${from ? 7 : 5}" maxlength="${STORY_BODY_LIMIT}" placeholder="The situation, what you did, and what came of it" required>${from?.body ?? ""}</textarea>
+    <fieldset><legend>What it shows</legend>${THEME_KEYS.map((k) => html`<label class="check"><input type="checkbox" name="theme" value="${k}" ${raw(from?.themes.includes(k) ? "checked" : "")}> ${THEMES[k].label}</label>`)}</fieldset>
     <div class="row"><button>${story ? "Save" : "Add story"}</button>${story ? html`<button name="delete" value="1" class="link" formnovalidate>Delete</button>` : ""}</div></form>`;
 }
 
@@ -1125,6 +1130,8 @@ function storiesPanel(ctx: PageContext, d: MaterialsData): Raw {
       ${storyForm(ctx, s)}</details>`;
   })}
   ${d.stories.length && missing.length ? html`<p class="muted small">No story yet for: ${missing.map((t) => THEMES[t].label.toLowerCase()).join(", ")}.</p>` : ""}
+  ${d.starters.length && d.stories.length < MAX_STORIES ? html`<h3>Start from your resume</h3><p class="muted small">Lines of your resume no story tells yet. Open one, add the situation and what came of it, then save.</p>
+  ${d.starters.map((s) => html`<details><summary>${s.title}…</summary>${storyForm(ctx, undefined, s)}</details>`)}` : ""}
   ${d.stories.length < MAX_STORIES ? html`<details><summary class="small">Add a story</summary>${storyForm(ctx, undefined)}</details>` : html`<p class="muted small">That is the most kept (${MAX_STORIES}).</p>`}
 </section>`;
 }

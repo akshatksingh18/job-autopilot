@@ -196,6 +196,7 @@ async function main(argv: string[]): Promise<number> {
         void app.digestTick();
       }, 600_000);
       void app.digestTick();
+      void app.resumeTailoring();
       if (config.notify && config.digestHour !== null) console.log(`Daily digest after ${String(config.digestHour).padStart(2, "0")}:00.`);
       if (hours > 0) {
         timer = setInterval(() => void app.refreshNow(), hours * 3_600_000);

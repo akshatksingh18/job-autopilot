@@ -74,3 +74,13 @@ test("people you know are asked before applying, and the advice follows the appl
   assert.doesNotMatch(referralAdvice({ stage: "applied", appliedAt: daysAgo(1) }, true), /worth asking/);
   assert.match(referralAdvice({ stage: "rejected", appliedAt: daysAgo(30) }, false), /another role/);
 });
+
+test("an employer that places people elsewhere is worth a question, for someone who needs a visa", () => {
+  const places = { year: 2026, n: 10, placed: 8 };
+  assert.deepEqual(preApplyChecks(job(), { places, now: NOW }), []);
+  const got = preApplyChecks(job(), { places, needsSponsorship: true, now: NOW });
+  assert.match(got[0]!.text, /FY2026 \(8 of 10\) send people to work at another company/);
+  const agency = preApplyChecks(job({ description: "Our client is seeking an engineer." }), { places, needsSponsorship: true, now: NOW });
+  assert.equal(agency.length, 1);
+  assert.match(agency[0]!.text, /may be a staffing agency.*sign your visa papers/);
+});

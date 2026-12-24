@@ -31,6 +31,10 @@ form filler. Everything else it does is in [features.md](features.md).
   role are left out ("to fit the page") until it fits. A text master comes back as Markdown.
   Files are kept per job in `data/tailored/<job id>/` and can be downloaded, saved as a resume
   version named after the job, or recorded as sent.
+- **Tailoring several at once:** on Apply one by one, Claude tailors the resumes of the saved jobs that have
+  none, one after another in the background, at most ten waiting. **Stop after this one** drops the rest. Two
+  failures in a row, or turning Claude drafts off, end it; the reason is shown on the job. What was still waiting when the app
+  stopped carries on at the next start. Tailoring is never started for a job by itself.
 - **Resume keywords (no Claude):** the job page counts the profile skills the posting names and
   says which the resume never states (under any of their names) and which it states only in other
   words ("k8s" for "Kubernetes"). It reads this job's tailored resume while that is current,

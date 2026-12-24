@@ -3,7 +3,8 @@
 What each page of the app shows and does. The rules behind them are in [features.md](features.md)
 and the files it links. A side menu (a bottom bar on a phone) holds Today, Jobs, Applications,
 People (only when a people folder is set), Companies, Progress and Guide, with Settings apart (on a phone
-Guide is reached from Today or Find). Every page has the Find box, **Ask Claude** and "Employer calling".
+Guide is reached from Today or Find). Every page has the Find box, **Ask Claude** and "Employer calling" in one
+row above its heading (icons only on a phone).
 
 - **Light and dark:** the button at the bottom of the menu switches between them, and Settings, You also offers
   "Same as my computer", which is the start. The choice is kept in the browser and covers the people pages.
@@ -18,7 +19,8 @@ Guide is reached from Today or Find). Every page has the Find box, **Ask Claude*
   takes it off the list; **Later** brings it back in three days. **Everything on Today, as full
   lists** holds the whole digest for the past day, three days or week. Beside it: applications this
   week against the weekly goal (`weeklyGoal`, default 10, 0 hides it), the weeks in a row that
-  reached it and the best run, the people pages' own week, and what is left to set up. With a guide set, the
+  reached it and the best run, a button to apply to the saved jobs one by one, the people pages' own week, and what is left
+  to set up (contact details the resume already has are copied in from there). With a guide set, the
   **Daily checklist** is above those: its daily items with their links, unticked again each morning, and the
   one-time items folded below.
 - **Jobs:** tabs For you (untriaged jobs that score 50 or more and are not ruled out, with a line that
@@ -62,6 +64,11 @@ Guide is reached from Today or Find). Every page has the Find box, **Ask Claude*
   stage: drag a card to another column or use its Move to; either can be undone. With nothing under way it offers
   the five best fits to save. Below: ended applications, offer
   comparison, references, import and exports. **Update from an email** opens the pasted-email reader.
+- **Apply one by one:** the saved and started jobs in turn: started ones first, then those closing within a week, then best
+  fit, with ones that rule you out last. Each shows what to check, the resume tailored to it (or a button for Claude to do
+  it), the form's link with your contact details and saved answers to copy beside it, and **I sent it**, **Later** or
+  **Not for me**, which go on to the next one. One button tailors the resumes of up to ten in the background; the page
+  follows along. Opened from "To apply", Today or Find. See [applying.md](applying.md).
 - **Compare:** up to four saved or started jobs side by side (fit, pay, place, office, level, visa,
   people you know, age, still open or not, closing date, benefits, who it reports to, funding, interview steps, an in-person round, commission in the pay, for and against), opened from "To apply" once two are saved.
 - **People:** the pages of a separate people folder on this computer (`people.folder` in

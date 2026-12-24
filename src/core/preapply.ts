@@ -16,6 +16,7 @@ import { jobType, KIND_NAMES, PAY_WARNING_NAMES, payWarnings } from "./jobtype.t
 import { openingStatus, OPENING_NAMES } from "./opening.ts";
 import { applicationAsks, type Ask } from "./asks.ts";
 import { startsTooLate } from "./startby.ts";
+import { staffingSign } from "./staffing.ts";
 import type { JobRecord, Stage } from "./types.ts";
 
 /** "stop": do not apply without looking; "warn": a reason to think twice; "tip": something to do first. */
@@ -50,6 +51,9 @@ export interface PreApplyInput {
   asked?: boolean | undefined;
   /** The latest day you can start work. */
   startBy?: string | undefined;
+  needsSponsorship?: boolean | undefined;
+  /** The newest year of the employer's visa filings, when most of them place people at other companies. */
+  places?: { year: number; n: number; placed: number } | undefined;
   now?: number | undefined;
 }
 
@@ -127,6 +131,9 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     const name = kinds.map((k) => KIND_NAMES[k].toLowerCase()).join(", ");
     add("warn", `Not a permanent full-time job (${name}${type!.toHire ? ", to hire" : ""}): “${type!.quote}”`);
   }
+  const agency = staffingSign(job);
+  if (agency) add("warn", `This may be a staffing agency hiring for another company: “${agency.quote}”. Ask who you would work for and who would employ you${input.needsSponsorship ? " and sign your visa papers" : ""}.`);
+  else if (input.needsSponsorship && input.places) add("warn", `Most of this employer's visa filings in FY${input.places.year} (${input.places.placed} of ${input.places.n}) send people to work at another company. Ask where you would work and who would employ you.`);
   const cap = job.score?.parts.find((p) => p.key === "cap");
   // A pay or opening warning above already says why it is capped.
   const said = [...unwaged.map((w) => PAY_WARNING_NAMES[w.kind]), ...(opening ? [OPENING_NAMES[opening.kind]] : [])];

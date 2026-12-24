@@ -113,7 +113,7 @@ export function applicationsPage(ctx: PageContext, d: ApplicationsData): string 
 ${live.length ? tabs([{ label: "List", href: "/pipeline", on: !d.board }, { label: "Board", href: "/pipeline?view=board", on: !!d.board }], "How to show them") : ""}
 ${live.length && d.board ? board : GROUPS.map((g) => {
   const rows = d.rows.filter((r) => g.stages.includes(r.job.stage!));
-  return rows.length ? html`<section class="panel stage" data-hue="${g.stages.at(-1)!}"><h2>${g.title} <span class="count">${rows.length}</span></h2>${rows.map(row)}${g.stages.includes("saved") && rows.filter((r) => !r.job.closedAt).length > 1 ? html`<div class="acts"><a class="button" href="/compare">Compare them side by side</a></div>` : ""}</section>` : "";
+  return rows.length ? html`<section class="panel stage" data-hue="${g.stages.at(-1)!}"><h2>${g.title} <span class="count">${rows.length}</span></h2>${g.stages.includes("saved") && rows.some((r) => !r.job.closedAt) ? html`<div class="acts"><a class="button primary" href="/apply">Apply one by one</a>${rows.filter((r) => !r.job.closedAt).length > 1 ? html`<a class="button" href="/compare">Compare them side by side</a>` : ""}</div>` : ""}${rows.map(row)}</section>` : "";
 })}
 ${live.length ? "" : html`<section class="panel"><h2>Nothing under way</h2><p>Save a job and it shows up here, with one next step at a time until it ends.${d.toSave.length ? " These fit you best right now:" : ""}</p>${d.toSave.map(offer)}<div class="acts"><a class="button ${d.toSave.length ? "" : "primary"}" href="/">Look at all jobs</a></div></section>`}
 ${decisionPanel(ctx, d.decision, d.contacts, d.senderName)}

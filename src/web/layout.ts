@@ -86,6 +86,7 @@ export function pageLinks(people: boolean, guide = false, ask = false): { label:
   return [
     ...mainPages({ people, guide }).map(([, label, href]) => ({ label, href })),
     ...(ask ? [{ label: "Ask Claude", href: "/ask" }] : []),
+    { label: "Apply one by one", href: "/apply" },
     { label: "Employer calling", href: "/call" },
     { label: "References", href: "/references" },
     ...(people ? [...PEOPLE_PARTS.map(([label, href]) => ({ label: `People: ${label}`, href })), { label: "Settings: Contacts and people folder", href: "/settings/people" }] : []),
@@ -179,7 +180,7 @@ export function withShell(page: string, ctx: PageContext): string {
     menu: html`<link rel="stylesheet" href="/static/shell.css"><script src="/static/menu.js"></script>${menu(ctx)}`,
     settings: html`<div id="settingstabs" data-hue="settings" hidden>${settingsTabs({ ...ctx, nav: "linkedin" })}</div>`,
     mark: html`<span class="mark">${icon("people")}</span>`,
-    actions: html`${ctx.ask ? html`<a class="button" href="/ask"><span class="hued" data-hue="claude">${icon("ask")}</span>Ask Claude</a> ` : ""}<a class="button" href="/call">${icon("call")}Employer calling</a>`,
+    actions: html`${ctx.ask ? html`<a class="button" href="/ask" title="Ask Claude"><span class="hued" data-hue="claude">${icon("ask")}</span><span class="lbl">Ask Claude</span></a> ` : ""}<a class="button" href="/call" title="Employer calling">${icon("call")}<span class="lbl">Employer calling</span></a>`,
   };
   return page.replace(SLOT, (own, name: string) => (Object.hasOwn(slots, name) ? slots[name]!.value : own));
 }
@@ -202,12 +203,14 @@ export function layout(ctx: PageContext, title: string, body: Raw, head: HeadOpt
 <div class="app">
 ${menu(ctx)}
 <main data-hue="${section ?? (ctx.nav === "ask" ? "claude" : "today")}">
+<div class="tools">
+  <form class="find" method="get" action="/find" role="search">${icon("find")}<input name="q" type="search" placeholder="Find a job, ${ctx.people ? "person " : "company "}or page" aria-label="Find" autocomplete="off" maxlength="80" data-find><div class="hits" hidden></div></form>
+  ${ctx.ask && ctx.nav !== "ask" ? html`<a class="button" href="/ask" data-drawer="ask" title="Ask Claude"><span class="hued" data-hue="claude">${icon("ask")}</span><span class="lbl">Ask Claude</span></a>` : ""}
+  <a class="button" href="/call" data-drawer title="Employer calling">${icon("call")}<span class="lbl">Employer calling</span></a>
+</div>
 <div class="head">
   <div class="g"><span class="mark">${icon(section ?? (ctx.nav === "call" ? "call" : ctx.nav === "ask" ? "ask" : "find"))}</span><div class="g"><h1>${head.heading ?? (settings ? "Settings" : title)}</h1>${head.sub ? html`<p>${head.sub}</p>` : ""}</div></div>
-  ${head.actions ?? ""}
-  <form class="find" method="get" action="/find" role="search">${icon("find")}<input name="q" type="search" placeholder="Find a job, ${ctx.people ? "person " : "company "}or page" aria-label="Find" autocomplete="off" maxlength="80" data-find><div class="hits" hidden></div></form>
-  ${ctx.ask && ctx.nav !== "ask" ? html`<a class="button" href="/ask" data-drawer="ask"><span class="hued" data-hue="claude">${icon("ask")}</span>Ask Claude</a>` : ""}
-  <a class="button" href="/call" data-drawer>${icon("call")}Employer calling</a>
+  ${head.actions ? html`<div class="does">${head.actions}</div>` : ""}
 </div>
 ${ctx.flash ? html`<div class="flash" role="status">${ctx.flash}${ctx.undo ? html` <form method="post" action="/undo" class="inline" id="undo">${csrfField(ctx)}<input type="hidden" name="move" value="${ctx.undo}"><button class="small">Undo</button></form>` : ""}</div>` : ""}
 ${settings ? settingsTabs(ctx) : ""}

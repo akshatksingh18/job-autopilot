@@ -104,6 +104,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/newjob.ts` | Dated checklist for starting an accepted job, from the offer's start date; computed per request. |
 | `core/startby.ts` | A posting's stated start date and the plan against the latest day you can start; computed per request. |
 | `core/muted.ts` | Hidden companies (by employer key and alias), applied to untriaged jobs only. |
+| `core/applylist.ts` | The order of Apply one by one; computed per request. |
+| `core/tailorqueue.ts` | The list of resumes to tailor in the background as pure steps (add within the limit, stop, pick up after a restart); the server runs it one at a time and keeps it in meta `tailor_queue`. |
+| `core/staffing.ts` | Whether a posting is a staffing agency's, by precision-first phrases or the company name, with the quote; computed on request, nothing stored or scored. |
 | `core/queue.ts` | Saved and started jobs still unapplied: waiting threshold, next step and order (a follow-up date ahead hides one). |
 | `core/snapshot.ts` | Compares the posting kept at applying with the job now (facts and added or removed sentences, ignoring case, punctuation and spacing; both sides enriched by the same rules) and signs each version so "Seen" holds until the next edit. |
 | `core/digest.ts` | The daily digest (edited postings, the unapplied queue, quiet applications, offer deadlines, interviews this week and outcomes to record, new matches, follow-ups due, closed saved jobs, likely ghosted, boards to check, weekly goal), its notice and text, its window and once-a-day rule. |
@@ -289,7 +292,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   puts the choice on the page as `data-theme`. A section, stage or level of fit sets `data-hue`, and shared
   parts use the `--c` and `--csoft` that follow. `look.test.ts` holds every pair of text and background to 4.5:1.
 - **Every screen works without JavaScript.** The script adds the reading pane, tabs inside a job, the
-  drawer and Find as you type; without it each is an ordinary page or link.
+  drawer, Find as you type and the parts that refresh while resumes are tailored (`data-watch`); without it each is an ordinary page or link.
 - **Interview times are local wall-clock text.** They are stored as `YYYY-MM-DDTHH:MM` with no
   zone and exported as iCalendar floating times, so an interview stays at the time the user typed
   even if the computer's zone changes; "upcoming" compares against local time. The app is

@@ -13,6 +13,8 @@ import { ageText, passForm, payText, reasonList } from "./jobs.ts";
 import { csrfField, fitRing, goalRing, layout, type PageContext } from "./layout.ts";
 import { todayLists } from "./views.ts";
 
+const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join(""));
+
 export interface TodayData {
   digest: Digest;
   queue: TodayItem[];
@@ -23,6 +25,10 @@ export interface TodayData {
   toTell?: Map<number, Story[]> | undefined;
   streak: Streak;
   setup: SetupStep[];
+  /** Saved and started jobs still open to apply to. */
+  toApply: number;
+  /** Contact details the resume has and the profile lacks, by name. */
+  inResume?: string[] | undefined;
   newJobs: number;
   /** One line on messages and answers this week, when the people pages are connected. */
   peopleWeek?: string | undefined;
@@ -79,6 +85,7 @@ export function todayPage(ctx: PageContext, d: TodayData): string {
   const left = w.goal - w.applied;
   const next = d.setup.find((s) => !s.done);
   const done = d.setup.filter((s) => s.done).length;
+  const copyIn = next?.key === "contact" && d.inResume?.length ? d.inResume : undefined;
   const body = html`<div class="cols side"><div>
 ${first
     ? html`${current(ctx, first, d)}
@@ -92,10 +99,13 @@ ${d.guide ? checklist(ctx, d.guide, d.onceOpen) : ""}
   ${w.goal
     ? html`<div class="ring-line">${goalRing(w.applied, w.goal)}<div class="s">application${w.applied === 1 ? "" : "s"} sent. ${left > 0 ? `${left} more by Sunday reaches your goal.` : "You reached your goal."}</div></div>${streakText(d.streak) ? html`<p class="s">${streakText(d.streak)}</p>` : ""}`
     : html`<p class="s">${w.applied} application${w.applied === 1 ? "" : "s"} sent. No weekly goal is set.</p>`}
+  ${d.toApply ? html`<div class="acts"><a class="button" href="/apply">Apply to your ${d.toApply === 1 ? "saved job" : `${d.toApply} saved jobs`}</a></div>` : ""}
   <details><summary>Change goal</summary><form method="post" action="/goal" class="row">${csrfField(ctx)}<label>Applications a week <input type="number" name="weeklyGoal" min="0" max="200" value="${w.goal}"></label><button>Save</button></form><p class="muted small">Counted from Monday. 0 turns it off.</p></details>
 </section>
 ${d.peopleWeek ? html`<section class="panel"><h2>People this week</h2><p class="s">${d.peopleWeek}</p></section>` : ""}
-${next ? html`<section class="panel"><h2>Finish setting up</h2><div class="meter" role="img" aria-label="${done} of ${d.setup.length} done"><i style="width:${Math.round((done / d.setup.length) * 100)}%"></i></div><p class="s">${done} of ${d.setup.length} done. Next: ${next.text}.</p><div class="acts"><a class="button" href="${next.href}">Do this now</a></div></section>` : ""}
+${next ? html`<section class="panel"><h2>Finish setting up</h2><div class="meter" role="img" aria-label="${done} of ${d.setup.length} done"><i style="width:${Math.round((done / d.setup.length) * 100)}%"></i></div><p class="s">${done} of ${d.setup.length} done. Next: ${next.text}.</p>${copyIn
+    ? html`<p class="s">Your resume already has your ${listed(copyIn)}.</p><form method="post" action="/profile/from-resume" class="acts">${csrfField(ctx)}<input type="hidden" name="back" value="/today"><button>Copy them in</button><a href="${next.href}">Type them instead</a></form>`
+    : html`<div class="acts"><a class="button" href="${next.href}">Do this now</a></div>`}</section>` : ""}
 </div></div>`;
   return layout(ctx, "Today", body, { sub: d.queue.length ? `${d.queue.length} thing${d.queue.length === 1 ? "" : "s"} to do, most urgent first` : "All done for today" });
 }
