@@ -35,7 +35,7 @@ export function dailyBackup(opts: { dataDir: string; projectRoot: string; now?: 
   return name;
 }
 
-function inside(folder: string, path: string): boolean {
+export function inside(folder: string, path: string): boolean {
   const rel = relative(folder, path);
   return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }

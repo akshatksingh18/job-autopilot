@@ -13,8 +13,15 @@ export function fitWord(score: ScoreResult | null): string {
 /** Where a fit stops being weak. */
 export const LIKELY_FIT = 50;
 
-/** Worth showing first: nothing rules it out and the fit is not weak. A job without a score yet is not held back. */
-export const likelyFit = (job: Pick<JobRecord, "score">): boolean => !job.score || (!job.score.blocked && job.score.total >= LIKELY_FIT);
+/**
+ * Worth showing first: nothing rules it out, the fit is not weak, and it is in the user's countries
+ * unless they asked for `anywhere`. A job without a score yet is not held back.
+ */
+export const likelyFit = (job: Pick<JobRecord, "score">, anywhere = false): boolean =>
+  !job.score || (!job.score.blocked && job.score.total >= LIKELY_FIT && (anywhere || !job.score.abroad));
+
+/** Reaches a score at home: what alerts, Today and the counts go by. */
+export const reaches = (job: Pick<JobRecord, "score">, least: number): boolean => !job.score?.blocked && !job.score?.abroad && (job.score?.total ?? 0) >= least;
 
 /** Said about a good match that only asks for a few more years. */
 export const stretchNote = (score: ScoreResult | null): string | undefined =>

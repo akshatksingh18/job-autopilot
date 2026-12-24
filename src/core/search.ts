@@ -90,6 +90,8 @@ export function rejectReason(job: MatchableJob, spec: SearchSpec, now = Date.now
   if (spec.hideBlocked && job.score?.blocked) return "work authorisation";
   if (spec.sponsorEvidence && !hasSponsorEvidence(job)) return "no sponsor evidence";
   if ((job.score?.total ?? 0) < spec.minScore) return "score";
+  // A search for good fits stays in the user's countries unless it names one.
+  if (job.score?.abroad && (spec.minScore > 0 || spec.hideMismatch) && !spec.country && !readPlain(spec.plain).countries.length) return "country";
   if (spec.country && !countriesOf(job.locationText).includes(spec.country)) return "country";
   if (spec.plain.trim() && !fitsTyped(job, spec.plain, now)) return "words";
   if (spec.hideMismatch && isMismatch(job.score)) return "hard mismatch";

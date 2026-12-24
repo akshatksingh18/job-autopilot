@@ -5,7 +5,7 @@ import type { Config } from "./config.ts";
 import { boardProof, boardTokens, type BoardProof, type BoardSeeker } from "./core/boardmatch.ts";
 import { enrich } from "./core/enrich.ts";
 import { filingSnapshot, placesStaff } from "./core/filings.ts";
-import { LIKELY_FIT } from "./core/fitwords.ts";
+import { LIKELY_FIT, reaches } from "./core/fitwords.ts";
 import { scoreJob } from "./core/score.ts";
 import { companyKeys } from "./core/company.ts";
 import { splitList } from "./core/text.ts";
@@ -60,7 +60,7 @@ export function worthFollowing(store: Store, config: Config): WatchSuggestion[] 
     watched: followedNames(store, config),
     tracked: store.listJobs({ includeInactive: true, stages: STAGES.filter((s) => s !== "dismissed") }).map((j) => ({ company: j.company, stage: j.stage as Stage })),
     contacts: store.contactEmployers(),
-    feedJobs: store.listJobs({ stages: ["new"] }).filter((j) => FEED_SOURCES.includes(j.source)).map((j) => ({ company: j.company, score: j.score?.total ?? 0 })),
+    feedJobs: store.listJobs({ stages: ["new"] }).filter((j) => FEED_SOURCES.includes(j.source)).map((j) => ({ company: j.company, score: reaches(j, 0) ? (j.score?.total ?? 0) : 0 })),
     aliases: config.employerAliases,
     alertScore: config.alertScore,
     ignored: new Set([...turnedDown(store), ...mutedKeys(config)]),
@@ -134,7 +134,7 @@ export function boardFit(store: Store, config: Pick<Config, "employerAliases">, 
       minYears: e.minYears ?? null, salary: e.salary ?? null, visa: e.visa, postedAt: raw.postedAt ?? null, firstSeen: new Date(now).toISOString(), repostCount: 0,
     };
     const score = scoreJob(job, profile, now, sponsor, undefined, undefined, filings);
-    if (score.blocked) continue;
+    if (score.blocked || score.abroad) continue;
     if (score.total >= LIKELY_FIT) fits++;
     if (!best || score.total > best.score) best = { title: raw.title, score: score.total };
   }

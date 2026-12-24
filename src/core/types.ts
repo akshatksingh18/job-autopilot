@@ -242,6 +242,8 @@ export interface ScoreResult {
   blocked: boolean;
   /** Why the job is a hard mismatch, whether or not the cap lowered the total. */
   mismatch?: string | undefined;
+  /** Outside the user's countries. The score is the same as anywhere, but lists and alerts leave the job out until a country is picked. */
+  abroad?: true | undefined;
   /** The total without the years cap, when asking for a few more years is all that holds a good match back. */
   stretch?: number | undefined;
   /** Latest H-1B year matched to the company, when employer data is loaded and a match exists. */

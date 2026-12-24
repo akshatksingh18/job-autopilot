@@ -457,6 +457,10 @@ const MIGRATIONS: string[] = [
   create index h1b_year on h1b (year, initial desc);
   insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from h1b);
   `,
+  // Jobs abroad now get the score they would have at home.
+  `
+  insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -1688,11 +1692,11 @@ export class Store {
     return new Set(rows.map((r) => String(r.external_id)));
   }
 
-  /** Open, primary jobs grouped by company, for the Companies page. */
+  /** Open, primary jobs grouped by company, for the Companies page; `best` is the best score in the user's countries. */
   companySummaries(now = Date.now()): { company: string; open: number; fresh: number; best: number; tracked: number; sponsor: SponsorHistory["years"][number] | null; sponsorName: string | null; filings: FilingSnapshot | null }[] {
     const rows = this.db
       .prepare(
-        `select j.company, count(*) as open, sum(case when j.posted_at >= ? then 1 else 0 end) as fresh, max(coalesce(j.score, 0)) as best, sum(case when a.stage is not null and a.stage != 'dismissed' then 1 else 0 end) as tracked,
+        `select j.company, count(*) as open, sum(case when j.posted_at >= ? then 1 else 0 end) as fresh, max(case when instr(j.score_detail, '"abroad":true') then 0 else coalesce(j.score, 0) end) as best, sum(case when a.stage is not null and a.stage != 'dismissed' then 1 else 0 end) as tracked,
            (select score_detail from jobs j2 where j2.company = j.company and j2.score_detail is not null and j2.closed_at is null limit 1) as detail
          from jobs j left join applications a on a.job_id = j.id
          where j.closed_at is null and j.duplicate_of is null and j.source != 'import' group by j.company order by best desc`,
@@ -2535,7 +2539,7 @@ export class Store {
   listingJobs(): ListingJob[] {
     const rows = this.db
       .prepare(
-        `select j.id, j.listing_key, j.duplicate_of, j.first_seen, j.score, a.stage
+        `select j.id, j.listing_key, j.duplicate_of, j.first_seen, j.score, instr(j.score_detail, '"abroad":true') as abroad, a.stage
          from jobs j left join applications a on a.job_id = j.id where j.listing_key is not null and j.source != 'import'`,
       )
       .all() as Row[];
@@ -2545,6 +2549,7 @@ export class Store {
       duplicate: r.duplicate_of !== null,
       firstSeen: String(r.first_seen),
       score: n(r.score),
+      abroad: Number(r.abroad ?? 0) > 0,
       stage: s(r.stage) as Stage | null,
     }));
   }

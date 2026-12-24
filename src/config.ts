@@ -49,6 +49,8 @@ export interface Config {
    * The app starts a program from it, so it is set only in config.json, never through a web form.
    */
   people: { folder: string | null };
+  /** A folder outside the project for a small second copy of applications and notes; null makes none. Set only in config.json. */
+  backup: { folder: string | null };
 }
 
 export const PROJECT_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -84,6 +86,7 @@ const DEFAULT_CONFIG: Config = {
   ai: DEFAULT_AI,
   resume: { file: null, latexCommand: "pdflatex" },
   people: { folder: null },
+  backup: { folder: null },
 };
 
 export const DEFAULT_PROFILE: Profile = {
@@ -165,6 +168,7 @@ export function normalizeConfig(input: unknown): Config {
       latexCommand: typeof rs.latexCommand === "string" && rs.latexCommand.trim() ? rs.latexCommand.trim() : "pdflatex",
     },
     people: { folder: isObj(c.people) && typeof c.people.folder === "string" && c.people.folder.trim() ? c.people.folder.trim() : null },
+    backup: { folder: isObj(c.backup) && typeof c.backup.folder === "string" && c.backup.folder.trim() ? c.backup.folder.trim() : null },
   };
 }
 

@@ -18,6 +18,7 @@ import { dayOf, localDay } from "./day.ts";
 import type { ChangedPosting } from "./snapshot.ts";
 import { startLines, startPlan, type StartPlan } from "./startby.ts";
 import { newJob, newJobLines, type NewJob } from "./newjob.ts";
+import { reaches } from "./fitwords.ts";
 import { alsoIn, onePerRole, sameRoles } from "./roles.ts";
 
 /** Unsaved matches this close to their stated deadline are listed whatever the window. */
@@ -112,7 +113,7 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
   const queued = new Set(toApply.map((w) => w.job.id));
   const leftover = closeout(input.histories, now);
   const leaving = new Set(leftover?.others.map((h) => h.jobId));
-  const matches = input.open.filter((j) => !j.stage && !j.score?.blocked && (j.score?.total ?? -1) >= input.alertScore);
+  const matches = input.open.filter((j) => !j.stage && j.score && reaches(j, input.alertScore));
   const added = matches.filter((j) => j.firstSeen >= since).sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0));
   // A role you already keep or applied to in one city is not news in another.
   const roles = sameRoles([...added, ...input.open.filter((j) => j.stage && j.stage !== "dismissed")]);

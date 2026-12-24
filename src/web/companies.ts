@@ -90,7 +90,7 @@ function hiringTable(d: CompaniesData, rows: CompaniesData["companies"], mark: b
   return html`<div class="scroll"><table class="list"><thead><tr><th>Company</th><th>Open jobs</th><th>New this week</th><th>Best fit</th><th>Visas</th><th>You</th></tr></thead>
   ${rows.slice(0, SHOWN).map((c) => {
     const known = d.knows(c.company);
-    return html`<tr><td>${companyLink(c.company)}${mark ? capBadge(alone(c.company)) : ""}</td><td>${c.open}</td><td>${c.fresh || html`<span class="muted">0</span>`}</td><td>${c.best}</td>
+    return html`<tr><td>${companyLink(c.company)}${mark ? capBadge(alone(c.company)) : ""}</td><td>${c.open}</td><td>${c.fresh || html`<span class="muted">0</span>`}</td><td>${c.best || html`<span class="muted">–</span>`}</td>
       <td>${visaCell(c, d.h1bLoaded || d.filers !== undefined)}</td>
       <td>${[known ? `You know ${known}` : "", c.tracked ? `${c.tracked} in Applications` : ""].filter(Boolean).join(", ")}</td></tr>`;
   })}</table></div>${rows.length > SHOWN ? html`<p class="muted small">The first ${SHOWN} of ${rows.length}. Use Find for the others.</p>` : ""}`;

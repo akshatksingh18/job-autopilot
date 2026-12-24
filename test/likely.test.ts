@@ -5,10 +5,11 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { normalizeConfig } from "../src/config.ts";
-import { likelyFit, stretchNote } from "../src/core/fitwords.ts";
+import { likelyFit, reaches, stretchNote } from "../src/core/fitwords.ts";
 import { plainMatcher, readPlain, withoutFilter } from "../src/core/plainsearch.ts";
 import { cutShortNote, readRunning } from "../src/core/refreshstate.ts";
 import { scoreJob } from "../src/core/score.ts";
+import { rejectReason, withDefaults } from "../src/core/search.ts";
 import { Store } from "../src/db/store.ts";
 import { REFRESH_RUNNING, refresh } from "../src/refresh.ts";
 import { feedDefaults, fetchFeed, parseJobicy } from "../src/sources/feeds.ts";
@@ -36,6 +37,8 @@ test("a good match held back only by a few more years says what it would score",
 test("likely fits are the ones that are neither weak nor ruled out", () => {
   const with_ = (total: number, blocked = false) => ({ score: { total, blocked, parts: [], flags: [] } });
   assert.deepEqual([likelyFit(with_(50)), likelyFit(with_(49)), likelyFit(with_(80, true)), likelyFit({ score: null })], [true, false, false, true]);
+  const away = { score: { ...with_(80).score, abroad: true as const } };
+  assert.deepEqual([likelyFit(away), likelyFit(away, true), reaches(away, 70), reaches(with_(80), 70)], [false, true, false, true]);
 });
 
 test("the filter box reads a stretch, and leaves the word alone elsewhere", () => {
@@ -155,6 +158,26 @@ test("For you holds the likely fits, points to the weaker ones, and only they co
   // A tab with its own rules shows all it asks for.
   store.saveSearch({ name: "Payroll", enabled: true, spec: { ...normalizeConfig({ searches: [{ name: "x", spec: { titleKeywords: ["payroll"] } }] }).searches[0]!.spec } });
   assert.ok((await page(`/?search=${store.listSearches()[0]!.id}&view=new`)).includes("Payroll Clerk"));
+});
+
+test("a good fit abroad waits until its country is picked or named", async () => {
+  store.upsertListing({ listingKey: "greenhouse:initech", complete: true, jobs: [raw({ externalId: "9", company: "Initech", title: "Data Scientist", locationText: "London, UK", descriptionText: GOOD, postedAt: new Date().toISOString() })] });
+  store.rescoreAll(PROFILE);
+  const job = store.listJobs({}).find((j) => j.company === "Initech")!;
+  assert.ok(job.score!.abroad && job.score!.total >= 70);
+  const you = await page("/");
+  assert.ok(!you.includes(">Data Scientist<"));
+  assert.match(you, /1 more likely fit is outside your countries/);
+  assert.match(you, /<option value="">Your countries<\/option>.*<option value="United Kingdom" >United Kingdom \(1\)/s);
+  assert.match(you, /2 weaker matches/);
+  assert.match(you, /1 new likely fit since/);
+  for (const path of ["/?country=United+Kingdom", "/?q=in+the+UK", "/?view=all"]) assert.ok((await page(path)).includes(">Data Scientist<"), path);
+  const spec = (over: object) => withDefaults({ hideBlocked: false, ...over });
+  assert.deepEqual([{}, { minScore: 50 }, { hideMismatch: true }, { minScore: 50, country: "United Kingdom" }, { minScore: 50, plain: "in the UK" }].map((o) => rejectReason(job, spec(o))), [undefined, "country", "country", undefined, undefined]);
+  assert.equal(store.companySummaries().find((c) => c.company === "Initech")!.best, 0);
+  assert.equal(store.listingJobs().find((j) => j.listingKey === "greenhouse:initech")!.abroad, true);
+  const today = await page("/today");
+  assert.ok(today.includes("Machine Learning Engineer") && !today.includes("Initech"));
 });
 
 test("a feed is switched on and off on Job sources, with settings to start from", async () => {

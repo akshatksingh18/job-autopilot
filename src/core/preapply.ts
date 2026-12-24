@@ -72,7 +72,7 @@ export function referralAdvice(application: Tracked | undefined, asked: boolean)
 const on = (at: string | null) => (at ? ` on ${dayOf(at)}` : "");
 
 /** Score flags that are reasons to think twice on their own. */
-const CAUTION_FLAG = /^(Asks \d|Avoid: |Pay below your minimum|Filed wages below your minimum|Clearance required|Requires |Graduation window: |Remote only from |Remote not open to )/;
+const CAUTION_FLAG = /^(Asks \d|Avoid: |Pay below your minimum|Filed wages below your minimum|Clearance required|Requires |Graduation window: |Remote only from |Remote not open to |Outside your countries$)/;
 
 /** Travel below this is ordinary enough to leave to the job page. */
 const TRAVEL_TIP_PERCENT = 25;

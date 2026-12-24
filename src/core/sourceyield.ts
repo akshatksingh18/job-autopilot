@@ -12,6 +12,8 @@ export interface ListingJob {
   duplicate: boolean;
   firstSeen: string;
   score: number | null;
+  /** Outside the user's countries, so no match for them. */
+  abroad?: boolean;
   stage: Stage | null;
 }
 
@@ -73,7 +75,7 @@ export function sourceYields(
     y.listed++;
     if (!job.duplicate) {
       y.onlyHere++;
-      if ((job.score ?? 0) >= opts.alertScore) y.matches++;
+      if (!job.abroad && (job.score ?? 0) >= opts.alertScore) y.matches++;
     }
     const first = firstSeen.get(y);
     if (!first || job.firstSeen < first) firstSeen.set(y, job.firstSeen);

@@ -1,6 +1,7 @@
 // Small pages of Settings, and the results page behind the Find box.
 
 import { DAILY_KEPT } from "../backup.ts";
+import { PERSONAL_KEPT } from "../personalcopy.ts";
 import type { Hit } from "../core/find.ts";
 import { html, raw } from "./html.ts";
 import { csrfField, layout, type PageContext } from "./layout.ts";
@@ -20,6 +21,8 @@ export interface BackupData {
   copies: string[];
   /** The resume file kept outside the data folder, which a copy leaves out. */
   resumeFile: string | null;
+  /** The folder for the small second copy, and the copies in it, newest first. */
+  second: { folder: string; copies: string[] } | undefined;
 }
 
 /** "2026-01-31-093000" as a date and time, "daily-2026-01-31" as a date. */
@@ -37,6 +40,13 @@ export function backupPage(ctx: PageContext, d: BackupData): string {
   <form method="post" action="/settings/backup" class="acts">${csrfField(ctx)}<button class="primary" ${raw(d.available ? "" : "disabled")}>Back up now</button></form>
   ${d.resumeFile ? html`<p class="muted small">Your master resume stays where it is, at ${d.resumeFile}. It is not part of the copy.</p>` : ""}
 </section>
+${d.second
+    ? html`<section class="panel">
+  <h2>Second copy of your applications</h2>
+  <p>${d.second.copies[0] ? `Last changed ${d.second.copies[0].slice(13, 23)}.` : "None yet. It is made at the next check for jobs."} A small copy of your applications, notes, interviews, answers and saved searches goes to ${d.second.folder} whenever they change. The last ${PERSONAL_KEPT} days with changes are kept.</p>
+  <details><summary>How to go back to it</summary><ol><li>Close the app.</li><li>Copy the newest <kbd>applications-….db</kbd> from that folder to ${d.folder.replace(/backups$/, "jobs.db")}. If a file is there already, move it aside first.</li><li>Start the app and press Refresh now, which brings the other jobs back.</li></ol></details>
+</section>`
+    : ""}
 <section class="panel">
   <h2>Copies <span class="count">${d.copies.length}</span></h2>
   ${d.copies.length ? html`<ul class="related">${d.copies.slice(0, 20).map((c) => html`<li>${copyLabel(c)}</li>`)}</ul>` : html`<p class="muted small">None yet.</p>`}

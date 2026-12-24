@@ -3,6 +3,7 @@
 
 import { countriesOf } from "./places.ts";
 import { annualMid } from "./enrich.ts";
+import { reaches } from "./fitwords.ts";
 import { companyKey, titleKey } from "./search.ts";
 import type { JobRecord } from "./types.ts";
 
@@ -30,7 +31,7 @@ function at(sorted: number[], share: number): number {
 
 /** Midpoints of the stated ranges: the quarter mark, the middle and the three-quarter mark. */
 export function marketPay(jobs: readonly JobRecord[], minSalary?: number | null): { rows: MarketPay[]; stated: number; fitting: number } {
-  const fitting = jobs.filter((j) => (j.score?.total ?? 0) >= PAY_FIT && !j.score?.blocked && j.stage !== "dismissed");
+  const fitting = jobs.filter((j) => reaches(j, PAY_FIT) && j.stage !== "dismissed");
   const groups = new Map<string, { country: string; currency: string; pay: number[] }>();
   const counted = new Set<string>();
   let stated = 0;

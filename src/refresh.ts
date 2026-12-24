@@ -1,6 +1,7 @@
 // One refresh cycle: fetch every watched board and enabled feed, store, close, rescore. A board that has
 // not changed says so instead of sending its list again, and sources the connection failed get a second turn.
 
+import { reaches } from "./core/fitwords.ts";
 import { withoutMuted } from "./core/muted.ts";
 import type { Config } from "./config.ts";
 import type { FeedKind, JobRecord, ListingResult, Profile, RawJob } from "./core/types.ts";
@@ -195,7 +196,7 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
   const rescored = store.rescoreAll(profile, { employerAliases: config.employerAliases, resume: opts.resume });
   if (whole) store.setMeta(REFRESH_RUNNING, "");
   const newMatches = added.size
-    ? onePerRole(withoutMuted(store.listJobs({ stages: ["new"] }), config).filter((j) => added.has(j.id) && !j.score?.blocked && (j.score?.total ?? 0) >= config.alertScore))
+    ? onePerRole(withoutMuted(store.listJobs({ stages: ["new"] }), config).filter((j) => added.has(j.id) && reaches(j, config.alertScore)))
     : [];
   return {
     newMatches,

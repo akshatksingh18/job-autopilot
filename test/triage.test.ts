@@ -34,7 +34,7 @@ test("minimum pay compares the top of the posted USD range for a year", () => {
 });
 
 test("hard mismatches can be hidden even when the cap did not lower the total", () => {
-  const job = record({ title: "Sales Director", locationText: "London, UK", descriptionText: "Quota." });
+  const job = record({ title: "Sales Director", descriptionText: "Quota." });
   job.score = scoreJob(job, PROFILE, NOW);
   assert.ok(job.score.mismatch);
   assert.ok(!job.score.parts.some((p) => p.key === "cap"), "a low total needs no cap");

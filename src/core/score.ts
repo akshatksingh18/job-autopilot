@@ -165,13 +165,16 @@ function seniorityPart(job: Scorable, profile: Profile, flags: string[]): ScoreP
   return { key: "seniority", label: "Seniority", points, max, detail };
 }
 
+/** Somewhere the user did not name. A place that can't be read counts as home. */
+const isAbroad = (job: Scorable, profile: Profile): boolean => job.country === "other" && profile.countries.length > 0 && !profile.countries.includes("other");
+
 function locationPart(job: Scorable, profile: Profile): ScorePart {
   const max = 10;
   const wantsCountry = (c: string) => profile.countries.length === 0 || profile.countries.includes(c);
   if (job.remote) {
     if (profile.remote === "no") return { key: "location", label: "Location", points: 2, max, detail: "Remote, but you prefer onsite" };
-    if (job.country === "other" && !wantsCountry("other")) {
-      return { key: "location", label: "Location", points: 2, max, detail: `Remote, region looks outside your countries (${job.locationText})` };
+    if (isAbroad(job, profile)) {
+      return { key: "location", label: "Location", points: 4, max, detail: `Remote, region looks outside your countries (${job.locationText})` };
     }
     return { key: "location", label: "Location", points: max, max, detail: `Remote (${job.locationText || "no region"})` };
   }
@@ -182,7 +185,7 @@ function locationPart(job: Scorable, profile: Profile): ScorePart {
     return { key: "location", label: "Location", points: 5, max, detail: `${job.locationText}: right country, not a preferred city` };
   }
   if (job.country === "unknown") return { key: "location", label: "Location", points: 3, max, detail: `Location unclear (${job.locationText || "blank"})` };
-  return { key: "location", label: "Location", points: 0, max, detail: `${job.locationText}: outside your countries` };
+  return { key: "location", label: "Location", points: 4, max, detail: `${job.locationText}: outside your countries` };
 }
 
 export function ageDays(job: Pick<JobRecord, "postedAt" | "firstSeen">, now = Date.now()): number {
@@ -371,10 +374,6 @@ function hardCaps(job: Scorable, profile: Profile, read?: RequirementRead, degre
   if (job.minYears !== null && profile.yearsExperience !== undefined && job.minYears - profile.yearsExperience >= 3) {
     caps.push({ limit: 45, reason: `Asks ${job.minYears}+ years, well above yours`, yearsShort: job.minYears - profile.yearsExperience });
   }
-  const wantsCountry = profile.countries.length === 0 || profile.countries.includes(job.country);
-  if (job.country === "other" && !wantsCountry && !(job.remote && profile.countries.includes("other"))) {
-    caps.push({ limit: 40, reason: "Outside your countries" });
-  }
   if (profile.remote === "only" && !job.remote) caps.push({ limit: 50, reason: "Not remote" });
   return caps.sort((a, b) => a.limit - b.limit);
 }
@@ -414,15 +413,17 @@ export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), spon
   const opening = openingStatus(job);
   const closedTo = opening && opening.kind !== "evergreen" ? { limit: opening.kind === "closed" ? 40 : 50, reason: OPENING_NAMES[opening.kind] } : undefined;
   if (closedTo) flags.push(closedTo.reason);
+  const abroad = isAbroad(job, profile);
+  if (abroad) flags.push("Outside your countries");
   const caps = hardCaps(job, profile, read, degree, unwaged[0], residency, eligibility, closedTo);
   const cap = caps[0];
-  const stretch = caps.length === 1 && cap!.yearsShort !== undefined && cap!.yearsShort <= STRETCH_YEARS && !visa.blocked && sum >= STRETCH_MIN ? Math.min(100, sum) : undefined;
+  const stretch = !abroad && caps.length === 1 && cap!.yearsShort !== undefined && cap!.yearsShort <= STRETCH_YEARS && !visa.blocked && sum >= STRETCH_MIN ? Math.min(100, sum) : undefined;
   if (cap && sum > cap.limit) {
     if (!flags.includes(cap.reason)) flags.push(cap.reason);
     parts.push({ key: "cap", label: "Hard mismatch", points: cap.limit - sum, max: 0, detail: `${cap.reason}: total capped at ${cap.limit}` });
   }
   const total = cap ? Math.min(sum, cap.limit) : sum;
-  return { total: Math.max(0, Math.min(100, total)), parts, flags, blocked: visa.blocked, mismatch: cap?.reason, stretch, sponsor: sponsorSnapshot(sponsor), filings: filings ?? undefined, pay };
+  return { total: Math.max(0, Math.min(100, total)), parts, flags, blocked: visa.blocked, mismatch: cap?.reason, ...(abroad ? { abroad } : {}), stretch, sponsor: sponsorSnapshot(sponsor), filings: filings ?? undefined, pay };
 }
 
 /** The posting says it sponsors, or the employer recently had H-1B approvals, or made visa filings, for new hires. */

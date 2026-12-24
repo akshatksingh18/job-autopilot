@@ -54,6 +54,8 @@ export interface JobsData {
   unseen: number;
   /** Jobs that match the filter but fit too weakly for this view. */
   weaker: number;
+  /** Likely fits outside the user's countries, left out until one is picked. */
+  abroad: number;
   /** How many people the user knows at a company. */
   knows: (company: string) => number;
   ukSponsor: (company: string) => UkSponsorFound | null | undefined;
@@ -179,7 +181,7 @@ export function jobsPage(ctx: PageContext, d: JobsData): string {
 ${tabs([...VIEW_LABELS.map(([v, l]) => tab(v, l)), ...d.searches.filter((s) => s.search.enabled).map((s) => ({ label: s.search.name, href: link({ search: String(s.search.id), view: "new" }), on: d.activeSearch?.id === s.search.id, count: s.count })), tab("all", "All open"), tab("dismissed", "Not for me")], "Which jobs")}
 <form class="filters" method="get" action="/">
   ${d.activeSearch ? html`<input type="hidden" name="search" value="${d.activeSearch.id}">` : ""}<input type="hidden" name="view" value="${d.view}">
-  <select name="country" data-autosubmit aria-label="Country"><option value="">All countries</option>${d.countries.map((c) => html`<option value="${c.name}" ${raw(c.name === d.country ? "selected" : "")}>${c.name} (${c.count})</option>`)}</select>
+  <select name="country" data-autosubmit aria-label="Country"><option value="">${d.abroad ? "Your countries" : "All countries"}</option>${d.countries.map((c) => html`<option value="${c.name}" ${raw(c.name === d.country ? "selected" : "")}>${c.name} (${c.count})</option>`)}</select>
   <select name="sort" data-autosubmit aria-label="Sort by">${SORT_LABELS.map(([v, l]) => html`<option value="${v}" ${raw(v === d.sort ? "selected" : "")}>${l}</option>`)}</select>
   <input type="search" name="q" value="${d.text}" placeholder="Try: remote, over 150k, this week, not senior" aria-label="Filter by title, company, place or plain words">
   <button>Filter</button>
@@ -205,7 +207,8 @@ ${!first
 </div>
 ${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${d.total}. Narrow with a tab or the filter.</p>` : ""}
 <p class="muted small keys">Keys: <kbd>J</kbd> and <kbd>K</kbd> move, <kbd>S</kbd> saves, <kbd>D</kbd> passes, <kbd>O</kbd> opens, <kbd>U</kbd> undoes.${d.duplicates ? ` ${d.duplicates} repeated posting${d.duplicates === 1 ? "" : "s"} merged.` : ""}</p>`}
-${d.weaker ? html`<p class="muted">${NUMBER.format(d.weaker)} weaker match${d.weaker === 1 ? " is" : "es are"} in <a href="${link({ view: "all", ...(d.text ? { q: d.text } : {}) })}">All open</a>.</p>` : ""}`;
+${d.weaker ? html`<p class="muted">${NUMBER.format(d.weaker)} weaker match${d.weaker === 1 ? " is" : "es are"} in <a href="${link({ view: "all", ...(d.text ? { q: d.text } : {}) })}">All open</a>.</p>` : ""}
+${d.abroad ? html`<p class="muted">${NUMBER.format(d.abroad)} more likely fit${d.abroad === 1 ? " is" : "s are"} outside your countries. Pick a country above to see them.</p>` : ""}`;
   const actions = html`<a class="button" href="/jobs/add">Paste a job</a><form method="post" action="/refresh" class="inline">${csrfField(ctx)}<button ${raw(ctx.refreshing ? "disabled" : "")}>${ctx.refreshing ? "Refreshing…" : "Refresh now"}</button></form>`;
   return layout(ctx, "Jobs", body, { sub: `${d.newSinceSeen ? `${NUMBER.format(d.newSinceSeen)} new likely fit${d.newSinceSeen === 1 ? "" : "s"} since you last marked them seen` : d.unseen ? "No new likely fits since you last looked" : "Nothing new since you last looked"}, ${checked}`, actions });
 }

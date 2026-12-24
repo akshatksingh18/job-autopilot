@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Command-line entry point: jap <command> [options]
 
+import { reaches } from "./core/fitwords.ts";
 import { withoutMuted } from "./core/muted.ts";
 import { parseArgs } from "node:util";
 import { initDataDir, loadConfig, loadProfile, loadResume, loadStoredResume, paths, saveConfig, dataDir, PROJECT_ROOT } from "./config.ts";
 import { backupData, backupName, dailyBackup } from "./backup.ts";
+import { personalCopy } from "./personalcopy.ts";
 import { cliRunner } from "./ai/claude.ts";
 import { kitInputHash, runKit, type Requirements } from "./ai/kit.ts";
 import { ATS_KINDS, type AtsKind } from "./core/types.ts";
@@ -86,7 +88,7 @@ Commands
                                every country, --text adds each posting's own words)
   list [--search name] [--limit n] [--all]
                                Print the best open matches (--all keeps jobs
-                               blocked by work authorisation)
+                               blocked by work authorisation, and every country)
   stats                        Counts of stored jobs and the last fetches
   backup [folder]              Copy the database, settings, profile and tailored resumes to
                                a new folder (default: data/backups/<time>), app running or not
@@ -103,6 +105,13 @@ function backupToday(): void {
     dailyBackup({ dataDir: dataDir(), projectRoot: PROJECT_ROOT });
   } catch (err) {
     console.log(`The daily backup failed: ${(err as Error).message}`);
+  }
+  const folder = loadConfig().backup.folder;
+  if (!folder) return;
+  try {
+    personalCopy({ dataDir: dataDir(), folder, projectRoot: PROJECT_ROOT });
+  } catch (err) {
+    console.log(`The copy of your applications failed: ${(err as Error).message}`);
   }
 }
 
@@ -201,7 +210,7 @@ async function main(argv: string[]): Promise<number> {
       const have = store.requirementHashes();
       const k = { run: cliRunner(config.ai), model: config.ai.model, profile: loadProfile(), resume: loadResume(config), bank: store.answerBank() };
       const todo = withoutMuted(store.listJobs({}), config)
-        .filter((j) => !j.score?.blocked && (j.score?.total ?? 0) >= minScore && have.get(j.id) !== kitInputHash("requirements", j, k))
+        .filter((j) => reaches(j, minScore) && have.get(j.id) !== kitInputHash("requirements", j, k))
         .slice(0, limit);
       console.log(`Reading requirements for ${todo.length} job(s) with ${config.ai.model}.`);
       let failed = 0;
@@ -271,7 +280,7 @@ async function main(argv: string[]): Promise<number> {
       const { values } = parseArgs({ args: rest, options: { search: { type: "string" }, limit: { type: "string" }, all: { type: "boolean" } } });
       const store = openStore();
       let jobs = store.listJobs({ stages: ["new"] });
-      if (!values.all) jobs = withoutMuted(jobs, loadConfig()).filter((j) => matches(j, DEFAULT_SPEC));
+      if (!values.all) jobs = withoutMuted(jobs, loadConfig()).filter((j) => (values.search || !j.score?.abroad) && matches(j, DEFAULT_SPEC));
       if (values.search) {
         const s = store.listSearches().find((x) => x.name.toLowerCase() === values.search?.toLowerCase());
         if (!s) {
@@ -448,7 +457,7 @@ async function main(argv: string[]): Promise<number> {
       const store = openStore();
       const config = loadConfig();
       let jobs = store.listJobs({}).filter((j) => j.stage !== "dismissed" && (j.score?.total ?? 0) >= min);
-      if (!values.all) jobs = withoutMuted(jobs, config).filter((j) => matches(j, DEFAULT_SPEC));
+      if (!values.all) jobs = withoutMuted(jobs, config).filter((j) => !j.score?.abroad && matches(j, DEFAULT_SPEC));
       const file = positionals[0] as string;
       // Written beside the file and swapped in, so a reader never finds half of it.
       const part = `${file}.${process.pid}.part`;

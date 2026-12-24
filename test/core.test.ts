@@ -114,8 +114,12 @@ test("hard mismatches cap the total and say why", () => {
   assert.ok(staff.flags.includes("Well above your level"));
   assert.equal(staff.parts.at(-1)?.key, "cap");
   const abroad = scoreJob(record({ locationText: "London, UK", descriptionText: "Python, PyTorch, k8s." }), PROFILE, NOW);
-  assert.ok(abroad.total <= 40);
+  const home = scoreJob(record({ locationText: "Austin, TX", descriptionText: "Python, PyTorch, k8s." }), PROFILE, NOW);
+  assert.equal(home.total - abroad.total, 1, "the same job, one point behind its copy at home");
+  assert.deepEqual([abroad.abroad, home.abroad, abroad.mismatch], [true, undefined, undefined]);
   assert.ok(abroad.flags.includes("Outside your countries"));
+  const staffAbroad = scoreJob(record({ title: "Staff Machine Learning Engineer", locationText: "London, UK", descriptionText: "Python, PyTorch, k8s." }), PROFILE, NOW);
+  assert.ok(staffAbroad.total <= 45, "what rules a job out at home does abroad too");
   const fine = scoreJob(record({ descriptionText: "Python, PyTorch, k8s." }), PROFILE, NOW);
   assert.ok(!fine.parts.some((p) => p.key === "cap"));
 });

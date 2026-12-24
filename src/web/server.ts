@@ -16,6 +16,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { backupData, backupName } from "../backup.ts";
+import { personalCopies } from "../personalcopy.ts";
 import { extname, isAbsolute, join } from "node:path";
 import type { Config } from "../config.ts";
 import { dataDir, PROJECT_ROOT, normalizeProfile, paths, saveConfig, saveProfile, saveResume } from "../config.ts";
@@ -100,7 +101,7 @@ import { setupSteps } from "../core/setup.ts";
 import type { IePermitsFound } from "../sources/iepermits.ts";
 import type { UkSponsorFound } from "../sources/uksponsors.ts";
 import { countryCounts, visaRoute } from "../core/countries.ts";
-import { likelyFit } from "../core/fitwords.ts";
+import { likelyFit, reaches } from "../core/fitwords.ts";
 import { FEED_MIN_INTERVAL_HOURS, feedDefaults } from "../sources/feeds.ts";
 import { pausedNow } from "../core/pauses.ts";
 import { cutShortNote, missedNote, readRunning, readState } from "../core/refreshstate.ts";
@@ -358,7 +359,7 @@ export function createApp(state: AppState): App {
     return seenAt;
   };
   /** Without titles or skills to score against, every job counts as a likely fit. */
-  const fitsUser = (j: JobRecord) => likelyFit(j) || !(state.profile.targetTitles.length || state.profile.skills.length);
+  const fitsUser = (j: JobRecord, anywhere = false) => likelyFit(j, anywhere) || !(state.profile.targetTitles.length || state.profile.skills.length);
   /** What a check that failed in large part, or never ended, left out. */
   const checkNote = () => (refreshing ? undefined : cutShortNote(readRunning(state.store.meta(REFRESH_RUNNING)), processRuns)) ?? missedNote(readState(state.store.meta(REFRESH_STATE)));
   const isUnseen = (seenAt: string) => (j: JobRecord) => j.firstSeen > seenAt && !j.stage && !j.score?.blocked;
@@ -391,7 +392,7 @@ export function createApp(state: AppState): App {
         at: Date.now(),
         counts: {
           today: queue.length,
-          jobs: onePerRole(withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config).filter(isUnseen(seenSince())).filter(fitsUser)).length,
+          jobs: onePerRole(withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config).filter(isUnseen(seenSince())).filter((j) => fitsUser(j))).length,
           applications: needYou(applicationRows(histories), !!currentDecision(histories)).length,
           people: peopleNow?.value.due.length ?? 0,
         },
@@ -525,7 +526,7 @@ export function createApp(state: AppState): App {
   const wording = () =>
     wordingGaps(
       withoutMuted(state.store.listJobs({ stages: ["new", "saved", "applying"] }), state.config)
-        .filter((j) => !j.score?.blocked && (j.stage === "saved" || j.stage === "applying" || (j.score?.total ?? 0) >= state.config.alertScore)),
+        .filter((j) => !j.score?.blocked && (j.stage === "saved" || j.stage === "applying" || reaches(j, state.config.alertScore))),
       state.profile,
       resumeText(),
     );
@@ -743,9 +744,11 @@ export function createApp(state: AppState): App {
         const asks = readPlain(text);
         const fits = text.trim() ? plainMatcher(asks) : undefined;
         const found = pool.filter((j) => inView(view)(j) && (!fits || fits(j)) && matches(j, spec));
-        const shows = (j: JobRecord) => !likelyOnly || !!asks.stretch || fitsUser(j);
+        // Jobs abroad wait until a country is picked or named.
+        const anywhere = !!country || asks.countries.length > 0;
+        const shows = (j: JobRecord, any = anywhere) => !likelyOnly || !!asks.stretch || fitsUser(j, any);
         const inCountry = (j: JobRecord) => !country || countriesOf(j.locationText).includes(country);
-        const matching = found.filter(shows);
+        const matching = found.filter((j) => shows(j));
         // Jobs the user passed on stay reachable even after their company was hidden.
         const listed = view === "dismissed" ? matching : withoutMuted(matching, state.config);
         const inPlace = listed.filter(inCountry);
@@ -759,7 +762,9 @@ export function createApp(state: AppState): App {
           return r ? [[j.id, r] as const] : [];
         }));
         const size = (v: JobsView) => onePerRole(all.filter((j) => inView(v)(j) && (v !== "new" || fitsUser(j))), roles).length;
-        const weaker = likelyOnly ? onePerRole(withoutMuted(found.filter((j) => !shows(j) && inCountry(j)), state.config), roles).length : 0;
+        const places = view === "dismissed" ? listed : withoutMuted(found.filter((j) => shows(j, true)), state.config);
+        const weaker = likelyOnly ? onePerRole(withoutMuted(found.filter((j) => !shows(j) && inCountry(j) && (anywhere || !j.score?.abroad)), state.config), roles).length : 0;
+        const abroad = onePerRole(places.filter((j) => !shows(j)), roles).length;
         const unseen = onePerRole(all.filter(isUnseen(seenAt)), roles);
         send(
           res,
@@ -772,7 +777,7 @@ export function createApp(state: AppState): App {
             hiddenByCompany: matching.length - listed.length,
             sort,
             country,
-            countries: countryCounts(listed),
+            countries: countryCounts(places),
             route: state.profile.needsSponsorship || country ? visaRoute(country) : undefined,
             searches: searchCounts(all.filter((j) => !j.stage), roles),
             activeSearch,
@@ -785,10 +790,11 @@ export function createApp(state: AppState): App {
             }),
             duplicates: state.store.duplicateCount(),
             weaker,
+            abroad,
             lastRefresh: state.store.lastRun("")?.startedAt,
             missed: checkNote(),
             seenAt,
-            newSinceSeen: unseen.filter(fitsUser).length,
+            newSinceSeen: unseen.filter((j) => fitsUser(j)).length,
             unseen: unseen.length,
             knows,
             ukSponsor,
@@ -2265,8 +2271,9 @@ export function createApp(state: AppState): App {
       re: /^\/settings\/backup$/,
       fn: ({ res }) => {
         const folder = join(dataDir(), "backups");
+        const second = state.config.backup.folder;
         const copies = state.persist && existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).flatMap((e) => (e.isDirectory() && !e.name.endsWith(".part") ? [e.name] : [])).sort((a, b) => b.replace("daily-", "").localeCompare(a.replace("daily-", ""))) : [];
-        send(res, 200, backupPage(page("backup"), { available: state.persist, folder, copies, resumeFile: state.config.resume.file }));
+        send(res, 200, backupPage(page("backup"), { available: state.persist, folder, copies, resumeFile: state.config.resume.file, second: second ? { folder: second, copies: personalCopies(second) } : undefined }));
       },
     },
     {
