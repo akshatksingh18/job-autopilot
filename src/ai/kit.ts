@@ -2,6 +2,7 @@
 // drafted answers, an interview prep brief and a thank-you note. Prompts and schemas live here; every reply is re-checked locally.
 
 import { createHash } from "node:crypto";
+import { visibleText } from "../core/aimedatai.ts";
 import type { JobRecord, Profile, RequirementRead } from "../core/types.ts";
 import { containsTerm } from "../core/text.ts";
 import { applicationAsks, softwareWording } from "../core/asks.ts";
@@ -215,7 +216,7 @@ export function bankText(bank: AnswerBankEntry[]): string {
 const cdata = (s: string, limit: number) => (s.length > limit ? `${s.slice(0, limit)}\n[truncated]` : s);
 
 function postingBlock(job: JobRecord): string {
-  return `<posting company="${job.company.replace(/"/g, "'")}" title="${job.title.replace(/"/g, "'")}" location="${job.locationText.replace(/"/g, "'")}">\n${cdata(job.description, POSTING_LIMIT)}\n</posting>`;
+  return `<posting company="${job.company.replace(/"/g, "'")}" title="${job.title.replace(/"/g, "'")}" location="${job.locationText.replace(/"/g, "'")}">\n${cdata(visibleText(job.description), POSTING_LIMIT)}\n</posting>`;
 }
 
 export function inputHash(kind: KitKind, model: string, ...parts: string[]): string {

@@ -140,7 +140,7 @@ export function sponsorBadge(job: JobRecord): Raw | string {
 export function visaBadge(job: JobRecord): Raw {
   const st = job.visa.status;
   const cls = st === "sponsors" ? "good" : st === "unknown" ? "muted" : "bad";
-  return html`<span class="badge ${cls}" title="${job.visa.evidence.join(" | ")}">${VISA_LABELS[st]}</span>${job.visa.everify ? html` <span class="badge good" title="Posting mentions E-Verify">E-Verify</span>` : ""}${sponsorBadge(job)}`;
+  return html`<span class="badge ${cls}" title="${job.visa.evidence.join(" | ")}">${st === "unknown" ? "Visa not stated" : VISA_LABELS[st]}</span>${job.visa.everify ? html` <span class="badge good" title="Posting mentions E-Verify">E-Verify</span>` : ""}${sponsorBadge(job)}`;
 }
 
 export function stageButtons(ctx: PageContext, job: JobRecord, back: string): Raw {

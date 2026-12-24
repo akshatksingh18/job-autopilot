@@ -232,7 +232,7 @@ test("application kit drafts are checked, and sent records are permanent", async
   assert.equal((await post(`/job/${id}/kit/tailor`, { csrf }, { origin: base })).status, 303);
   assert.equal((await post(`/job/${id}/kit/answers`, { csrf, questions: "1. Why us?\n2. Expected salary?" }, { origin: base })).status, 303);
   assert.ok(aiCalls[0]!.prompt.includes("<posting"));
-  assert.match(store.getJob(id)!.score!.parts.find((p) => p.key === "skills")!.detail, /Claude read: 1\/2 must-have skills; missing Rust/, "reading requirements re-scores the job");
+  assert.match(store.getJob(id)!.score!.parts.find((p) => p.key === "skills")!.detail, /Claude read: 1\/2 must-have skills; not in your skills: Rust/, "reading requirements re-scores the job");
   assert.ok(aiCalls[1]!.prompt.includes("<resume>"));
   const body = await (await fetch(`${base}/job/${id}`)).text();
   assert.match(body, /Fit your resume to it/);

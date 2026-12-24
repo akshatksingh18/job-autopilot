@@ -2,6 +2,7 @@
 
 import type { PlainKey } from "../core/plainsearch.ts";
 import { excerpt } from "../core/excerpt.ts";
+import { keyPoints, roleText } from "../core/keypoints.ts";
 import { fitReasons, fitWord, stretchNote } from "../core/fitwords.ts";
 import type { PassReason, PassTally } from "../core/passreasons.ts";
 import { PASS_REASONS } from "../core/passreasons.ts";
@@ -83,9 +84,11 @@ const VIEW_LABELS: [JobsView, string][] = [
 
 const NUMBER = new Intl.NumberFormat("en-US");
 
+export const hasPay = (job: JobRecord): boolean => job.salary != null && (job.salary.min != null || job.salary.max != null);
+
 export function payText(job: JobRecord): string {
   const s = job.salary;
-  if (!s || (s.min == null && s.max == null)) return "Pay not stated";
+  if (!s || !hasPay(job)) return "Pay not stated";
   const n = (v: number | null | undefined) => (v == null ? "" : `${s.currency === "USD" || !s.currency ? "$" : `${s.currency} `}${NUMBER.format(v)}`);
   const range = s.min != null && s.max != null && s.min !== s.max ? `${n(s.min)} to ${n(s.max)}` : n(s.min ?? s.max);
   return `${range}${s.interval && !/^year/i.test(s.interval) ? ` per ${s.interval}` : ""}`;
@@ -131,12 +134,22 @@ export function passForm(ctx: PageContext, jobId: number, back: string, places =
     <div class="chips">${PASS_REASONS.map((r: PassReason) => html`<button name="why" value="${r}">${r}</button>`)}</div></form></details>`;
 }
 
+/** What the work is and what they ask for, from the posting's own lists, with the whole text one tap away. */
+export function aboutJob(job: JobRecord, most: number): Raw {
+  if (!job.description) return html`<p class="muted small">There is no posting text.</p>`;
+  const points = keyPoints(job.description);
+  const list = (title: string, lines: string[], more: number) =>
+    lines.length ? html`<div><h4>${title}</h4><ul class="points">${lines.map((l) => html`<li>${l}</li>`)}</ul>${more ? html`<p class="s">${more} more in the full posting</p>` : ""}</div>` : "";
+  const about = points ? "" : excerpt(roleText(job.description), most);
+  return html`${points ? html`<div class="keypoints">${list("What you'd do", points.work, points.moreWork)}${list("What they ask for", points.asks, points.moreAsks)}</div>` : html`<p class="desc">${about}</p>`}
+    ${job.description.length > about.length ? html`<details><summary>Full posting</summary><div class="desc">${job.description}</div></details>` : ""}`;
+}
+
 export function jobPane(ctx: PageContext, d: PaneData): Raw {
   const j = d.job;
   const back = html`<input type="hidden" name="back" value="${d.back}">`;
   const act = (stage: string, label: string, cls: string, to = d.back) =>
     html`<form method="post" action="/job/${j.id}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="${to}"><button name="stage" value="${stage}" class="${cls}">${label}</button></form>`;
-  const about = excerpt(j.description, 420);
   return html`<div class="read-head"><div class="g"><h2 class="big">${j.title}</h2><p class="s">${j.company} · ${j.locationText || "Location not stated"} · ${payText(j)}</p></div>${fitRing(j.score, 54)}</div>
   <p class="s">${fitWord(j.score)}${j.stage ? html` · ${stageBadge(j.stage)}` : ""}</p>
   ${stretchNote(j.score) ? html`<p class="s">${stretchNote(j.score)}.</p>` : ""}
@@ -154,8 +167,7 @@ export function jobPane(ctx: PageContext, d: PaneData): Raw {
     <a class="button ghost open" href="/job/${j.id}">Open full page</a>
   </div>
   <h3>About the job</h3>
-  <p class="desc">${about || "The posting has no text."}</p>
-  ${j.description.length > about.length ? html`<details><summary>Full posting</summary><div class="desc">${j.description}</div></details>` : ""}
+  ${aboutJob(j, 420)}
   ${breakdown(j)}
   ${j.url ? html`<p class="small"><a href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">Open the posting</a></p>` : ""}`;
 }
@@ -201,7 +213,7 @@ ${!first
 <div class="panel picks" data-picks data-back="${back}">${d.jobs.map((j, n) => {
         const known = d.knows(j.company);
         const why = d.view === "dismissed" ? d.passReason(j.id) : undefined;
-        return html`<a class="pick ${j.score?.blocked ? "dim" : ""} ${n ? "" : "on"}" href="/job/${j.id}" data-job="${j.id}">${fitRing(j.score)}<span class="g"><span class="t">${j.title}</span><span class="s">${[j.company, j.locationText, alsoIn(placesOf(j), j.locationText), ageText(j)].filter(Boolean).join(" · ")}</span><span class="pills">${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span>` : ""}${j.stage && j.stage !== "dismissed" ? stageBadge(j.stage) : ""}${visaBadge(j)}${ukBadge(j, d.ukSponsor)}${ieBadge(j, d.iePermits)}${pill(knowsBadge(known))}${j.stage ? "" : pill(appliedBadge(d.appliedHere(j)))}${pill(openingBadge(j))}${pill(typeBadge(j))}${pill(deadlineBadge(j))}${pill(startBadge(j, d.startBy))}${d.needsSponsorship ? pill(capBadge(j)) : ""}${officeNote(j)}${why ? html`<span class="badge">${why}</span>` : ""}</span></span></a>`;
+        return html`<a class="pick ${j.score?.blocked ? "dim" : ""} ${n ? "" : "on"}" href="/job/${j.id}" data-job="${j.id}">${fitRing(j.score)}<span class="g"><span class="t">${j.title}</span><span class="s">${[j.company, j.locationText, alsoIn(placesOf(j), j.locationText), hasPay(j) ? payText(j) : "", ageText(j)].filter(Boolean).join(" · ")}</span><span class="pills">${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span>` : ""}${j.stage && j.stage !== "dismissed" ? stageBadge(j.stage) : ""}${visaBadge(j)}${ukBadge(j, d.ukSponsor)}${ieBadge(j, d.iePermits)}${pill(knowsBadge(known))}${j.stage ? "" : pill(appliedBadge(d.appliedHere(j)))}${pill(openingBadge(j))}${pill(typeBadge(j))}${pill(deadlineBadge(j))}${pill(startBadge(j, d.startBy))}${d.needsSponsorship ? pill(capBadge(j)) : ""}${officeNote(j)}${why ? html`<span class="badge">${why}</span>` : ""}</span></span></a>`;
       })}</div>
 <div class="panel read" id="pane" aria-live="polite">${jobPane(ctx, { job: first, needsSponsorship: d.needsSponsorship, knows: d.knows(first.company), places: placesOf(first), back })}</div>
 </div>

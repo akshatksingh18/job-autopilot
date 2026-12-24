@@ -3,7 +3,6 @@
 
 import { applicationAsks, coverTips } from "../core/asks.ts";
 import { countriesOf } from "../core/places.ts";
-import { excerpt } from "../core/excerpt.ts";
 import { fitWord, stretchNote } from "../core/fitwords.ts";
 import type { OtherJobs } from "../core/similar.ts";
 import type { StillOpen } from "../core/stillopen.ts";
@@ -11,7 +10,7 @@ import { wasSent } from "../core/preapply.ts";
 import { FEED_NAMES, STAGES, type FeedKind, type JobRecord, type Stage } from "../core/types.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { aiNote, hiringFacts, ieSection, inIreland, successPanel, teamFacts } from "./postingextras.ts";
-import { ageText, breakdown, payText, placesLine, reasonList } from "./jobs.ts";
+import { aboutJob, ageText, breakdown, payText, placesLine, reasonList } from "./jobs.ts";
 import { csrfField, fitRing, icon, layout, type PageContext } from "./layout.ts";
 import {
   applyingFacts, benefitFacts, capFact, changesPanel, checksSection, commissionNote, companyLink, deadlineFact, endingSection, everifyNote, findBoard, h1bPaymentNote, historySection, interviewsSection, kitParts, muteLine,
@@ -66,7 +65,6 @@ export function jobPage(ctx: PageContext, d: JobData): string {
   const sent = wasSent(d.application);
   const kit = kitParts(ctx, id, d.kit, sent, d.formAsked, coverTips(applicationAsks(j)), d.form);
   const form = j.applyUrl || j.url;
-  const about = excerpt(j.description, 600);
   const setStage = (to: string, label: string, back: string, cls = "") =>
     html`<form method="post" action="/job/${id}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="${back}"><button name="stage" value="${to}" class="${cls}">${label}</button></form>`;
 
@@ -100,8 +98,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
   </section>
   <section class="panel">
     <h2>About the job</h2>
-    ${j.description ? html`<p class="desc">${about}</p>` : html`<p class="muted small">There is no posting text.</p>`}
-    ${j.description.length > about.length ? html`<details><summary>Full posting</summary><div class="desc">${j.description}</div></details>` : ""}
+    ${aboutJob(j, 600)}
     <details open><summary>The facts</summary><dl class="facts">
       ${levelFact(j)}
       ${workplaceFact(j)}

@@ -90,6 +90,11 @@ td details, li details, details details { border-top: 0; padding: 4px 0; }
 .chip:hover { text-decoration: none; }
 .chip.on { background: var(--asoft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .chips.quick { margin: 0 0 14px; }
+.keypoints { display: grid; gap: 12px; }
+.keypoints h4 { margin: 0 0 4px; font-size: 13px; color: var(--text2); }
+.points { margin: 0; padding-left: 18px; }
+.points li { margin: 3px 0; }
+.keypoints .s { margin: 4px 0 0; }
 .read-as { margin: 0 0 14px; }
 details.keep { border-top: 0; padding: 0; margin: 0 0 14px; }
 details.keep .row { align-items: center; }

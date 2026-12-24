@@ -93,7 +93,7 @@ function readSkillsPart(read: RequirementRead): ScorePart {
   const frac = m === undefined ? (n ?? 0) : n === undefined ? m : 0.75 * m + 0.25 * n;
   const gaps = read.must.filter((x) => !x.covered).map((x) => x.item);
   const count = (xs: RequirementRead["must"]) => `${xs.filter((x) => x.covered).length}/${xs.length}`;
-  const detail = `Claude read: ${count(read.must)} must-have skills${read.nice.length ? `, ${count(read.nice)} nice-to-have` : ""}${gaps.length ? `; missing ${gaps.slice(0, 5).join(", ")}` : ""}`;
+  const detail = `Claude read: ${count(read.must)} must-have skills${read.nice.length ? `, ${count(read.nice)} nice-to-have` : ""}${gaps.length ? `; not in your skills: ${gaps.slice(0, 5).join(", ")}` : ""}`;
   return { key: "skills", label: "Skills", points: Math.round(frac * max), max, detail };
 }
 
@@ -103,7 +103,6 @@ function skillsPart(job: Scorable, profile: Profile): ScorePart {
   let total = 0;
   let got = 0;
   const found: string[] = [];
-  const missing: string[] = [];
   for (const s of profile.skills) {
     const w = s.weight ?? 1;
     total += w;
@@ -111,15 +110,13 @@ function skillsPart(job: Scorable, profile: Profile): ScorePart {
     if (terms.some((t) => containsTerm(hay, t))) {
       got += w;
       found.push(s.name);
-    } else {
-      missing.push(s.name);
     }
   }
   // A posting names a handful of tools, so a long skill list reaches full points at half its weight.
   const full = total <= 6 ? total : Math.max(6, total / 2);
   const points = total ? Math.round(Math.min(1, got / full) * max) : 0;
   const detail = total
-    ? `${found.length}/${profile.skills.length} skills: ${found.slice(0, 8).join(", ") || "none"}${missing.length ? `; missing ${missing.slice(0, 5).join(", ")}` : ""}`
+    ? found.length ? `Names ${found.length} of your ${profile.skills.length} skills: ${found.slice(0, 8).join(", ")}${found.length > 8 ? ` and ${found.length - 8} more` : ""}` : "Names none of your skills"
     : "No skills in profile";
   return { key: "skills", label: "Skills", points, max, detail };
 }

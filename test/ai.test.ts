@@ -83,7 +83,7 @@ test("a requirement read drives the skills part and its caps", () => {
   const s = scoreJob(job, PROFILE, Date.now(), undefined, read);
   const skills = s.parts.find((p) => p.key === "skills")!;
   assert.equal(skills.points, Math.round(0.75 * 0.5 * 35));
-  assert.match(skills.detail, /Claude read: 2\/4 must-have skills, 0\/1 nice-to-have; missing Rust, Go/);
+  assert.match(skills.detail, /Claude read: 2\/4 must-have skills, 0\/1 nice-to-have; not in your skills: Rust, Go/);
   assert.ok(s.flags.includes("Clearance required (Claude read)"));
   assert.ok(s.total <= 40 && plain.total > 40, "a read saying no sponsorship caps a silent posting for someone who needs it");
   const covered = requirementRead({ ...r, mustSkills: ["python", "k8s"], niceSkills: [] }, PROFILE, "")!;

@@ -1,6 +1,7 @@
 // What Claude can look up and do here, for Claude Code and for the Ask Claude panel. Everything is read from this
 // computer; nothing is sent to an employer or a person, applied for or deleted.
 
+import { visibleText } from "../core/aimedatai.ts";
 import { searchGuide, type Guide } from "../core/guide.ts";
 import { fitReasons, fitWord } from "../core/fitwords.ts";
 import { withoutMuted } from "../core/muted.ts";
@@ -117,7 +118,7 @@ function readJob(d: ToolDeps, input: Record<string, unknown>): string | undefine
     `People the user knows there: ${known.slice(0, 15).map((c) => [c.name, c.title].filter(Boolean).join(", ")).join("; ") || "nobody"}`,
     app ? `In Applications: ${STAGE_LABELS[app.stage]}${app.appliedAt ? `, applied ${app.appliedAt.slice(0, 10)}` : ""}${app.nextActionAt ? `, next check-in ${app.nextActionAt.slice(0, 10)}` : ""}${app.notes ? `\nThe user's notes: ${cut(app.notes, 3000)}` : ""}` : "Not in Applications.",
     ...(events.length ? [`Timeline:\n${events.slice(-20).map((e) => `${e.at.slice(0, 10)} ${STAGE_LABELS[e.stage as keyof typeof STAGE_LABELS] ?? e.stage}${e.note ? `: ${e.note}` : ""}`).join("\n")}`] : []),
-    fromOthers("posting", cut(j.description, POSTING_LIMIT) || "There is no posting text."),
+    fromOthers("posting", cut(visibleText(j.description), POSTING_LIMIT) || "There is no posting text."),
   ].join("\n\n");
 }
 

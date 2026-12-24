@@ -1,6 +1,7 @@
 // Parts of the job and company pages read from the posting's own words: rules on using AI, checks
 // before starting, the team, funding and what success looks like. Also permits issued in Ireland.
 
+import { aimedAtAi } from "../core/aimedatai.ts";
 import { AI_USE_NAMES, findAiRules } from "../core/airules.ts";
 import { countriesOf } from "../core/places.ts";
 import { findFunding } from "../core/funding.ts";
@@ -27,17 +28,20 @@ export function teamFacts(job: JobRecord): Raw {
 export function hiringFacts(job: JobRecord): Raw {
   const ai = findAiRules(job.description);
   const checks = findHireChecks(job.description);
-  return html`${ai?.use ? html`<dt>Using AI to apply</dt><dd>${AI_USE_NAMES[ai.use.kind]}${quote(ai.use.quote)}</dd>` : ""}
+  const aimed = aimedAtAi(job.description);
+  return html`${aimed ? html`<dt>Written for AI tools</dt><dd>Part of this posting speaks to AI, often to spot automated applications${quote(aimed)}</dd>` : ""}${ai?.use ? html`<dt>Using AI to apply</dt><dd>${AI_USE_NAMES[ai.use.kind]}${quote(ai.use.quote)}</dd>` : ""}
     ${ai?.screening ? html`<dt>AI reads applications</dt><dd>They say they use it${quote(ai.screening.quote)}${ai.screening.optOut ? quote(ai.screening.optOut) : ""}</dd>` : ""}
     ${checks.length ? html`<dt>Before you start</dt><dd>${checks.map((c) => HIRE_CHECK_NAMES[c.kind]).join(", ")}${[...new Set(checks.map((c) => c.quote))].map(quote)}</dd>` : ""}`;
 }
 
 /** Beside the drafts Claude can write: this employer's own rule on that. */
 export function aiNote(job: JobRecord): Raw | string {
+  const aimed = aimedAtAi(job.description);
+  const trap = aimed ? html`<p class="small warn">This posting has a line written for AI tools, often to spot automated applications. Read the draft closely and send only your own words. “${aimed}”</p>` : "";
   const use = findAiRules(job.description)?.use;
-  if (!use || use.kind === "yes") return "";
+  if (!use || use.kind === "yes") return trap;
   const lead = use.kind === "no" ? "This employer does not allow AI in applications. Write these answers yourself." : use.kind === "limits" ? "This employer limits what AI may be used for." : "This employer has rules on using AI. Read them before you use a draft.";
-  return html`<p class="small ${use.kind === "guide" ? "muted" : "warn"}">${lead} “${use.quote}”</p>`;
+  return html`${trap}<p class="small ${use.kind === "guide" ? "muted" : "warn"}">${lead} “${use.quote}”</p>`;
 }
 
 /** What the person should have done after some months, for the Interviews tab. */
