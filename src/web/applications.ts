@@ -8,7 +8,7 @@ import { INTERVIEW_KINDS, interviewWhen, type Interview } from "../core/intervie
 import type { JobRecord, PayBenchmark, Stage } from "../core/types.ts";
 import type { OfferRow } from "../core/offers.ts";
 import { html, type Raw } from "./html.ts";
-import { csrfField, fitRing, layout, type PageContext } from "./layout.ts";
+import { csrfField, fitRing, layout, tabs, type PageContext } from "./layout.ts";
 import { closeoutPanel, decisionPanel, importPanel, mailPanel, offersPanel, STAGE_LABELS } from "./views.ts";
 
 export interface AppRow {
@@ -30,6 +30,10 @@ export interface ApplicationsData {
   contacts: Map<number, string>;
   senderName?: string | undefined;
   startBy?: string | undefined;
+  /** Columns by stage instead of the list. */
+  board?: boolean | undefined;
+  /** The best open jobs not looked at yet, offered while nothing is under way. */
+  toSave: JobRecord[];
 }
 
 const GROUPS: { title: string; stages: Stage[] }[] = [
@@ -40,6 +44,15 @@ const GROUPS: { title: string; stages: Stage[] }[] = [
   { title: "To apply", stages: ["applying", "saved"] },
 ];
 const ENDED: Stage[] = ["accepted", "rejected", "withdrawn", "ghosted"];
+
+/** The columns of the board, in the order an application moves. */
+const COLUMNS: { title: string; to: Stage; stages: Stage[] }[] = [
+  { title: "To apply", to: "saved", stages: ["saved", "applying"] },
+  { title: "Applied", to: "applied", stages: ["applied"] },
+  { title: "Screening", to: "screening", stages: ["screening"] },
+  { title: "Interviewing", to: "interviewing", stages: ["interviewing"] },
+  { title: "Offer", to: "offer", stages: ["offer"] },
+];
 
 const inDays = (n: number) => (n <= 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
 const ago = (day: string, today: string) => {
@@ -85,13 +98,24 @@ export function applicationsPage(ctx: PageContext, d: ApplicationsData): string 
         <form method="post" action="/job/${r.job.id}/followed-up" class="acts">${csrfField(ctx)}<input type="hidden" name="back" value="/pipeline"><button>I sent it</button></form></details>`
       : ""}</div>${s.go ? html`<a class="button ${r.job.stage === "offer" ? "primary" : ""}" href="${s.go.href}">${s.go.label}</a>` : ""}</div>`;
   };
+  // Every move is a button in the card, so dragging is only the quicker way.
+  const card = (r: AppRow, column: Stage): Raw => html`<div class="card" draggable="true" data-card>
+    <div class="t"><a href="/job/${r.job.id}" draggable="false">${r.job.title}</a></div><div class="s">${r.job.company}</div><div class="s">${step(r).line}</div>
+    <details class="move"><summary>Move to</summary><form method="post" action="/job/${r.job.id}/stage" class="chips">${csrfField(ctx)}<input type="hidden" name="back" value="/pipeline?view=board">${[...COLUMNS.map((c) => c.to), ...ENDED].filter((st) => st !== column).map((st) => html`<button name="stage" value="${st}">${st === "saved" ? "To apply" : STAGE_LABELS[st]}</button>`)}</form></details></div>`;
+  const board = html`<div class="board">${COLUMNS.map((c) => {
+    const rows = live.filter((r) => c.stages.includes(r.job.stage!));
+    return html`<section class="column" data-hue="${c.to === "saved" ? "applying" : c.to}" data-stage="${c.to}" aria-label="${c.title}"><h2>${c.title} <span class="count">${rows.length}</span></h2>${rows.map((r) => card(r, c.to))}${rows.length ? "" : html`<p class="s none">Nothing here</p>`}</section>`;
+  })}</div><p class="muted small">Drag a card to another column, or use Move to. Undo is at the top after each move.</p>`;
+  const offer = (j: JobRecord) => html`<div class="item">${fitRing(j.score)}<div class="g"><div class="t"><a href="/job/${j.id}">${j.title}</a> <span class="s">${j.company}</span></div><div class="s">${j.locationText}</div></div>
+    <form method="post" action="/job/${j.id}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="/pipeline"><button name="stage" value="saved">Save</button></form></div>`;
   const ended = ENDED.map((st) => ({ st, rows: d.rows.filter((r) => r.job.stage === st) })).filter((e) => e.rows.length);
   const body = html`${closeoutPanel(ctx, d.closing, d.senderName)}
-${GROUPS.map((g) => {
+${live.length ? tabs([{ label: "List", href: "/pipeline", on: !d.board }, { label: "Board", href: "/pipeline?view=board", on: !!d.board }], "How to show them") : ""}
+${live.length && d.board ? board : GROUPS.map((g) => {
   const rows = d.rows.filter((r) => g.stages.includes(r.job.stage!));
   return rows.length ? html`<section class="panel stage" data-hue="${g.stages.at(-1)!}"><h2>${g.title} <span class="count">${rows.length}</span></h2>${rows.map(row)}${g.stages.includes("saved") && rows.filter((r) => !r.job.closedAt).length > 1 ? html`<div class="acts"><a class="button" href="/compare">Compare them side by side</a></div>` : ""}</section>` : "";
 })}
-${live.length ? "" : html`<section class="panel"><h2>Nothing under way</h2><p>Save a job and it shows up here under To apply.</p><div class="acts"><a class="button primary" href="/">Look at jobs</a></div></section>`}
+${live.length ? "" : html`<section class="panel"><h2>Nothing under way</h2><p>Save a job and it shows up here, with one next step at a time until it ends.${d.toSave.length ? " These fit you best right now:" : ""}</p>${d.toSave.map(offer)}<div class="acts"><a class="button ${d.toSave.length ? "" : "primary"}" href="/">Look at all jobs</a></div></section>`}
 ${decisionPanel(ctx, d.decision, d.contacts, d.senderName)}
 ${offersPanel(d.offers, d.startBy)}
 ${ended.length

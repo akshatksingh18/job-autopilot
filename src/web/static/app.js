@@ -197,6 +197,38 @@ document.addEventListener("click", (e) => {
   for (const d of all("details.more[open]")) if (!d.contains(e.target)) d.open = false;
 });
 
+// The board: dropping a card in a column presses that column's button in the card.
+let dragged;
+for (const card of all("[data-card]")) {
+  card.addEventListener("dragstart", (e) => {
+    dragged = card;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", $("a", card).textContent);
+    card.classList.add("dragging");
+  });
+  card.addEventListener("dragend", () => {
+    dragged = undefined;
+    card.classList.remove("dragging");
+    for (const c of all(".column.over")) c.classList.remove("over");
+  });
+}
+for (const column of all("[data-stage]")) {
+  const takes = () => dragged && !column.contains(dragged);
+  column.addEventListener("dragover", (e) => {
+    if (!takes()) return;
+    e.preventDefault();
+    column.classList.add("over");
+  });
+  column.addEventListener("dragleave", (e) => {
+    if (!column.contains(e.relatedTarget)) column.classList.remove("over");
+  });
+  column.addEventListener("drop", (e) => {
+    if (!takes()) return;
+    e.preventDefault();
+    all("button[name=stage]", dragged).find((b) => b.value === column.dataset.stage)?.click();
+  });
+}
+
 // The list of jobs with its reading pane: a click or J and K read a job beside the list.
 const list = $("[data-picks]");
 const rows = list ? all(".pick", list) : [];

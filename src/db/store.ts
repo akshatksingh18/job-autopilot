@@ -720,6 +720,9 @@ const OPEN_KEPT_MS = 60_000;
 export class Store {
   readonly db: DatabaseSync;
   private open: { stamp: string; jobs: JobRecord[]; timer: NodeJS.Timeout } | undefined;
+  /** Figures counted over a whole government file, which takes up to a second: kept until a file is loaded here or another program writes. */
+  private counted = new Map<string, unknown>();
+  private countedAt = -1;
   /** True after enrichment rules changed, until the next full re-score. */
   get scoresOutdated(): boolean {
     return this.meta("scores_outdated") === "1";
@@ -734,6 +737,14 @@ export class Store {
       if (this.reenrichAll()) this.setMeta("scores_outdated", "1");
       this.setMeta("enrich_version", String(ENRICH_VERSION));
     }
+  }
+
+  private countOnce<T>(name: string, count: () => T): T {
+    const at = Number((this.db.prepare("pragma data_version").get() as Row).data_version);
+    if (at !== this.countedAt) this.counted.clear();
+    this.countedAt = at;
+    if (!this.counted.has(name)) this.counted.set(name, count());
+    return this.counted.get(name) as T;
   }
 
   meta(key: string): string | undefined {
@@ -1325,6 +1336,7 @@ export class Store {
         ins.run(key as string, Number(year), a.name, a.initial, a.continuing, a.transfers, a.denials, a.naics, a.state, a.city);
       }
     });
+    this.counted.clear();
     return { years, employers: new Set([...agg.keys()].map((k) => k.split("\u0000")[0])).size };
   }
 
@@ -1420,10 +1432,12 @@ export class Store {
   }
 
   lcaSummary(): { year: number; employers: number }[] {
-    return (this.db.prepare("select year, count(distinct employer_key) as employers from lca group by year order by year desc").all() as Row[]).map((r) => ({
-      year: Number(r.year),
-      employers: Number(r.employers),
-    }));
+    return this.countOnce("lca", () =>
+      (this.db.prepare("select year, count(distinct employer_key) as employers from lca group by year order by year desc").all() as Row[]).map((r) => ({
+        year: Number(r.year),
+        employers: Number(r.employers),
+      })),
+    );
   }
 
   /** The quarters loaded for each fiscal year. */
@@ -1457,6 +1471,7 @@ export class Store {
         }
       });
     }
+    this.counted.clear();
     return { years: ys, employers: agg.employers.size, filings: agg.filings };
   }
 
@@ -1606,12 +1621,14 @@ export class Store {
 
   /** The loaded years, newest first, each employer once though a trade name stores it twice; `full` when it came from a file that tells transfers apart. */
   h1bYears(): { year: number; employers: number; initial: number; full: boolean }[] {
-    return (this.db.prepare("select year, count(*) as n, sum(i) as i, sum(t) as t from (select year, max(initial) as i, count(transfers) as t from h1b group by year, name) group by year order by year desc").all() as Row[]).map((r) => ({
-      year: Number(r.year),
-      employers: Number(r.n),
-      initial: Number(r.i ?? 0),
-      full: Number(r.t) > 0,
-    }));
+    return this.countOnce("h1b", () =>
+      (this.db.prepare("select year, count(*) as n, sum(i) as i, sum(t) as t from (select year, max(initial) as i, count(transfers) as t from h1b group by year, name) group by year order by year desc").all() as Row[]).map((r) => ({
+        year: Number(r.year),
+        employers: Number(r.n),
+        initial: Number(r.i ?? 0),
+        full: Number(r.t) > 0,
+      })),
+    );
   }
 
   /** The company's USCIS record, or null when data is loaded but no employer in it is the company. */
@@ -1707,28 +1724,25 @@ export class Store {
 
   /** Open, primary jobs grouped by company, for the Companies page; `best` is the best score in the user's countries. */
   companySummaries(now = Date.now()): { company: string; open: number; fresh: number; best: number; tracked: number; sponsor: SponsorHistory["years"][number] | null; sponsorName: string | null; filings: FilingSnapshot | null }[] {
-    const rows = this.db
-      .prepare(
-        `select j.company, count(*) as open, sum(case when j.posted_at >= ? then 1 else 0 end) as fresh, max(case when instr(j.score_detail, '"abroad":true') then 0 else coalesce(j.score, 0) end) as best, sum(case when a.stage is not null and a.stage != 'dismissed' then 1 else 0 end) as tracked,
-           (select score_detail from jobs j2 where j2.company = j.company and j2.score_detail is not null and j2.closed_at is null limit 1) as detail
-         from jobs j left join applications a on a.job_id = j.id
-         where j.closed_at is null and j.duplicate_of is null and j.source != 'import' group by j.company order by best desc`,
-      )
-      .all(new Date(now - 7 * 86_400_000).toISOString()) as Row[];
-    return rows.map((r) => {
-      const score = parseJson<ScoreResult | null>(r.detail, null);
-      const sp = score?.sponsor;
-      return {
-        company: String(r.company),
-        open: Number(r.open),
-        fresh: Number(r.fresh ?? 0),
-        best: Number(r.best),
-        tracked: Number(r.tracked ?? 0),
-        sponsor: sp ? { year: sp.year, initial: sp.initial, continuing: sp.continuing, denials: 0 } : null,
-        sponsorName: sp?.name ?? null,
-        filings: score?.filings ?? null,
-      };
-    });
+    const since = new Date(now - 7 * 86_400_000).toISOString();
+    const by = new Map<string, JobRecord[]>();
+    for (const j of this.openJobs()) (by.get(j.company) ?? by.set(j.company, []).get(j.company)!).push(j);
+    return [...by]
+      .map(([company, jobs]) => {
+        const score = jobs.find((j) => j.score)?.score;
+        const sp = score?.sponsor;
+        return {
+          company,
+          open: jobs.length,
+          fresh: jobs.filter((j) => j.postedAt && j.postedAt >= since).length,
+          best: Math.max(...jobs.map((j) => (j.score && !j.score.abroad ? j.score.total : 0))),
+          tracked: jobs.filter((j) => j.stage && j.stage !== "dismissed").length,
+          sponsor: sp ? { year: sp.year, initial: sp.initial, continuing: sp.continuing, denials: 0 } : null,
+          sponsorName: sp?.name ?? null,
+          filings: score?.filings ?? null,
+        };
+      })
+      .sort((a, b) => b.best - a.best);
   }
 
   /**

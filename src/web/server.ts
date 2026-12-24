@@ -118,6 +118,7 @@ import { applicationsPage, needYou } from "./applications.ts";
 import { companiesPage } from "./companies.ts";
 import { progressPage } from "./progress.ts";
 import { comparePage, COMPARE_MOST } from "./compare.ts";
+import { market, titleIdeas } from "../core/market.ts";
 import { marketPay } from "../core/marketpay.ts";
 import { plainMatcher, readPlain, withoutFilter, type PlainKey } from "../core/plainsearch.ts";
 import { onePerRole, otherPlaces, sameRoles } from "../core/roles.ts";
@@ -181,6 +182,9 @@ interface Ctx {
   form: URLSearchParams;
   json?: unknown;
 }
+
+/** Pages whose address differs from their name in the menu. */
+const MENU_NAMES: Record<string, string> = { "/jobs": "/", "/applications": "/pipeline", "/progress": "/insights", "/settings": "/profile", "/job-sources": "/sources" };
 
 const STATIC: Record<string, { type: string; file: string }> = {
   "/static/app.css": { type: "text/css; charset=utf-8", file: "app.css" },
@@ -530,6 +534,7 @@ export function createApp(state: AppState): App {
   // Scoring rules changed since the last run: stored scores would otherwise wait for a refresh.
   if (state.store.scoresOutdated) rescore();
   const ignoredTerms = (): string[] => splitList(state.store.meta("tuning_ignored") ?? "");
+  const titlesIgnored = (): string[] => splitList(state.store.meta("titles_ignored") ?? "");
   const exclusions = () =>
     suggestExclusions({
       dismissed: state.store.listJobs({ includeInactive: true, stages: ["dismissed"] }),
@@ -1728,7 +1733,7 @@ export function createApp(state: AppState): App {
     {
       method: "GET",
       re: /^\/pipeline$/,
-      fn: ({ res }) => {
+      fn: ({ res, url }) => {
         const pay = (o: OfferRow) => {
           if (!state.store.lcaLoaded()) return undefined;
           const job = state.store.getJob(o.jobId);
@@ -1736,11 +1741,16 @@ export function createApp(state: AppState): App {
         };
         const offers = state.store.offers().map((o) => ({ offer: o, pay: pay(o) }));
         const histories = state.store.applicationHistories();
+        const rows = applicationRows(state.store, state.profile, histories);
         send(
           res,
           200,
           applicationsPage(page("pipeline"), {
-            rows: applicationRows(state.store, state.profile, histories),
+            rows,
+            board: url.searchParams.get("view") === "board",
+            toSave: rows.some((r) => ["saved", "applying", "applied", "screening", "interviewing", "offer"].includes(r.job.stage!))
+              ? []
+              : sortJobs(onePerRole(withoutMuted(state.store.listJobs({}), state.config).filter((j) => !j.stage && j.score && fitsUser(j))), "fit").slice(0, 5),
             offers,
             closing: closeout(histories),
             decision: currentDecision(histories),
@@ -1972,6 +1982,7 @@ export function createApp(state: AppState): App {
         const reads = state.store.requirementReads().map((r) => ({ ...r, requirements: readRequirements(r.output) }));
         const goal = state.config.weeklyGoal;
         const weeks = weeksOf();
+        const open = withoutMuted(state.store.listJobs({}), state.config);
         send(
           res,
           200,
@@ -1988,10 +1999,32 @@ export function createApp(state: AppState): App {
             goal,
             streak: goalStreak(weeks, goal),
             weeks: weeks.slice(0, WEEKS_SHOWN).reverse(),
-            pay: marketPay(withoutMuted(state.store.listJobs({}), state.config), state.profile.minSalary),
+            pay: marketPay(open, state.profile.minSalary),
+            market: market(open, state.profile),
+            titles: titleIdeas(open, state.profile, titlesIgnored()),
+            titlesIgnored: titlesIgnored().length,
             minSalary: state.profile.minSalary,
           }),
         );
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/insights\/title$/,
+      fn: ({ res, form }) => {
+        const action = form.get("action");
+        if (action === "reset") state.store.setMeta("titles_ignored", "");
+        else {
+          // Only a title that is offered right now can be taken.
+          const idea = titleIdeas(withoutMuted(state.store.listJobs({}), state.config), state.profile, titlesIgnored()).find((t) => t.title === form.get("title"));
+          if (idea && action === "ignore") state.store.setMeta("titles_ignored", [...titlesIgnored(), idea.title].join(", "));
+          else if (idea && action === "add") {
+            state.profile = normalizeProfile({ ...state.profile, targetTitles: [...state.profile.targetTitles, idea.title] });
+            if (state.persist) saveProfile(state.profile);
+            flash = `Now looking for "${idea.title}" too; ${rescore()} jobs re-scored. You can take it out in Settings.`;
+          }
+        }
+        redirect(res, "/insights#market");
       },
     },
     {
@@ -2557,6 +2590,12 @@ export function createApp(state: AppState): App {
         if (r.method !== req.method) continue;
         const m = url.pathname.match(r.re);
         if (m) return await r.fn({ req, res, url, form, json }, m);
+      }
+      // The names in the menu work as addresses too.
+      const named = req.method === "GET" ? MENU_NAMES[url.pathname] : undefined;
+      if (named) {
+        res.writeHead(302, { ...SECURITY_HEADERS, location: named });
+        return res.end();
       }
       send(res, 404, errorPage(page("inbox"), 404, "Page not found."));
     } catch (err) {

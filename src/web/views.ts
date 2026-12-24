@@ -1721,7 +1721,7 @@ export interface SourcesData {
 
 function runCell(last: FetchRun | undefined): Raw {
   if (!last) return html`<span class="muted">never</span>`;
-  const when = new Date(last.startedAt).toLocaleString();
+  const when = new Date(last.startedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   if (last.ok === false) return html`<span class="badge bad" title="${last.error ?? ""}">failed</span> <span class="muted small">${when}</span>`;
   return html`<span class="muted small">${when}${last.added ? ` · +${last.added}` : ""}</span>`;
 }
@@ -1735,11 +1735,11 @@ ${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer re
     <h2>Company boards <span class="count">${d.boardRuns.length}</span></h2>
     <p class="muted small">Each board is a company's public ATS job list (Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee, Workable or Personio). A posting that disappears from its board is marked closed.</p>
     <div class="scroll"><table class="list compact">
-      <thead><tr><th>Company</th><th>Open</th><th>Last fetch</th></tr></thead>
+      <thead><tr><th>Company</th><th>Open</th><th>Last fetch</th><th></th></tr></thead>
       ${d.boardRuns.map(
-        (b) => html`<tr><td>${b.board.company ?? b.board.token}<div class="muted small">${b.board.ats}:${b.board.token}</div>
-          <form method="post" action="/boards/remove" class="inline" data-confirm="Stop watching this board? Its stored jobs stay.">${csrfField(ctx)}
-            <input type="hidden" name="key" value="${b.key}"><button class="small ghost">Remove</button></form></td><td>${b.open}</td><td>${runCell(b.last)}${b.problem ? html`<div class="warn small">${problemText(b.problem)} · ${findBoard(b.problem.name)}</div>` : ""}</td></tr>`,
+        (b) => html`<tr><td>${b.board.company ?? b.board.token}<div class="muted small">${b.board.ats}:${b.board.token}</div></td><td>${b.open}</td><td>${runCell(b.last)}${b.problem ? html`<div class="warn small">${problemText(b.problem)} · ${findBoard(b.problem.name)}</div>` : ""}</td>
+          <td><form method="post" action="/boards/remove" class="inline" data-confirm="Stop watching this board? Its stored jobs stay.">${csrfField(ctx)}
+            <input type="hidden" name="key" value="${b.key}"><button class="small ghost" aria-label="Remove ${b.board.company ?? b.board.token}">Remove</button></form></td></tr>`,
       )}
     </table></div>
     <h3>Add a board</h3>
