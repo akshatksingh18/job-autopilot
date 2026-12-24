@@ -2030,6 +2030,6 @@ export function profilePage(ctx: PageContext, p: Profile, inResume: string[] = [
   return layout(ctx, "Profile", body);
 }
 
-export function errorPage(ctx: PageContext, status: number, message: string): string {
+export function errorPage(ctx: PageContext, status: number, message: string | Raw): string {
   return layout(ctx, `Error ${status}`, html`<section class="panel"><h2>${status}</h2><p>${message}</p><p><a href="/">Back to Today</a></p></section>`);
 }

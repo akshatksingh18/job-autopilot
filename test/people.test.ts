@@ -29,6 +29,7 @@ let seen: Seen[] = [];
 let folder: string;
 let bridge: Server | undefined;
 let starts = 0;
+let peoplePage = "<h1>People</h1>";
 let app: App;
 let port: number;
 
@@ -46,7 +47,7 @@ async function startBridge(): Promise<void> {
       if (req.url === "/app/api/today") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(TODAY));
       if (req.url === "/app/unknown") return res.writeHead(404, { "content-type": "application/json" }).end('{"error":"unknown"}');
       res.writeHead(200, { "content-type": page ? "text/html; charset=utf-8" : "application/json; charset=utf-8", "access-control-allow-origin": "null", "set-cookie": "a=b" });
-      res.end(page ? "<h1>People</h1>" : JSON.stringify({ note: SECRET, body }));
+      res.end(page ? peoplePage : JSON.stringify({ note: SECRET, body }));
     });
   });
   const at = await listen(bridge);
@@ -106,6 +107,35 @@ test("the people page opens inside the app, with the app's own protections", asy
   assert.equal(got.headers["x-app-url"], `http://127.0.0.1:${port}/people/`);
   assert.equal(got.headers.cookie, undefined);
   assert.equal(got.headers.origin, undefined);
+});
+
+test("the people page is drawn inside the app's own menu, and only where it asks for it", async () => {
+  const plain = peoplePage;
+  peoplePage = `<main><!--shell:menu--><nav>Their own menu</nav><!--/shell--><!--shell:settings--><!--/shell--><h1>Sam & $& Rivera</h1><!--shell:actions--><!--/shell--><!--shell:constructor-->kept<!--/shell--></main>`;
+  try {
+    const r = await call("/people/");
+    assert.doesNotMatch(r.text, /Their own menu/);
+    assert.match(r.text, /<a href="\/people" title="People" data-section="people" class="on" aria-current="page">/);
+    for (const href of ["/today", "/", "/pipeline", "/companies", "/insights", "/profile"]) assert.ok(r.text.includes(`<a href="${href}" title=`), href);
+    assert.match(r.text, /<div id="settingstabs" hidden>/);
+    assert.match(r.text, /class="tab on" href="\/people\/#data" aria-current="true">People and LinkedIn data/);
+    assert.match(r.text, /class="button" href="\/call"/);
+    assert.ok(r.text.includes("<h1>Sam & $& Rivera</h1>") && r.text.includes("kept"));
+    // The page names files it needs; each must be there.
+    for (const file of ["/static/shell.css", "/static/menu.js"]) {
+      assert.ok(r.text.includes(`"${file}"`));
+      assert.equal((await call(file)).status, 200);
+    }
+    // Anything but the page itself is never touched.
+    assert.match((await call("/people/main.js")).text, new RegExp(SECRET));
+  } finally {
+    peoplePage = plain;
+  }
+  const settings = await call("/settings/people");
+  assert.match(settings.text, /href="\/people\/#data"/);
+  assert.match(settings.text, /data-section="settings" class="on"/);
+  const found = JSON.parse((await call("/find?q=follow-ups", { headers: { accept: "application/json" } })).text) as { href: string }[];
+  assert.ok(found.some((h) => h.href === "/people/#followups"));
 });
 
 test("reads and saves pass through unchanged, and errors keep their status", async () => {
@@ -219,7 +249,8 @@ test("the people server is started once when it isn't running, and a failure say
   try {
     const page = await call("/people/");
     assert.equal(page.status, 502);
-    assert.match(page.text, /people pages didn&#39;t start|people pages didn't start/);
+    assert.match(page.text, /people pages didn't start/);
+    assert.match(page.text, /href="\/settings\/people"/);
     const api = await call("/people/api/data");
     assert.equal(api.status, 502);
     assert.match(JSON.parse(api.text).error, /aren't running/);
@@ -236,7 +267,8 @@ test("without a people folder there is no People page", async () => {
   port = await listen(plain.server);
   try {
     assert.equal((await call("/people/")).status, 404);
-    assert.doesNotMatch((await call("/")).text, /href="\/people"/);
+    assert.doesNotMatch((await call("/profile")).text, /href="\/people/);
+    assert.match((await call("/profile")).text, /href="\/settings\/people"/);
   } finally {
     plain.server.closeAllConnections();
     plain.server.close();

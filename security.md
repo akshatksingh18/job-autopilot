@@ -41,6 +41,7 @@ How the local server and the extension are protected. The rest of the design is 
   elsewhere cannot add without a preflight that is never answered. The Host check applies too. The
   folder's server gets the key it wrote for itself; the browser never sees that key, and the
   browser's cookies and Origin are not passed on. Nothing that passes is logged or stored, and paths
-  cannot leave the mount.
+  cannot leave the mount. The only change made to a page is this app's own menu, put in marked places
+  of the opening page; it holds no text from that folder.
 - The people folder's path is read only from the Git-ignored `config.json` and no page can change it,
   because the app starts `bridge.py` from it (Python in isolated mode, hidden window).

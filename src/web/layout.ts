@@ -57,13 +57,27 @@ const SETTINGS: [Nav, string, string][] = [
   ["backup", "Backup", "/settings/backup"],
 ];
 
+/** Where the people pages keep their own settings, and their other parts, by the names their tabs carry. */
+const PEOPLE_SETTINGS = "/people/#data";
+const PEOPLE_PARTS: [string, string][] = [
+  ["Follow-ups", "/people/#followups"],
+  ["Find someone", "/people/#people"],
+  ["Target companies", "/people/#companies"],
+  ["Roles and referrals", "/people/#roles"],
+];
+
+/** The Settings tabs; with a people folder, its settings are one of them. */
+const settingsLinks = (people: boolean | undefined): [Nav, string, string][] =>
+  SETTINGS.map(([key, label, href]) => [key, label, key === "linkedin" && people ? PEOPLE_SETTINGS : href]);
+
 /** Every page a search for a page name can lead to. */
 export function pageLinks(people: boolean): { label: string; href: string }[] {
   return [
     ...MENU.filter(([key]) => key !== "people" || people).map(([, label, href]) => ({ label, href })),
     { label: "Employer calling", href: "/call" },
     { label: "References", href: "/references" },
-    ...SETTINGS.map(([, label, href]) => ({ label: `Settings: ${label}`, href })),
+    ...(people ? [...PEOPLE_PARTS.map(([label, href]) => ({ label: `People: ${label}`, href })), { label: "Settings: Contacts and people folder", href: "/settings/people" }] : []),
+    ...settingsLinks(people).map(([, label, href]) => ({ label: `Settings: ${label}`, href })),
   ];
 }
 
@@ -75,6 +89,7 @@ const ICONS = {
   companies: '<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>',
   progress: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
   settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   find: '<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/>',
   call: '<path d="M5 4h4l2 5-3 2a11 11 0 005 5l2-3 5 2v4a1 1 0 01-1 1A16 16 0 014 5a1 1 0 011-1z"/>',
   ok: '<path d="M5 12l5 5 9-10"/>',
@@ -120,13 +135,40 @@ export interface HeadOptions {
   actions?: Raw | undefined;
 }
 
-export function layout(ctx: PageContext, title: string, body: Raw, head: HeadOptions = {}): string {
+/** The menu down the left side. */
+function menu(ctx: PageContext): Raw {
   const section = SECTION[ctx.nav];
-  const settings = section === "settings";
   const link = ([key, label, href]: [Section, string, string]) => {
     const n = ctx.counts?.[key] ?? 0;
-    return html`<a href="${href}" class="${key === section ? "on" : ""}" ${raw(key === section ? 'aria-current="page"' : "")}>${icon(key)}${label}${n ? html`<span class="n">${n}</span>` : ""}</a>`;
+    return html`<a href="${href}" title="${label}" data-section="${key}" class="${key === section ? "on" : ""}" ${raw(key === section ? 'aria-current="page"' : "")}>${icon(key)}<span class="lbl">${label}</span>${n ? html`<span class="n">${n}</span>` : ""}</a>`;
   };
+  return html`<nav class="menu" aria-label="Pages">
+  <div class="brand"><button type="button" id="menusize" title="Smaller or larger menu" aria-label="Show menu names" aria-expanded="true">${icon("menu")}</button><a href="/today">Job Autopilot</a></div>
+  ${MENU.filter(([key]) => key !== "people" || ctx.people).map(link)}
+  <span class="gap"></span>
+  ${link(["settings", "Settings", "/profile"])}
+</nav>`;
+}
+
+const settingsTabs = (ctx: PageContext): Raw => tabs(settingsLinks(ctx.people).map(([key, label, href]) => ({ label, href, on: key === ctx.nav })), "Settings");
+
+const SLOT = /<!--shell:([a-z]+)-->[\s\S]*?<!--\/shell-->/g;
+
+/**
+ * Puts this app's menu into the people pages, which mark the places for it. What stands between the marks is what
+ * those pages show when opened on their own, and stays when this app has nothing for that place.
+ */
+export function withShell(page: string, ctx: PageContext): string {
+  const slots: Record<string, Raw> = {
+    menu: html`<link rel="stylesheet" href="/static/shell.css"><script src="/static/menu.js"></script>${menu(ctx)}`,
+    settings: html`<div id="settingstabs" hidden>${settingsTabs({ ...ctx, nav: "linkedin" })}</div>`,
+    actions: html`<a class="button" href="/call">${icon("call")}Employer calling</a>`,
+  };
+  return page.replace(SLOT, (own, name: string) => (Object.hasOwn(slots, name) ? slots[name]!.value : own));
+}
+
+export function layout(ctx: PageContext, title: string, body: Raw, head: HeadOptions = {}): string {
+  const settings = SECTION[ctx.nav] === "settings";
   return html`<!doctype html>
 <html lang="en">
 <head>
@@ -134,16 +176,13 @@ export function layout(ctx: PageContext, title: string, body: Raw, head: HeadOpt
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Job Autopilot</title>
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/shell.css">
+<script src="/static/menu.js"></script>
 <script src="/static/app.js" defer></script>
 </head>
 <body>
 <div class="app">
-<nav class="menu" aria-label="Pages">
-  <a class="brand" href="/today">Job Autopilot</a>
-  ${MENU.filter(([key]) => key !== "people" || ctx.people).map(link)}
-  <span class="gap"></span>
-  ${link(["settings", "Settings", "/profile"])}
-</nav>
+${menu(ctx)}
 <main>
 <div class="head">
   <div class="g"><h1>${head.heading ?? (settings ? "Settings" : title)}</h1>${head.sub ? html`<p>${head.sub}</p>` : ""}</div>
@@ -152,7 +191,7 @@ export function layout(ctx: PageContext, title: string, body: Raw, head: HeadOpt
   <a class="button" href="/call" data-drawer>${icon("call")}Employer calling</a>
 </div>
 ${ctx.flash ? html`<div class="flash" role="status">${ctx.flash}${ctx.undo ? html` <form method="post" action="/undo" class="inline" id="undo">${csrfField(ctx)}<input type="hidden" name="move" value="${ctx.undo}"><button class="small">Undo</button></form>` : ""}</div>` : ""}
-${settings ? tabs(SETTINGS.map(([key, label, href]) => ({ label, href, on: key === ctx.nav })), "Settings") : ""}
+${settings ? settingsTabs(ctx) : ""}
 <div id="content">${body}</div>
 </main>
 </div>

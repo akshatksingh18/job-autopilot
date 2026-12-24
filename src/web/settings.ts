@@ -58,7 +58,7 @@ export function peopleSettingsPage(ctx: PageContext, d: PeopleSettings): string 
   <h2>People pages</h2>
   ${d.folder
     ? d.found
-      ? html`<p><span class="badge good">Connected</span> Replies, follow-ups, targets and LinkedIn data open under <a href="/people/">People</a>.</p><p class="muted small">Their data stays in its own folder, ${d.folder}. This app only passes the pages through and keeps no copy.</p>`
+      ? html`<p><span class="badge good">Connected</span> Replies, follow-ups, targets and roles open under <a href="/people/">People</a>. Their goals, message style, backup and LinkedIn data are under <a href="/people/#data">People and LinkedIn data</a>.</p><p class="muted small">Their data stays in its own folder, ${d.folder}. This app only passes the pages through and keeps no copy.</p>`
       : html`<p><span class="badge warn">Not found</span> There are no people pages in ${d.folder}. Check <kbd>people.folder</kbd> in the app's config.json.</p>`
     : html`<p>Not connected. The app works without them.</p><p class="muted small">To connect a people folder, set <kbd>"people": { "folder": "…" }</kbd> in the app's config.json and restart. It can't be set here, because the app starts a program from that folder.</p>`}
 </section>

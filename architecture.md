@@ -125,8 +125,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/resumecontact.ts` | Contact details read from the top of the resume, for empty profile fields. |
 | `sources/jobform.ts` | A job's form questions from Greenhouse's public API, on request. |
 | `open.ts` | For `serve --open` (`start.cmd`): whether the app already runs at its address, and opening it in the browser. |
-| `people.ts` | Passes `/people/` through to the people folder's own local server: refuses other sites, finds or starts that server, forwards. |
-| `web/` | HTTP server, escaped HTML templates (`html.ts`), the page shell (`layout.ts`), one file per screen (`today`, `jobs`, `job`, `applications`, `compare`, `companies`, `progress`, `settings`), the forms and panels they share (`views.ts`) and static CSS/JS. |
+| `people.ts` | Passes `/people/` through to the people folder's own local server: refuses other sites, finds or starts that server, forwards. The opening page can be changed on its way through, which is how it gets the menu. |
+| `web/` | HTTP server, escaped HTML templates (`html.ts`), the page shell (`layout.ts`), one file per screen (`today`, `jobs`, `job`, `applications`, `compare`, `companies`, `progress`, `settings`), the forms and panels they share (`views.ts`) and static CSS/JS. `shell.css` and `menu.js` (menu, tabs, menu size) are also loaded by the people pages. |
 | `extension/` (outside `src/`) | Manifest V3 browser extension: `classify.js` (pure field classifier, also loaded by the tests), `content.js` (button, filling, panel in a closed shadow root), `background.js` (the only part that calls the app), `options.*`. |
 
 ## Decisions
@@ -259,6 +259,11 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   people, notes and messages. This app shows that tool's pages at its own address so both feel like
   one app, while names and notes stay in that tool's folder and never enter this database or
   repository. It reads one summary for Today, holds it in memory and treats it as untrusted input.
+- **One menu, drawn here.** The people page marks three places with `<!--shell:NAME-->…<!--/shell-->`:
+  `menu`, `actions` (Employer calling) and `settings` (the Settings tabs). `withShell` in
+  `web/layout.ts` replaces what is between them as the page passes. A page without the marks keeps its
+  own menu, and the marked page opened as a plain file does too, so either side can be updated alone.
+  Links carry `data-section` so the page can show which one is open.
 - **The list of open jobs is read once per page.** A page and its menu counts ask for it several times,
   and it holds every posting's text, so the store keeps it for three seconds and drops it at any write,
   its own or another process's.

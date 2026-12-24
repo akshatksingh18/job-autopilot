@@ -79,7 +79,7 @@ export class PeoplePages {
     }
   }
 
-  private send(q: PeopleRequest, res: ServerResponse, headers: Record<string, string>, appUrl: string): Promise<void> {
+  private send(q: PeopleRequest, res: ServerResponse, headers: Record<string, string>, appUrl: string, dress?: (page: string) => string): Promise<void> {
     const door = this.door();
     if (!door) return Promise.reject(new NotRunning());
     return new Promise((resolve, reject) => {
@@ -97,8 +97,15 @@ export class PeoplePages {
           headers: { host: `127.0.0.1:${door.port}`, "x-key": door.key, "x-app-url": appUrl, ...(body ? { "content-type": "application/json", "content-length": String(body.length) } : {}) },
         },
         (answer) => {
-          res.writeHead(answer.statusCode ?? 502, { ...headers, "content-type": answer.headers["content-type"] ?? "application/json; charset=utf-8" });
+          const type = answer.headers["content-type"] ?? "application/json; charset=utf-8";
+          res.writeHead(answer.statusCode ?? 502, { ...headers, "content-type": type });
           answer.on("error", () => (res.destroy(), resolve()));
+          if (dress && answer.statusCode === 200 && /^text\/html\b/.test(type)) {
+            const parts: Buffer[] = [];
+            answer.on("data", (part: Buffer) => parts.push(part));
+            answer.on("end", () => (res.end(dress(Buffer.concat(parts).toString("utf8"))), resolve()));
+            return;
+          }
           answer.on("end", resolve);
           answer.pipe(res);
         },
@@ -160,16 +167,16 @@ export class PeoplePages {
     });
   }
 
-  /** Answers into `res`, or returns false when the folder's server can't be reached. */
-  async pass(q: PeopleRequest, res: ServerResponse, headers: Record<string, string>, appUrl: string): Promise<boolean> {
+  /** Answers into `res`, or returns false when the folder's server can't be reached. `dress` may change a page on its way. */
+  async pass(q: PeopleRequest, res: ServerResponse, headers: Record<string, string>, appUrl: string, dress?: (page: string) => string): Promise<boolean> {
     try {
-      await this.send(q, res, headers, appUrl);
+      await this.send(q, res, headers, appUrl, dress);
       return true;
     } catch (err) {
       if (!(err instanceof NotRunning) || !existsSync(join(this.folder, "bridge.py"))) return false;
     }
     await this.start();
-    return this.send(q, res, headers, appUrl).then(
+    return this.send(q, res, headers, appUrl, dress).then(
       () => true,
       () => false,
     );

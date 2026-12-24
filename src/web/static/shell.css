@@ -1,0 +1,35 @@
+/* The menu, the page frame and the rows of tabs. The people pages load this file too, so both parts look like one app:
+   it uses only variables that both define, and nothing here may depend on app.css. */
+.app { display: flex; min-height: 100vh; }
+.app > main { flex: 1; min-width: 0; padding: 24px 32px 60px; }
+.menu { width: 200px; flex: none; border-right: 1px solid var(--line); background: var(--surface); padding: 18px 10px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100vh; overflow: auto; }
+.menu .brand { display: flex; gap: 6px; align-items: center; padding: 0 5px 12px; }
+.menu .brand a { font-size: 15px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.menu .brand button { display: grid; place-items: center; width: 30px; height: 30px; min-height: 0; flex: none; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text2); cursor: pointer; }
+.menu .brand button:hover { background: var(--soft); }
+.menu > a { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 8px; color: var(--text2); }
+.menu > a:hover { background: var(--soft); text-decoration: none; }
+.menu > a.on { background: var(--asoft); color: var(--accent); font-weight: 600; }
+.menu .n { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); }
+.menu .gap { flex: 1; }
+.menu svg.i { width: 18px; height: 18px; flex: none; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 14px; }
+.tab { border-radius: 8px; padding: 7px 12px; color: var(--text2); }
+.tab:hover { background: var(--soft); text-decoration: none; }
+.tab.on { background: var(--asoft); color: var(--accent); font-weight: 600; }
+
+/* The menu made small: pictures only, each with its name as a tooltip. */
+@media (min-width: 901px) {
+  [data-menu=small] .menu { width: 58px; }
+  [data-menu=small] .menu .lbl, [data-menu=small] .menu .n, [data-menu=small] .menu .brand a { display: none; }
+}
+
+/* On a phone the menu runs along the bottom and the tabs are one row that slides. */
+@media (max-width: 900px) {
+  .menu { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: auto; height: auto; flex-direction: row; justify-content: space-around; border-right: 0; border-top: 1px solid var(--line); padding: 4px; z-index: 15; overflow: visible; }
+  .menu .brand, .menu .gap, .menu .n { display: none; }
+  .menu > a { flex: 1; min-width: 0; flex-direction: column; gap: 2px; font-size: 10px; padding: 6px 0; }
+  .app > main { padding: 16px 16px 96px; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -16px; }
+  .tab { flex: none; white-space: nowrap; }
+}

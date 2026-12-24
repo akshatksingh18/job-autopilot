@@ -56,7 +56,10 @@ has the Find box and the "Employer calling" button, and follows the system's lig
 - **Compare:** up to four saved or started jobs side by side (fit, pay, place, office, level, visa,
   people you know, age, still open or not, closing date, benefits, who it reports to, funding, interview steps, an in-person round, commission in the pay, for and against), opened from "To apply" once two are saved.
 - **People:** the pages of a separate people folder on this computer (`people.folder` in
-  `config.json`), shown inside this app; see [security.md](security.md). Its waiting replies,
+  `config.json`), shown inside this app's own menu; see [security.md](security.md). Tabs: To do,
+  Follow-ups, Find someone, Target companies, Roles and referrals. That folder's settings are the
+  Settings tab "People and LinkedIn data", and its search also finds jobs and the app's other pages.
+  Its waiting replies,
   follow-ups and target companies join Today and Companies when the folder offers them, with the
   time they were worked out when that is not today.
 - **Companies:** target companies from the people pages when there are any, companies with open jobs,

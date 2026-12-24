@@ -88,7 +88,8 @@ import {
   type SponsorRecord,
 } from "./views.ts";
 import { inIreland } from "./postingextras.ts";
-import { pageLinks, type PageContext } from "./layout.ts";
+import { html } from "./html.ts";
+import { pageLinks, withShell, type PageContext } from "./layout.ts";
 import { addJobPage, jobPane, jobsPage, type JobsView } from "./jobs.ts";
 import { jobPage } from "./job.ts";
 import { todayPage } from "./today.ts";
@@ -174,6 +175,8 @@ interface Ctx {
 
 const STATIC: Record<string, { type: string; file: string }> = {
   "/static/app.css": { type: "text/css; charset=utf-8", file: "app.css" },
+  "/static/shell.css": { type: "text/css; charset=utf-8", file: "shell.css" },
+  "/static/menu.js": { type: "text/javascript; charset=utf-8", file: "menu.js" },
   "/static/app.js": { type: "text/javascript; charset=utf-8", file: "app.js" },
 };
 
@@ -374,15 +377,18 @@ export function createApp(state: AppState): App {
           today: queue.length,
           jobs: onePerRole(withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config).filter(isUnseen(seenSince())).filter(fitsUser)).length,
           applications: needYou(applicationRows(histories), !!currentDecision(histories)).length,
+          people: peopleNow?.value.due.length ?? 0,
         },
       };
     }
     return counted.counts;
   };
 
+  /** What the menu needs. A waiting message stays for the next page that can show it. */
+  const frame = (nav: PageContext["nav"]): PageContext => ({ csrf, nav, refreshing: !!refreshing, counts: menuCounts(), people: peopleOn() });
   const page = (nav: PageContext["nav"]): PageContext => {
     // Undo is offered only beside the message about that very change.
-    const ctx: PageContext = { csrf, nav, refreshing: !!refreshing, flash, counts: menuCounts(), people: peopleOn(), undo: lastMove && lastMove.message === flash ? lastMove.id : undefined };
+    const ctx: PageContext = { ...frame(nav), flash, undo: lastMove && lastMove.message === flash ? lastMove.id : undefined };
     flash = undefined;
     return ctx;
   };
@@ -2361,12 +2367,12 @@ export function createApp(state: AppState): App {
         return res.destroyed ? undefined : fail(413, "That is too much to save at once.");
       }
     }
-    const ok = await peoplePages()!.pass({ method: req.method as "GET" | "POST", rest: url.pathname.slice(PEOPLE_PATH.length) + url.search, body }, res, headers, home);
+    const ok = await peoplePages()!.pass({ method: req.method as "GET" | "POST", rest: url.pathname.slice(PEOPLE_PATH.length) + url.search, body }, res, headers, home, opening ? (text) => withShell(text, frame("people")) : undefined);
     // Something saved there may finish an entry on Today.
     if (req.method === "POST") peopleNow = undefined;
     if (ok) return;
     if (!opening) return fail(502, "The people pages aren't running.");
-    send(res, 502, errorPage(page("people"), 502, "The people pages didn't start. Check the people folder in Settings, then try again. Nothing was lost."));
+    send(res, 502, errorPage(page("people"), 502, html`The people pages didn't start. Check <a href="/settings/people">the people folder</a>, then try again. Nothing was lost.`));
   };
 
   const server = createServer(async (req, res) => {
