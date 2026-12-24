@@ -62,11 +62,11 @@ function marketPanel(ctx: PageContext, p: ProgressData): Raw {
 <section class="panel"><h2>What employers ask for</h2>
   ${m.companies ? html`<p class="s">Read from ${m.roles} open jobs with a fit of ${MARKET_FIT} or more, at ${m.companies} companies. Each bar is how many of the companies name the skill.</p>
   <h3>Your skills</h3>${bars(m.yours)}
-  ${m.others.length ? html`<h3>Not in your profile</h3>${bars(m.others)}<p class="s">Have you used one of these? Add it in <a href="/profile">Settings</a>, and to your resume, so it counts.</p>` : ""}` : html`<p class="s">Nothing to read yet. It fills in after the first refresh, once some jobs fit your profile.</p>`}
+  ${m.others.length ? html`<h3>Not in your profile</h3><div data-hue="settings">${bars(m.others)}</div><p class="s">Have you used one of these? Add it in <a href="/profile">Settings</a>, and to your resume, so it counts.</p>` : ""}` : html`<p class="s">Nothing to read yet. It fills in after the first refresh, once some jobs fit your profile.</p>`}
 </section></div><div>
 ${titles ? html`<section class="panel" id="titles"><h2>Titles you may be missing</h2>
   ${p.titles.length ? html`<p class="s">These jobs ask for your skills, but the title is not one you look for, so they score lower.</p>` : ""}
-  ${p.titles.map((t) => html`<div class="item"><div class="g"><b>${t.title}</b><div class="s">${t.jobs} jobs at ${t.companies} companies, up to ${t.best} without the title. For example ${t.examples.slice(0, 2).map((x, n) => html`${n ? " and " : ""}<a href="/job/${x.id}">${x.title}</a> at ${x.company}`)}.</div><div class="acts">${act(t.title, "add", "Look for this too")}${act(t.title, "ignore", "Not for me", "ghost")}</div></div></div>`)}
+  ${p.titles.map((t) => html`<div class="item"><div class="g"><b>${t.title}</b><div class="s">${t.jobs} jobs at ${t.companies} companies, fit up to ${t.best} today. For example ${t.examples.map((x, n) => html`${n ? " and " : ""}<a href="/job/${x.id}">${x.title}</a> at ${x.company}`)}.</div><div class="acts">${act(t.title, "add", "Look for this too")}${act(t.title, "ignore", "Not for me", "ghost")}</div></div></div>`)}
   ${p.titlesIgnored ? html`<form method="post" action="/insights/title" class="inline s">${csrfField(ctx)}${p.titlesIgnored} turned down. <button class="small ghost" name="action" value="reset">Show again</button></form>` : ""}
 </section>` : ""}
 ${m.hiring.length ? html`<section class="panel"><h2>Hiring most right now</h2><p class="s">Fitting roles posted in the last ${HIRING_DAYS} days.</p>

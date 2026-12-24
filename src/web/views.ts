@@ -1723,7 +1723,7 @@ function runCell(last: FetchRun | undefined): Raw {
   if (!last) return html`<span class="muted">never</span>`;
   const when = new Date(last.startedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   if (last.ok === false) return html`<span class="badge bad" title="${last.error ?? ""}">failed</span> <span class="muted small">${when}</span>`;
-  return html`<span class="muted small">${when}${last.added ? ` · +${last.added}` : ""}</span>`;
+  return html`<span class="muted small nowrap">${when}${last.added ? ` · +${last.added}` : ""}</span>`;
 }
 
 export function sourcesPage(ctx: PageContext, d: SourcesData): string {

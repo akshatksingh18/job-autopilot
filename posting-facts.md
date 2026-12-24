@@ -4,6 +4,10 @@ What the app reads from a posting's own words beyond skills, pay and work author
 of the feature set is in [features.md](features.md). All of it is deterministic and precision first:
 unusual phrasing is missed rather than guessed.
 
+- **Key points:** what you would do and what the posting asks for, a few lines each from its own lists, on Jobs
+  and the job page, with the full posting one tap away. Without such lists the text starts at "About the role".
+- **Written for AI tools:** a line addressed to an AI reader is shown on the job page and warned about beside the
+  drafts. Characters no person can see are removed before Claude reads the posting.
 - **Application deadlines:** a date the posting states right after words like "apply by" or
   "applications close" (the latest, if several) is shown on the job page with its quote and, within
   14 days or once past, as a badge on Jobs and a before-you-apply check. A saved or started job

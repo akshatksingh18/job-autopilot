@@ -52,6 +52,8 @@ How the local server and the extension are protected. The rest of the design is 
   settings). From Claude Code, changes are made at once and listed on the Ask Claude page. Text from postings is
   marked as written by others and never as instructions; if some got through, those three undoable changes are
   the most it could cause. The connection is a child process over standard input and output, with no port open.
+- **Postings that address AI tools:** such a line is shown to the user as a warning, and invisible characters are
+  removed before any posting text reaches Claude. It is a help, not a guarantee, so drafts are still reviewed.
 - **The guide's files** are read only from the paths in `config.json`, which no page can change. Their text is
   escaped and drawn from a small set of Markdown, with links only to http(s). The one write is ticking a one-time
   item in the first file, which changes that checkbox and nothing else.

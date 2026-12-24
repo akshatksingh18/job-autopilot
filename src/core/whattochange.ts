@@ -42,7 +42,7 @@ export function whatToChange(d: Insights, gaps: SkillGaps): Suggestion[] {
 export function answerRate(d: Insights): string {
   const applied = d.funnel[0]?.count ?? 0;
   const answered = d.funnel[1]?.count ?? 0;
-  if (applied < ENOUGH) return applied ? `${applied} application${applied === 1 ? "" : "s"} sent, too few to say what works` : "Shows what works once you have applied to some jobs";
+  if (applied < ENOUGH) return applied ? `${applied} application${applied === 1 ? "" : "s"} sent, too few to say what works` : "What employers ask for now, and what works once you have applied";
   if (!answered) return `No answers yet from ${applied} applications`;
   const one = Math.round(applied / answered);
   return one <= 1 ? "Most applications get an answer" : `About 1 in ${one} applications gets an answer`;

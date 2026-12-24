@@ -224,7 +224,7 @@ signing in to job sites for the user, and solving captchas.
 - **Starting the job:** for the latest accepted offer with a start date, Today and the digest list
   customary steps (notice, first-day details, identity documents, benefits enrolment), each dated
   from the start; late ones show until the first day, and it ends 30 days after.
-- **Progress:** funnel, week by week, response rates, ghosted applications and skill gaps; see
+- **Progress:** what employers ask for, titles to add, funnel, week by week, response rates, ghosted applications and skill gaps; see
   [insights.md](insights.md).
 - **Exports:** follow-up dates, interviews, application deadlines and offer decision dates as an `.ics` calendar file (stable event ids, so
   re-importing updates events; interviews are timed events in local time, and a cancelled one is

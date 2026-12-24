@@ -58,6 +58,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/roles.ts` | Groups one role posted once per city: same employer, title and visa status with matching text; computed per request, stored nowhere. |
 | `core/similar.ts` | Similar open jobs elsewhere (weighted title words, level, place, recency) and the best others at the same company; computed per job page. |
 | `core/stillopen.ts` | Whether a posting still looks open, from its last sighting, age, the company's posting pattern, reposts and `core/opening.ts`; computed per view. |
+| `core/market.ts` | What open jobs that fit ask for, who is hiring now and titles worth adding; computed per view of Progress, only the titles turned down are stored (meta `titles_ignored`). |
+| `core/keypoints.ts` | What a posting says you would do and what it asks for, from its own lists; the posting's text from "About the role" on when it has none. |
+| `core/aimedatai.ts` | Finds a line written for AI tools and strips invisible characters before Claude reads a posting. |
 | `core/marketpay.ts` | Stated yearly pay of open jobs that fit, by country and currency, with a minimum sample; computed per view of Progress. |
 | `core/countries.ts` | Every country a posting's location names (each place in a list read by itself), and a common visa route per country with its official page; computed per request. |
 | `core/setup.ts` | What is left to set up, in order. |
@@ -112,7 +115,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/interviews.ts` | Interview kinds and outcomes, form validation, the forward-only stage move, local time stamps and the Monday-start week. |
 | `core/zones.ts` | The zones offered for interview times, wall-clock conversion through `Intl` (no dependency) and the zone an email states. Times are stored local; the given zone is kept only to show theirs. |
 | `sources/feeds.ts` | Feed parsers (JSON, RSS and Atom), with per-feed minimum intervals. |
-| `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log, and the job checkpoints behind Undo (refused if the job changed since; the server keeps only the latest, in memory). Job lists are complete (no default limit) and sorted in JavaScript, since ordering in SQL copies every description through SQLite's sorter. |
+| `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log, and the job checkpoints behind Undo (refused if the job changed since; the server keeps only the latest, in memory). Job lists are complete (no default limit) and sorted in JavaScript, since ordering in SQL copies every description through SQLite's sorter. Visa-filing and H-1B totals are counted once and kept in memory until the database changes. |
 | `backup.ts` | `VACUUM INTO` copy of the database plus settings, profile and tailored resumes into a new or empty folder, never inside the repository outside `data/`. |
 | `personalcopy.ts` | The second copy: a small `jobs.db` with only what the user recorded and the jobs it belongs to, written to `backup.folder` when something changed, read back, newest seven kept. An empty list never replaces a copy that has applications. |
 | `refresh.ts` | One refresh cycle, version tags kept per board, the second turn for network failures, the detail-call prefilter, new-match alerts and saved-search seeding. |

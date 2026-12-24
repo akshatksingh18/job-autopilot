@@ -24,7 +24,7 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
 - `searches`: saved searches (spec as JSON).
 - `fetch_runs`: one row per listing fetch with its outcome; drives feed rate limits, board health
   and the Job sources page. Board health is computed on each view; nothing extra is stored.
-- `meta`: key/value settings such as `enrich_version`, `inbox_seen_at` and `today_aside` (Today entries
+- `meta`: key/value settings such as `enrich_version`, `inbox_seen_at`, `titles_ignored` and `today_aside` (Today entries
   set aside, by key only; a person's key is a hash), `etag:<listing key>` (a board's version tag, when
   it was last read in full and by which reader version) `refresh_state` (how many listings the
   last full refresh missed) and `refresh_running` (when a full refresh began and its process number; empty once it ends)

@@ -20,6 +20,14 @@ What the app says about the search as a whole. The rest of the feature set is in
   offers and rejections, each counted in the week it happened (imported records with no date are
   skipped), with up to three plain sentences on last week against the weekly goal and the week
   before. `insights` prints the same.
+- **What employers ask for:** over open jobs with a fit of 50 or more that you did not pass on, one role
+  once, how many companies name each of your skills, and which common tools (a fixed list in
+  `core/market.ts`) three or more name that the profile lacks. Add one only if you have used it.
+- **Titles you may be missing:** titles used by three or more companies whose jobs cover at least 70% of the
+  skill points but at most half of the title points. Levels, teams and places are dropped from the title;
+  managers are left out unless the profile targets one. **Look for this too** adds it to the target titles and
+  scores again; **Not for me** hides it until Show again.
+- **Hiring most right now:** companies with two or more fitting roles posted in the last 14 days.
 - **What jobs that fit you pay:** the lower quarter, middle and upper quarter of the yearly pay stated
   by open jobs with a fit of 50 or more, by country and currency, never converted, and how many
   reach the profile's minimum. It uses the middle of each range, counts a role posted in several

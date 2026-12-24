@@ -22,7 +22,7 @@ export interface TitleIdea {
   title: string;
   jobs: number;
   companies: number;
-  /** The best score among them today, without the title counting. */
+  /** The best score among them today, when the title still counts for little. */
   best: number;
   examples: { id: number; title: string; company: string }[];
 }
@@ -154,7 +154,7 @@ export function titleIdeas(jobs: readonly JobRecord[], profile: Pick<Profile, "t
         jobs: e.jobs.length,
         companies: new Set(e.jobs.map((j) => companyKey(j.company))).size,
         best: best[0]!.score!.total,
-        examples: best.slice(0, 3).map((j) => ({ id: j.id, title: j.title, company: j.company })),
+        examples: best.filter((j, i) => best.findIndex((o) => companyKey(o.company) === companyKey(j.company)) === i).slice(0, 2).map((j) => ({ id: j.id, title: j.title, company: j.company })),
       };
     })
     .filter((t) => t.companies >= TITLE_COMPANIES)

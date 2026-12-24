@@ -58,7 +58,9 @@ Guide is reached from Today or Find). Every page has the Find box, **Ask Claude*
   **Similar jobs** names the same work at other companies (two each at most, recent ones first) and
   the best others at this one. Without JavaScript the parts follow each other on the page.
 - **Applications:** everything under way grouped by stage, closest to an offer first, each with its
-  next step (compare an offer, prepare, write a check-in, apply). Below: ended applications, offer
+  next step (compare an offer, prepare, write a check-in, apply). **Board** shows the same in a column per
+  stage: drag a card to another column or use its Move to; either can be undone. With nothing under way it offers
+  the five best fits to save. Below: ended applications, offer
   comparison, references, import and exports. **Update from an email** opens the pasted-email reader.
 - **Compare:** up to four saved or started jobs side by side (fit, pay, place, office, level, visa,
   people you know, age, still open or not, closing date, benefits, who it reports to, funding, interview steps, an in-person round, commission in the pay, for and against), opened from "To apply" once two are saved.
@@ -72,7 +74,8 @@ Guide is reached from Today or Find). Every page has the Find box, **Ask Claude*
 - **Companies:** target companies from the people pages when there are any, companies with open jobs,
   job boards of sponsors to follow in one go, employers sponsoring roles like yours, H-1B sponsors, employers that may hire outside the lottery, and contacts; see
   [companies.md](companies.md).
-- **Progress:** the funnel, applications per week, what to change (only once enough applications have
+- **Progress:** what employers ask for, titles you may be missing and who is hiring most (first on the page
+  until you apply somewhere), the funnel, applications per week, what to change (only once enough applications have
   been answered to compare), quiet applications, and every table folded below; see
   [insights.md](insights.md).
 - **Guide:** the user's own notes, read from their files each time (`guide.files`): a section at a time, with
@@ -89,3 +92,4 @@ Guide is reached from Today or Find). Every page has the Find box, **Ask Claude*
   the application back exactly as it was, timeline, follow-up date, rejection reason and kept posting
   included. Only the latest such change can be undone, and not once the job has changed again or the
   app has restarted.
+- **Addresses:** `/jobs`, `/applications`, `/progress`, `/settings` and `/job-sources` open the page of that name.
