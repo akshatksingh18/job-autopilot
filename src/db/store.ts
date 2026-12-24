@@ -48,7 +48,8 @@ import { payBenchmark, type LcaGroup } from "../core/pay.ts";
 import { similarTitle, titleCore, type LcaAggregate } from "../sources/lca.ts";
 import type { CompanyApplication } from "../core/history.ts";
 import type { EmployerJob } from "../core/company.ts";
-import type { Connection, ContactRow } from "../core/contacts.ts";
+import type { Connection, ContactRow, ReferralOffer } from "../core/contacts.ts";
+import { isRating, type Practised } from "../core/practice.ts";
 import type { Referee, RefereeInput, RefereeStatus, RefereeUse } from "../core/referees.ts";
 import type { Offer, OfferInput, OfferRow } from "../core/offers.ts";
 import type { StatedPay } from "../core/salary.ts";
@@ -474,6 +475,28 @@ const MIGRATIONS: string[] = [
   `
   insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
   `,
+  // Practised interview questions, and people who offered a referral for a job.
+  `
+  create table practice (
+    key text primary key,
+    question text not null,
+    answer text not null default '',
+    rating text,
+    streak integer not null default 0,
+    times integer not null default 0,
+    practised_at text,
+    due text,
+    hidden integer not null default 0,
+    own integer not null default 0,
+    feedback text
+  );
+  create table referral_offers (
+    job_id integer primary key references jobs(id) on delete cascade,
+    name text not null,
+    url text,
+    added_at text not null
+  );
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -866,6 +889,58 @@ export class Store {
 
   deleteStory(id: number): void {
     this.db.prepare("delete from stories where id = ?").run(id);
+  }
+
+  /** Every question practised, hidden or added, by its key. */
+  practised(): Map<string, Practised> {
+    return new Map(
+      (this.db.prepare("select * from practice order by practised_at desc, key").all() as Row[]).map((r) => [
+        String(r.key),
+        {
+          key: String(r.key),
+          question: String(r.question),
+          answer: String(r.answer),
+          rating: isRating(r.rating) ? r.rating : null,
+          streak: Number(r.streak),
+          times: Number(r.times),
+          practisedAt: s(r.practised_at),
+          due: s(r.due),
+          hidden: Number(r.hidden) === 1,
+          own: Number(r.own) === 1,
+          feedback: parseJson<unknown>(r.feedback, null),
+        },
+      ]),
+    );
+  }
+
+  savePractice(p: Practised): void {
+    this.db
+      .prepare(
+        `insert into practice (key, question, answer, rating, streak, times, practised_at, due, hidden, own, feedback) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         on conflict (key) do update set question = excluded.question, answer = excluded.answer, rating = excluded.rating, streak = excluded.streak, times = excluded.times,
+           practised_at = excluded.practised_at, due = excluded.due, hidden = excluded.hidden, own = excluded.own, feedback = excluded.feedback`,
+      )
+      .run(p.key, p.question, p.answer, p.rating, p.streak, p.times, p.practisedAt, p.due, p.hidden ? 1 : 0, p.own ? 1 : 0, p.feedback ? JSON.stringify(p.feedback) : null);
+  }
+
+  /** Someone who said they would refer people for this job, as the user noted it. */
+  referralOffer(jobId: number): ReferralOffer | undefined {
+    const r = this.db.prepare("select name, url, added_at from referral_offers where job_id = ?").get(jobId) as Row | undefined;
+    return r && { name: String(r.name), url: s(r.url), addedAt: String(r.added_at) };
+  }
+
+  saveReferralOffer(jobId: number, offer: { name: string; url: string | null }, now = new Date().toISOString()): void {
+    this.db.prepare("insert into referral_offers (job_id, name, url, added_at) values (?, ?, ?, ?) on conflict (job_id) do update set name = excluded.name, url = excluded.url").run(jobId, offer.name, offer.url, now);
+  }
+
+  removeReferralOffer(jobId: number): void {
+    this.db.prepare("delete from referral_offers where job_id = ?").run(jobId);
+  }
+
+  /** Changes whenever anything in the database does, here or from another program. */
+  stamp(): string {
+    const now = this.db.prepare("select total_changes() as mine, (select data_version from pragma_data_version) as others").get() as Row;
+    return `${now.mine}:${now.others}`;
   }
 
   formQuestions(): FormQuestion[] {
@@ -2040,6 +2115,17 @@ export class Store {
     }));
   }
 
+  /** Stored prep briefs of jobs still going, newest job first. */
+  prepBriefs(): { jobId: number; company: string; output: unknown }[] {
+    const rows = this.db
+      .prepare(
+        `select j.id, j.company, o.output from ai_outputs o join jobs j on j.id = o.job_id
+         left join applications a on a.job_id = j.id where o.kind = 'prep' and coalesce(a.stage, '') not in ('dismissed', 'rejected', 'withdrawn', 'ghosted') order by j.id desc`,
+      )
+      .all() as Row[];
+    return rows.map((r) => ({ jobId: Number(r.id), company: String(r.company), output: parseJson<unknown>(r.output, null) }));
+  }
+
   contactTotal(): number {
     return Number((this.db.prepare("select count(*) as n from contacts").get() as Row).n);
   }
@@ -2066,8 +2152,7 @@ export class Store {
 
   /** Every open job, best first. One page asks several times, so the list is kept for a moment, never past a write by anyone. */
   private openJobs(): JobRecord[] {
-    const now = this.db.prepare("select total_changes() as mine, (select data_version from pragma_data_version) as others").get() as Row;
-    const stamp = `${now.mine}:${now.others}`;
+    const stamp = this.stamp();
     if (this.open?.stamp !== stamp) {
       const jobs = (this.db.prepare(`select j.*, a.stage as stage from jobs j left join applications a on a.job_id = j.id where ${OPEN_JOBS}`).all() as Row[]).sort(byFitThenDate).map(toRecord);
       if (this.open) clearTimeout(this.open.timer);

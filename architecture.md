@@ -104,6 +104,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/newjob.ts` | Dated checklist for starting an accepted job, from the offer's start date; computed per request. |
 | `core/startby.ts` | A posting's stated start date and the plan against the latest day you can start; computed per request. |
 | `core/muted.ts` | Hidden companies (by employer key and alias), applied to untriaged jobs only. |
+| `core/decide.ts` | Rounds of new jobs to decide on. A round is a list of ids (meta `decide_round`, for the day); what became of each is read from the job, so Undo needs nothing more. Jobs put off are in meta `decide_later`. |
+| `core/practice.ts` | Interview practice: where questions come from, their order, when one comes back, and what can be told about an answer by fixed rules. |
 | `core/applylist.ts` | The order of Apply one by one; computed per request. |
 | `core/tailorqueue.ts` | The list of resumes to tailor in the background as pure steps (add within the limit, stop, pick up after a restart); the server runs it one at a time and keeps it in meta `tailor_queue`. |
 | `core/staffing.ts` | Whether a posting is a staffing agency's, by precision-first phrases or the company name, with the quote; computed on request, nothing stored or scored. |
@@ -118,11 +120,12 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/interviews.ts` | Interview kinds and outcomes, form validation, the forward-only stage move, local time stamps and the Monday-start week. |
 | `core/zones.ts` | The zones offered for interview times, wall-clock conversion through `Intl` (no dependency) and the zone an email states. Times are stored local; the given zone is kept only to show theirs. |
 | `sources/feeds.ts` | Feed parsers (JSON, RSS and Atom), with per-feed minimum intervals. |
-| `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log, and the job checkpoints behind Undo (refused if the job changed since; the server keeps only the latest, in memory). Job lists are complete (no default limit) and sorted in JavaScript, since ordering in SQL copies every description through SQLite's sorter. Visa-filing and H-1B totals are counted once and kept in memory until the database changes. |
+| `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log, and the job checkpoints behind Undo (refused if the job changed since; the server keeps only the latest, in memory). Job lists are complete (no default limit) and sorted in JavaScript, since ordering in SQL copies every description through SQLite's sorter. Visa-filing and H-1B totals are counted once and kept in memory until the database changes; `stamp()` tells when it did, and the server keeps Progress's slower figures by it. |
 | `backup.ts` | `VACUUM INTO` copy of the database plus settings, profile and tailored resumes into a new or empty folder, never inside the repository outside `data/`. |
 | `personalcopy.ts` | The second copy: a small `jobs.db` with only what the user recorded and the jobs it belongs to, written to `backup.folder` when something changed, read back, newest seven kept. An empty list never replaces a copy that has applications. |
 | `refresh.ts` | One refresh cycle, version tags kept per board, the second turn for network failures, the detail-call prefilter, new-match alerts and saved-search seeding. |
 | `config.ts` | `data/` paths, config and profile loading with validation, `init`. |
+| `ai/practice.ts` | Claude's feedback on a practised answer: the prompt, reading the reply, and figures it cannot have read. |
 | `ai/claude.ts` | Runs `claude -p` (Claude Code print mode) with structured output for drafts and reads, no tools, no MCP, no settings, no saved session, and an environment without `ANTHROPIC_*` variables. |
 | `ai/jobtools.ts` | The tools Claude gets over the store, guide, resume and contacts, and what each answers. |
 | `ai/changes.ts` | The three changes Claude may make: checked, made and undone (meta `claude_changes`). |
@@ -140,7 +143,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `sources/jobform.ts` | A job's form questions from Greenhouse's public API, on request. |
 | `open.ts` | For `serve --open` (`start.cmd`): whether the app already runs at its address, and opening it in the browser. |
 | `people.ts` | Passes `/people/` through to the people folder's own local server: refuses other sites, finds or starts that server, forwards. The opening page can be changed on its way through, which is how it gets the menu. The app also reads that server's Today summary and contacts itself; `/people/stages` is answered by this app, never passed on. |
-| `web/` | HTTP server, escaped HTML templates (`html.ts`), the page shell (`layout.ts`), one file per screen (`today`, `jobs`, `job`, `applications`, `compare`, `companies`, `progress`, `settings`, `guide`, `ask`), Markdown as escaped HTML (`markdown.ts`), the forms and panels they share (`views.ts`) and static CSS/JS. `shell.css` and `menu.js` (menu, tabs, menu size) are also loaded by the people pages. |
+| `web/` | HTTP server, escaped HTML templates (`html.ts`), the page shell (`layout.ts`), one file per screen (`today`, `jobs`, `job`, `applications`, `compare`, `decide`, `applyrun`, `practice`, `companies`, `progress`, `settings`, `guide`, `ask`), Markdown as escaped HTML (`markdown.ts`), the forms and panels they share (`views.ts`) and static CSS/JS. `shell.css` and `menu.js` (menu, tabs, menu size) are also loaded by the people pages. |
 | `extension/` (outside `src/`) | Manifest V3 browser extension: `classify.js` (pure field classifier, also loaded by the tests), `content.js` (button, filling, panel in a closed shadow root), `background.js` (the only part that calls the app), `options.*`. |
 
 ## Decisions

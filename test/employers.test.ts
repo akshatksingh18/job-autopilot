@@ -162,7 +162,7 @@ test("H-1B rows stored before keys left out AND are kept and merged", () => {
     const file = join(dir, "jobs.db");
     new Store(file).close();
     const db = new DatabaseSync(file);
-    db.exec(`drop table h1b;
+    db.exec(`drop table h1b; drop table practice; drop table referral_offers;
       create table h1b (employer_key text not null, year integer not null, name text not null, initial integer not null, continuing integer not null,
         denials integer not null, naics text, state text, city text, primary key (employer_key, year));
       insert into h1b values ('smith and sons', 2022, 'SMITH AND SONS LLP', 1, 2, 0, null, 'NJ', null), ('smith sons', 2022, 'SMITH & SONS LLP', 10, 20, 1, null, 'NY', null);

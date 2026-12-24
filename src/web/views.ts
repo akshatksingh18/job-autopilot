@@ -4,7 +4,7 @@ import { END_STAGES, REJECTION_REASONS, daysToRejection, reachedBeforeEnd, type 
 import { canFollowUp, followUpDraft } from "../core/cadence.ts";
 import { WITHDRAWN_NOTE, withdrawalDraft, type Closeout } from "../core/closeout.ts";
 import { extensionDraft, speedUpDraft, type Decision } from "../core/decision.ts";
-import { isReferralAsk, peopleDraftLink, referralNote, type Connection } from "../core/contacts.ts";
+import { isReferralAsk, offerReply, peopleDraftLink, referralAskNote, referralNote, type Connection, type ReferralOffer } from "../core/contacts.ts";
 import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applications.ts";
 import type { ImportOutcome, SimilarEmployer } from "../db/store.ts";
 import { filingText, placesStaff } from "../core/filings.ts";
@@ -462,6 +462,8 @@ export interface FormView {
 }
 
 export interface JobData {
+  /** Who offered to refer people for it. */
+  referrer?: ReferralOffer | undefined;
   needsSponsorship: boolean;
   prefersEVerify?: boolean | undefined;
   startBy?: string | undefined;
@@ -734,6 +736,7 @@ export function interviewsSection(ctx: PageContext, d: JobData): Raw {
     ${availabilityBlock(j.id, d.schedule)}
     ${askedBlock(d)}
     ${storiesBlock(d)}
+    <p><a class="button" href="/practice?job=${j.id}">Practise questions for it</a></p>
     <details ${raw(d.schedule.zone ? "open" : "")}><summary class="small">Add an interview</summary>
       <form method="post" action="/job/${j.id}/interviews" class="stack">${csrfField(ctx)}
         <div class="row"><label>Date <input type="date" name="date" required></label><label>Time <input type="time" name="time" required></label><label>Minutes <input type="number" name="minutes" value="45" min="5" max="600" class="narrow"></label><label>Time zone ${zoneSelect("zone", d.schedule.zone)}</label></div>
@@ -793,6 +796,18 @@ export function historySection(d: JobData): Raw | string {
     <ul class="related">${h.rows.map(
       (r) => html`<li><a href="/job/${r.jobId}">${r.title}</a> ${stageBadge(r.stage)} <span class="muted small">${r.appliedAt ? `applied ${dayOf(r.appliedAt)}` : ""}${r.closed ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
     )}</ul>`;
+}
+
+/** Someone offered to refer people for this job: a message to copy, and saying it was sent. */
+export function referrerPart(ctx: PageContext, d: JobData): Raw | string {
+  const o = d.referrer;
+  const j = d.job;
+  if (!o) return "";
+  const asked = d.events.some((e) => e.note === referralAskNote(o.name));
+  return html`<h3 id="referrer">${o.url ? html`<a href="${safeUrl(o.url)}" target="_blank" rel="noopener noreferrer">${o.name}</a>` : o.name} offered a referral</h3>
+    <p class="muted small">${asked ? "You wrote to them. Give it a few days before you apply, unless the posting closes sooner." : "Check that they work there, fill in the bracket, and send it yourself. Nobody honest charges for a referral."}</p>
+    ${asked ? "" : html`<div class="copy"><pre>${offerReply(o, j, d.senderName)}</pre><button type="button" class="small" data-copy>Copy</button></div>`}
+    <div class="acts">${asked ? "" : html`<form method="post" action="/job/${j.id}/referral" class="inline">${csrfField(ctx)}<input type="hidden" name="offer" value="1"><button class="small">I wrote to them</button></form>`}<form method="post" action="/job/${j.id}/referrer" class="inline">${csrfField(ctx)}<button class="small ghost">Remove</button></form></div>`;
 }
 
 export function peopleSection(ctx: PageContext, d: JobData): Raw | string {
@@ -1122,7 +1137,7 @@ function storiesPanel(ctx: PageContext, d: MaterialsData): Raw {
   const missing = missingThemes(d.stories);
   return html`<section class="panel narrow" id="stories">
   <h2>Interview stories${d.stories.length ? html` <span class="count">${d.stories.length}</span>` : ""}</h2>
-  <p class="muted small">Things you did, written once. A job's page lists the ones that fit its posting and the questions asked before, and a prep brief may quote them.</p>
+  <p class="muted small">Things you did, written once. A job's page lists the ones that fit its posting and the questions asked before, and a prep brief may quote them. <a href="/practice">Practise telling them</a>.</p>
   ${d.stories.map((s) => {
     const skills = storySkills(s, d.profile);
     return html`<details id="story-${s.id}"><summary><b>${s.title}</b> <span class="muted small">${[...s.themes.map((t) => THEMES[t].label.toLowerCase()), ...skills].join(", ")}</span></summary>

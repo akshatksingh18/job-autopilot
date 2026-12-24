@@ -6,6 +6,11 @@ import { askedNote, decision, toldNote } from "../core/decision.ts";
 import type { AppHistory } from "../core/insights.ts";
 import { parsePeopleToday, peopleWeekText, type PeopleToday } from "../core/peopletoday.ts";
 import { PEOPLE_BODY_LIMIT, PEOPLE_PATH, PeoplePages, refusal, type PeopleOptions } from "../people.ts";
+import { DECIDE_DAYS, newRound, putOffOn, readPutOff, readRound, roundState } from "../core/decide.ts";
+import { ANSWER_LIMIT, briefQuestions, comesBack, isRating, newPractised, practiceOrder, practiceQuestions, QUESTION_LIMIT, readAnswer } from "../core/practice.ts";
+import { practiceFeedback, readFeedback } from "../ai/practice.ts";
+import { decidePage } from "./decide.ts";
+import { practiceLink, practicePage } from "./practice.ts";
 import { isReferralAsk, parseContactsAny, readContacts, referralAskNote, type ContactRow } from "../core/contacts.ts";
 import { preApplyChecks, type Check } from "../core/preapply.ts";
 import { addDays, dayOf, localDay } from "../core/day.ts";
@@ -51,8 +56,8 @@ import { computeInsights } from "../core/insights.ts";
 import { buildReview } from "../core/review.ts";
 import { sourceYields, type WatchedSource } from "../core/sourceyield.ts";
 import { followUpsIcs, toCsv } from "../core/export.ts";
-import { askedBefore, parseQuestions, questionBank } from "../core/debrief.ts";
-import { MAX_STORIES, storiesForJob, storiesText, storyInput, storyStarters, type Story } from "../core/stories.ts";
+import { askedBefore, parseQuestions, questionBank, questionKey } from "../core/debrief.ts";
+import { MAX_STORIES, storiesForJob, storiesForQuestion, storiesText, storyInput, storyStarters, type Story } from "../core/stories.ts";
 import { endings, isRejectionReason, readRejection } from "../core/outcomes.ts";
 import { aliasFor } from "../db/store.ts";
 import { companyKeys, companyView, postingPattern } from "../core/company.ts";
@@ -529,6 +534,7 @@ export function createApp(state: AppState): App {
       historyNotes: historyFor(job).notes,
       refused: state.profile.needsSponsorship && state.store.said(job.id)?.sponsorship === "no",
       people: state.store.contactsAt(job.company, aliases).length,
+      offeredBy: state.store.referralOffer(job.id)?.name,
       asked: state.store.stageEvents(job.id).some((e) => isReferralAsk(e.note)),
       unsaid: keywordsFor(job)?.missing,
       startBy: state.profile.startBy,
@@ -611,12 +617,42 @@ export function createApp(state: AppState): App {
         ? { text: "There is no resume with bullet points to tailor yet.", href: "/materials#resume", label: "Add your resume" }
         : undefined;
   const applyList = () => applyOrder(state.store.listJobs({ stages: ["saved", "applying"] }));
-  const applyRun = (asked: string | null): ApplyRunData => {
+  /** Undecided likely fits, best first, one line for a role posted in several places. */
+  const undecided = () => {
+    const open = withoutMuted(state.store.listJobs({}), state.config).filter((j) => !j.stage);
+    return { jobs: blockedLast(onePerRole(open.filter((j) => fitsUser(j)), sameRoles(open))) };
+  };
+  const putOffNow = () => readPutOff(state.store.meta("decide_later"), localDay());
+  /** Something worked out from the whole database, kept until the database, the settings, the resume or the day changes. */
+  const kept = new Map<string, { key: string; value: unknown }>();
+  const keep = <T>(name: string, make: () => T): T => {
+    const key = JSON.stringify([state.store.stamp(), localDay(), state.profile, state.config, resumeText().length]);
+    const have = kept.get(name);
+    if (have?.key === key) return have.value as T;
+    const value = make();
+    kept.set(name, { key, value });
+    return value;
+  };
+  /** The application just sent, for the page that follows it. */
+  const justSent = (asked: string | null): ApplyRunData["sent"] => {
+    const job = asked && /^\d+$/.test(asked) ? state.store.getJob(Number(asked)) : undefined;
+    const app = job && state.store.application(job.id);
+    if (!job || app?.stage !== "applied") return undefined;
+    return {
+      job,
+      checkIn: app.nextActionAt,
+      people: state.store.contactsAt(job.company, state.config.employerAliases),
+      offeredBy: state.store.referralOffer(job.id)?.name,
+      asked: state.store.stageEvents(job.id).some((e) => isReferralAsk(e.note)),
+    };
+  };
+  const applyRun = (asked: string | null, sent: string | null = null): ApplyRunData => {
     const list = applyList();
     const job = list.find((j) => j.id === Number(asked)) ?? list[0];
     const kit = job && kitData(job);
     const facts = fillFacts(job);
     return {
+      sent: justSent(sent),
       list,
       job,
       checks: job ? checksFor(job) : [],
@@ -630,6 +666,16 @@ export function createApp(state: AppState): App {
       queue: tailorQueue(),
       cannotTailor: cannotTailor(),
     };
+  };
+  let practiceBusy = false;
+  /** Every question there is to practise, in order, and what became of each. */
+  const practiceNow = (asked: string | null) => {
+    const job = asked && /^\d+$/.test(asked) ? state.store.getJob(Number(asked)) : undefined;
+    const done = state.store.practised();
+    const prep = state.store.prepBriefs().map((b) => ({ jobId: b.jobId, company: b.company, questions: briefQuestions(b.output) }));
+    const mine = [...prep.filter((b) => b.jobId === job?.id), ...prep.filter((b) => b.jobId !== job?.id)];
+    const all = practiceQuestions({ asked: questionBank(state.store.allInterviews()), prep: mine, own: [...done.values()] });
+    return { job, done, all, list: practiceOrder(all, done, localDay(), job?.id) };
   };
   const watchedNames = (): string[] => followedNames(state.store, state.config);
   const watchIgnored = (): string[] => turnedDown(state.store);
@@ -896,7 +942,7 @@ export function createApp(state: AppState): App {
       // A link may fill the form in, as the people pages do for a role the app doesn't have.
       fn: ({ res, url }) => {
         const given = (k: string) => (url.searchParams.get(k) ?? "").slice(0, 2000);
-        send(res, 200, addJobPage(page("inbox"), { title: given("title"), company: given("company"), location: given("location"), url: given("url"), text: "" }));
+        send(res, 200, addJobPage(page("inbox"), { title: given("title"), company: given("company"), location: given("location"), url: given("url"), text: "", referrer: given("referrer"), referrerUrl: given("referrerUrl") }));
       },
     },
     {
@@ -904,10 +950,12 @@ export function createApp(state: AppState): App {
       re: /^\/jobs\/add$/,
       fn: ({ res, form }) => {
         const field = (k: string, max: number) => (form.get(k) ?? "").trim().slice(0, max);
-        const given = { title: field("title", 300), company: field("company", 200), location: field("location", 200), url: field("url", 2000), text: field("text", 100_000) };
-        const bad = !given.title || !given.company ? "Give the job a title and a company." : given.url && !/^https?:\/\//i.test(given.url) ? "The link should start with http:// or https://." : "";
+        const given = { title: field("title", 300), company: field("company", 200), location: field("location", 200), url: field("url", 2000), text: field("text", 100_000), referrer: field("referrer", 120), referrerUrl: field("referrerUrl", 2000) };
+        const link = (u: string) => !u || /^https?:\/\//i.test(u);
+        const bad = !given.title || !given.company ? "Give the job a title and a company." : !link(given.url) || !link(given.referrerUrl) ? "Links should start with http:// or https://." : given.referrerUrl && !given.referrer ? "Say who offered the referral, or leave their link out." : "";
         if (bad) return send(res, 400, addJobPage(page("inbox"), given, bad));
         const { jobId, known } = state.store.addPastedJob({ title: given.title, company: given.company, locationText: given.location, url: given.url, descriptionText: given.text });
+        if (given.referrer) state.store.saveReferralOffer(jobId, { name: given.referrer, url: given.referrerUrl || null });
         rescore([jobId]);
         flash = known ? "You already have this job. Here it is." : "Added and saved.";
         redirect(res, `/job/${jobId}`);
@@ -924,6 +972,7 @@ export function createApp(state: AppState): App {
           res,
           200,
           jobPage(page("job"), {
+            referrer: state.store.referralOffer(job.id),
             needsSponsorship: state.profile.needsSponsorship,
             prefersEVerify: state.profile.prefersEVerify,
             startBy: state.profile.startBy,
@@ -1873,7 +1922,7 @@ export function createApp(state: AppState): App {
     {
       method: "GET",
       re: /^\/apply$/,
-      fn: ({ res, url }) => send(res, 200, applyRunPage(page("pipeline"), applyRun(url.searchParams.get("job")))),
+      fn: ({ res, url }) => send(res, 200, applyRunPage(page("pipeline"), applyRun(url.searchParams.get("job"), url.searchParams.get("sent")))),
     },
     {
       // Not through page(): a waiting message belongs to the next page opened, not to this look.
@@ -1929,13 +1978,14 @@ export function createApp(state: AppState): App {
       re: /^\/searches\/suggest$/,
       fn: ({ res, form }) => {
         const action = form.get("action");
+        const back = form.get("back") === "/decide" ? "/decide" : "/searches";
         if (action === "reset") {
           state.store.setMeta("tuning_ignored", "");
           return redirect(res, "/searches");
         }
         // Only a term that is currently suggested can be applied.
         const found = exclusions().find((s) => s.term === form.get("term"));
-        if (!found) return redirect(res, "/searches");
+        if (!found) return redirect(res, back);
         if (action === "ignore") {
           state.store.setMeta("tuning_ignored", [...ignoredTerms(), found.term].join(", "));
         } else if (action === "avoid") {
@@ -1951,7 +2001,7 @@ export function createApp(state: AppState): App {
         } else {
           return send(res, 400, errorPage(page("searches"), 400, "Unknown action."));
         }
-        redirect(res, "/searches");
+        redirect(res, back);
       },
     },
     {
@@ -2118,11 +2168,14 @@ export function createApp(state: AppState): App {
       fn: ({ res }) => {
         const histories = state.store.applicationHistories();
         const insights = computeInsights(histories, { staleDays: state.config.staleDays });
-        const yields = sourceYields(watchedSources(state.config), state.store.listingJobs(), histories, { alertScore: state.config.alertScore });
+        const yields = keep("yields", () => sourceYields(watchedSources(state.config), state.store.listingJobs(), histories, { alertScore: state.config.alertScore }));
         const reads = state.store.requirementReads().map((r) => ({ ...r, requirements: readRequirements(r.output) }));
         const goal = state.config.weeklyGoal;
         const weeks = weeksOf();
-        const open = withoutMuted(state.store.listJobs({}), state.config);
+        const seen = keep("market", () => {
+          const open = withoutMuted(state.store.listJobs({}), state.config);
+          return { pay: marketPay(open, state.profile.minSalary), market: market(open, state.profile), titles: titleIdeas(open, state.profile, titlesIgnored()) };
+        });
         send(
           res,
           200,
@@ -2133,15 +2186,13 @@ export function createApp(state: AppState): App {
             yields: { rows: yields, alertScore: state.config.alertScore },
             questions: questionBank(state.store.allInterviews()),
             ended: endings(histories, state.store.rejections()),
-            wording: wording(),
+            wording: keep("wording", wording),
             stories: state.store.stories(),
             review: buildReview(histories, { goal }),
             goal,
             streak: goalStreak(weeks, goal),
             weeks: weeks.slice(0, WEEKS_SHOWN).reverse(),
-            pay: marketPay(open, state.profile.minSalary),
-            market: market(open, state.profile),
-            titles: titleIdeas(open, state.profile, titlesIgnored()),
+            ...seen,
             titlesIgnored: titlesIgnored().length,
             minSalary: state.profile.minSalary,
           }),
@@ -2368,7 +2419,9 @@ export function createApp(state: AppState): App {
       fn: ({ res, form }, m) => {
         const job = state.store.getJob(Number(m[1]));
         if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
-        const contact = state.store.contactsAt(job.company, state.config.employerAliases).find((c) => c.id === Number(form.get("contact")));
+        const contact = form.get("offer")
+          ? state.store.referralOffer(job.id)
+          : state.store.contactsAt(job.company, state.config.employerAliases).find((c) => c.id === Number(form.get("contact")));
         if (!contact) return send(res, 400, errorPage(page("job"), 400, "That contact is not listed at this company."));
         const app = state.store.application(job.id);
         state.store.setStage(job.id, app?.stage ?? "saved", referralAskNote(contact.name));
@@ -2376,6 +2429,188 @@ export function createApp(state: AppState): App {
         if (!app?.nextActionAt) state.store.updateApplication(job.id, { nextActionAt: due });
         flash = `Noted on the timeline; follow-up set for ${due} if none was set.`;
         redirect(res, `/job/${job.id}`);
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/job\/(\d+)\/referrer$/,
+      fn: ({ res }, m) => {
+        const id = Number(m[1]);
+        const offer = state.store.referralOffer(id);
+        if (offer) {
+          state.store.removeReferralOffer(id);
+          flash = `${offer.name}'s offer is off this job.`;
+          lastMove = {
+            id: ++moves,
+            back: `/job/${id}#people`,
+            message: flash,
+            restore: () => {
+              if (state.store.referralOffer(id)) return false;
+              state.store.saveReferralOffer(id, offer, offer.addedAt);
+              return true;
+            },
+          };
+        }
+        redirect(res, `/job/${id}#people`);
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/decide$/,
+      fn: ({ res }) => {
+        const later = putOffNow();
+        const off = (id: number) => id in later;
+        const waiting = undecided().jobs;
+        const get = (id: number) => state.store.getJob(id);
+        const make = () => {
+          const r = newRound(waiting, off, localDay());
+          state.store.setMeta("decide_round", JSON.stringify(r));
+          return r;
+        };
+        const old = readRound(state.store.meta("decide_round"));
+        // Yesterday's round is not picked up again: today's best may be others.
+        let round = old?.day === localDay() ? old : make();
+        let now = roundState(round, get, off);
+        if (!now.of && waiting.some((j) => !off(j.id))) now = roundState((round = make()), get, off);
+        const inRound = new Set(round.ids);
+        const job = now.left[0];
+        send(
+          res,
+          200,
+          decidePage(page("inbox"), {
+            round: now,
+            waiting: waiting.filter((j) => !inRound.has(j.id) && !off(j.id)).length,
+            needsSponsorship: state.profile.needsSponsorship,
+            knows: knowsFn(),
+            places: job ? placesOf(job) : [],
+            suggestions: now.left.length ? [] : exclusions(),
+            toApply: applyList().length,
+          }),
+        );
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/decide\/more$/,
+      fn: ({ res }) => {
+        const later = putOffNow();
+        state.store.setMeta("decide_round", JSON.stringify(newRound(undecided().jobs, (id) => id in later, localDay())));
+        redirect(res, "/decide");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/decide\/later$/,
+      fn: ({ res, form }) => {
+        const job = state.store.getJob(Number(form.get("job")));
+        if (!job) return send(res, 404, errorPage(page("inbox"), 404, "Job not found."));
+        const before = state.store.meta("decide_later") ?? "{}";
+        const after = JSON.stringify(putOffOn(putOffNow(), job.id, localDay()));
+        state.store.setMeta("decide_later", after);
+        flash = `Back in ${DECIDE_DAYS} days: ${job.title} at ${job.company}.`;
+        lastMove = {
+          id: ++moves,
+          back: "/decide",
+          message: flash,
+          restore: () => {
+            if (state.store.meta("decide_later") !== after) return false;
+            state.store.setMeta("decide_later", before);
+            return true;
+          },
+        };
+        redirect(res, "/decide");
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/practice$/,
+      fn: ({ res, url }) => {
+        const p = practiceNow(url.searchParams.get("job"));
+        const question = p.all.find((q) => q.key === url.searchParams.get("q")) ?? p.list[0];
+        const mine = question && p.done.get(question.key);
+        send(
+          res,
+          200,
+          practicePage(page("pipeline"), {
+            question,
+            next: question && p.list[(p.list.findIndex((q) => q.key === question.key) + 1) % Math.max(1, p.list.length)],
+            list: p.list,
+            done: p.done,
+            today: localDay(),
+            checked: url.searchParams.has("checked"),
+            notes: question ? readAnswer(question.question, mine?.answer ?? "") : [],
+            feedback: readFeedback(mine?.feedback),
+            claude: state.config.ai.enabled,
+            stories: question ? storiesForQuestion(question.question, state.store.stories()) : [],
+            job: p.job,
+            ahead: todayDigest(1).interviewsSoon.filter((i, at, all) => i.kind !== "assessment" && all.findIndex((x) => x.jobId === i.jobId && x.kind !== "assessment") === at),
+            hidden: [...p.done.values()].filter((x) => x.hidden).length,
+          }),
+        );
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/practice$/,
+      fn: async ({ res, form }) => {
+        const p = practiceNow(form.get("job"));
+        const what = form.get("do") ?? "";
+        const job = p.job?.id;
+        if (what === "show") {
+          for (const x of p.done.values()) if (x.hidden) state.store.savePractice({ ...x, hidden: false });
+          return redirect(res, "/practice");
+        }
+        if (what === "add") {
+          const text = (form.get("question") ?? "").replace(/\s+/g, " ").trim().slice(0, QUESTION_LIMIT);
+          const key = questionKey(text);
+          if (!key) return send(res, 400, errorPage(page("pipeline"), 400, "Write the question first."));
+          state.store.savePractice({ ...(p.done.get(key) ?? newPractised(key, text)), own: true, hidden: false });
+          return redirect(res, practiceLink({ q: key, job }));
+        }
+        const question = p.all.find((q) => q.key === form.get("q"));
+        if (!question) return send(res, 404, errorPage(page("pipeline"), 404, "That question is no longer in the list."));
+        const mine = p.done.get(question.key) ?? newPractised(question.key, question.question);
+        if (what === "hide") {
+          state.store.savePractice({ ...mine, hidden: true });
+          flash = "That question won't come up again. You can bring it back below the list.";
+          return redirect(res, practiceLink({ job }));
+        }
+        const answer = (form.get("answer") ?? "").replace(/\r\n/g, "\n").trim().slice(0, ANSWER_LIMIT);
+        // What Claude said belongs to the wording it read.
+        const saved = { ...mine, answer, feedback: answer === mine.answer ? mine.feedback : null };
+        if (isRating(what)) {
+          const today = localDay();
+          state.store.savePractice({ ...saved, rating: what, times: mine.times + 1, practisedAt: today, ...comesBack(what, mine.streak, today) });
+          return redirect(res, practiceLink({ job }));
+        }
+        if (what !== "check" && what !== "claude") return send(res, 400, errorPage(page("pipeline"), 400, "Unknown action."));
+        state.store.savePractice(saved);
+        const back = `${practiceLink({ q: question.key, job, checked: true })}#question`;
+        if (what === "claude" && answer) {
+          if (!state.config.ai.enabled) flash = "Claude is off; turn it on under Resume and answers.";
+          else if (practiceBusy) flash = "Claude is still reading your last answer.";
+          else {
+            practiceBusy = true;
+            const about = p.job && question.jobId === p.job.id ? p.job : undefined;
+            try {
+              const feedback = await practiceFeedback(state.ai ?? cliRunner(state.config.ai), {
+                question: question.question,
+                answer,
+                resume: resumeText(),
+                stories: storiesText(state.store.stories()),
+                job: about && { title: about.title, company: about.company, description: about.description },
+              });
+              // The answer may have been changed in another tab while Claude read it.
+              const now = state.store.practised().get(question.key);
+              if (now?.answer === answer) state.store.savePractice({ ...now, feedback });
+            } catch (err) {
+              flash = `Claude couldn't read it: ${(err as Error).message}`;
+            } finally {
+              practiceBusy = false;
+            }
+          }
+        }
+        redirect(res, back);
       },
     },
     {

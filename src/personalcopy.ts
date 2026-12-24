@@ -12,7 +12,7 @@ import { Store } from "./db/store.ts";
 /** Everything typed, decided or drafted. Downloaded lists, contacts and other jobs come back by themselves. */
 export const PERSONAL_TABLES = [
   "applications", "stage_events", "interviews", "offers", "rejections", "stated_pay", "employer_said", "posting_snapshots", "sent_materials", "ai_outputs",
-  "answers", "form_questions", "resume_versions", "stories", "referees", "referee_uses", "searches",
+  "answers", "form_questions", "resume_versions", "stories", "practice", "referral_offers", "referees", "referee_uses", "searches",
 ];
 const NAME = /^applications-\d{4}-\d{2}-\d{2}\.db$/;
 /** Days kept. */

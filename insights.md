@@ -1,7 +1,8 @@
 # Progress page
 
 What the app says about the search as a whole. The rest of the feature set is in
-[features.md](features.md). All of it is computed on each view, with no Claude.
+[features.md](features.md). All of it is computed from what is stored, with no Claude; the slower figures are kept until
+the database, settings, resume or day changes.
 
 - **Funnel and rates:** the funnel (applied, heard back, screened, interviewed, offer) with rates,
   median days to the first response, applications per week, and heard-back and interview rates

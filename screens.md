@@ -49,7 +49,12 @@ row above its heading (icons only on a phone).
 - **Countries:** a posting is filed under every country its location names. Choosing one other than
   the United States shows a common visa route there with a link to the official page: general facts,
   not advice, and not whether that employer sponsors.
-- **Paste a job:** a job found anywhere else, from its link and text. It is scored and saved like the
+- **Go through new jobs:** the likely fits you have not decided on, one at a time in rounds of ten, best first, with the
+  reasons, what you would do and what they ask for. **Save**, **Not for me** (with why) or **Later** (back in 3 days)
+  brings the next; the keys are `s`, `d`, `→`, `o` and `u`. A round says how far along it is and is kept for the day.
+  At its end: what you saved, a button to apply to it, ten more, and up to three words from jobs you keep
+  passing on, each lowering the score only when you press its button. Opened from Jobs, Today, Applications or Find.
+- **Paste a job:** a job found anywhere else, from its link and text, and who offered a [referral](companies.md) for it, if anyone. It is scored and saved like the
   rest; one already listed (same link, or same role, company and place) is saved, not added twice.
 - **Job page:** a line of stages, then Overview (reasons, posting, facts, visa evidence, filings and
   H-1B history, the UK register for UK jobs, permits for Irish ones, pay on file, people you know, other postings of the role, whether it is still open, similar
@@ -68,7 +73,10 @@ row above its heading (icons only on a phone).
   fit, with ones that rule you out last. Each shows what to check, the resume tailored to it (or a button for Claude to do
   it), the form's link with your contact details and saved answers to copy beside it, and **I sent it**, **Later** or
   **Not for me**, which go on to the next one. One button tailors the resumes of up to ten in the background; the page
-  follows along. Opened from "To apply", Today or Find. See [applying.md](applying.md).
+  follows along. After **I sent it**, the next page says when it comes back on Today and whom you could still ask for a
+  referral. Opened from "To apply", Today or Find. See [applying.md](applying.md).
+- **Practise questions:** one interview question at a time; see [interviews-offers.md](interviews-offers.md). Opened from a
+  job's Interviews part, Progress, the stories in Settings or Find.
 - **Compare:** up to four saved or started jobs side by side (fit, pay, place, office, level, visa,
   people you know, age, still open or not, closing date, benefits, who it reports to, funding, interview steps, an in-person round, commission in the pay, for and against), opened from "To apply" once two are saved.
 - **People:** the pages of a separate people folder on this computer (`people.folder` in

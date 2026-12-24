@@ -119,6 +119,7 @@ ${fold("What jobs that fit you pay", payPanel(p))}
 ${fold("Why applications ended", endingsPanel(p.ended))}
 ${fold("Skills to add or say", html`${gapsPanel(p.gaps)}${wordingPanel(p.wording)}`)}
 ${fold("What each board and feed has led to", yieldPanel(p.yields.rows, p.yields.alertScore))}
-${fold("Interview questions", questionsPanel(p.questions, p.stories))}`;
+${fold("Interview questions", questionsPanel(p.questions, p.stories))}
+<p class="s">Want to get better at them? <a href="/practice">Practise interview questions</a>, one at a time.</p>`;
   return layout(ctx, "Progress", body, { sub: answerRate(d) });
 }

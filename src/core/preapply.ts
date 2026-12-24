@@ -45,6 +45,8 @@ export interface PreApplyInput {
   rejectedAt?: string[] | undefined;
   /** Contacts at the employer. */
   people?: number | undefined;
+  /** Who offered a referral for this job, as the user noted it. */
+  offeredBy?: string | undefined;
   /** Profile skills the posting names that the resume never says. */
   unsaid?: string[] | undefined;
   /** A referral was already asked for on this job. */
@@ -185,7 +187,9 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     add("tip", `Your resume never says ${unsaid.slice(0, 6).join(", ")}, which the posting names and your profile lists. Add what is true before sending.`);
   }
   const people = input.people ?? 0;
-  if (people > 0 && !input.asked) {
+  if (input.offeredBy && !input.asked) {
+    add("tip", `${input.offeredBy} offered a referral: write to them before you apply, since some employers cannot add one afterwards.`);
+  } else if (people > 0 && !input.asked) {
     add("tip", `You know ${people === 1 ? "someone" : `${people} people`} at ${job.company}: ask for a referral before you apply, since some employers cannot add one afterwards.`);
   }
   return out.sort((a, b) => ORDER[a.level] - ORDER[b.level]);

@@ -161,6 +161,7 @@ signing in to job sites for the user, and solving captchas.
   it is recent (a repost is called out). Buttons open the apply page, mark it applied, dismiss it
   or snooze it. A follow-up date still ahead hides the job; once due it returns here rather than
   under follow-ups. Imported records are left out, having no posting known to be open.
+- **Deciding on new jobs:** one at a time in rounds of ten; see [screens.md](screens.md).
 - **Saved searches:** standing filters (plain words read as in the Jobs filter box, a country, keywords, title keywords, exclusions, remote-only, maximum
   age, minimum score, minimum posted pay, most office days, most travel, hide on-call or shift work, hide blocked, hide hard mismatches,
   sponsorship evidence, closing soon, possibly cap-exempt, permanent paid jobs only, sources), seeded from `config.json` and
@@ -193,7 +194,7 @@ signing in to job sites for the user, and solving captchas.
   you to send, dismissed earlier, pay warnings, contract,
   temporary or part-time work, a staffing agency's posting or an employer that mostly places people elsewhere, hard mismatch and score cautions,
   the company-history cautions, reposts, a posting 30+ days old, travel of 25% or more, night, weekend or shift work, profile skills the posting names
-  that the resume never says, and contacts not yet asked for a referral. Advice only; nothing is
+  that the resume never says, and contacts, or someone who offered one, not yet asked for a referral. Advice only; nothing is
   blocked.
 - **Changed since you applied:** the posting's text is kept when an application is marked applied
   or later. If the employer then edits the title, location, workplace, pay or description, or lists
@@ -203,7 +204,7 @@ signing in to job sites for the user, and solving captchas.
   its posting was first kept is compared from that day, which the page states.
 - **Calls, interviews, references, offers and rejections:** a one-screen call sheet for when an
   employer phones, a record of who is in touch and what they answered, updates read from a pasted employer email with fake-job warnings, online assessments and rounds with
-  outcomes and the questions asked, stories to answer them with, free times to offer and overlap
+  outcomes and the questions asked, stories to answer them with, practice for the questions, free times to offer and overlap
   warnings, a reference list, offer comparison, a reasoned counter, asking for time before an offer
   deadline, closing out other applications
   after accepting, and why applications end; see

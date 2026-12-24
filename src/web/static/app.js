@@ -282,6 +282,29 @@ sessionStorage.removeItem(PLACE);
 if (place !== null && rows.length && Number(place) > 0) select(Number(place));
 pane?.addEventListener("submit", () => sessionStorage.setItem(PLACE, String(current)));
 
+// A clock for saying an answer aloud. Nothing is recorded.
+for (const button of all("[data-timer]")) {
+  const clock = $("[data-clock]", button.parentElement);
+  const label = button.textContent;
+  let ticking;
+  button.addEventListener("click", () => {
+    if (ticking) {
+      clearInterval(ticking);
+      ticking = undefined;
+      button.textContent = label;
+      return;
+    }
+    const from = Date.now();
+    const show = () => {
+      const s = Math.floor((Date.now() - from) / 1000);
+      clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}${s >= 150 ? ", time to finish" : ""}`;
+    };
+    show();
+    ticking = setInterval(show, 500);
+    button.textContent = "Stop the clock";
+  });
+}
+
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && find) {
     e.preventDefault();
@@ -301,17 +324,29 @@ document.addEventListener("keydown", (e) => {
     if (rows.length) sessionStorage.setItem(PLACE, String(current));
     return void $("#undo button").click();
   }
-  if (!rows.length || (drawer && !drawer.hidden)) return;
+  if (drawer && !drawer.hidden) return;
+  const openPass = (from, event) => {
+    const pass = $("details.pass", from);
+    if (!pass) return;
+    event.preventDefault();
+    pass.open = true;
+    all("button", pass).at(-1)?.focus();
+  };
+  // One job at a time: the same keys act on the job shown.
+  const deciding = $("[data-decide]");
+  if (deciding) {
+    if (e.repeat) return;
+    if (key === "s") $('button[value="saved"]', deciding)?.click();
+    else if (key === "d") openPass(deciding, e);
+    else if (key === "o") $("a.open", deciding)?.click();
+    else if (key === "arrowright") $("[data-later]", deciding)?.click();
+    return;
+  }
+  if (!rows.length) return;
   if (key === "j") select(current + 1);
   else if (key === "k") select(current - 1);
   else if (e.repeat) return;
   else if (key === "o") location.href = rows[current].href;
   else if (key === "s") $('button[value="saved"]', pane)?.click();
-  else if (key === "d") {
-    const pass = $("details.pass", pane);
-    if (!pass) return;
-    e.preventDefault();
-    pass.open = true;
-    all("button", pass).at(-1)?.focus();
-  }
+  else if (key === "d") openPass(pane, e);
 });

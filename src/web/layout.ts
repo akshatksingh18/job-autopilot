@@ -86,7 +86,9 @@ export function pageLinks(people: boolean, guide = false, ask = false): { label:
   return [
     ...mainPages({ people, guide }).map(([, label, href]) => ({ label, href })),
     ...(ask ? [{ label: "Ask Claude", href: "/ask" }] : []),
+    { label: "Go through new jobs", href: "/decide" },
     { label: "Apply one by one", href: "/apply" },
+    { label: "Practise interview questions", href: "/practice" },
     { label: "Employer calling", href: "/call" },
     { label: "References", href: "/references" },
     ...(people ? [...PEOPLE_PARTS.map(([label, href]) => ({ label: `People: ${label}`, href })), { label: "Settings: Contacts and people folder", href: "/settings/people" }] : []),

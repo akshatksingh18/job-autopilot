@@ -14,7 +14,7 @@ import { aboutJob, ageText, breakdown, payText, placesLine, reasonList } from ".
 import { csrfField, fitRing, icon, layout, type PageContext } from "./layout.ts";
 import {
   applyingFacts, benefitFacts, capFact, changesPanel, checksSection, commissionNote, companyLink, deadlineFact, endingSection, everifyNote, findBoard, h1bPaymentNote, historySection, interviewsSection, kitParts, muteLine,
-  offerSection, payAskSection, paySection, peopleSection, refereeSection, requirementFacts, saidSection, sponsorSection, STAGE_LABELS, startFact, stepsPanel, levelFact, typeFacts, ukSection, visaBadge, workplaceFact,
+  offerSection, payAskSection, paySection, peopleSection, refereeSection, referrerPart, requirementFacts, saidSection, sponsorSection, STAGE_LABELS, startFact, stepsPanel, levelFact, typeFacts, ukSection, visaBadge, workplaceFact,
   type JobData,
 } from "./views.ts";
 
@@ -128,7 +128,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     ${commissionNote(j)}
     <div class="scroll">${paySection(d.pay, d.needsSponsorship)}</div>
   </section>
-  <section class="panel" id="people">${peopleSection(ctx, d) || html`<h3>People you know here</h3><p class="muted small">Nobody in your contacts works at ${j.company}.</p>`}</section>
+  <section class="panel" id="people">${referrerPart(ctx, d)}${peopleSection(ctx, d) || html`<h3>People you know here</h3><p class="muted small">Nobody in your contacts works at ${j.company}.</p>`}</section>
 </div></div></div>
 
 <div class="part" id="apply"><section class="panel" id="kit">

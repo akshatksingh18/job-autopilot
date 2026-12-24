@@ -3,6 +3,10 @@
 What the app knows about employers, the people the user knows there and the boards and feeds it
 watches. The rest of the feature set is in [features.md](features.md).
 
+- **Someone offered a referral:** Paste a job takes the name and link of a person who offered one in public (a LinkedIn or
+  X post, or a list of such posts like techreferrals.in, which the app never reads: its terms do not allow it). The
+  job's page has a first message to copy, and "I wrote to them" notes it and sets a follow-up in 5 days. The checks before applying mention
+  it until you have.
 - **Referral helper:** contacts fill themselves from the people pages when a people folder is set.
   Without one they come from a CSV the user exports (a LinkedIn `Connections.csv` or
   any sheet with name and company columns) or a `job-autopilot-contacts/1` JSON file a local

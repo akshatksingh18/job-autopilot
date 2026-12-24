@@ -186,6 +186,28 @@ export function parseContactsAny(text: string): { rows: ContactRow[]; skipped: n
   return /^\uFEFF?\s*\{/.test(text) ? { ...parseContactsJson(text), exchange: true } : { ...parseContacts(text), exchange: false };
 }
 
+/** Someone who said in public that they would refer people, as the user noted it beside the job. */
+export interface ReferralOffer {
+  name: string;
+  url: string | null;
+  addedAt: string;
+}
+
+/** A first message to someone who offered referrals: the role, room for why it fits, and nothing to chase. */
+export function offerReply(offer: Pick<ReferralOffer, "name">, job: { title: string; company: string; url: string }, senderName?: string): string {
+  return [
+    `Hi ${offer.name.split(/\s+/)[0] ?? offer.name},`,
+    "",
+    `I saw your post offering a referral at ${job.company}. I'd like to be considered for the ${job.title} role${job.url ? ` (${job.url})` : ""}.`,
+    "Why I fit: [one or two lines, with one result].",
+    "I can send my resume and anything else the form needs. Thanks for offering.",
+    "",
+    senderName?.trim() || "",
+  ]
+    .join("\n")
+    .trimEnd();
+}
+
 /** The timeline note recorded when the user says they asked someone for a referral. */
 export const referralAskNote = (name: string): string => `Asked ${name} for a referral.`;
 export const isReferralAsk = (note: string | null | undefined): boolean => /^Asked .+ for a referral\.$/s.test(note ?? "");

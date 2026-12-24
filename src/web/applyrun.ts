@@ -3,13 +3,25 @@
 import type { Check } from "../core/preapply.ts";
 import { going, inLine, MOST_TAILORED, type TailorEntry } from "../core/tailorqueue.ts";
 import type { FillAnswer } from "../core/apply.ts";
+import type { Connection } from "../core/contacts.ts";
 import type { Contact, JobRecord } from "../core/types.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { ageText, payText } from "./jobs.ts";
 import { csrfField, fitRing, layout, type PageContext } from "./layout.ts";
 import { checkList, companyLink } from "./views.ts";
 
+/** An application just marked as sent, and what helps it along. */
+export interface JustSent {
+  job: JobRecord;
+  /** The day it comes back on Today, when one is set. */
+  checkIn: string | null;
+  people: Connection[];
+  offeredBy: string | undefined;
+  asked: boolean;
+}
+
 export interface ApplyRunData {
+  sent?: JustSent | undefined;
   /** In the order to take them. */
   list: JobRecord[];
   job: JobRecord | undefined;
@@ -88,19 +100,27 @@ const toApply = (d: ApplyRunData, at: JobRecord): Raw =>
 /** The parts that change while resumes are being tailored, for the open page to swap in. */
 export const applyProgress = (ctx: PageContext, d: ApplyRunData): string => (d.job ? html`${resumeStep(ctx, d, d.job)}${tailorPanel(ctx, d, d.job)}${toApply(d, d.job)}`.value : "");
 
+function sentPanel(s: JustSent): Raw {
+  const who = s.offeredBy ?? s.people[0]?.name;
+  const more = s.offeredBy ? s.people.length : s.people.length - 1;
+  return html`<section class="panel" id="sent" data-hue="applied"><h2>Sent: ${s.job.title} at ${s.job.company}</h2>
+  <p>${s.checkIn ? `If you hear nothing, it comes back on Today on ${s.checkIn} with a message to send.` : "It is in Applications now."}${who && !s.asked ? ` ${who}${more > 0 ? ` and ${more} other${more === 1 ? "" : "s"} you know` : ""} ${more > 0 ? "are" : "is"} worth a message today: some employers can still add a referral.` : ""}</p>
+  <div class="acts">${who && !s.asked ? html`<a class="button" href="/job/${s.job.id}#people">Ask for a referral</a>` : ""}<a href="/job/${s.job.id}#notes">Its page</a></div></section>`;
+}
+
 export function applyRunPage(ctx: PageContext, d: ApplyRunData): string {
   const j = d.job;
   if (!j) {
-    return layout(ctx, "Apply one by one", html`<section class="panel now"><h2 class="big">Nothing left to apply to</h2><p>Jobs you save show up here, one at a time, with everything their forms ask for.</p><div class="acts"><a class="button primary" href="/">Look at jobs</a><a class="button" href="/pipeline">See your applications</a></div></section>`, { sub: "Your saved jobs, one at a time" });
+    return layout(ctx, "Apply one by one", html`${d.sent ? sentPanel(d.sent) : ""}<section class="panel now"><h2 class="big">Nothing left to apply to</h2><p>Jobs you save show up here, one at a time, with everything their forms ask for.</p><div class="acts"><a class="button primary" href="/decide">Go through new jobs</a><a class="button" href="/pipeline">See your applications</a></div></section>`, { sub: "Your saved jobs, one at a time" });
   }
   const at = d.list.findIndex((x) => x.id === j.id);
   const later = d.list[(at + 1) % d.list.length]!;
   const next = later.id === j.id ? "/apply" : `/apply?job=${later.id}`;
   const form = j.applyUrl || j.url;
   const details = LABELS.flatMap(([k, label]) => (d.contact[k]?.trim() ? [copyRow(label, d.contact[k]!)] : []));
-  const move = (stage: string, label: string, cls = "") => html`<form method="post" action="/job/${j.id}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="${next}"><button name="stage" value="${stage}" class="${cls}">${label}</button></form>`;
+  const move = (stage: string, label: string, cls = "", back = next) => html`<form method="post" action="/job/${j.id}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="${back}"><button name="stage" value="${stage}" class="${cls}">${label}</button></form>`;
   const step = (n: number, title: string, body: Raw) => html`<div class="step"><span class="num-dot">${n}</span><div class="g"><h2>${title}</h2>${body}</div></div>`;
-  const body = html`<div class="cols side"><div>
+  const body = html`${d.sent ? sentPanel(d.sent) : ""}<div class="cols side"><div>
 <section class="panel">
   <div class="read-head"><div class="g"><h2 class="big"><a class="title" href="/job/${j.id}">${j.title}</a></h2><p class="s">${companyLink(j.company)} · ${[j.locationText || "Location not stated", payText(j), ageText(j)].filter(Boolean).join(" · ")}</p></div>${fitRing(j.score, 54)}</div>
   ${step(1, "Check it", d.checks.length ? checkList(d.checks) : html`<p class="s">Nothing to look at first.</p>`)}
@@ -113,7 +133,7 @@ export function applyRunPage(ctx: PageContext, d: ApplyRunData): string {
       : details.length ? "" : html`<p class="s"><a href="/profile#contact">Add your contact details</a> and they are ready to copy here for every form.</p>`}
     ${d.open.length ? html`<p class="small">Its form also asks: ${d.open.map((q, i) => html`${i ? "; " : ""}“${q}”`)}. <a href="/job/${j.id}#form">Prepare an answer</a></p>` : ""}
     ${d.answers.length ? html`<details><summary>Your saved answers (${d.answers.length})</summary>${d.answers.map((a) => html`<div class="answer"><p class="t">${a.question}</p><div class="copy"><pre>${a.answer}</pre><button type="button" class="small" data-copy>Copy</button></div></div>`)}</details>` : ""}`)}
-  ${step(4, "Say how it went", html`<p class="s">The app never sends anything. Press submit on their page, then come back here.</p><div class="acts">${move("applied", "I sent it", "primary")}${d.list.length > 1 ? html`<a class="button" href="${next}">Later</a>` : ""}${move("dismissed", "Not for me", "ghost")}<a href="/job/${j.id}#apply">Cover note and more</a></div>`)}
+  ${step(4, "Say how it went", html`<p class="s">The app never sends anything. Press submit on their page, then come back here.</p><div class="acts">${move("applied", "I sent it", "primary", `${next}${next.includes("?") ? "&" : "?"}sent=${j.id}`)}${d.list.length > 1 ? html`<a class="button" href="${next}">Later</a>` : ""}${move("dismissed", "Not for me", "ghost")}<a href="/job/${j.id}#apply">Cover note and more</a></div>`)}
 </section></div><div>
 ${tailorPanel(ctx, d, j)}
 ${toApply(d, j)}

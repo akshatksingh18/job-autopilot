@@ -221,7 +221,7 @@ ${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${
 <p class="muted small keys">Keys: <kbd>J</kbd> and <kbd>K</kbd> move, <kbd>S</kbd> saves, <kbd>D</kbd> passes, <kbd>O</kbd> opens, <kbd>U</kbd> undoes.${d.duplicates ? ` ${d.duplicates} repeated posting${d.duplicates === 1 ? "" : "s"} merged.` : ""}</p>`}
 ${d.weaker ? html`<p class="muted">${NUMBER.format(d.weaker)} weaker match${d.weaker === 1 ? " is" : "es are"} in <a href="${link({ view: "all", ...(d.text ? { q: d.text } : {}) })}">All open</a>.</p>` : ""}
 ${d.abroad ? html`<p class="muted">${NUMBER.format(d.abroad)} more likely fit${d.abroad === 1 ? " is" : "s are"} outside your countries. Pick a country above to see them.</p>` : ""}`;
-  const actions = html`<a class="button" href="/jobs/add">Paste a job</a><form method="post" action="/refresh" class="inline">${csrfField(ctx)}<button ${raw(ctx.refreshing ? "disabled" : "")}>${ctx.refreshing ? "Refreshing…" : "Refresh now"}</button></form>`;
+  const actions = html`${d.views.new ? html`<a class="button" href="/decide">Go one by one</a>` : ""}<a class="button" href="/jobs/add">Paste a job</a><form method="post" action="/refresh" class="inline">${csrfField(ctx)}<button ${raw(ctx.refreshing ? "disabled" : "")}>${ctx.refreshing ? "Refreshing…" : "Refresh now"}</button></form>`;
   return layout(ctx, "Jobs", body, { sub: `${d.newSinceSeen ? `${NUMBER.format(d.newSinceSeen)} new likely fit${d.newSinceSeen === 1 ? "" : "s"} since you last marked them seen` : d.unseen ? "No new likely fits since you last looked" : "Nothing new since you last looked"}, ${checked}`, actions });
 }
 
@@ -235,7 +235,7 @@ export function sinceText(at: string, now = Date.now()): string {
 }
 
 /** The form for a job found somewhere the app does not check. */
-export function addJobPage(ctx: PageContext, given: { title: string; company: string; location: string; url: string; text: string }, error?: string): string {
+export function addJobPage(ctx: PageContext, given: { title: string; company: string; location: string; url: string; text: string; referrer?: string; referrerUrl?: string }, error?: string): string {
   const body = html`<section class="panel narrow">
   ${error ? html`<p class="warn">${error}</p>` : ""}
   <form method="post" action="/jobs/add" class="stack">${csrfField(ctx)}
@@ -244,6 +244,10 @@ export function addJobPage(ctx: PageContext, given: { title: string; company: st
     <label>Place <input name="location" maxlength="200" value="${given.location}" placeholder="City, state or remote"></label>
     <label>Link to the posting <input name="url" type="url" maxlength="2000" value="${given.url}"></label>
     <label>The posting's text <textarea name="text" rows="14" maxlength="100000" placeholder="Paste the whole posting. The fit, visa wording and pay are read from it.">${given.text}</textarea></label>
+    <details ${raw(given.referrer || given.referrerUrl ? "open" : "")}><summary>Someone offered a referral for it?</summary>
+      <p class="s">For a post on LinkedIn or X, or one you found in a list of such posts like <a href="https://techreferrals.in" target="_blank" rel="noopener noreferrer">techreferrals.in</a> (mostly India). The job's page then has a message ready for them.</p>
+      <label>Their name <input name="referrer" maxlength="120" value="${given.referrer ?? ""}"></label>
+      <label>Link to their profile or post <input name="referrerUrl" type="url" maxlength="2000" value="${given.referrerUrl ?? ""}"></label></details>
     <div><button class="primary">Add and score it</button></div>
   </form>
   <p class="muted small">Saved on this computer only. The app does not open the link; it reads what you paste.</p></section>`;

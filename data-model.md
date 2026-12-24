@@ -25,7 +25,7 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
 - `fetch_runs`: one row per listing fetch with its outcome; drives feed rate limits, board health
   and the Job sources page. Board health is computed on each view; nothing extra is stored.
 - `meta`: key/value settings such as `enrich_version`, `inbox_seen_at`, `titles_ignored` and `today_aside` (Today entries
-  set aside, by key only; a person's key is a hash), `etag:<listing key>` (a board's version tag, when
+  set aside, by key only; a person's key is a hash), `decide_round` and `decide_later` (the day's round of new jobs, and jobs put off until a day), `etag:<listing key>` (a board's version tag, when
   it was last read in full and by which reader version) `refresh_state` (how many listings the
   last full refresh missed) and `refresh_running` (when a full refresh began and its process number; empty once it ends)
   and `daily_ticks` (the checklist items ticked today), `claude_changes` (the last ten changes made through Claude,
@@ -54,6 +54,9 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
   zone the time was given in (empty for the computer's) and created time; deleted with the job. Kind `assessment` is an online assessment, whose time is when
   it is due.
 - `stories`: the user's interview stories: title, body, ticked themes (JSON) and updated time.
+- `practice`: one per interview question practised, added or hidden, by its normalised words: the question, the last answer,
+  rating (`shaky`, `okay`, `solid`), times solid in a row, times practised, last day, day due, and Claude's feedback (JSON) on that answer.
+- `referral_offers`: one per job: who offered a referral, their link and when it was noted; deleted with the job.
 - `offers`: one per job: base, bonus, equity per year, sign-on, relocation, paid days off, start
   date, decision deadline, notes and updated time; deleted with the job.
 - `stated_pay`: one per job: the base the user told the employer (low, optional high) and when;

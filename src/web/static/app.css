@@ -231,6 +231,9 @@ table.list details textarea { min-width: 280px; margin: 4px 0; }
 .bar.neg > span, .score.blocked .bar > span { background: var(--bad); }
 .bar.wide { width: 100%; }
 .meter + p, .step .acts + p, #tailoring .acts + p { margin-top: 10px; }
+.acts + form.stack { margin-top: 14px; }
+#question h2 { margin-bottom: 12px; }
+fieldset .acts { margin-top: 4px; }
 .meter { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--c, var(--accent)); border-radius: 4px; }
 .funnel { display: grid; grid-template-columns: 110px 1fr 40px; gap: 10px; align-items: center; padding: 6px 0; }
