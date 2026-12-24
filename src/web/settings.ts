@@ -65,7 +65,9 @@ export function peopleSettingsPage(ctx: PageContext, d: PeopleSettings): string 
 <section class="panel">
   <h2>Contacts for referrals</h2>
   <p>${d.contacts ? `${d.contacts} contact${d.contacts === 1 ? "" : "s"} are matched to the companies in your jobs.` : "No contacts yet. Add them to see who you know at each employer."}</p>
-  <div class="acts"><a class="button" href="/companies#contacts">${d.contacts ? "Update contacts" : "Add contacts"}</a></div>
+  ${d.folder
+    ? html`<p class="muted small">The list fills itself from <a href="/people/#people">People</a>. Mute someone there to leave them out here.</p>`
+    : html`<div class="acts"><a class="button" href="/companies#contacts">${d.contacts ? "Update contacts" : "Add contacts"}</a></div>`}
 </section>`;
   return layout(ctx, "People and LinkedIn data", body);
 }

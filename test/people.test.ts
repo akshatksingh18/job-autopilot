@@ -9,6 +9,7 @@ import { normalizeConfig, normalizeProfile } from "../src/config.ts";
 import { Store } from "../src/db/store.ts";
 import { parsePeopleToday, peopleItems, peopleWeekText } from "../src/core/peopletoday.ts";
 import { createApp, type App } from "../src/web/server.ts";
+import { raw } from "./helpers.ts";
 
 const KEY = "k".repeat(43);
 const SECRET = "made-up private note";
@@ -24,6 +25,12 @@ const TODAY = {
   targets: [{ company: "Globex", done: 9, of: 5, next: "Ask for a chat", href: "#targets" }],
 };
 
+const CONTACTS = [
+  { url: "https://profiles.example.com/sam-rivera", name: "Sam Rivera", company: "Globex", title: "Staff Engineer", activity: 72, tier: "Strong" },
+  { name: "Lee Sample", company: "Initech" },
+];
+let contacts: unknown = CONTACTS;
+
 interface Seen { method: string; url: string; headers: IncomingHttpHeaders; body: string }
 let seen: Seen[] = [];
 let folder: string;
@@ -31,6 +38,7 @@ let bridge: Server | undefined;
 let starts = 0;
 let peoplePage = "<h1>People</h1>";
 let app: App;
+let store: Store;
 let port: number;
 
 const listen = (s: Server) => new Promise<number>((r) => s.listen(0, "127.0.0.1", () => r((s.address() as AddressInfo).port)));
@@ -45,6 +53,7 @@ async function startBridge(): Promise<void> {
       seen.push({ method: req.method!, url: req.url!, headers: req.headers, body });
       const page = req.url === "/app/";
       if (req.url === "/app/api/today") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(TODAY));
+      if (req.url === "/app/api/contacts") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ format: "job-autopilot-contacts/1", contacts }));
       if (req.url === "/app/unknown") return res.writeHead(404, { "content-type": "application/json" }).end('{"error":"unknown"}');
       res.writeHead(200, { "content-type": page ? "text/html; charset=utf-8" : "application/json; charset=utf-8", "access-control-allow-origin": "null", "set-cookie": "a=b" });
       res.end(page ? peoplePage : JSON.stringify({ note: SECRET, body }));
@@ -75,8 +84,9 @@ before(async () => {
   mkdirSync(join(folder, "generated"));
   writeFileSync(join(folder, "bridge.py"), "");
   await startBridge();
+  store = new Store(":memory:");
   app = createApp({
-    store: new Store(":memory:"), config: normalizeConfig({ people: { folder } }), profile: normalizeProfile({}), resume: "", persist: false, notifier: async () => {},
+    store, config: normalizeConfig({ people: { folder } }), profile: normalizeProfile({}), resume: "", persist: false, notifier: async () => {},
     people: { start: () => (starts++, void startBridge()), startWaitMs: 3000 },
   });
   port = await listen(app.server);
@@ -224,6 +234,47 @@ test("someone just handled in People leaves Today on the next load", async () =>
     TODAY.due = all;
     await call("/people/api/notes", { method: "POST", headers: own(), body: "{}" });
   }
+});
+
+test("the contacts follow the people pages, and a missing or empty list changes nothing", async () => {
+  const names = () => store.connections().map((c) => c.name);
+  const change = async (to: unknown) => {
+    contacts = to;
+    await call("/people/api/notes", { method: "POST", headers: own(), body: "{}" });
+    return (await call("/companies")).text;
+  };
+  try {
+    const page = await change(CONTACTS);
+    assert.deepEqual(names(), ["Lee Sample", "Sam Rivera"]);
+    assert.match(page, /id="contacts"[\s\S]*fills itself from <a href="\/people\/#people">People/);
+    assert.doesNotMatch(page, /action="\/contacts\//);
+    // An address kept from an earlier list isn't lost when the new one has none.
+    store.importContacts([{ ...store.connections()[1]!, email: "sam@example.com" }], "csv");
+    for (const nothing of [[], null, "x", [{ name: "" }]]) await change(nothing);
+    assert.deepEqual(names(), ["Lee Sample", "Sam Rivera"]);
+    await change(CONTACTS.slice(0, 1));
+    assert.deepEqual(store.connections().map((c) => [c.name, c.email]), [["Sam Rivera", "sam@example.com"]], "someone muted there leaves here too");
+    const csrf = /name="csrf" value="([^"]+)"/.exec(page)![1]!;
+    for (const path of ["/contacts/import", "/contacts/remove"]) {
+      const r = await call(path, { method: "POST", headers: { origin: `http://127.0.0.1:${port}`, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ csrf, confirm: "yes", replace: "yes", csv: "Name,Company\nPat Example,Globex" }).toString() });
+      assert.equal(r.status, 303);
+    }
+    assert.deepEqual(names(), ["Sam Rivera"]);
+    assert.match((await call("/settings/people")).text, /1 contact are|1 contact is|1 contact /);
+  } finally {
+    await change(CONTACTS);
+  }
+});
+
+test("a job page opens the longer draft in People, for that person and job", async () => {
+  await call("/companies");
+  store.upsertListing({ listingKey: "greenhouse:globex", complete: true, jobs: [raw({ externalId: "1", company: "Globex", title: "ML Engineer", url: "https://example.com/jobs/1" })] });
+  const id = store.listJobs({})[0]!.id;
+  const page = (await call(`/job/${id}`)).text;
+  const link = /href="(\/people\/#people&amp;ask=[^"]+)"[^>]*>Write to Sam</.exec(page)![1]!.replaceAll("&amp;", "&");
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(link.split("#people&")[1])), { ask: "https://profiles.example.com/sam-rivera", job: String(id), title: "ML Engineer", at: "Globex", url: "https://example.com/jobs/1" });
+  assert.doesNotMatch(page, /Referral note/);
+  assert.match(page, /I asked Sam</);
 });
 
 test("a save too big to hold is refused", async () => {

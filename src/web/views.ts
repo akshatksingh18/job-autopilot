@@ -4,7 +4,7 @@ import { END_STAGES, REJECTION_REASONS, daysToRejection, reachedBeforeEnd, type 
 import { canFollowUp, followUpDraft } from "../core/cadence.ts";
 import { WITHDRAWN_NOTE, withdrawalDraft, type Closeout } from "../core/closeout.ts";
 import { extensionDraft, speedUpDraft, type Decision } from "../core/decision.ts";
-import { isReferralAsk, referralNote, type Connection } from "../core/contacts.ts";
+import { isReferralAsk, peopleDraftLink, referralNote, type Connection } from "../core/contacts.ts";
 import { MAX_APPLICATION_ROWS, type ParsedApplications } from "../core/applications.ts";
 import type { ImportOutcome, SimilarEmployer } from "../db/store.ts";
 import { filingText, placesStaff } from "../core/filings.ts";
@@ -791,18 +791,24 @@ export function historySection(d: JobData): Raw | string {
 
 export function peopleSection(ctx: PageContext, d: JobData): Raw | string {
   const j = d.job;
-  if (!d.contactTotal) return html`<h3>People you know here</h3><p class="muted small">Import your contacts on <a href="/companies">Companies</a> to see who you know at each employer.</p>`;
+  if (!d.contactTotal) return html`<h3>People you know here</h3><p class="muted small">${ctx.people ? html`<a href="/people/#data">Bring your LinkedIn data into People</a>` : html`Import your contacts on <a href="/companies#contacts">Companies</a>`} to see who you know at each employer.</p>`;
   if (!d.contacts.length) return "";
   return html`<h3>People you know here <span class="count">${d.contacts.length}</span></h3>
     <p class="muted small">${referralAdvice(d.application, d.events.some((e) => isReferralAsk(e.note)))}</p>
     <ul class="people">${d.contacts.slice(0, 20).map(
       (c) => html`<li>${c.url ? html`<a href="${safeUrl(c.url)}" target="_blank" rel="noopener noreferrer">${c.name}</a>` : c.name}${c.title ? html` <span class="muted">· ${c.title}</span>` : ""}${c.tier || (c.strength !== null && c.strength >= 40) ? html` <span class="badge ${c.strength !== null && c.strength >= 40 ? "good" : ""}" title="${c.strength !== null ? `Recorded activity ${c.strength} of 100` : "From your networking tool"}">${c.tier ?? "Warm"}</span>` : ""}${c.alumni ? html` <span class="badge">Alumni</span>` : ""}${c.referral ? html` <span class="badge accent">Referral: ${c.referral}</span>` : ""}${c.lastContact ? html` <span class="muted small">· last talked ${c.lastContact}</span>` : ""}
-        <details><summary class="small">Referral note</summary>
+        ${ctx.people
+          ? html`<div class="acts"><a class="button small" href="${peopleDraftLink(c, j)}">Write to ${firstName(c.name)}</a>${iAskedForm(ctx, j.id, c)}</div>`
+          : html`<details><summary class="small">Referral note</summary>
           <textarea readonly rows="8">${referralNote(c, j, d.senderName)}</textarea>
-          <form method="post" action="/job/${j.id}/referral" class="inline">${csrfField(ctx)}<input type="hidden" name="contact" value="${c.id}"><button class="small">I asked ${c.name.split(/\s+/)[0] ?? c.name}</button></form>
-        </details></li>`,
+          ${iAskedForm(ctx, j.id, c)}
+        </details>`}</li>`,
     )}</ul>`;
 }
+
+const firstName = (name: string): string => name.split(/\s+/)[0] ?? name;
+const iAskedForm = (ctx: PageContext, jobId: number, c: { id: number; name: string }): Raw =>
+  html`<form method="post" action="/job/${jobId}/referral" class="inline">${csrfField(ctx)}<input type="hidden" name="contact" value="${c.id}"><button class="small ghost">I asked ${firstName(c.name)}</button></form>`;
 
 export interface KitData {
   aiEnabled: boolean;
@@ -1950,7 +1956,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
     ${d.contacts.length
       ? html`<h3>People you know here <span class="count">${d.contacts.length}</span></h3>
         <ul class="related">${d.contacts.slice(0, 20).map((c) => html`<li>${c.url ? html`<a href="${safeUrl(c.url)}" target="_blank" rel="noopener noreferrer">${c.name}</a>` : c.name}${c.title ? html` <span class="muted">· ${c.title}</span>` : ""}${c.alumni ? html` <span class="badge">Alumni</span>` : ""}${c.referral ? html` <span class="badge accent">Referral: ${c.referral}</span>` : ""}</li>`)}</ul>
-        <p class="muted small">Referral notes are on each job's page.</p>`
+        <p class="muted small">${ctx.people ? "To ask someone, open one of the jobs above." : "Referral notes are on each job's page."}</p>`
       : ""}
     ${sponsorSection(ctx, null, d.sponsor)}
     ${d.uk ? ukSection(d.uk.found) : ""}

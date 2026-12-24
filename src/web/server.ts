@@ -6,7 +6,7 @@ import { askedNote, decision, toldNote } from "../core/decision.ts";
 import type { AppHistory } from "../core/insights.ts";
 import { parsePeopleToday, peopleItems, peopleWeekText, type PeopleToday } from "../core/peopletoday.ts";
 import { PEOPLE_BODY_LIMIT, PEOPLE_PATH, PeoplePages, refusal, type PeopleOptions } from "../people.ts";
-import { isReferralAsk, parseContactsAny, referralAskNote } from "../core/contacts.ts";
+import { isReferralAsk, parseContactsAny, readContacts, referralAskNote, type ContactRow } from "../core/contacts.ts";
 import { preApplyChecks, type Check } from "../core/preapply.ts";
 import { addDays, dayOf, localDay } from "../core/day.ts";
 import { jobDeadline } from "../core/deadline.ts";
@@ -311,14 +311,30 @@ export function createApp(state: AppState): App {
   /** What the people pages last said is due: kept in memory only, since it names people. */
   let peopleNow: { until: number; value: PeopleToday } | undefined;
   let peopleAsk: Promise<void> | undefined;
+  /** The contacts last taken over, so an unchanged list isn't written again. */
+  let contactsTaken = "";
+  /** The people pages' list is the whole list. No answer, or an empty one, changes nothing. */
+  const takeContacts = (doc: unknown): void => {
+    const text = JSON.stringify((doc as { contacts?: unknown } | undefined)?.contacts ?? null);
+    if (text === contactsTaken) return;
+    let rows: ContactRow[];
+    try {
+      rows = readContacts(doc).rows;
+    } catch {
+      return;
+    }
+    if (!rows.length) return;
+    state.store.importContacts(rows, "exchange", { replace: true });
+    contactsTaken = text;
+  };
   /** Asks again when the last answer is old, and waits a moment for it; a slow or missing answer never holds a page up. */
   const askPeople = async (): Promise<void> => {
     const pages = peoplePages();
     if (!pages) return void (peopleNow = undefined);
     if (peopleNow && Date.now() < peopleNow.until) return;
-    peopleAsk ??= pages
-      .read("api/today")
-      .then((v) => {
+    peopleAsk ??= Promise.all([pages.read("api/today"), pages.read("api/contacts")])
+      .then(([v, known]) => {
+        takeContacts(known);
         peopleNow = { until: Date.now() + (v === undefined ? PEOPLE_RETRY_MS : PEOPLE_FRESH_MS), value: parsePeopleToday(v) };
         counted = undefined;
       })
@@ -412,6 +428,10 @@ export function createApp(state: AppState): App {
     const safe = to.startsWith("/") && !to.startsWith("//") ? to : "/";
     res.writeHead(303, { ...SECURITY_HEADERS, location: safe });
     res.end();
+  };
+  const fromPeople = (res: ServerResponse): void => {
+    flash = "Your contacts fill themselves from People, so there is nothing to add or remove here.";
+    redirect(res, "/companies#contacts");
   };
 
   const persistConfig = () => state.persist && saveConfig(state.config);
@@ -817,6 +837,7 @@ export function createApp(state: AppState): App {
       method: "GET",
       re: /^\/job\/(\d+)$/,
       fn: ({ res, url }, m) => {
+        void askPeople().catch(() => {}); // for the next page: this one doesn't wait
         const job = state.store.getJob(Number(m[1]));
         if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
         send(
@@ -1479,6 +1500,7 @@ export function createApp(state: AppState): App {
               needsSponsorship: state.profile.needsSponsorship,
               sponsorData: state.store.h1bLoaded(),
               people: state.store.contactTotal() > 0,
+              peopleHref: peopleOn() ? "/people/#data" : undefined,
               answers: state.store.answerBank().length,
               alerts: state.config.notify,
             }),
@@ -2048,6 +2070,7 @@ export function createApp(state: AppState): App {
       method: "POST",
       re: /^\/contacts\/import$/,
       fn: ({ res, form }) => {
+        if (peopleOn()) return fromPeople(res);
         let parsed: ReturnType<typeof parseContactsAny>;
         try {
           parsed = parseContactsAny(form.get("csv") ?? "");
@@ -2074,6 +2097,7 @@ export function createApp(state: AppState): App {
       method: "POST",
       re: /^\/contacts\/remove$/,
       fn: ({ res, form }) => {
+        if (peopleOn()) return fromPeople(res);
         if (form.get("confirm") !== "yes") {
           flash = "Tick the box to confirm removing your contacts.";
           return redirect(res, "/companies#contacts");

@@ -164,6 +164,11 @@ export function parseContactsJson(text: string): { rows: ContactRow[]; skipped: 
   } catch {
     throw new Error("not valid JSON");
   }
+  return readContacts(doc);
+}
+
+/** The same, from an answer that is already parsed. */
+export function readContacts(doc: unknown): { rows: ContactRow[]; skipped: number } {
   const d = doc as { format?: unknown; contacts?: unknown };
   if (d?.format !== CONTACTS_FORMAT || !Array.isArray(d.contacts)) throw new Error(`expected {"format": "${CONTACTS_FORMAT}", "contacts": [...]}`);
   const rows: ContactRow[] = [];
@@ -184,6 +189,10 @@ export function parseContactsAny(text: string): { rows: ContactRow[]; skipped: n
 /** The timeline note recorded when the user says they asked someone for a referral. */
 export const referralAskNote = (name: string): string => `Asked ${name} for a referral.`;
 export const isReferralAsk = (note: string | null | undefined): boolean => /^Asked .+ for a referral\.$/s.test(note ?? "");
+
+/** Opens the longer draft for this person and job in the people pages, which find the person by profile address or name. */
+export const peopleDraftLink = (contact: Pick<Connection, "name" | "url">, job: { id: number; title: string; company: string; url: string }): string =>
+  `/people/#people&${new URLSearchParams({ ask: contact.url ?? contact.name, job: String(job.id), title: job.title, at: job.company, url: job.url }).toString()}`;
 
 /** A short referral ask the user can copy, edit and send themselves. */
 export function referralNote(contact: Pick<Connection, "name">, job: { title: string; company: string; url: string }, senderName?: string): string {

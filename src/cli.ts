@@ -403,6 +403,7 @@ async function main(argv: string[]): Promise<number> {
     case "contacts-import": {
       const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { replace: { type: "boolean" } } });
       if (positionals.length !== 1) return usage("give one CSV or JSON file, for example a LinkedIn Connections.csv export");
+      if (loadConfig().people.folder) return usage("your contacts fill themselves from the people pages, so there is nothing to import");
       let parsed: ReturnType<typeof parseContactsAny>;
       try {
         parsed = parseContactsAny(readFileSync(positionals[0] as string, "utf8"));

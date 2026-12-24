@@ -14,7 +14,7 @@ export const PEOPLE_BODY_LIMIT = 12 * 1024 * 1024;
 const TIMEOUT_MS = 9 * 60_000;
 const START_WAIT_MS = 10_000;
 const RETRY_MS = 250;
-const READ_LIMIT = 1_000_000;
+const READ_LIMIT = 6_000_000;
 
 export interface PeopleRequest {
   method: "GET" | "POST";

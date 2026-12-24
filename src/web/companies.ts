@@ -136,6 +136,17 @@ ${d.needsSponsorship
     : ""}
 <div class="part" id="contacts"><section class="panel">
   <h2>Your contacts <span class="count">${d.contactTotal}</span></h2>
+  ${ctx.people
+    ? html`<p>${d.contactTotal ? "The people in your LinkedIn data, matched to the companies in your jobs." : "Nobody yet. The list fills itself once People has your LinkedIn data."}</p>
+  <p class="muted small">It fills itself from <a href="/people/#people">People</a> and follows what you change there. Someone you mute is left out, and your notes stay there. For newer connections, <a href="/people/#data">bring in a fresh LinkedIn export</a>.</p>`
+    : contactForms(ctx, d.contactTotal)}
+</section></div>`;
+  return layout(ctx, "Companies", body, { sub: "Who is hiring, and where you stand with them", actions: html`<a class="button" href="/sources">Follow a company</a>` });
+}
+
+/** For an app without the people pages: contacts pasted in by hand. */
+function contactForms(ctx: PageContext, total: number): Raw {
+  return html`
   <p class="muted small">Paste a CSV of people you know to see them on matching jobs, with a referral note to copy. From LinkedIn: Settings, Data privacy, Get a copy of your data, Connections; then paste the contents of <code>Connections.csv</code>. Any CSV with name and company columns works, as does a <code>job-autopilot-contacts/1</code> JSON export from a local networking tool: it puts people with recorded activity first, and replaces the whole list so anyone the tool leaves out is removed here too. Contacts stay in this computer's database and are never sent anywhere.</p>
   <form method="post" action="/contacts/import" class="stack">
     ${csrfField(ctx)}
@@ -143,9 +154,7 @@ ${d.needsSponsorship
     <label class="small"><input type="checkbox" name="replace" value="yes"> Replace all contacts (otherwise a CSV adds to them)</label>
     <button>Import contacts</button>
   </form>
-  ${d.contactTotal
-    ? html`<form method="post" action="/contacts/remove" class="inline">${csrfField(ctx)}<label class="small"><input type="checkbox" name="confirm" value="yes" required> Remove all ${d.contactTotal} imported contacts</label> <button class="small ghost">Remove</button></form>`
-    : ""}
-</section></div>`;
-  return layout(ctx, "Companies", body, { sub: "Who is hiring, and where you stand with them", actions: html`<a class="button" href="/sources">Follow a company</a>` });
+  ${total
+    ? html`<form method="post" action="/contacts/remove" class="inline">${csrfField(ctx)}<label class="small"><input type="checkbox" name="confirm" value="yes" required> Remove all ${total} imported contacts</label> <button class="small ghost">Remove</button></form>`
+    : ""}`;
 }

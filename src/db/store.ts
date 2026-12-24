@@ -1731,7 +1731,7 @@ export class Store {
          values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       const update = this.db.prepare(
-        `update contacts set name = ?, company = ?, company_key = ?, title = ?, url = ?, email = ?, connected_on = ?, strength = ?, last_contact = ?,
+        `update contacts set name = ?, company = ?, company_key = ?, title = ?, url = ?, email = coalesce(?, email), connected_on = ?, strength = ?, last_contact = ?,
            tier = ?, referral = ?, alumni = ?, source = ? where id = ?`,
       );
       for (const r of rows) {
