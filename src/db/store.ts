@@ -4,7 +4,7 @@ import type { Rejection, RejectionReason } from "../core/outcomes.ts";
 import { STORED_LIMIT, type FormQuestion } from "../core/formquestions.ts";
 import type { JobForm } from "../core/formread.ts";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { addDays, dayOf } from "../core/day.ts";
+import { addDays, dayOf, localDay } from "../core/day.ts";
 import { IMPORT_NOTE, IMPORT_UNDATED_NOTE, linkKey, samePlace, splitDedupeKey, type ApplicationRow } from "../core/applications.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -58,6 +58,19 @@ import type { Interview, InterviewInput, InterviewKind, InterviewOutcome, Upcomi
 import type { RunStreak } from "../core/boardhealth.ts";
 import { nextPause, readPauses, type Pause, type Pauses } from "../core/pauses.ts";
 import { KEEP_STAGES, WATCH_STAGES, type PostingSnapshot, type Repost } from "../core/snapshot.ts";
+
+/** A job with a stage, as the people pages need it. The days are local ones. */
+export interface TrackedJob {
+  id: number;
+  stage: Stage;
+  /** The day it reached this stage. */
+  on: string;
+  appliedOn?: string;
+  title: string;
+  company: string;
+  location: string;
+  url: string;
+}
 
 export interface StoredKit {
   kind: KitKind;
@@ -2077,6 +2090,21 @@ export class Store {
     // Sorted here: ordering in SQL copies every description through SQLite's sorter.
     const rows = (this.db.prepare(sql).all(...params) as Row[]).sort(byFitThenDate);
     return (q.limit === undefined ? rows : rows.slice(0, Math.max(1, q.limit))).map(toRecord);
+  }
+
+  /** Every job with a stage, open or not, newest change first: what the people pages show and change. */
+  trackedJobs(): TrackedJob[] {
+    const rows = this.db.prepare("select a.job_id, a.stage, a.updated_at, a.applied_at, j.title, j.company, j.location_text, j.url from applications a join jobs j on j.id = a.job_id order by a.updated_at desc").all() as Row[];
+    return rows.map((r) => ({
+      id: Number(r.job_id),
+      stage: String(r.stage) as Stage,
+      on: localDay(new Date(String(r.updated_at))),
+      ...(r.applied_at ? { appliedOn: localDay(new Date(String(r.applied_at))) } : {}),
+      title: String(r.title),
+      company: String(r.company),
+      location: String(r.location_text ?? ""),
+      url: String(r.url ?? ""),
+    }));
   }
 
   /** A job by its source and the ATS's own id; a merged duplicate resolves to the copy it points at. */

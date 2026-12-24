@@ -823,7 +823,11 @@ export function createApp(state: AppState): App {
     {
       method: "GET",
       re: /^\/jobs\/add$/,
-      fn: ({ res }) => send(res, 200, addJobPage(page("inbox"), { title: "", company: "", location: "", url: "", text: "" })),
+      // A link may fill the form in, as the people pages do for a role the app doesn't have.
+      fn: ({ res, url }) => {
+        const given = (k: string) => (url.searchParams.get(k) ?? "").slice(0, 2000);
+        send(res, 200, addJobPage(page("inbox"), { title: given("title"), company: given("company"), location: given("location"), url: given("url"), text: "" }));
+      },
     },
     {
       method: "POST",
@@ -2374,6 +2378,32 @@ export function createApp(state: AppState): App {
       req.on("error", reject);
     });
 
+  /** The people pages keep no stage of their own for a job listed here: they read these, and change them below. */
+  const stagesForPeople = () => ({ labels: STAGE_LABELS, jobs: state.store.trackedJobs() });
+  let stageUndo: { id: number; restore: () => boolean } | undefined;
+  /** `{id, stage}` moves a job, `{undo}` takes the last such move back. A text answer says what was wrong. */
+  const stageFromPeople = (body: string) => {
+    let ask: { id?: unknown; stage?: unknown; undo?: unknown } | null;
+    try {
+      ask = JSON.parse(body) as typeof ask;
+    } catch {
+      ask = null;
+    }
+    counted = undefined;
+    if (typeof ask?.undo === "number") {
+      const back = stageUndo?.id === ask.undo && stageUndo.restore();
+      stageUndo = undefined;
+      return back ? stagesForPeople() : "This was changed again since, so it can't be undone here.";
+    }
+    const { id, stage } = ask ?? {};
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || !state.store.getJob(id)) return "Job not found.";
+    if (stage !== "new" && !(STAGES as readonly unknown[]).includes(stage)) return "Unknown stage.";
+    const before = state.store.moveCheckpoint(id);
+    state.store.setStage(id, stage as Stage | "new", undefined, undefined, { followUpDays: state.config.followUpDays });
+    const after = state.store.moveCheckpoint(id);
+    stageUndo = { id: ++moves, restore: () => state.store.restoreCheckpoint(id, before, after) };
+    return { ...stagesForPeople(), undo: stageUndo.id };
+  };
   const servePeople = async (req: IncomingMessage, res: ServerResponse, url: URL, port: number): Promise<void> => {
     const opening = url.pathname === PEOPLE_PATH;
     const headers = { ...SECURITY_HEADERS, "cross-origin-resource-policy": "same-origin" };
@@ -2397,6 +2427,12 @@ export function createApp(state: AppState): App {
       } catch {
         return res.destroyed ? undefined : fail(413, "That is too much to save at once.");
       }
+    }
+    if (url.pathname === `${PEOPLE_PATH}stages`) {
+      const answer = body === undefined ? stagesForPeople() : stageFromPeople(body);
+      if (typeof answer === "string") return fail(400, answer);
+      res.writeHead(200, { ...headers, "content-type": "application/json; charset=utf-8" });
+      return void res.end(JSON.stringify(answer));
     }
     const ok = await peoplePages()!.pass({ method: req.method as "GET" | "POST", rest: url.pathname.slice(PEOPLE_PATH.length) + url.search, body }, res, headers, home, opening ? (text) => withShell(text, frame("people")) : undefined);
     // Something saved there may finish an entry on Today.

@@ -9,6 +9,7 @@ import { normalizeConfig, normalizeProfile } from "../src/config.ts";
 import { Store } from "../src/db/store.ts";
 import { parsePeopleToday, peopleItems, peopleWeekText } from "../src/core/peopletoday.ts";
 import { createApp, type App } from "../src/web/server.ts";
+import { localDay } from "../src/core/day.ts";
 import { raw } from "./helpers.ts";
 
 const KEY = "k".repeat(43);
@@ -325,4 +326,35 @@ test("without a people folder there is no People page", async () => {
     plain.server.close();
     port = was;
   }
+});
+
+test("the people pages read and change the app's own stages, and can take a change back", async () => {
+  store.upsertListing({ listingKey: "greenhouse:initech", complete: true, jobs: [raw({ externalId: "stage-1", company: "Initech", title: "Platform Engineer", url: "https://example.com/jobs/stage-1" })] });
+  const id = store.listJobs({}).find((j) => j.title === "Platform Engineer")!.id;
+  const post = (body: unknown) => call("/people/stages", { method: "POST", headers: own(), body: JSON.stringify(body) });
+  const mine = (a: Answer) => (JSON.parse(a.text) as { jobs: { id: number }[] }).jobs.find((j) => j.id === id);
+
+  const first = await call("/people/stages", { headers: { "sec-fetch-site": "same-origin" } });
+  assert.equal(first.status, 200);
+  assert.equal((JSON.parse(first.text) as { labels: Record<string, string> }).labels.ghosted, "No response");
+  assert.equal(mine(first), undefined);
+
+  const today = localDay();
+  const moved = await post({ id, stage: "applied" });
+  assert.deepEqual(mine(moved), { id, stage: "applied", on: today, appliedOn: today, title: "Platform Engineer", company: "Initech", location: store.getJob(id)!.locationText, url: "https://example.com/jobs/stage-1" });
+  assert.equal(store.getJob(id)!.stage, "applied");
+  assert.ok(store.application(id)!.nextActionAt, "the follow-up is planned, as when it is moved in the app");
+  const undo = (JSON.parse(moved.text) as { undo: number }).undo;
+  assert.equal(mine(await post({ undo })), undefined);
+  assert.equal(store.getJob(id)!.stage, null);
+  assert.equal((await post({ undo })).status, 400, "only once");
+
+  for (const bad of [{ id, stage: "Applied" }, { id: 999_999, stage: "saved" }, { id: `${id}`, stage: "saved" }, { undo: 0 }, null]) assert.equal((await post(bad)).status, 400);
+  for (const headers of [{ ...own(), origin: "https://evil.example" }, { ...own(), "x-people": "" }]) assert.equal((await call("/people/stages", { method: "POST", headers, body: JSON.stringify({ id, stage: "saved" }) })).status, 403);
+  assert.equal(store.getJob(id)!.stage, null);
+  assert.ok(!seen.some((r) => r.url.includes("stages")), "the folder's own server never hears of it");
+
+  const form = await call("/jobs/add?title=Data%20Engineer&company=Quillwork&url=https%3A%2F%2Fexample.com%2Fj%2F1");
+  assert.match(form.text, /value="Data Engineer"/);
+  assert.match(form.text, /value="Quillwork"/);
 });
