@@ -212,6 +212,16 @@ export function employerKey(name: string): string {
 /** One spelling for "Smith & Sons" and "Smith and Sons": older files write "&" where newer ones write AND. */
 export const sameSpelling = (key: string): string => key.replaceAll(" and ", " ");
 
+/**
+ * Every way a key's initials are written: files hold both "Acme USA" and "Acme U.S.A.".
+ * Only a closing "usa" or "us" is spelled out; other joined letters could be any word.
+ */
+export function initialSpellings(key: string): string[] {
+  const joined = key.replace(/\b[a-z](?: [a-z])+\b/g, (m) => m.replaceAll(" ", ""));
+  const spaced = joined.replace(/ (usa?)$/, (_, m: string) => ` ${[...m].join(" ")}`);
+  return [...new Set([key, joined, spaced])];
+}
+
 /** Words a legal name adds to a brand without naming a different business ("Notion" -> "Notion Labs"). */
 const CORPORATE_TAIL = new Set([
   "technologies", "technology", "tech", "labs", "lab", "systems", "software", "ai", "computing", "computer",

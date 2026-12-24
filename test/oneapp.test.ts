@@ -34,6 +34,7 @@ test("today is one queue: most urgent first, one entry per job", () => {
   assert.deepEqual(q.map((i) => [i.jobId, i.tag]), [[1, "Interview tomorrow"], [2, "New job"]]);
   assert.deepEqual([q[1]!.look?.id, q[1]!.done.label], [q[1]!.jobId, "Leave it in Jobs"]);
   assert.equal(q[0]!.go.href, "/job/1#prep");
+  assert.equal(q[0]!.also?.href, "/practice?job=1");
 });
 
 test("entries set aside come back in three days, or stay gone when done", () => {

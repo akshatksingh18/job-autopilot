@@ -29,7 +29,7 @@ import { findGraduationWindow, findLanguages, languageLabel, windowLabel } from 
 import { findOnCall, findShifts, findTravel } from "../core/conditions.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
 import type { FilingHistory, JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
-import { ATS_KINDS, FEED_KINDS, LEVELS } from "../core/types.ts";
+import { ATS_KINDS, FEED_KINDS } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
 import { ageDays } from "../core/score.ts";
 import type { InboxSort } from "../core/search.ts";
@@ -101,14 +101,14 @@ function muteForm(ctx: PageContext, name: string, hide: boolean, back: string, l
 
 export function muteLine(ctx: PageContext, name: string, muted: boolean, back: string): Raw {
   return muted
-    ? html`<p class="small warn">You hid this company: its new postings stay out of your inbox, Today and alerts. ${muteForm(ctx, name, false, back, "Show it again")}</p>`
+    ? html`<p class="small warn">You hid this company: its new postings stay out of Jobs, Today and alerts. ${muteForm(ctx, name, false, back, "Show it again")}</p>`
     : html`<p class="small">${muteForm(ctx, name, true, back, "Hide this company")}</p>`;
 }
 
 function hiddenPanel(ctx: PageContext, names: string[]): Raw {
   return html`<section class="panel" id="hidden">
   <h2>Hidden companies <span class="count">${names.length}</span></h2>
-  <p class="muted small">Their new postings stay out of the inbox, Today and alerts. Jobs you saved, applied to or dismissed are kept.</p>
+  <p class="muted small">Their new postings stay out of Jobs, Today and alerts. Jobs you saved, applied to or dismissed are kept.</p>
   ${names.length ? html`<ul class="related">${names.map((n) => html`<li>${n} ${muteForm(ctx, n, false, "/searches#hidden", "Show again")}</li>`)}</ul>` : ""}
   <form method="post" action="/company/mute" class="row">${csrfField(ctx)}<input type="hidden" name="hide" value="1">
     <label>Company name <input name="name" required maxlength="200"></label><button class="small">Hide</button></form>
@@ -134,7 +134,7 @@ export function sponsorBadge(job: JobRecord): Raw | string {
   if (filings && (filings.hires > 0 || !sp)) return html` <span class="badge ${filings.hires > 0 ? "good" : "muted"}" title="${filingText(filings)} (${filings.name})${sp ? `. USCIS FY${sp.year}: ${sp.initial} new, ${sp.continuing} continuing approvals` : ""}">${filings.hires > 0 ? `Visa filings for ${filings.hires.toLocaleString("en-US")} new ${filings.hires === 1 ? "hire" : "hires"}` : "Visa filings, none for new hires"}</span>`;
   if (!sp) return "";
   const cls = sp.initial > 0 ? "good" : "muted";
-  return html` <span class="badge ${cls}" title="USCIS FY${sp.year}: ${sp.initial} new, ${sp.continuing} continuing approvals (${sp.name})">H-1B ${sp.initial} new</span>`;
+  return html` <span class="badge ${cls}" title="USCIS FY${sp.year}: ${sp.initial} new, ${sp.continuing} continuing approvals (${sp.name})">${sp.initial ? `H-1B for ${sp.initial.toLocaleString("en-US")} new ${sp.initial === 1 ? "hire" : "hires"}, ${sp.year}` : `H-1B renewals only, ${sp.year}`}</span>`;
 }
 
 export function visaBadge(job: JobRecord): Raw {
@@ -428,7 +428,7 @@ ${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span c
   <table class="list compact">${d.followUpsDue.map((f) => html`<tr><td>${jobLink(f.jobId, f.title, f.company)}</td><td class="muted nowrap">${STAGE_LABELS[f.stage as Stage] ?? f.stage}</td><td class="muted nowrap">due ${f.date}</td><td class="nowrap">${quietActions(ctx, f.jobId, f.stage)}</td></tr>`)}</table></section>` : ""}
 ${d.newMatches.length ? html`<section class="panel"><h2>New matches <span class="count">${d.newMatches.length}</span></h2>
   <table class="list compact">${d.newMatches.slice(0, 25).map((j) => html`<tr><td>${scoreBar(j.score)}</td><td class="full">${jobLink(j.id, j.title, j.company)}${d.newAlsoIn.has(j.id) ? html`<div class="muted small">${d.newAlsoIn.get(j.id)}</div>` : ""}</td><td>${visaBadge(j)}</td><td class="nowrap">${stageButtons(ctx, j, "/today")}</td></tr>`)}</table>
-  ${d.newMatches.length > 25 ? html`<p class="muted small">${d.newMatches.length - 25} more in the <a href="/">Inbox</a>.</p>` : ""}</section>` : ""}
+  ${d.newMatches.length > 25 ? html`<p class="muted small">${d.newMatches.length - 25} more in <a href="/">Jobs</a>.</p>` : ""}</section>` : ""}
 ${d.closing.length ? html`<section class="panel"><h2>Closing soon, not saved <span class="count">${d.closing.length}</span></h2>
   <table class="list compact">${d.closing.slice(0, 25).map((c) => html`<tr><td>${scoreBar(c.job.score)}</td><td class="full">${jobLink(c.job.id, c.job.title, c.job.company)}</td><td class="muted nowrap">${deadlineLabel(c.days)} · ${c.date}</td><td class="nowrap">${stageButtons(ctx, c.job, "/today")}</td></tr>`)}</table></section>` : ""}
 ${d.toApply.length ? html`<section class="panel"><h2>Saved, not applied yet <span class="count">${d.toApply.length}</span></h2>
@@ -626,7 +626,7 @@ function negotiateBlock(ctx: PageContext, d: JobData): Raw | string {
     ${plan.levers.length ? html`<p class="small"><b>Also worth asking about</b></p><ul class="small">${plan.levers.map((l) => html`<li>${l}</li>`)}</ul>` : ""}
     <form method="post" action="/job/${d.job.id}/kit/negotiate" class="stack">${csrfField(ctx)}
       <label>What matters most to you (optional) <textarea name="priorities" rows="2" placeholder="Base over equity, a later start date">${draft?.priorities ?? ""}</textarea></label>
-      <div><button ${raw(d.kit.aiEnabled ? "" : "disabled")}>${draft ? "Draft again" : "Draft a counter-offer email"}</button>${d.kit.aiEnabled ? "" : html` <span class="muted small">Turn on Claude drafts under Materials.</span>`}</div></form>
+      <div><button ${raw(d.kit.aiEnabled ? "" : "disabled")}>${draft ? "Draft again" : "Draft a counter-offer email"}</button>${d.kit.aiEnabled ? "" : html` <span class="muted small">Turn on Claude drafts under <a href="/materials">Settings, Resume and answers</a>.</span>`}</div></form>
     ${draft
       ? html`${madeWith(stored, false)}
         ${draft.problems.map((p) => html`<p class="small warn">${p}</p>`)}
@@ -929,9 +929,9 @@ export function kitParts(ctx: PageContext, jobId: number, k: KitData, applied: b
   const toDraft = [...drafted, ...asked.map((q) => q.question).filter((q) => !drafted.includes(q))];
   return {
     intro: !can
-    ? html`<p class="muted small">Claude drafts are off. Turn them on under <a href="/materials">Materials</a>; they run through Claude Code on this computer with your Claude subscription.</p>`
+    ? html`<p class="muted small">Claude drafts are off. Turn them on under <a href="/materials">Settings, Resume and answers</a>; they run through Claude Code on this computer with your Claude subscription.</p>`
     : !k.hasResume
-      ? html`<p class="muted small">Add your master resume under <a href="/materials">Materials</a> to tailor it, draft a cover note and answers. Every claim is checked against it.</p>`
+      ? html`<p class="muted small">Add your master resume under <a href="/materials">Settings, Resume and answers</a> to tailor it, draft a cover note and answers. Every claim is checked against it.</p>`
       : "",
     requirements: html`<h3>What it asks for ${kitButton(ctx, jobId, "requirements", req ? "Read again" : "Read requirements", can)}</h3>
   ${req
@@ -1201,7 +1201,7 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
 </section>
 <section class="panel narrow">
   <h2>Resume versions</h2>
-  <p class="muted small">Named copies of the resume you actually send (say "ML research" and "ML infra"). Pick the version when you record something as sent, and Insights shows which version gets responses. Drafts still use only the master resume.</p>
+  <p class="muted small">Named copies of the resume you actually send (say "ML research" and "ML infra"). Pick the version when you record something as sent, and Progress shows which version gets responses. Drafts still use only the master resume.</p>
   ${d.versions.map(
     (v) => html`<details><summary><b>${v.name}</b> <span class="muted small">saved ${new Date(v.updatedAt).toLocaleDateString()}</span></summary>
       <form method="post" action="/materials/version" class="stack bank">${csrfField(ctx)}<input type="hidden" name="id" value="${v.id}">
@@ -1701,7 +1701,7 @@ export function searchesPage(
 <div class="cols">
   <section class="panel">
     <h2>Saved searches</h2>
-    ${searches.length ? "" : html`<p class="muted">None yet. A saved search is a standing filter: new matching jobs show under its tab in the Inbox.</p>`}
+    ${searches.length ? "" : html`<p class="muted">None yet. A saved search is a standing filter: new matching jobs show under its tab in Jobs.</p>`}
     <table class="list">${searches.map(
       ({ search, count }) => html`<tr><td><a href="/?search=${search.id}">${search.name}</a>${search.enabled ? "" : html` <span class="badge muted">off</span>`}</td>
         <td>${count} matches</td>
@@ -1753,7 +1753,7 @@ export function sourcesPage(ctx: PageContext, d: SourcesData): string {
 ${d.missed ? html`<p class="warn small">${d.missed}</p>` : ""}
 ${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer requests, so it is left alone until ${new Date(p.until).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Its jobs are shown as last seen.</p>`)}
 <div class="cols">
-  <section class="panel">
+  <div><section class="panel">
     <h2>Company boards <span class="count">${d.boardRuns.length}</span></h2>
     <p class="muted small">Each board is a company's public ATS job list (Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee, Workable or Personio). A posting that disappears from its board is marked closed.</p>
     <div class="scroll"><table class="list compact">
@@ -1772,8 +1772,8 @@ ${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer re
       <input name="company" placeholder="Company name">
       <button>Add</button>
     </form>
-  </section>
-  <section class="panel">
+  </section></div>
+  <div><section class="panel">
     <h2>Find a company's board</h2>
     <form method="get" action="/sources" class="row">
       <input name="discover" required placeholder="Company name" value="${d.discovered?.query ?? ""}">
@@ -1789,42 +1789,54 @@ ${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer re
           )}</table>`
         : html`<p class="muted">No board found under the usual names on any supported ATS. Check the company's careers page URL for its token.</p>`
       : ""}${d.discovered?.refused.length ? html`<p class="warn small">${refusedText(d.discovered.refused)}</p>` : ""}
-    <h2 id="feeds">Feeds</h2>
+  </section>
+  <section class="panel" id="feeds">
+    <h2>Feeds</h2>
     <p class="muted small">Public lists of jobs from many companies. Those for every profession keep only titles close to yours.</p>
     <table class="list compact"><thead><tr><th>Feed</th><th>Last fetch</th><th></th></tr></thead>${d.feedRuns.map(
       (f) => html`<tr><td>${f.name}<div class="muted small">${f.enabled ? `on, at most every ${f.hours === 1 ? "hour" : `${f.hours} hours`}` : "off"}</div></td><td>${runCell(f.last)}</td><td>
         <form method="post" action="/feeds/switch" class="inline">${csrfField(ctx)}<input type="hidden" name="kind" value="${f.kind}"><button class="small ${f.enabled ? "ghost" : ""}" name="on" value="${f.enabled ? "0" : "1"}" aria-label="Turn ${f.name} ${f.enabled ? "off" : "on"}">Turn ${f.enabled ? "off" : "on"}</button></form></td></tr>`,
     )}</table>
+  </section>
+  <section class="panel" id="notifications">
     <h2>Notifications</h2>
     <form method="post" action="/notify" class="inline">${csrfField(ctx)}
       <label class="check"><input type="checkbox" name="enabled" ${raw(d.config.notify ? "checked" : "")}> Desktop notification when a refresh finds new jobs scoring ${d.config.alertScore}+</label>
       <label>Daily digest <select name="digestHour"><option value="">Off</option>${Array.from({ length: 24 }, (_, h) => html`<option value="${h}" ${raw(d.config.digestHour === h ? "selected" : "")}>at ${String(h).padStart(2, "0")}:00</option>`)}</select></label>
       <button class="small">Save</button></form>
     <form method="post" action="/notify" class="inline">${csrfField(ctx)}<input type="hidden" name="test" value="1"><button class="small ghost">Send a test</button></form>
-    <p class="muted small">Shown by Windows, macOS or Linux while the app is running with scheduled refresh (<code>serve --refresh</code>) or after <code>fetch</code>. Clicking it opens the inbox. The daily digest (what the Today page shows) comes once a day after the chosen hour while <code>serve</code> runs, or from <code>digest --notify</code>. Nothing leaves this computer.</p>
+    <p class="muted small">Shown by Windows, macOS or Linux while the app is running with scheduled refresh (<code>serve --refresh</code>) or after <code>fetch</code>. Clicking it opens Jobs. The daily digest (what the Today page shows) comes once a day after the chosen hour while <code>serve</code> runs, or from <code>digest --notify</code>. Nothing leaves this computer.</p>
+  </section>
+  <section class="panel" id="h1b">
     <h2>Employer H-1B data</h2>
     ${d.h1b.years.length
       ? html`<table class="list compact"><thead><tr><th>Fiscal year</th><th>Employers</th><th>New-employment approvals</th></tr></thead>${d.h1b.years.map((y) => html`<tr><td>FY${y.year}</td><td>${y.employers.toLocaleString("en-US")}</td><td>${y.initial.toLocaleString("en-US")}</td></tr>`)}</table>`
       : html`<p class="muted">Not loaded. Sponsorship history fills in the work-authorisation score when a posting says nothing.</p>`}
-    <form method="post" action="/h1b/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.h1b.years.some((y) => y.full) ? "Check for newer approvals" : "Download from USCIS"}</button></form>
-    <form method="post" action="/h1b/import" class="inline">${csrfField(ctx)}<button class="ghost" ${raw(d.h1b.busy || !d.h1b.files.length ? "disabled" : "")}>Import ${d.h1b.files.length} file(s) in data/h1b</button></form>
+    <div class="acts"><form method="post" action="/h1b/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.h1b.years.some((y) => y.full) ? "Check for newer approvals" : "Download from USCIS"}</button></form>
+    ${d.h1b.files.length ? html`<form method="post" action="/h1b/import" class="inline">${csrfField(ctx)}<button class="ghost" ${raw(d.h1b.busy ? "disabled" : "")}>Import ${d.h1b.files.length} file${d.h1b.files.length === 1 ? "" : "s"} from data/h1b</button></form>` : ""}</div>
     <p class="muted small">Reads the newest fiscal year and the three before it, about 100 MB each; they are not kept. A CSV saved from the <a href="https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub" target="_blank" rel="noopener noreferrer">H-1B Employer Data Hub</a> works too: put it in data/h1b with the year in its name, then import.</p>
+  </section>
+  <section class="panel" id="uk">
     <h2>UK licensed sponsors</h2>
     <p class="muted">${d.uk ? `Loaded ${new Date(d.uk.at).toLocaleDateString()}: ${d.uk.names.toLocaleString("en-US")} names.` : "Not loaded. UK jobs then show whether the employer may sponsor workers there."}</p>
-    <form method="post" action="/uk/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.uk ? "Update" : "Download"} from GOV.UK</button></form>
+    <div class="acts"><form method="post" action="/uk/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.uk ? "Update" : "Download"} from GOV.UK</button></form></div>
     <p class="muted small">The <a href="${UK_REGISTER_PAGE}" target="_blank" rel="noopener noreferrer">register of licensed sponsors</a> is updated often; the file is about 11 MB. Contains public sector information licensed under the Open Government Licence v3.0.</p>
+  </section>
+  <section class="panel" id="ie">
     <h2>Irish employment permits</h2>
     <p class="muted">${d.ie ? `Loaded ${new Date(d.ie.at).toLocaleDateString()}: ${d.ie.names.toLocaleString("en-US")} employers, ${d.ie.period}.` : "Not loaded. Jobs in Ireland then show how many permits the employer was issued."}</p>
-    <form method="post" action="/ie/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.ie ? "Update" : "Download"} from enterprise.gov.ie</button></form>
+    <div class="acts"><form method="post" action="/ie/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.ie ? "Update" : "Download"} from enterprise.gov.ie</button></form></div>
     <p class="muted small">The <a href="${iePermitsPage(new Date().getFullYear())}" target="_blank" rel="noopener noreferrer">permit figures</a> are updated each month; the file is about 0.5 MB. Source: Department of Enterprise, Tourism and Employment, Ireland.</p>
-    <h2 id="visa-filings">Employer visa filings</h2>
+  </section>
+  <section class="panel" id="visa-filings">
+    <h2>Employer visa filings</h2>
     ${d.lca.years.length
       ? html`<table class="list compact"><thead><tr><th>Fiscal year</th><th>Quarters</th><th>Employers</th></tr></thead>${d.lca.years.map((y) => html`<tr><td>FY${y.year}</td><td>${y.quarters.length === 4 ? "all four" : y.quarters.join(", ")}</td><td>${y.employers.toLocaleString("en-US")}</td></tr>`)}</table>${d.lca.newer ? html`<p class="small">A newer quarter has probably been published.</p>` : ""}`
       : html`<p class="muted">Not loaded. These show which employers are sponsoring now, including companies too young for the H-1B files, and what they pay for similar roles.</p>`}
-    <form method="post" action="/lca/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.lca.years.length ? "Check for newer filings" : "Download the newest year"}</button></form>
-    <form method="post" action="/lca/import" class="inline">${csrfField(ctx)}<button class="ghost" ${raw(d.h1b.busy || !d.lca.files.length ? "disabled" : "")}>Import ${d.lca.files.length} file(s) in data/lca</button></form>
+    <div class="acts"><form method="post" action="/lca/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.lca.years.length ? "Check for newer filings" : "Download the newest year"}</button></form>
+    ${d.lca.files.length ? html`<form method="post" action="/lca/import" class="inline">${csrfField(ctx)}<button class="ghost" ${raw(d.h1b.busy ? "disabled" : "")}>Import ${d.lca.files.length} file${d.lca.files.length === 1 ? "" : "s"} from data/lca</button></form>` : ""}</div>
     <p class="muted small">From the U.S. Labor Department. A year is four files of about 80 MB each and takes a few minutes to download and read; the app is slow to answer meanwhile. If the download fails, save every <b>LCA_Disclosure_Data_FY&lt;year&gt;_Q&lt;quarter&gt;.xlsx</b> of the year from the department's <a href="${LCA_PAGE}" target="_blank" rel="noopener noreferrer">Performance Data</a> page in data/lca, then import.</p>
-  </section>
+  </section></div>
 </div>`;
   return layout(ctx, "Sources", body);
 }
@@ -1991,81 +2003,6 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
   return layout(ctx, d.name, body);
 }
 
-/** Light, dark or the computer's choice; menu.js fills in and keeps the answer, and without it the page follows the computer. */
-const lookPanel = html`<section class="panel narrow" id="appearance"><h2>Light or dark</h2>
-  <div class="row">${[["light", "Light"], ["dark", "Dark"], ["system", "Same as my computer"]].map(([v, l]) => html`<label class="check"><input type="radio" name="look" value="${v}"> ${l}</label>`)}</div>
-  <p class="muted small">Kept in this browser. The button at the bottom of the menu switches it too.</p></section>`;
-
-export function profilePage(ctx: PageContext, p: Profile, inResume: string[] = []): string {
-  const skills = p.skills.map((s) => `${s.name}${s.aliases?.length ? ` | ${s.aliases.join(" | ")}` : ""}${s.weight && s.weight !== 1 ? ` *${s.weight}` : ""}`).join("\n");
-  const body = html`
-<section class="panel narrow">
-  <h2>Targeting profile</h2>
-  <p class="muted small">Stored only in data/profile.json on this computer. Saving re-scores every open job.</p>
-  <form method="post" action="/profile" class="stack">
-    ${csrfField(ctx)}
-    <label>Target titles (one per line) <textarea name="targetTitles" rows="4">${p.targetTitles.join("\n")}</textarea></label>
-    <label>Skills (one per line: name | alias | alias *weight) <textarea name="skills" rows="10">${skills}</textarea></label>
-    <label>Avoid keywords (comma separated) <input name="avoidKeywords" value="${p.avoidKeywords.join(", ")}"></label>
-    <label>Preferred locations (comma separated) <input name="locations" value="${p.locations.join(", ")}"></label>
-    <div class="row">
-      <label>Remote <select name="remote">${(["ok", "only", "no"] as const).map((r) => html`<option value="${r}" ${raw(p.remote === r ? "selected" : "")}>${r === "ok" ? "Remote or onsite" : r === "only" ? "Remote only" : "Onsite only"}</option>`)}</select></label>
-      <label>Countries <input name="countries" value="${p.countries.join(", ")}"></label>
-    </div>
-    <fieldset><legend>Levels</legend>${LEVELS.filter((l) => l !== "unknown").map((l: Level) => html`<label class="check"><input type="checkbox" name="seniority" value="${l}" ${raw(p.seniority.includes(l) ? "checked" : "")}> ${l}</label>`)}</fieldset>
-    <div class="row">
-      <label>Years of experience <input type="number" min="0" max="50" step="any" name="yearsExperience" value="${p.yearsExperience ?? ""}"></label>
-      <label>Minimum salary (USD/yr) <input type="number" min="0" step="any" name="minSalary" value="${p.minSalary ?? ""}"></label>
-    </div>
-    <label>Latest date you can start work <input type="date" name="startBy" value="${p.startBy ?? ""}"></label>
-    <label class="check"><input type="checkbox" name="needsSponsorship" ${raw(p.needsSponsorship ? "checked" : "")}> I need visa sponsorship (now or later)</label>
-    <label class="check"><input type="checkbox" name="prefersEVerify" ${raw(p.prefersEVerify ? "checked" : "")}> Prefer E-Verify employers (STEM OPT)</label>
-    <label>Authorised to work in the target country today <select name="authorizedToWork">
-      <option value="" ${raw(p.authorizedToWork === undefined ? "selected" : "")}>Leave the question to me</option>
-      <option value="yes" ${raw(p.authorizedToWork === true ? "selected" : "")}>Yes</option>
-      <option value="no" ${raw(p.authorizedToWork === false ? "selected" : "")}>No</option></select></label>
-    <fieldset id="contact"><legend>Contact details for form filling</legend>
-      <p class="muted small">Used only by the browser extension to fill application forms you open; never sent anywhere else.</p>
-      ${inResume.length ? html`<p class="small">Your resume has details that are empty here: ${inResume.join(", ")}. <button class="small" form="from-resume">Copy them in</button></p>` : ""}
-      <div class="row">
-        <label>First name <input name="c_firstName" value="${p.contact?.firstName ?? ""}" maxlength="200" autocomplete="off"></label>
-        <label>Last name <input name="c_lastName" value="${p.contact?.lastName ?? ""}" maxlength="200" autocomplete="off"></label>
-        <label>Preferred name <input name="c_preferredName" value="${p.contact?.preferredName ?? ""}" maxlength="200" autocomplete="off"></label>
-      </div>
-      <div class="row">
-        <label>Email <input type="email" name="c_email" value="${p.contact?.email ?? ""}" maxlength="200" autocomplete="off"></label>
-        <label>Phone <input name="c_phone" value="${p.contact?.phone ?? ""}" maxlength="200" autocomplete="off"></label>
-        <label>Location <input name="c_location" value="${p.contact?.location ?? ""}" maxlength="200" placeholder="City, State" autocomplete="off"></label>
-      </div>
-      <div class="row">
-        <label>LinkedIn URL <input name="c_linkedin" value="${p.contact?.linkedin ?? ""}" maxlength="200" autocomplete="off"></label>
-        <label>GitHub URL <input name="c_github" value="${p.contact?.github ?? ""}" maxlength="200" autocomplete="off"></label>
-        <label>Website <input name="c_website" value="${p.contact?.website ?? ""}" maxlength="200" autocomplete="off"></label>
-      </div>
-      <div class="row">
-        <label>Country <input name="c_country" value="${p.contact?.country ?? ""}" maxlength="200" autocomplete="off"></label>
-        <label>Current company <input name="c_currentCompany" value="${p.contact?.currentCompany ?? ""}" maxlength="200" autocomplete="off"></label>
-        <label>Current title <input name="c_currentTitle" value="${p.contact?.currentTitle ?? ""}" maxlength="200" autocomplete="off"></label>
-      </div>
-      <div class="row">
-        <label>School <input name="c_school" value="${p.contact?.school ?? ""}" maxlength="200" autocomplete="off"></label>
-        <label>Degree <input name="c_degree" value="${p.contact?.degree ?? ""}" maxlength="200" placeholder="Master's" autocomplete="off"></label>
-        <label>Field of study <input name="c_major" value="${p.contact?.major ?? ""}" maxlength="200" autocomplete="off"></label>
-        <label>Graduation month <input name="c_graduationDate" value="${p.contact?.graduationDate ?? ""}" maxlength="200" placeholder="May 2026" autocomplete="off"></label>
-        <label>Languages you speak <input name="c_languages" value="${p.contact?.languages ?? ""}" maxlength="200" placeholder="English, German" autocomplete="off"></label>
-      </div>
-      <div class="row">
-        <label>Earliest start date <input name="c_startDate" value="${p.contact?.startDate ?? ""}" maxlength="200" placeholder="YYYY-MM-DD, or in words" autocomplete="off"></label>
-        <label>Notice period <input name="c_noticePeriod" value="${p.contact?.noticePeriod ?? ""}" maxlength="200" placeholder="Two weeks" autocomplete="off"></label>
-      </div>
-    </fieldset>
-    <button class="primary">Save profile</button>
-  </form>
-  ${inResume.length ? html`<form method="post" action="/profile/from-resume" id="from-resume">${csrfField(ctx)}</form>` : ""}
-</section>`;
-  return layout(ctx, "Profile", html`${lookPanel}${body}`);
-}
-
 export function errorPage(ctx: PageContext, status: number, message: string | Raw): string {
-  return layout(ctx, `Error ${status}`, html`<section class="panel"><h2>${status}</h2><p>${message}</p><p><a href="/">Back to Today</a></p></section>`);
+  return layout(ctx, `Error ${status}`, html`<section class="panel"><h2>${status}</h2><p>${message}</p><p><a href="/today">Back to Today</a></p></section>`);
 }

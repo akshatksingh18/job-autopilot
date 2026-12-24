@@ -14,7 +14,7 @@ row above its heading (icons only on a phone).
 - **Today:** one thing at a time from one list of jobs and people, most urgent first, one entry per
   job: interviews, offers to decide, outcomes to record, follow-ups, closing dates, at most five
   strong new jobs and five saved ones still to apply to. Each entry says why it is there and has one
-  main button. A job not decided on yet also shows its place, pay, age, fit and reasons, with **Save**,
+  main button; an interview also links to its practice questions. A job not decided on yet also shows its place, pay, age, fit and reasons, with **Save**,
   **Not for me** (and why) and **Leave it in Jobs** beside it. **Done** records what it stands for (a follow-up, an application sent, no response) or
   takes it off the list; **Later** brings it back in three days. **Everything on Today, as full
   lists** holds the whole digest for the past day, three days or week. Beside it: applications this
@@ -29,7 +29,8 @@ row above its heading (icons only on a phone).
   with the fit in reasons (what counts most first, anything against it always shown), the start of
   the posting, the full posting and the score table; on a phone a job opens its own page. Rows show
   the fit, other places the role is open in, sponsorship, E-Verify, contacts, "Applied here", office days or hybrid / in the office, deadlines and warnings. Keys:
-  `j` / `k` move, `o` opens, `s` saves, `d` passes, `u` undoes, and the place in the list is kept.
+  `j` / `k` move, `o` opens, `s` saves, `d` passes, `u` undoes, and the place in the list is kept. The list starts with the first 100 and
+  **Show more** adds 100 at a time, up to 500.
   In best-fit order on For you, jobs you cannot take (a clearance, no sponsorship) come last. On a phone the tabs are one row that slides.
 - **Filter box:** reads "ml engineer, remote, over 150k, this week, not senior" as filters and says how
   it read them. It knows remote and not remote, hybrid, "remote or hybrid", pay ("over 150k", only jobs that state it in US
@@ -99,7 +100,8 @@ row above its heading (icons only on a phone).
   applications, people, guide and resume. Opened on a job page, "this job" means that one. A change it suggests
   (save a job, move its stage, add a note) waits behind **Do it**, and can be undone. Changes made from Claude
   Code are listed there too. The chat is gone when the app stops. Needs Claude drafts turned on.
-- **Settings:** You (profile, light or dark), Resume and answers, Searches, Job sources, People and LinkedIn data,
+- **Settings:** You (what you're looking for, your skills, permission to work and contact details for forms, all kept by
+  any of its Save buttons; light or dark), Resume and answers, Searches, Job sources, People and LinkedIn data,
   and Backup (copies on this computer, and the second copy in another folder).
 - **Find** (`Ctrl+K`): jobs, companies, contacts and pages by name, as you type.
 - **Employer calling:** the [call sheet](interviews-offers.md) in a drawer over the current page.

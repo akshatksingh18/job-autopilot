@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { downloadH1b } from "../src/employers.ts";
-import { decodeText, employerKey, employerKeys, parseDelimited, parseH1bExport, sameBusiness, yearFromFileName } from "../src/sources/h1b.ts";
+import { decodeText, employerKey, employerKeys, initialSpellings, parseDelimited, parseH1bExport, sameBusiness, yearFromFileName } from "../src/sources/h1b.ts";
 import { fetchBoard, parseRecruitee, parseSmartRecruitersDetail, parseSmartRecruitersList, parseWorkable, validToken } from "../src/sources/ats.ts";
 import { setFetcher } from "../src/sources/http.ts";
 import { Store } from "../src/db/store.ts";
@@ -353,5 +353,32 @@ test("a prefix match adds only corporate words, so a busier namesake is not matc
 `));
   assert.equal(st.sponsorHistory("Globex")?.name, "GLOBEX LABS INC");
   assert.equal(st.sponsorHistory("Initech"), null, "Initech Staffing is another business");
+  st.close();
+});
+
+test("a name written with initials is the same employer as the joined spelling", () => {
+  assert.deepEqual(initialSpellings("quill depot u s a"), ["quill depot u s a", "quill depot usa"]);
+  assert.deepEqual(initialSpellings("quill depot usa"), ["quill depot usa", "quill depot u s a"]);
+  assert.deepEqual(initialSpellings("a b acme"), ["a b acme", "ab acme"]);
+  assert.deepEqual(initialSpellings("acme"), ["acme"]);
+  const st = new Store(":memory:");
+  st.importH1b(parseH1bExport(FY2023.replace("BIGBANK NA", "QUILL DEPOT U.S.A., INC.")));
+  st.importH1b(parseH1bExport(hub(2026, [["QUILL DEPOT USA INC", "NY", { "New Employment Approval": "8" }]])));
+  for (const name of ["Quill Depot U.S.A., Inc.", "Quill Depot USA"]) {
+    const h = st.sponsorHistory(name);
+    assert.deepEqual(h?.years.map((y) => [y.year, y.initial]), [[2026, 8], [2023, 40]], name);
+    assert.equal(h?.match, "exact");
+  }
+  st.close();
+});
+
+test("figures over a whole file are kept, and counted again after a load", () => {
+  const st = new Store(":memory:");
+  assert.deepEqual(st.h1bYears(), []);
+  st.importH1b(parseH1bExport(FY2023));
+  assert.equal(st.h1bYears().length, 1);
+  assert.match(st.meta("count_h1b") ?? "", /"year":2023/);
+  st.importH1b(parseH1bExport(hub(2026, [["ACME ROBOTICS INC", "NY", { "New Employment Approval": "1" }]])));
+  assert.deepEqual(st.h1bYears().map((y) => y.year), [2026, 2023]);
   st.close();
 });

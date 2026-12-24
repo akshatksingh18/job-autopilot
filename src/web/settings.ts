@@ -3,6 +3,7 @@
 import { DAILY_KEPT } from "../backup.ts";
 import { PERSONAL_KEPT } from "../personalcopy.ts";
 import type { Hit } from "../core/find.ts";
+import { LEVELS, type Contact, type Profile } from "../core/types.ts";
 import { html, raw } from "./html.ts";
 import { csrfField, layout, type PageContext } from "./layout.ts";
 
@@ -11,6 +12,73 @@ export function findPage(ctx: PageContext, query: string, hits: Hit[]): string {
     ? html`<section class="panel">${hits.map((h) => html`<div class="item"><div class="g"><a class="title" href="${h.href}">${h.label}</a><div class="s">${h.note}</div></div><span class="badge">${h.kind}</span></div>`)}</section>`
     : html`<p class="empty">${query ? `Nothing is called "${query}".` : "Type a job title, a company, a person or a page name in the Find box."}</p>`;
   return layout(ctx, "Find", body, { heading: query ? `Results for "${query}"` : "Find" });
+}
+
+/** Light, dark or the computer's choice; menu.js fills in and keeps the answer, and without it the page follows the computer. */
+const lookPanel = html`<section class="panel narrow" id="appearance"><h2>Light or dark</h2>
+  <div class="row">${[["light", "Light"], ["dark", "Dark"], ["system", "Same as my computer"]].map(([v, l]) => html`<label class="check"><input type="radio" name="look" value="${v}"> ${l}</label>`)}</div>
+  <p class="muted small">Kept in this browser. The button at the bottom of the menu switches it too.</p></section>`;
+
+const skillLine = (s: Profile["skills"][number]) => `${s.name}${s.aliases?.length ? ` | ${s.aliases.join(" | ")}` : ""}${s.weight && s.weight !== 1 ? ` *${s.weight}` : ""}`;
+
+/** What the user wants and who they are. One form in four parts, and every Save button keeps all of it. */
+export function profilePage(ctx: PageContext, p: Profile, inResume: string[] = []): string {
+  const save = html`<div><button class="primary">Save</button></div>`;
+  const on = (yes: boolean | undefined) => raw(yes ? "checked" : "");
+  const pick = (yes: boolean) => raw(yes ? "selected" : "");
+  const text = (key: keyof Contact, label: string, more: { type?: string; example?: string } = {}) =>
+    html`<label>${label} <input type="${more.type ?? "text"}" name="c_${key}" value="${p.contact?.[key] ?? ""}" maxlength="200" placeholder="${more.example ?? ""}" autocomplete="off"></label>`;
+  const body = html`<p class="muted small">Kept only on this computer. Saving works out the fit of every open job again.</p>
+<form method="post" action="/profile">${csrfField(ctx)}
+<section class="panel narrow stack" id="wants">
+  <h2>What you're looking for</h2>
+  <label>Job titles, one per line <textarea name="targetTitles" rows="6">${p.targetTitles.join("\n")}</textarea></label>
+  <fieldset><legend>Levels</legend><div class="row">${LEVELS.filter((l) => l !== "unknown").map((l) => html`<label class="check"><input type="checkbox" name="seniority" value="${l}" ${on(p.seniority.includes(l))}> ${l.charAt(0).toUpperCase() + l.slice(1)}</label>`)}</div></fieldset>
+  <div class="row">
+    <label>Countries, with commas between <input name="countries" value="${p.countries.join(", ")}"></label>
+    <label>Cities or states you prefer <input name="locations" value="${p.locations.join(", ")}" placeholder="Any"></label>
+    <label>Remote or on site <select name="remote">${([["ok", "Either"], ["only", "Remote only"], ["no", "On site only"]] as const).map(([r, l]) => html`<option value="${r}" ${pick(p.remote === r)}>${l}</option>`)}</select></label>
+  </div>
+  <div class="row">
+    <label>Lowest pay, US dollars a year <input type="number" min="0" step="any" name="minSalary" value="${p.minSalary ?? ""}" placeholder="Any"></label>
+    <label>Latest date you can start <input type="date" name="startBy" value="${p.startBy ?? ""}"></label>
+  </div>
+  <label>Words you don't want in a job, with commas between <input name="avoidKeywords" value="${p.avoidKeywords.join(", ")}"></label>
+  ${save}
+</section>
+<section class="panel narrow stack" id="skills">
+  <h2>Your skills</h2>
+  <label class="narrow">Years of experience <input type="number" min="0" max="50" step="any" name="yearsExperience" value="${p.yearsExperience ?? ""}"></label>
+  <label>Skills, one per line <textarea name="skills" rows="12" aria-describedby="skills-help">${p.skills.map(skillLine).join("\n")}</textarea></label>
+  <p class="muted small" id="skills-help">Postings use different names for one skill, so put the others after a bar: <kbd>Kubernetes | k8s</kbd>. End a line with <kbd>*2</kbd> or <kbd>*3</kbd> to make that skill count more.</p>
+  ${save}
+</section>
+<section class="panel narrow stack" id="permission">
+  <h2>Permission to work</h2>
+  <label class="check"><input type="checkbox" name="needsSponsorship" ${on(p.needsSponsorship)}> I need visa sponsorship, now or later</label>
+  <label class="check"><input type="checkbox" name="prefersEVerify" ${on(p.prefersEVerify)}> Prefer employers in E-Verify, which STEM OPT needs</label>
+  <label>Allowed to work in the job's country today <select name="authorizedToWork">
+    <option value="" ${pick(p.authorizedToWork === undefined)}>Leave the question to me</option>
+    <option value="yes" ${pick(p.authorizedToWork === true)}>Yes</option>
+    <option value="no" ${pick(p.authorizedToWork === false)}>No</option></select></label>
+  ${save}
+</section>
+<section class="panel narrow stack" id="contact">
+  <h2>Contact details for forms</h2>
+  <p class="muted small">The browser extension fills application forms with these. Where you live, your degree, graduation month and languages also count towards which jobs fit.</p>
+  ${inResume.length ? html`<p class="small">Your resume has details that are empty here: ${inResume.join(", ")}. <button class="small" form="from-resume">Copy them in</button></p>` : ""}
+  <div class="row">${text("firstName", "First name")}${text("lastName", "Last name")}${text("preferredName", "Preferred name")}</div>
+  <div class="row">${text("email", "Email", { type: "email" })}${text("phone", "Phone")}${text("location", "Where you live", { example: "City, State" })}</div>
+  <div class="row">${text("linkedin", "LinkedIn URL")}${text("github", "GitHub URL")}${text("website", "Website")}</div>
+  <div class="row">${text("country", "Country")}${text("currentCompany", "Current company")}${text("currentTitle", "Current title")}</div>
+  <div class="row">${text("school", "School")}${text("degree", "Degree", { example: "Master's" })}${text("major", "Field of study")}${text("graduationDate", "Graduation month", { example: "May 2026" })}</div>
+  <div class="row">${text("languages", "Languages you speak", { example: "English, German" })}${text("startDate", "Earliest start date", { example: "YYYY-MM-DD, or in words" })}${text("noticePeriod", "Notice period", { example: "Two weeks" })}</div>
+  ${save}
+</section>
+</form>
+${inResume.length ? html`<form method="post" action="/profile/from-resume" id="from-resume">${csrfField(ctx)}</form>` : ""}
+${lookPanel}`;
+  return layout(ctx, "Profile", body);
 }
 
 export interface BackupData {

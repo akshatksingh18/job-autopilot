@@ -75,7 +75,11 @@ label input.narrow, input.narrow { width: 6em; display: inline-block; margin-top
 fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 12px; margin: 0; }
 legend { color: var(--text2); font-size: 13px; }
 form.inline, form.inline-form { display: inline; }
-form.stack { display: grid; gap: 12px; margin-bottom: 16px; }
+.stack { display: grid; gap: 12px; }
+form.stack { margin-bottom: 16px; }
+.panel.stack > * { margin: 0; }
+label.narrow { max-width: 220px; }
+.acts + p.muted { margin-top: 10px; }
 details { border-top: 1px solid var(--line); padding: 11px 0; }
 details > summary { cursor: pointer; color: var(--text2); }
 details[open] > summary { margin-bottom: 8px; }

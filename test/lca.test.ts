@@ -318,6 +318,8 @@ test("employers sponsoring the user's titles are listed, staffing firms last", (
   ]);
   assert.deepEqual(store.topFilers(["Machine Learning Engineer"]).map((f) => [f.name, f.hires]), [["Globex", 3], ["Initech", 40]]);
   assert.deepEqual(store.topFilers([]), []);
+  assert.deepEqual(store.topFilers(["Machine Learning Engineer"], 1).map((f) => f.name), ["Globex"]);
+  assert.deepEqual(store.topFilers(["Senior Buyer", "Fashion Buyer"]).map((f) => f.name), [], "other titles are counted anew");
   store.close();
 });
 

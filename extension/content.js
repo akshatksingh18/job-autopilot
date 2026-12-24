@@ -358,7 +358,7 @@
             msg.append(line);
           };
           if (r.recorded) say("Marked as Applying in Job Autopilot.");
-          if (r.questions) say(`${r.questions} question${r.questions === 1 ? "" : "s"} without a saved answer ${r.questions === 1 ? "is" : "are"} listed under Materials in the app.`);
+          if (r.questions) say(`${r.questions} question${r.questions === 1 ? "" : "s"} without a saved answer ${r.questions === 1 ? "is" : "are"} listed in the app under Settings, Resume and answers.`);
         });
       }
     });

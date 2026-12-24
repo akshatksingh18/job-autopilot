@@ -20,7 +20,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     const { appUrl, token } = await chrome.storage.local.get(["appUrl", "token"]);
     const origin = appOrigin(appUrl);
     if (!origin) return reply({ error: "Set the app address (http://127.0.0.1:<port>) in the extension's options." });
-    if (!token) return reply({ error: "Enter the pairing token from the app's Materials page in the extension's options." });
+    if (!token) return reply({ error: "Enter the pairing token from the app's Settings, Resume and answers, in the extension's options." });
     if (msg.type === "jap-log") {
       try {
         const res = await fetch(`${origin}/api/fill/log`, {

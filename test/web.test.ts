@@ -1277,6 +1277,21 @@ test("a role posted in several cities is one line, and can be passed on everywhe
   await post(`/job/${id}/stage`, { csrf, stage: "new" });
 });
 
+test("a long list of jobs starts short and grows on request", async () => {
+  const jobs = Array.from({ length: 130 }, (_, n) => raw({ externalId: `bees-${n}`, company: `Beeworks ${n}`, title: "Beekeeper", descriptionText: `Hive number ${n} needs care.` }));
+  store.upsertListing({ listingKey: "greenhouse:beeworks", complete: true, jobs });
+  const page = async (more = "") => (await fetch(`${base}/?view=all&q=beekeeper${more}`)).text();
+  const rows = (body: string) => body.match(/<a class="pick /g)?.length;
+  const first = await page();
+  assert.equal(rows(first), 100);
+  assert.match(first, /Showing 100 of 130\. <a href="[^"]*show=200#n100">Show 30 more</);
+  const longer = await page("&show=200");
+  assert.equal(rows(longer), 130);
+  assert.match(longer, /id="n100"/);
+  assert.match(longer, /data-back="[^"]*show=200"/, "saving a job from the longer list comes back to it");
+  assert.equal(rows(await page("&show=-5")), 100);
+});
+
 test("the reading pane, Find and the settings pages answer", async () => {
   const j = store.listJobs({})[0]!;
   const pane = await (await fetch(`${base}/job/${j.id}/pane?back=//evil.example`)).text();

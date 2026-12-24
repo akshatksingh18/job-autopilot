@@ -219,14 +219,14 @@ async function main(argv: string[]): Promise<number> {
       const started = Date.now();
       const out = await run({ system: "Reply only with the structured output.", prompt: "Reply with ok: true.", schema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false } });
       console.log(`Claude Code answered in ${((Date.now() - started) / 1000).toFixed(1)} s with ${JSON.stringify(out)} (model ${config.ai.model}).`);
-      console.log(config.ai.enabled ? "Drafts are on." : "Drafts are off: turn them on under Materials in the web UI, or set ai.enabled in data/config.json.");
+      console.log(config.ai.enabled ? "Drafts are on." : "Drafts are off: turn them on in the app under Settings, Resume and answers, or set ai.enabled in data/config.json.");
       return 0;
     }
     case "ai-read": {
       const { values } = parseArgs({ args: rest, options: { "min-score": { type: "string" }, limit: { type: "string" } } });
       const config = loadConfig();
       if (!config.ai.enabled) {
-        console.error("Claude drafts are off. Set ai.enabled to true in data/config.json or use the Materials page.");
+        console.error("Claude drafts are off. Set ai.enabled to true in data/config.json or turn them on in the app under Settings, Resume and answers.");
         return 1;
       }
       const store = openStore();

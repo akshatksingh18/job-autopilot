@@ -39,7 +39,7 @@ import type { FollowUp } from "../core/export.ts";
 import type { BoardFind } from "../boardfinder.ts";
 import { replyPromise } from "../core/reviewing.ts";
 import { canFollowUp, FOLLOW_UP_NOTE } from "../core/cadence.ts";
-import { employerKey, employerKeys, sameBusiness, sameSpelling, type H1bRow } from "../sources/h1b.ts";
+import { employerKey, employerKeys, initialSpellings, sameBusiness, sameSpelling, type H1bRow } from "../sources/h1b.ts";
 import { IE_TAIL, type IePermits, type IePermitsFound } from "../sources/iepermits.ts";
 import { armMatch, ukMatch, type UkSponsor, type UkSponsorFound } from "../sources/uksponsors.ts";
 import { readRequirements, requirementRead, type AnswerBankEntry, type KitKind } from "../ai/kit.ts";
@@ -497,6 +497,10 @@ const MIGRATIONS: string[] = [
     added_at text not null
   );
   `,
+  // A company is found under either spelling of its initials ("USA" and "U.S.A.").
+  `
+  insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -740,12 +744,12 @@ const OPEN_JOBS = "j.closed_at is null and j.duplicate_of is null and j.source !
 /** Long enough to go from page to page without reading it all again; the list holds every open posting's text. */
 const OPEN_KEPT_MS = 60_000;
 
+/** The most employers any screen asks for. */
+const FILERS_KEPT = 1000;
+
 export class Store {
   readonly db: DatabaseSync;
   private open: { stamp: string; jobs: JobRecord[]; timer: NodeJS.Timeout } | undefined;
-  /** Figures counted over a whole government file, which takes up to a second: kept until a file is loaded here or another program writes. */
-  private counted = new Map<string, unknown>();
-  private countedAt = -1;
   /** True after enrichment rules changed, until the next full re-score. */
   get scoresOutdated(): boolean {
     return this.meta("scores_outdated") === "1";
@@ -762,12 +766,20 @@ export class Store {
     }
   }
 
-  private countOnce<T>(name: string, count: () => T): T {
-    const at = Number((this.db.prepare("pragma data_version").get() as Row).data_version);
-    if (at !== this.countedAt) this.counted.clear();
-    this.countedAt = at;
-    if (!this.counted.has(name)) this.counted.set(name, count());
-    return this.counted.get(name) as T;
+  /**
+   * A figure read from a whole government file, which takes seconds when the file is not in memory:
+   * kept in the database until a file is loaded. `asked` is what the figure depends on besides the file.
+   */
+  private countOnce<T>(name: "h1b" | "lca" | "filers", count: () => T, asked = ""): T {
+    const kept = parseJson<{ asked: string; value: T } | null>(this.meta(`count_${name}`) ?? null, null);
+    if (kept?.asked === asked) return kept.value;
+    const value = count();
+    this.setMeta(`count_${name}`, JSON.stringify({ asked, value }));
+    return value;
+  }
+
+  private forgetCounts(): void {
+    this.db.exec("delete from meta where key in ('count_h1b', 'count_lca', 'count_filers')");
   }
 
   meta(key: string): string | undefined {
@@ -1410,8 +1422,8 @@ export class Store {
         const [key, year] = id.split("\u0000");
         ins.run(key as string, Number(year), a.name, a.initial, a.continuing, a.transfers, a.denials, a.naics, a.state, a.city);
       }
+      this.forgetCounts();
     });
-    this.counted.clear();
     return { years, employers: new Set([...agg.keys()].map((k) => k.split("\u0000")[0])).size };
   }
 
@@ -1531,6 +1543,7 @@ export class Store {
    */
   importLca(agg: LcaAggregate): { years: number[]; employers: number; filings: number } {
     const ys = [...agg.years].sort();
+    this.forgetCounts();
     const clear = this.db.prepare("delete from lca where year = ?");
     for (const y of ys) clear.run(y);
     const ins = this.db.prepare(
@@ -1546,7 +1559,7 @@ export class Store {
         }
       });
     }
-    this.counted.clear();
+    this.forgetCounts();
     return { years: ys, employers: agg.employers.size, filings: agg.filings };
   }
 
@@ -1569,7 +1582,12 @@ export class Store {
         .get(...legal) as Row | undefined;
       return best && { key: String(best.employer_key), match: "legal" };
     }
-    if (this.db.prepare(`select 1 from ${table} where employer_key = ? limit 1`).get(key)) return { key, match: alias ? "alias" : "exact" };
+    const spellings = initialSpellings(key);
+    // One employer's years can be split between spellings: the one it still files under says most.
+    const own = this.db
+      .prepare(`select employer_key from ${table} where employer_key in (${spellings.map(() => "?").join(", ")}) group by employer_key order by max(year) desc, ${size} desc limit 1`)
+      .get(...spellings) as Row | undefined;
+    if (own) return { key: String(own.employer_key), match: alias ? "alias" : "exact" };
     // Keys sort with a space right after the shared prefix, so [key + " ", key + "!") is the prefix range.
     const best = (
       this.db
@@ -1620,6 +1638,10 @@ export class Store {
     const year = Number((this.db.prepare("select max(year) as y from lca").get() as Row | undefined)?.y ?? 0);
     const wanted = [...new Set(titles.map(titleCore).filter((t) => t.includes(" ")))];
     if (!year || !wanted.length) return [];
+    return this.countOnce("filers", () => this.countFilers(year, wanted), JSON.stringify([year, wanted])).slice(0, limit);
+  }
+
+  private countFilers(year: number, wanted: string[]): TopFiler[] {
     // Similar titles share two words, so most of the 100,000 or so are ruled out by a word count.
     const words = new Set(wanted.flatMap((w) => w.split(" ")));
     const cores = (this.db.prepare("select distinct title_core from lca where year = ?").all(year) as Row[])
@@ -1640,7 +1662,7 @@ export class Store {
       seen.add(f.name);
       out.push(f);
     }
-    return [...out.filter((f) => !placesStaff(f)), ...out.filter(placesStaff)].slice(0, limit);
+    return [...out.filter((f) => !placesStaff(f)), ...out.filter(placesStaff)].slice(0, FILERS_KEPT);
   }
 
   /** The key a company's filings are stored under, if any are. */
@@ -1759,6 +1781,7 @@ export class Store {
     // "X d/b/a Y" in one year and "X" in the next are the same employer.
     for (const r of this.db.prepare("select name from h1b where employer_key = ?").all(found.key) as Row[])
       for (const key of employerKeys(String(r.name)).map(sameSpelling)) if (key !== found.key) out.set(key, { key, state: null, checked: true });
+    for (const key of initialSpellings(found.key)) if (key !== found.key) out.set(key, { key, state: null, checked: true });
     for (const name of names) {
       const near = this.db
         .prepare("select employer_key, state, max(year) from h1b where employer_key = ? or (employer_key >= ? and employer_key < ?) group by employer_key order by sum(initial + continuing) desc limit 200")

@@ -74,7 +74,7 @@ function current(ctx: PageContext, i: TodayItem, d: TodayData): Raw {
   <p class="s">${i.who}</p>
   <p class="say">${i.text}</p>
   ${i.draft ? html`<details><summary>Read the check-in note</summary><textarea readonly rows="${Math.min(14, i.draft.split("\n").length + 2)}" aria-label="Check-in note">${i.draft}</textarea><p class="muted small">Copy it and send it yourself, then press "${i.done.label}".</p></details>` : ""}
-  <div class="acts"><a class="button primary" href="${i.go.href}">${i.go.label}</a>
+  <div class="acts"><a class="button primary" href="${i.go.href}">${i.go.label}</a>${i.also ? html` <a class="button" href="${i.also.href}">${i.also.label}</a>` : ""}
   ${asideForm(ctx, i.key, html`<button name="how" value="done">${i.done.label}</button> <button name="how" value="later" class="ghost">Later</button>`)}</div>
 </section>`;
 }

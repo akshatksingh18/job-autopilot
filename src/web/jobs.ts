@@ -30,6 +30,8 @@ export interface JobsData {
   jobs: JobRecord[];
   roles: Map<number, JobRecord[]>;
   total: number;
+  /** The longest the list may be this time. */
+  most: number;
   views: Record<JobsView, number>;
   searches: { search: SavedSearch; count: number }[];
   activeSearch: SavedSearch | undefined;
@@ -66,6 +68,10 @@ export interface JobsData {
   passed: PassTally[];
   passReason: (jobId: number) => string | undefined;
 }
+
+/** How many jobs the list starts with and grows by, and where it stops. */
+export const LIST_STEP = 100;
+export const MOST_SHOWN = 500;
 
 export interface PaneData {
   job: JobRecord;
@@ -183,7 +189,8 @@ export function jobsPage(ctx: PageContext, d: JobsData): string {
   const keep: Record<string, string> = { ...(d.sort === "fit" ? {} : { sort: d.sort }), ...(d.country ? { country: d.country } : {}) };
   const link = (params: Record<string, string>) => `/?${new URLSearchParams({ ...params, ...keep })}`;
   const filtered = (q: string) => `/?${new URLSearchParams({ ...(d.activeSearch ? { search: String(d.activeSearch.id) } : {}), view: d.view, ...(q ? { q } : {}), ...keep })}`;
-  const back = `/?${new URLSearchParams({ ...(d.activeSearch ? { search: String(d.activeSearch.id) } : {}), view: d.view, q: d.text, ...keep })}`;
+  const upTo = (most: number) => `/?${new URLSearchParams({ ...(d.activeSearch ? { search: String(d.activeSearch.id) } : {}), view: d.view, q: d.text, ...keep, ...(most > LIST_STEP ? { show: String(most) } : {}) })}`;
+  const back = upTo(d.most);
   const tab = (view: JobsView, label: string) => ({ label, href: link({ view }), on: !d.activeSearch && d.view === view, count: d.views[view] });
   const checked = d.lastRefresh ? `checked ${sinceText(d.lastRefresh)}` : "never checked";
   const pill = (r: Raw | string) => (typeof r === "string" ? r : raw(r.value.replace(/^\s*·\s*/, "")));
@@ -213,11 +220,11 @@ ${!first
 <div class="panel picks" data-picks data-back="${back}">${d.jobs.map((j, n) => {
         const known = d.knows(j.company);
         const why = d.view === "dismissed" ? d.passReason(j.id) : undefined;
-        return html`<a class="pick ${j.score?.blocked ? "dim" : ""} ${n ? "" : "on"}" href="/job/${j.id}" data-job="${j.id}">${fitRing(j.score)}<span class="g"><span class="t">${j.title}</span><span class="s">${[j.company, j.locationText, alsoIn(placesOf(j), j.locationText), hasPay(j) ? payText(j) : "", ageText(j)].filter(Boolean).join(" · ")}</span><span class="pills">${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span>` : ""}${j.stage && j.stage !== "dismissed" ? stageBadge(j.stage) : ""}${visaBadge(j)}${ukBadge(j, d.ukSponsor)}${ieBadge(j, d.iePermits)}${pill(knowsBadge(known))}${j.stage ? "" : pill(appliedBadge(d.appliedHere(j)))}${pill(openingBadge(j))}${pill(typeBadge(j))}${pill(deadlineBadge(j))}${pill(startBadge(j, d.startBy))}${d.needsSponsorship ? pill(capBadge(j)) : ""}${officeNote(j)}${why ? html`<span class="badge">${why}</span>` : ""}</span></span></a>`;
+        return html`<a class="pick ${j.score?.blocked ? "dim" : ""} ${n ? "" : "on"}" href="/job/${j.id}" data-job="${j.id}" ${raw(n && n % LIST_STEP === 0 ? `id="n${n}"` : "")}>${fitRing(j.score)}<span class="g"><span class="t">${j.title}</span><span class="s">${[j.company, j.locationText, alsoIn(placesOf(j), j.locationText), hasPay(j) ? payText(j) : "", ageText(j)].filter(Boolean).join(" · ")}</span><span class="pills">${j.firstSeen > d.seenAt ? html`<span class="badge accent">New</span>` : ""}${j.stage && j.stage !== "dismissed" ? stageBadge(j.stage) : ""}${visaBadge(j)}${ukBadge(j, d.ukSponsor)}${ieBadge(j, d.iePermits)}${pill(knowsBadge(known))}${j.stage ? "" : pill(appliedBadge(d.appliedHere(j)))}${pill(openingBadge(j))}${pill(typeBadge(j))}${pill(deadlineBadge(j))}${pill(startBadge(j, d.startBy))}${d.needsSponsorship ? pill(capBadge(j)) : ""}${officeNote(j)}${why ? html`<span class="badge">${why}</span>` : ""}</span></span></a>`;
       })}</div>
 <div class="panel read" id="pane" aria-live="polite">${jobPane(ctx, { job: first, needsSponsorship: d.needsSponsorship, knows: d.knows(first.company), places: placesOf(first), back })}</div>
 </div>
-${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${d.total}. Narrow with a tab or the filter.</p>` : ""}
+${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${NUMBER.format(d.total)}. ${d.most < MOST_SHOWN ? html`<a href="${upTo(d.most + LIST_STEP)}#n${d.jobs.length}">Show ${Math.min(LIST_STEP, d.total - d.jobs.length)} more</a>` : "Narrow with a tab or the filter."}</p>` : ""}
 <p class="muted small keys">Keys: <kbd>J</kbd> and <kbd>K</kbd> move, <kbd>S</kbd> saves, <kbd>D</kbd> passes, <kbd>O</kbd> opens, <kbd>U</kbd> undoes.${d.duplicates ? ` ${d.duplicates} repeated posting${d.duplicates === 1 ? "" : "s"} merged.` : ""}</p>`}
 ${d.weaker ? html`<p class="muted">${NUMBER.format(d.weaker)} weaker match${d.weaker === 1 ? " is" : "es are"} in <a href="${link({ view: "all", ...(d.text ? { q: d.text } : {}) })}">All open</a>.</p>` : ""}
 ${d.abroad ? html`<p class="muted">${NUMBER.format(d.abroad)} more likely fit${d.abroad === 1 ? " is" : "s are"} outside your countries. Pick a country above to see them.</p>` : ""}`;

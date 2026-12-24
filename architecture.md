@@ -201,7 +201,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   1 and flags it). An explicit "no sponsorship" in the posting still blocks. Sponsorship evidence
   becomes a filter only when a saved search asks for it.
 - **Employer matching prefers false negatives.** Names normalise to keys without legal suffixes;
-  a job's company matches its alias, then the exact key, then the petitioner with the most
+  a job's company matches its alias, then the exact key with its initials joined or spaced ("usa", "u s a";
+  the spelling with the newest year is used), then the petitioner with the most
   approvals whose key starts with the company key plus a space (keys of three or more
   characters). Each fiscal year a file contains replaces that year, so re-imports are safe. H-1B keys
   leave out "and", because newer files write it for "&". Approvals under the business's other names (a
@@ -209,6 +210,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   added up, except a record with the same name and year, which is one employer stored under two keys. Other
   states are tried only when nothing is found for the newest year. The
   match type is shown, and a wrong or missing match is fixed with an alias from the job page.
+- **Figures over a whole government file are counted once.** Reading one takes seconds when it is not in
+  memory, so the loaded years and the employers sponsoring the user's titles are kept in `meta` and
+  dropped when a file is loaded.
 - **Analytics read the stage timeline.** A stage reached at any point counts, so a rejection
   after an interview still counts as an interview; "heard back" means screening, interviewing,
   offer, accepted or rejected. Dismissed jobs are excluded. Everything is computed per request

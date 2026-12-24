@@ -87,7 +87,6 @@ import {
   referencesPage,
   callPage,
   callsPage,
-  profilePage,
   searchesPage,
   sourcesPage,
   type SourcesData,
@@ -99,13 +98,13 @@ import { addToQueue, afterRestart, going, readQueue, setState, stopWaiting, type
 import { applyProgress, applyRunPage, type ApplyRunData } from "./applyrun.ts";
 import { html } from "./html.ts";
 import { pageLinks, withShell, type PageContext } from "./layout.ts";
-import { addJobPage, jobPane, jobsPage, type JobsView } from "./jobs.ts";
+import { addJobPage, jobPane, jobsPage, LIST_STEP, MOST_SHOWN, type JobsView } from "./jobs.ts";
 import { jobPage } from "./job.ts";
 import { todayPage } from "./today.ts";
 import { guidePage } from "./guide.ts";
 import { currentGuide, TICKS, tickInFile } from "../guidefile.ts";
 import { searchGuide, ticksOn, withTick } from "../core/guide.ts";
-import { backupPage, findPage, peopleSettingsPage } from "./settings.ts";
+import { backupPage, findPage, peopleSettingsPage, profilePage } from "./settings.ts";
 import { parseAside, setAside, type TodayItem } from "../core/todayqueue.ts";
 import { applicationRows, digestFrom, openItems, recentDigest, senderName as nameOf } from "../today.ts";
 import { askPage, lookedAt, type AskTurn } from "./ask.ts";
@@ -846,6 +845,7 @@ export function createApp(state: AppState): App {
         const country = url.searchParams.get("country") ?? "";
         const sort = inboxSort(url.searchParams.get("sort"));
         const sid = Number(url.searchParams.get("search"));
+        const most = Math.min(MOST_SHOWN, Math.max(LIST_STEP, Math.trunc(Number(url.searchParams.get("show"))) || 0));
         const activeSearch = sid ? state.store.getSearch(sid) : undefined;
         const spec = activeSearch?.spec ?? { ...DEFAULT_SPEC, hideBlocked: false };
         const knows = knowsFn();
@@ -886,7 +886,8 @@ export function createApp(state: AppState): App {
           res,
           200,
           jobsPage(page("inbox"), {
-            jobs: (view === "dismissed" ? sortJobs(jobs, sort) : shown).slice(0, 300),
+            jobs: (view === "dismissed" ? sortJobs(jobs, sort) : shown).slice(0, most),
+            most,
             roles,
             total: shown.length,
             views: { new: size("new"), know: size("know"), visa: size("visa"), all: size("all"), dismissed: passed.length },
@@ -895,7 +896,7 @@ export function createApp(state: AppState): App {
             country,
             countries: countryCounts(places),
             route: state.profile.needsSponsorship || country ? visaRoute(country) : undefined,
-            searches: searchCounts(all.filter((j) => !j.stage), roles),
+            searches: keep("search-counts", () => searchCounts(all.filter((j) => !j.stage), roles)),
             activeSearch,
             view,
             text,
@@ -1054,7 +1055,7 @@ export function createApp(state: AppState): App {
         if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
         const back = `/job/${id}#${kind === "negotiate" ? "negotiate" : "kit"}`;
         if (!state.config.ai.enabled) {
-          flash = "Claude drafts are off; turn them on under Materials.";
+          flash = "Claude drafts are off; turn them on under Settings, Resume and answers.";
           return redirect(res, back);
         }
         if (kitBusy.has(id)) {
@@ -1182,7 +1183,7 @@ export function createApp(state: AppState): App {
       method: "POST",
       re: /^\/api\/fill\/log$/,
       fn: ({ req, res, json }) => {
-        if (!tokenOk(req)) return sendJson(res, 401, { error: "Pairing token missing or wrong; copy it from the Materials page." });
+        if (!tokenOk(req)) return sendJson(res, 401, { error: "Pairing token missing or wrong; copy it from Settings, Resume and answers." });
         const body = json && typeof json === "object" ? (json as Record<string, unknown>) : {};
         const filled = typeof body.filled === "number" && Number.isFinite(body.filled) ? Math.max(0, Math.min(500, Math.round(body.filled))) : 0;
         const address = typeof body.url === "string" ? body.url : "";
@@ -1205,7 +1206,7 @@ export function createApp(state: AppState): App {
       method: "GET",
       re: /^\/api\/fill$/,
       fn: ({ req, res, url }) => {
-        if (!tokenOk(req)) return sendJson(res, 401, { error: "Pairing token missing or wrong; copy it from the Materials page." });
+        if (!tokenOk(req)) return sendJson(res, 401, { error: "Pairing token missing or wrong; copy it from Settings, Resume and answers." });
         const ref = jobRefFromUrl(url.searchParams.get("url") ?? "");
         const job = ref ? state.store.jobByExternal(ref.source, ref.externalId) : undefined;
         const pack: FillPack = {

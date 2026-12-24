@@ -55,8 +55,8 @@ This reads the newest fiscal year from the
 any of the three before it not loaded yet, then re-scores. Each is about 100 MB and is not kept. Run it
 again for newer figures; add years (`h1b-download 2021 2022`) for older ones, whose small files stay in
 `data/h1b/`. A CSV you saved from the hub works too: put it in `data/h1b/` with the fiscal year in its
-name, then run `node src/cli.ts h1b-import`. **Job sources** in Settings has the same two
-buttons.
+name, then run `node src/cli.ts h1b-import`. **Job sources** in Settings does both; its import button
+shows once a file is there.
 
 ## UK licensed sponsors
 

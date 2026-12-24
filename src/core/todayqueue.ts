@@ -21,6 +21,8 @@ export interface TodayItem {
   who: string;
   text: string;
   go: { label: string; href: string };
+  /** A second thing worth doing for it. */
+  also?: { label: string; href: string } | undefined;
   done: { label: string; kind: DoneKind };
   /** A message ready to copy. */
   draft?: string | undefined;
@@ -82,6 +84,7 @@ export function todayQueue(d: Digest, o: QueueOptions): TodayItem[] {
       who: i.company,
       text: `${what}${i.withWhom ? ` with ${i.withWhom}` : ""}, ${interviewWhen(i.at)}.${d.overlapping.has(i.id) ? " It overlaps another one." : ""}`,
       go: { label: "Open prep", href: `/job/${i.jobId}#prep` },
+      also: i.kind === "assessment" ? undefined : { label: "Practise questions", href: `/practice?job=${i.jobId}` },
       done: seenIt,
       rank: days <= 1 ? days * 5 : 30 + days,
     });
