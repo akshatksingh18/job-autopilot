@@ -3,12 +3,14 @@
 What the app knows about employers, the people the user knows there and the boards and feeds it
 watches. The rest of the feature set is in [features.md](features.md).
 
-- **Referral helper:** contacts come from a CSV the user exports (a LinkedIn `Connections.csv` or
-  any sheet with name and company columns) or from a `job-autopilot-contacts/1` JSON file a local
+- **Referral helper:** contacts fill themselves from the people pages when a people folder is set.
+  Without one they come from a CSV the user exports (a LinkedIn `Connections.csv` or
+  any sheet with name and company columns) or a `job-autopilot-contacts/1` JSON file a local
   networking tool writes, pasted on Companies, Contacts or loaded with `contacts-import`. They match job
   companies by normalised employer name and aliases. The job page lists them, strongest recorded
-  relationship first, with the tool's tier, alumni and referral-status badges, a referral note to
-  copy and send yourself, and "I asked …", which notes the ask on the timeline and sets a follow-up
+  relationship first, with tier, alumni and referral-status badges, "Write to …", which opens the
+  person and a draft for this job in the people pages (without a people folder, a referral note to
+  copy and send yourself), and "I asked …", which notes the ask on the timeline and sets a follow-up
   in five days if none is set. It says to ask before applying, since some employers cannot add a
   referral afterwards; once you asked, to give it a few days; and once the application is sent, that
   asking may still help. Jobs shows a contact count per job and Companies a People

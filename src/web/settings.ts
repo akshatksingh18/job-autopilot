@@ -44,7 +44,7 @@ ${d.second
     ? html`<section class="panel">
   <h2>Second copy of your applications</h2>
   <p>${d.second.copies[0] ? `Last changed ${d.second.copies[0].slice(13, 23)}.` : "None yet. It is made at the next check for jobs."} A small copy of your applications, notes, interviews, answers and saved searches goes to ${d.second.folder} whenever they change. The last ${PERSONAL_KEPT} days with changes are kept.</p>
-  <details><summary>How to go back to it</summary><ol><li>Close the app.</li><li>Copy the newest <kbd>applications-….db</kbd> from that folder to ${d.folder.replace(/backups$/, "jobs.db")}. If a file is there already, move it aside first.</li><li>Start the app and press Refresh now, which brings the other jobs back.</li></ol></details>
+  <details><summary>How to go back to it</summary><ol><li>Close the app.</li><li>Copy the newest <kbd>applications-….db</kbd> from that folder to ${d.folder.replace(/backups$/, "jobs.db")}. If a file is there already, move it aside first, with <kbd>jobs.db-wal</kbd> and <kbd>jobs.db-shm</kbd> if they exist.</li><li>Start the app and press Refresh now, which brings the other jobs back.</li></ol></details>
 </section>`
     : ""}
 <section class="panel">

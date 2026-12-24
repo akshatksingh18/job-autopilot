@@ -111,6 +111,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `sources/feeds.ts` | Feed parsers (JSON, RSS and Atom), with per-feed minimum intervals. |
 | `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log, and the job checkpoints behind Undo (refused if the job changed since; the server keeps only the latest, in memory). Job lists are complete (no default limit) and sorted in JavaScript, since ordering in SQL copies every description through SQLite's sorter. |
 | `backup.ts` | `VACUUM INTO` copy of the database plus settings, profile and tailored resumes into a new or empty folder, never inside the repository outside `data/`. |
+| `personalcopy.ts` | The second copy: a small `jobs.db` with only what the user recorded and the jobs it belongs to, written to `backup.folder` when something changed, read back, newest seven kept. An empty list never replaces a copy that has applications. |
 | `refresh.ts` | One refresh cycle, version tags kept per board, the second turn for network failures, the detail-call prefilter, new-match alerts and saved-search seeding. |
 | `config.ts` | `data/` paths, config and profile loading with validation, `init`. |
 | `ai/claude.ts` | Runs `claude -p` (Claude Code print mode) with structured output, no tools, no MCP, no settings, no saved session, and an environment without `ANTHROPIC_*` variables. |
@@ -125,7 +126,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/resumecontact.ts` | Contact details read from the top of the resume, for empty profile fields. |
 | `sources/jobform.ts` | A job's form questions from Greenhouse's public API, on request. |
 | `open.ts` | For `serve --open` (`start.cmd`): whether the app already runs at its address, and opening it in the browser. |
-| `people.ts` | Passes `/people/` through to the people folder's own local server: refuses other sites, finds or starts that server, forwards. The opening page can be changed on its way through, which is how it gets the menu. |
+| `people.ts` | Passes `/people/` through to the people folder's own local server: refuses other sites, finds or starts that server, forwards. The opening page can be changed on its way through, which is how it gets the menu. The app also reads that server's Today summary and contacts itself; `/people/stages` is answered by this app, never passed on. |
 | `web/` | HTTP server, escaped HTML templates (`html.ts`), the page shell (`layout.ts`), one file per screen (`today`, `jobs`, `job`, `applications`, `compare`, `companies`, `progress`, `settings`), the forms and panels they share (`views.ts`) and static CSS/JS. `shell.css` and `menu.js` (menu, tabs, menu size) are also loaded by the people pages. |
 | `extension/` (outside `src/`) | Manifest V3 browser extension: `classify.js` (pure field classifier, also loaded by the tests), `content.js` (button, filling, panel in a closed shadow root), `background.js` (the only part that calls the app), `options.*`. |
 
@@ -246,19 +247,22 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   the data. Labels are classified by plain rules (tested without a browser) rather than by Claude,
   so filling is instant, free and predictable; unmatched fields are listed for the user.
 
-- **Contacts come from files the user supplies, and tools meet through files.** LinkedIn is never
-  scraped or called: the user exports their own connections, or a local networking tool writes
-  `job-autopilot-contacts/1` (name and company required; url, title, activity 0–100, tier,
+- **Contacts come from the user's own export.** LinkedIn is never scraped or called. With a people
+  folder, its server gives the list whenever it changed; without one the user loads a CSV or a
+  `job-autopilot-contacts/1` file (name and company required; url, title, activity 0–100, tier,
   lastContact, connected, referral and alumni optional; other fields ignored, notes never read).
-  That file is the whole list, so mutes in the other tool carry over by omission; people are
-  matched by profile URL, then by name at the same company. `jobs-export` writes
-  `job-autopilot-jobs/1` the other way (company raw and normalised, title, url, score, visa
-  status, location, remote, countries, first seen, stage, app link). Files rather than HTTP because a
-  `file://` page cannot call the local server without loosening its Origin checks.
+  Either is the whole list, so mutes in the people pages carry over by omission; people are
+  matched by profile URL, then by name at the same company.
+- **One owner for each shared fact.** Stages and fit scores live here; people, notes and messages in the
+  people folder. The people pages change a stage through `/people/stages`, with the same checks, history
+  and Undo as this app's own buttons, and their folder reads jobs and scores from this database, read-only.
+  "Asked for a referral" is a mark on the job and the person, not a stage.
+- **Every job gets its real score.** A job outside the profile's countries is marked `abroad` instead of
+  capped, and the default lists, Today, alerts and counts leave it out until a country is picked.
 - **People pages are passed through, not copied in.** A separate tool on the same computer owns the
   people, notes and messages. This app shows that tool's pages at its own address so both feel like
-  one app, while names and notes stay in that tool's folder and never enter this database or
-  repository. It reads one summary for Today, holds it in memory and treats it as untrusted input.
+  one app. Notes, messages and muted people stay in that tool's folder and never enter this database;
+  nothing of it enters the repository. It reads one summary for Today, holds it in memory and treats it as untrusted input.
 - **One menu, drawn here.** The people page marks three places with `<!--shell:NAME-->…<!--/shell-->`:
   `menu`, `actions` (Employer calling) and `settings` (the Settings tabs). `withShell` in
   `web/layout.ts` replaces what is between them as the page passes. A page without the marks keeps its

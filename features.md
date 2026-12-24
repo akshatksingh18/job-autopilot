@@ -183,7 +183,7 @@ signing in to job sites for the user, and solving captchas.
   at once). Terms already avoided, or excluded by every enabled search, are not offered.
 - **Hidden companies:** a company can be hidden from its job or company page, or by name on
   Searches, where it is also shown again. Its untriaged postings are left out of Jobs and its tab
-  counts, Today and the digest, new-match alerts, board suggestions, `list`, `jobs-export` and
+  counts, Today and the digest, new-match alerts, board suggestions, `list` and
   `ai-read`; Jobs says how many it left out. Saved, applied and dismissed jobs stay, and its
   boards are still fetched. Legal endings and the configured USCIS alias count as the same
   company; a longer name ("Globex Health" for "Globex") does not.
@@ -212,7 +212,7 @@ signing in to job sites for the user, and solving captchas.
   company pages and boards worth watching; see [companies.md](companies.md).
 - **Stages:** saved → applying → applied → screening → interviewing → offer, plus outcomes
   (accepted, rejected, withdrawn, no response, dismissed). Each change is a timeline event with an
-  optional note. The first "applied" date is kept, and the job keeps notes and a follow-up date.
+  optional note. The people pages use these same stages. The first "applied" date is kept, and the job keeps notes and a follow-up date.
   Moving a job to
   "applied" sets a follow-up date `followUpDays` later (default 7) unless one is already ahead.
 - **Latest start date:** an optional day in Settings you must be able to start work by. Today and the
@@ -229,9 +229,6 @@ signing in to job sites for the user, and solving captchas.
 - **Exports:** follow-up dates, interviews, application deadlines and offer decision dates as an `.ics` calendar file (stable event ids, so
   re-importing updates events; interviews are timed events in local time, and a cancelled one is
   exported as cancelled so calendars drop it) and applications as CSV, with cells that start like a formula neutralised.
-  `jobs-export <file>` writes open matches as `job-autopilot-jobs/1` JSON (job facts, score, visa
-  signal, countries, stage and a link back to the app; no profile data) for a local networking tool to show
-  next to the people it knows; the user picks the path, outside the repository.
 - **Imported applications:** applications tracked elsewhere (a spreadsheet, or this app's own CSV
   export) are pasted on Applications or loaded with `applications-import`. Company and job title
   columns are required; status, date applied, last update, link, location and notes are used when
@@ -251,11 +248,12 @@ signing in to job sites for the user, and solving captchas.
   notification (Windows toast, macOS Notification Center, Linux `notify-send`) listing the top
   three; clicking the Windows toast opens Jobs.
 - **Backup:** `backup` or Settings copies everything on demand, and `fetch` and `serve` make one copy
-  a day, keeping the last three; see [setup.md](setup.md#recovery).
+  a day, keeping the last three. With `backup.folder` set, a small second copy of applications, notes,
+  interviews, answers and saved searches goes there when they change; see [setup.md](setup.md#recovery).
 - **Start by double-click:** `start.cmd` starts the app and opens Today in the browser, or only opens the
   page when the app is already running.
 - **CLI:** `init`, `fetch`, `serve` (with optional periodic refresh), `discover`, `find-boards`, `add-board`,
-  `h1b-download`, `h1b-import`, `uk-sponsors`, `ie-permits`, `lca-download`, `lca-import`, `contacts-import`, `applications-import`, `jobs-export`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
+  `h1b-download`, `h1b-import`, `uk-sponsors`, `ie-permits`, `lca-download`, `lca-import`, `contacts-import`, `applications-import`, `digest`, `insights`, `ai-check`, `ai-read` (requirement reads, which re-score, for the best
   matches, one at a time), `list`, `stats` and `backup`.
 
 ## Privacy and safety

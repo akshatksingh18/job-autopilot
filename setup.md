@@ -101,8 +101,8 @@ app: close it to stop. For a desktop shortcut, point one at `start.cmd` with `st
 commands: `fetch [--only greenhouse:acme] [--force]` (`--force` skips the feeds' waiting times and reads unchanged boards in full; prints new matches at or above
 `alertScore`), `list [--search name] [--all]`, `stats`, `find-boards [--limit n]`, `add-board <ats> <token> [company]`,
 `h1b-download [year...]`, `h1b-import [file...]`, `uk-sponsors`, `ie-permits`, `lca-download`, `lca-import [file...]`, `contacts-import
-<file> [--replace]`, `applications-import <file> [--dry-run]`, `jobs-export <file> [--min-score n] [--all] [--text]`, `digest [--days n]
-[--notify]`, `insights` and `backup [folder]` (see Recovery). Keep exported contacts files and `jobs-export` output outside the
+<file> [--replace]`, `applications-import <file> [--dry-run]`, `digest [--days n]
+[--notify]`, `insights` and `backup [folder]` (see Recovery). Keep exported contacts files outside the
 repository; delete a contacts file once it is imported. Set `notify` to `true` in `data/config.json` (or tick it on Job sources)
 for a desktop notification when a refresh finds new matches; **Send a test** there checks that
 the system shows it. **Daily digest** on Job sources (`digestHour`, 0–23, `null` = off) adds one
@@ -165,5 +165,13 @@ you name; name one on another disk to survive losing this one. It never overwrit
 those copies are yours to clear. `fetch` and `serve` also make one copy a day
 (`data/backups/daily-<date>`) and keep the last three. **Backup** in Settings lists them all. A resume file kept elsewhere and the H-1B and LCA downloads are not
 copied. To restore, stop the app, delete `data/jobs.db-wal` and `data/jobs.db-shm` if present, and
-copy the backup's contents into `data/`. Without a backup, run `init` and re-enter the profile; jobs
+copy the backup's contents into `data/`.
+
+Those copies share a disk with the original. For one that doesn't, set `"backup": { "folder": "..." }` in
+`data/config.json` to a folder outside the repository that is synced or on another disk. `fetch` and
+`serve` then write `applications-<date>.db` there (well under 1 MB) whenever something you recorded
+changed, and keep the newest seven. To go back to one, stop the app, delete `data/jobs.db-wal` and
+`data/jobs.db-shm`, copy the file over `data/jobs.db` and start again; open jobs refill on the next fetch.
+
+Without a backup, run `init` and re-enter the profile; jobs
 refill on the next fetch, but everything you recorded is lost.

@@ -31,6 +31,8 @@ How the local server and the extension are protected. The rest of the design is 
 - Every interpolated value is HTML-escaped by the `html` template tag. Posting descriptions are
   stored and shown as plain text. Links render only for http(s) URLs, with
   `rel="noopener noreferrer"`.
+- The second copy (`backup.folder`, set only in `config.json`) holds what the user recorded, so the
+  app refuses a folder inside the repository. Putting it in a synced folder is the user's choice.
 - Exports are attachments built from stored data: calendar URLs only for http(s) postings, and
   CSV cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading quote.
 - Request bodies are capped at 1 MB (12 MB for the people pages, which move whole note files). Board tokens are limited to `[A-Za-z0-9._-]` (Recruitee: a
@@ -43,5 +45,7 @@ How the local server and the extension are protected. The rest of the design is 
   browser's cookies and Origin are not passed on. Nothing that passes is logged or stored, and paths
   cannot leave the mount. The only change made to a page is this app's own menu, put in marked places
   of the opening page; it holds no text from that folder.
+- **Stages from the people pages** (`/people/stages`) pass the same checks as the rest of `/people/`
+  and accept only a job id with a known stage, or an undo.
 - The people folder's path is read only from the Git-ignored `config.json` and no page can change it,
   because the app starts `bridge.py` from it (Python in isolated mode, hidden window).

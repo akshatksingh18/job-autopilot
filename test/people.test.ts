@@ -337,6 +337,7 @@ test("the people pages read and change the app's own stages, and can take a chan
   const first = await call("/people/stages", { headers: { "sec-fetch-site": "same-origin" } });
   assert.equal(first.status, 200);
   assert.equal((JSON.parse(first.text) as { labels: Record<string, string> }).labels.ghosted, "No response");
+  assert.deepEqual((JSON.parse(first.text) as { countries: string[] }).countries, ["US"]);
   assert.equal(mine(first), undefined);
 
   const today = localDay();

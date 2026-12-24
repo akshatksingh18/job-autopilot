@@ -59,7 +59,7 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   `config.json`), shown inside this app's own menu; see [security.md](security.md). Tabs: To do,
   Follow-ups, Find someone, Target companies, Roles and referrals. That folder's settings are the
   Settings tab "People and LinkedIn data", and its search also finds jobs and the app's other pages.
-  Its waiting replies,
+  Stages picked there are this app's own, with the same Undo. Its waiting replies,
   follow-ups and target companies join Today and Companies when the folder offers them, with the
   time they were worked out when that is not today.
 - **Companies:** target companies from the people pages when there are any, companies with open jobs,
@@ -69,7 +69,7 @@ has the Find box and the "Employer calling" button, and follows the system's lig
   been answered to compare), quiet applications, and every table folded below; see
   [insights.md](insights.md).
 - **Settings:** You (profile), Resume and answers, Searches, Job sources, People and LinkedIn data,
-  and Backup.
+  and Backup (copies on this computer, and the second copy in another folder).
 - **Find** (`Ctrl+K`): jobs, companies, contacts and pages by name, as you type.
 - **Employer calling:** the [call sheet](interviews-offers.md) in a drawer over the current page.
 - **Undo:** the message after a stage change, snooze or "I followed up" has an Undo button that puts

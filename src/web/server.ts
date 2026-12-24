@@ -2379,7 +2379,7 @@ export function createApp(state: AppState): App {
     });
 
   /** The people pages keep no stage of their own for a job listed here: they read these, and change them below. */
-  const stagesForPeople = () => ({ labels: STAGE_LABELS, jobs: state.store.trackedJobs() });
+  const stagesForPeople = () => ({ labels: STAGE_LABELS, countries: state.profile.countries, jobs: state.store.trackedJobs() });
   let stageUndo: { id: number; restore: () => boolean } | undefined;
   /** `{id, stage}` moves a job, `{undo}` takes the last such move back. A text answer says what was wrong. */
   const stageFromPeople = (body: string) => {

@@ -17,7 +17,8 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable, Personio) and free feeds (Re
   applications that look ghosted;
 - takes a job you found anywhere else by its link and text, groups jobs by country with a pointer to that
   country's official visa page, and learns from the reasons you pass on jobs;
-- can show the pages of a separate local people tool in the same app, locked to this app;
+- can show the pages of a separate local people tool in the same app, with one
+  set of stages, scores and contacts, locked to this app;
 - merges duplicates across sources, marks closed jobs and spots reposted roles;
 - keeps each posting as it read when you applied, and shows what the employer has changed since;
 - tracks your applications through a pipeline with notes and follow-ups, shows which kinds of
@@ -30,7 +31,7 @@ Lever, Ashby, SmartRecruiters, Recruitee, Workable, Personio) and free feeds (Re
   updates the right application once you confirm, warning when the message looks like a fake job;
 - imports applications you tracked in a spreadsheet, with a preview before anything is saved;
 - shows people you know at each company from your own contacts export, strongest first, with a
-  referral note to copy, and exchanges files with a local networking dashboard;
+  referral note to copy, or a draft in the people pages when you use them;
 - optionally, through your Claude Code login, reads each posting's requirements, tailors your resume
   to the posting (a one-page PDF in your own LaTeX template, with every changed bullet checked
   against the original) and drafts a cover note and answers, where every claim must quote your

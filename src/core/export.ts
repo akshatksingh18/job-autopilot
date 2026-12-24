@@ -1,7 +1,4 @@
-// Local exports: follow-up dates as an iCalendar file, applications as CSV, open jobs as exchange JSON.
-import { countriesOf } from "./places.ts";
-import type { JobRecord } from "./types.ts";
-import { dayOf } from "./day.ts";
+// Local exports: follow-up dates as an iCalendar file, applications as CSV.
 import { INTERVIEW_KINDS, type UpcomingInterview } from "./interviews.ts";
 
 export interface FollowUp {
@@ -132,39 +129,4 @@ export function csvCell(v: unknown): string {
 
 export function toCsv(header: string[], rows: unknown[][]): string {
   return [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
-}
-
-export const JOBS_FORMAT = "job-autopilot-jobs/1";
-
-/**
- * Open jobs in the exchange format another local tool (for example a networking dashboard) reads
- * to show "open roles that fit" next to the people it knows. Only job facts; no profile data.
- * Fields are only ever added under this format name. `text` adds each posting's own words.
- */
-export function jobsExchange(jobs: JobRecord[], baseUrl: string, keyOf: (company: string) => string, now = new Date(), o: { text?: boolean | undefined } = {}): string {
-  return (
-    JSON.stringify(
-      {
-        format: JOBS_FORMAT,
-        generated: now.toISOString(),
-        jobs: jobs.map((j) => ({
-          company: j.company,
-          companyKey: keyOf(j.company),
-          title: j.title,
-          url: j.url,
-          score: j.score?.total ?? null,
-          visa: j.visa.status,
-          location: j.locationText,
-          countries: countriesOf(j.locationText),
-          remote: j.remote,
-          firstSeen: dayOf(j.firstSeen),
-          stage: j.stage,
-          appUrl: new URL(`job/${j.id}`, baseUrl).toString(),
-          ...(o.text ? { text: j.description } : {}),
-        })),
-      },
-      null,
-      1,
-    ) + "\n"
-  );
 }

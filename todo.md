@@ -5,12 +5,6 @@ before the next starts.
 
 ## One app for jobs and people
 
-The people pages open inside this app. What is left, in order:
-
-- Each duplicate goes only after the owner's own yes: the contacts box, the short referral note, the
-  second set of stages, the second fit score (this app caps other countries at 40, so one score must
-  cover every country first) and the two exchange files. `data/` must have a backup off this disk
-  before any stage moves here.
 - Mark employers that may sponsor in countries beyond the US, UK and Ireland, from each government's public
   register (a new source, so its terms come first).
 
