@@ -72,7 +72,7 @@ signing in to job sites for the user, and solving captchas.
   or from the text (ranges, a single base salary, k-suffixes, hourly, monthly, other currencies; the US
   dollar range wins when several are given). A number after the job noun ("Engineer 2",
   "SDE 3") reads like I, II and III, and years are read from "N+ years of software development" as
-  well as "years of experience"; number words and looser wording ("10+ years selling software", "Python: 3 years (Required)") count only when no plain figure is given.
+  well as "years of experience"; number words and looser wording ("10+ years selling software", "Python: 3 years (Required)", "typically 5+ years", "engineers (8+ years)", "Exp: 3-5yrs", "4.5+ years", rounded down) count only when no plain figure is given.
   When a posting names several figures, the highest one that applies to everybody counts; between choices
   (a degree or more years, one level or another) the lowest does. Preferred years count only when none
   are required, and the employer's own years in business never do.

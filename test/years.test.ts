@@ -28,6 +28,28 @@ test("choices count as the lowest", () => {
   ]);
 });
 
+test("less usual wordings count when no plain figure is given", () => {
+  read([
+    ["- Backend services with Python, typically 5+ years, with ownership of complex features", 5],
+    ["Bring senior experience, often around 8+ years of relevant work.", 8],
+    ["- Someone with a minimum of 3+ years in a support engineering role", 3],
+    ["- A proven builder. You have 6+ years building web products.", 6],
+    ["We're looking for senior engineers (8+ years) who like small teams.", 8],
+    ["- Proficiency in Python or Go [3yrs].", 3],
+    ["Exp: 3-5yrs", 3],
+    ["Looking for 5–8 yrs of web work", 5],
+    ["- Experienced in 6+ years of direct sales", 6],
+    ["- 4.5+ years of experience in web development", 4],
+    ["Minimum 7.5 Year(s) Of Experience Is Required", 7],
+    ["- Frontend development experience (ideally 1+year)", 1],
+    ["- 5+ years of recruiting work or related experience\n- 1.5+ years of experience leading recruiters", 5],
+    ["- 2+ years as a strategist. (Alternatively: 5+ years in a senior role elsewhere).", 2],
+    ["Great benefits. A paid sabbatical every 5 years.", undefined],
+    ["We are a steady firm. 25 years in business.", undefined],
+    ["We ask for a minimum 2-year commitment.", undefined],
+  ]);
+});
+
 test("wishes count only when nothing is required", () => {
   read([
     ["Requirements\n- 3+ years of experience in software\nPreferred qualifications\n- 6+ years of experience in ML", 3],

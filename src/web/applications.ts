@@ -1,5 +1,6 @@
 // Applications: every job under way, grouped by stage with the closest to an offer first, one next step on each.
 
+import type { Nudge } from "../core/cadence.ts";
 import type { Closeout } from "../core/closeout.ts";
 import { dayOf, localDay } from "../core/day.ts";
 import { daysUntil } from "../core/offers.ts";
@@ -20,6 +21,19 @@ export interface AppRow {
   deadline?: string | null | undefined;
   /** A check-in note ready to copy, once a follow-up is due. */
   draft?: string | undefined;
+  /** No news for long enough that a check-in makes sense. */
+  quiet?: Pick<Nudge, "kind" | "quietDays"> | undefined;
+  /** Silent for so long that no answer is likely. */
+  silent?: boolean | undefined;
+}
+
+/** Where an application stands, and what the user can do about it. */
+export interface Step {
+  line: string;
+  go?: { label: string; href: string } | undefined;
+  draft?: string | undefined;
+  /** Nothing left to try, so it can be marked as no response. */
+  end?: boolean | undefined;
 }
 
 export interface ApplicationsData {
@@ -61,7 +75,7 @@ const ago = (day: string, today: string) => {
 };
 
 /** Where it stands in one line, and the next step when it is the user's turn. */
-export function nextStep(r: AppRow, today: string, racing: boolean): { line: string; go?: { label: string; href: string } | undefined; draft?: string | undefined } {
+export function nextStep(r: AppRow, today: string, racing: boolean): Step {
   const at = `/job/${r.job.id}`;
   const applied = r.appliedAt ? `Applied ${ago(dayOf(r.appliedAt), today)}` : "";
   if (r.job.stage === "offer")
@@ -74,6 +88,12 @@ export function nextStep(r: AppRow, today: string, racing: boolean): { line: str
   if (r.job.stage === "saved") return { line: r.job.closedAt ? "The posting closed" : "Saved, not applied yet", go: { label: "Apply", href: `${at}#apply` } };
   const due = r.nextActionAt ? daysUntil(r.nextActionAt.slice(0, 10), today) : null;
   if (due !== null && due <= 0) return { line: `${applied || "Under way"}, time to check in`, draft: r.draft, go: r.draft ? undefined : { label: "Open it", href: at } };
+  if (r.silent) return { line: `${applied || "Under way"}, likely no answer`, end: true };
+  if (r.quiet?.kind === "close") return { line: `${applied || "Under way"}, two check-ins and no reply`, end: true };
+  if (r.quiet) {
+    const since = r.job.stage === "applied" ? "" : `, no news for ${r.quiet.quietDays === 1 ? "a day" : `${r.quiet.quietDays} days`}`;
+    return { line: `${applied || "Under way"}${since}, time to check in`, draft: r.draft, go: r.draft ? undefined : { label: "Open it", href: at } };
+  }
   return { line: [applied, due !== null ? `${applied ? "next" : "Next"} check-in ${inDays(due)}` : ""].filter(Boolean).join(", ") || "Waiting on the employer" };
 }
 
@@ -82,21 +102,24 @@ export function needYou(rows: AppRow[], racing: boolean, today = localDay()): Ap
   return rows.filter((r) => {
     if (ENDED.includes(r.job.stage!)) return false;
     const s = nextStep(r, today, racing);
-    return !!s.go || !!s.draft;
+    return !!(s.go || s.draft || s.end);
   });
 }
 
 export function applicationsPage(ctx: PageContext, d: ApplicationsData): string {
   const today = localDay();
   const step = (r: AppRow) => nextStep(r, today, !!d.decision);
-  const live = d.rows.filter((r) => !ENDED.includes(r.job.stage!));
-  const yours = needYou(live, !!d.decision, today).length;
+  const waitsOnYou = new Set(needYou(d.rows, !!d.decision, today));
+  const yours = waitsOnYou.size;
+  // Within a stage, the ones waiting on the user come first.
+  const inOrder = [...d.rows].sort((a, b) => Number(waitsOnYou.has(b)) - Number(waitsOnYou.has(a)));
+  const live = inOrder.filter((r) => !ENDED.includes(r.job.stage!));
   const row = (r: AppRow): Raw => {
     const s = step(r);
     return html`<div class="item">${fitRing(r.job.score)}<div class="g"><div class="t"><a href="/job/${r.job.id}">${r.job.title}</a> <span class="s">${r.job.company}</span></div><div class="s">${s.line}</div>${s.draft
       ? html`<details class="note"><summary class="button">Write a check-in</summary><textarea readonly rows="${Math.min(14, s.draft.split("\n").length + 2)}" aria-label="Check-in note">${s.draft}</textarea><p class="muted small">Copy it and send it yourself.</p>
         <form method="post" action="/job/${r.job.id}/followed-up" class="acts">${csrfField(ctx)}<input type="hidden" name="back" value="/pipeline"><button>I sent it</button></form></details>`
-      : ""}</div>${s.go ? html`<a class="button ${r.job.stage === "offer" ? "primary" : ""}" href="${s.go.href}">${s.go.label}</a>` : ""}</div>`;
+      : ""}</div>${s.go ? html`<a class="button ${r.job.stage === "offer" ? "primary" : ""}" href="${s.go.href}">${s.go.label}</a>` : ""}${s.end ? html`<form method="post" action="/job/${r.job.id}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="/pipeline"><button name="stage" value="ghosted">Mark no response</button></form>` : ""}</div>`;
   };
   // Every move is a button in the card, so dragging is only the quicker way.
   const card = (r: AppRow, column: Stage): Raw => html`<div class="card" draggable="true" data-card>
@@ -112,7 +135,7 @@ export function applicationsPage(ctx: PageContext, d: ApplicationsData): string 
   const body = html`${closeoutPanel(ctx, d.closing, d.senderName)}
 ${live.length ? tabs([{ label: "List", href: "/pipeline", on: !d.board }, { label: "Board", href: "/pipeline?view=board", on: !!d.board }], "How to show them") : ""}
 ${live.length && d.board ? board : GROUPS.map((g) => {
-  const rows = d.rows.filter((r) => g.stages.includes(r.job.stage!));
+  const rows = inOrder.filter((r) => g.stages.includes(r.job.stage!));
   return rows.length ? html`<section class="panel stage" data-hue="${g.stages.at(-1)!}"><h2>${g.title} <span class="count">${rows.length}</span></h2>${g.stages.includes("saved") && rows.some((r) => !r.job.closedAt) ? html`<div class="acts"><a class="button primary" href="/apply">Apply one by one</a>${rows.filter((r) => !r.job.closedAt).length > 1 ? html`<a class="button" href="/compare">Compare them side by side</a>` : ""}</div>` : ""}${rows.map(row)}</section>` : "";
 })}
 ${live.length ? "" : html`<section class="panel"><h2>Nothing under way</h2><p>Save a job and it shows up here, with one next step at a time until it ends.${d.toSave.length ? " These fit you best right now:" : ""}</p>${d.toSave.map(offer)}<div class="acts">${d.toSave.length ? html`<a class="button primary" href="/decide">Go through new jobs</a>` : ""}<a class="button ${d.toSave.length ? "" : "primary"}" href="/">Look at all jobs</a></div></section>`}

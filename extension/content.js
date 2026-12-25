@@ -67,6 +67,12 @@
     el.dataset.japFilled = "1";
   }
 
+  function unmark(el) {
+    el.style.outline = "";
+    el.style.outlineOffset = "";
+    delete el.dataset.japFilled;
+  }
+
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // Searchable dropdowns (React Select on Greenhouse and others): an <input role="combobox"> whose
@@ -163,8 +169,23 @@
     return "";
   }
 
+  // Pages sometimes undo a filled field a moment later: a form that redraws itself, a box that rejects
+  // the answer. Long enough for that to show, short enough not to be noticed.
+  const SETTLE_MS = 500;
+
+  /** The element now on the page for one that was filled; a redrawn form may have replaced it. */
+  const current = (el) => (el.isConnected ? el : el.id ? document.getElementById(el.id) : null);
+
+  /** What went wrong with a filled text box or native list. A field that left the page has nothing to say. */
+  function textTrouble(el, value) {
+    const now = current(el);
+    return now ? F.fieldTrouble(value, now.value ?? "", { invalid: now.getAttribute("aria-invalid") === "true" }) : undefined;
+  }
+
   async function fill(pack) {
+    // Each filled field with a way to read it back, and those that did not take the answer.
     const filled = [];
+    const trouble = [];
     const left = [];
     const note = (label, required) => required && left.push(label || "Unlabelled field");
     // Questions nothing stored could answer; the app lists them so an answer can be saved once.
@@ -200,11 +221,17 @@
           note(label, required);
           continue;
         }
-        setValue(el, opts[i].value);
+        const value = opts[i].value;
+        setValue(el, value);
+        filled.push({ label, mark: el, read: () => textTrouble(el, value) });
       } else {
+        if (el.maxLength > 0 && got.value.length > el.maxLength) {
+          trouble.push({ label, why: `your answer has ${got.value.length} characters and the box takes ${el.maxLength}` });
+          continue;
+        }
         setValue(el, got.value);
+        filled.push({ label, mark: el, read: () => textTrouble(el, got.value) });
       }
-      filled.push(label);
     }
 
     // Yes/no questions asked as radio buttons.
@@ -231,8 +258,9 @@
         note(question, required);
         continue;
       }
-      check(radios[i]);
-      filled.push(question);
+      const radio = radios[i];
+      check(radio);
+      filled.push({ label: question, mark: radio.closest("label") || radio, read: () => (current(radio)?.checked === false ? "the page cleared the choice" : undefined) });
     }
 
     // Toggle-button questions. A button that could submit a form is never pressed.
@@ -255,7 +283,7 @@
       }
       b.click();
       mark(b);
-      filled.push(question);
+      filled.push({ label: question, mark: b, read: () => (b.isConnected && b.getAttribute("aria-pressed") !== "true" ? "the page cleared the choice" : undefined) });
     }
 
     // Dropdowns last, one at a time, since each opens a menu.
@@ -270,9 +298,22 @@
         note(label, required);
         continue;
       }
-      filled.push(label);
+      filled.push({ label, mark: comboControl(el), also: el, read: () => (el.isConnected && !comboHasValue(el) ? "the page cleared the choice" : undefined) });
     }
-    return { filled, left, asked: [...asked].slice(0, 40) };
+
+    if (filled.length) await wait(SETTLE_MS);
+    const kept = filled.filter((f) => {
+      const why = f.read();
+      if (!why) return true;
+      trouble.push({ label: f.label, why });
+      // Without its mark an emptied field is tried again by the next press.
+      unmark(f.mark);
+      const now = current(f.mark);
+      if (now && now !== f.mark) unmark(now);
+      if (f.also) unmark(f.also);
+      return false;
+    });
+    return { filled: kept.length, trouble, left, asked: [...asked].slice(0, 40) };
   }
 
   // The panel lives in a shadow root so the page's styles cannot change it.
@@ -309,11 +350,11 @@
         return;
       }
       msg.textContent = "Filling\u2026";
-      const { filled, left, asked } = await fill(res.pack);
+      const { filled, trouble, left, asked } = await fill(res.pack);
       msg.replaceChildren();
       const head = document.createElement("div");
       const job = res.pack.job;
-      head.textContent = `${filled.length} field${filled.length === 1 ? "" : "s"} filled${job ? ` for ${job.title} at ${job.company}` : ""}. Check them before you submit. On a form with several steps, press Fill again on each step.`;
+      head.textContent = `${filled} field${filled === 1 ? "" : "s"} filled${job ? ` for ${job.title} at ${job.company}` : ""}. Check them before you submit. On a form with several steps, press Fill again on each step.`;
       msg.append(head);
       const checks = res.pack.checks ?? [];
       if (checks.length) {
@@ -334,6 +375,18 @@
         line.textContent = `If it asks about pay: ${res.pack.pay}. Not filled for you.`;
         msg.append(line);
       }
+      if (trouble.length) {
+        const sub = document.createElement("div");
+        sub.className = "stop";
+        sub.textContent = "These did not take the answer:";
+        const ul = document.createElement("ul");
+        for (const t of trouble.slice(0, 30)) {
+          const li = document.createElement("li");
+          li.textContent = `${(t.label || "Unlabelled field").slice(0, 120)}: ${t.why}`;
+          ul.append(li);
+        }
+        msg.append(sub, ul);
+      }
       if (left.length) {
         const sub = document.createElement("div");
         sub.className = "muted";
@@ -346,10 +399,10 @@
         }
         msg.append(sub, ul);
       }
-      if ((job && filled.length) || asked.length) {
+      if ((job && filled) || asked.length) {
         // Puts the job in the app's pipeline as "Applying" (only if it was new or saved) and hands
         // over the wording of the questions left without an answer.
-        chrome.runtime.sendMessage({ type: "jap-log", url: location.href, filled: filled.length, questions: asked }, (r) => {
+        chrome.runtime.sendMessage({ type: "jap-log", url: location.href, filled, questions: asked }, (r) => {
           if (chrome.runtime.lastError || !r) return;
           const say = (words) => {
             const line = document.createElement("div");

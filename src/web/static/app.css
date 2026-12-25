@@ -120,6 +120,7 @@ details.keep .row > input { flex: 0 1 260px; }
 .cols.side { grid-template-columns: minmax(0, 1fr) 290px; }
 .item { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .item > .g { flex: 1; min-width: 0; }
+.item > .both { display: flex; gap: 12px; align-items: center; }
 .panel > .item:first-child, .panel > h2 + .item { border-top: 0; }
 p + .item, p + .step { margin-top: 12px; }
 .panel > .item:last-child { padding-bottom: 0; }
@@ -329,6 +330,11 @@ mark { background: var(--wsoft); color: inherit; border-radius: 3px; }
 .cover { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
 .cover .bar { flex: 0 0 180px; height: 10px; border-radius: 5px; overflow: hidden; display: flex; }
 .cover .bar i { display: block; height: 100%; }
+
+/* On a phone a row's button goes under its text, not under the ring. */
+@media (max-width: 560px) {
+  .item > .fit ~ .g ~ * { margin-left: 56px; }
+}
 
 @media (max-width: 900px) {
   table.compare th[scope=row] { width: 84px; white-space: normal; }

@@ -5,10 +5,11 @@
 import { PREFERRED, PREFERRED_HEADING, REQUIRED_HEADING } from "./requirements.ts";
 
 const NUMBER_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-/** "5+", "3-5", "5 to 8", "3 and 5", "two (2)", "[7+]", "five or more", "15+ total", then the word years. */
-const years = (count: string): string =>
-  String.raw`(${count})\)?\s*(?:\+|plus\s|or more\s|(?:(?:years?|yrs?)\s*)?(?:-|–|—|to|and)\s*(?:${count})\s*\+?)?\]?\s*(?:(?:total|overall|combined)\s+)?(?:years?|yrs?)\b`;
-const YEARS = years(String.raw`\d{1,2}|${NUMBER_WORDS.join("|")}`);
+/** "5+", "4.5+", "3-5", "5 to 8", "3 and 5", "two (2)", "[7+]", "five or more", "15+ total", then the word years. */
+const years = (count: string, half = ""): string =>
+  String.raw`(${count})${half}\)?\s*(?:\+|plus\s|or more\s|(?:(?:years?|yrs?)\s*)?(?:-|–|—|to|and)\s*(?:${count})\s*\+?)?\]?\s*(?:(?:total|overall|combined)\s+)?(?:year\(s\)|(?:years?|yrs?)\b)`;
+/** Half years are rounded down: "4.5+ years". */
+const YEARS = years(String.raw`\d{1,2}|${NUMBER_WORDS.join("|")}`, String.raw`(?:\.\d)?`);
 /** "(not including internships)" may stand right after the figure. */
 const ASIDE = String.raw`(?:\s*\([^)\n]{0,60}\))?`;
 /** Words before the figure that still open the line: "You have at least", "Typically". */
@@ -31,18 +32,27 @@ const PLAIN = [
 const LOOSER = [
   // "At least five years of progressive professional experience".
   new RegExp(String.raw`(?<![\w.-])${YEARS}[^.\n]{0,40}?(?:experience|exp\b|industry|professional)`, "gi"),
-  // A bullet that opens with it: "- You have 6+ years in site reliability engineering".
-  new RegExp(String.raw`^[^\w\n]*${LABEL}${OPENERS}${YEARS}${NOT_THESE}${ASIDE}${AFTER}`, "gi"),
+  // A bullet or sentence that opens with it: "- You have 6+ years in site reliability engineering".
+  new RegExp(String.raw`(?:^[^\w\n]*${LABEL}|[.!?]\s+)${OPENERS}${YEARS}${NOT_THESE}${ASIDE}${AFTER}`, "gi"),
   // "An experienced recruiter with 5+ years at a search firm".
   new RegExp(String.raw`\bwith\s+\+?(?:(?:at least|over|more than|about|around|roughly|approximately)\s+)?${YEARS}${NOT_THESE}${ASIDE}${AFTER}`, "gi"),
   // "Proven experience (typically 5+ years) in data center planning".
-  new RegExp(String.raw`\b(?:experienced?|expertise|background|track record|leader(?:ship)?)\b[^.\n(]{0,80}\((?:(?:typically|usually|around|about|roughly|at least|minimum|preferably)\s+)*${YEARS}[^)\n]{0,40}\)`, "gi"),
+  new RegExp(String.raw`\b(?:experienced?|expertise|background|track record|leader(?:ship)?)\b[^.\n(]{0,80}\((?:(?:typically|usually|ideally|around|about|approximately|roughly|at least|minimum|preferably)\s+)*${YEARS}[^)\n]{0,40}\)`, "gi"),
   // "Overall experience of 4+ years, with at least 2 years in ...".
   new RegExp(String.raw`\bexperience of\s+(?:(?:at least|over|more than|minimum)\s+)?${YEARS}`, "gi"),
   // "Python: 3 years (Required)".
   new RegExp(String.raw`^[^:\n]{2,60}:\s+${YEARS}\s*\((?:required|preferred)\)`, "gi"),
-  // "Years of Experience: 12+ years", "Experience: 0-2 years".
-  new RegExp(String.raw`\bexperience(?:\s+(?:required|level|needed))?\s*[:–-]\s*(?:at least\s+|minimum\s+)?${YEARS}`, "gi"),
+  // "Years of Experience: 12+ years", "Experience: 0-2 years", "Exp: 3-5yrs".
+  new RegExp(String.raw`\b(?:experience|exp)(?:\s+(?:required|level|needed))?\s*[:–-]\s*(?:at least\s+|minimum\s+)?${YEARS}`, "gi"),
+  // "... and a minimum of 6+ years in electrical engineering".
+  new RegExp(String.raw`\b(?:with|and)\s+an?\s+minimum of\s+${YEARS}${NOT_THESE}${ASIDE}${AFTER}`, "gi"),
+  // "Strong backend skills with Python, typically 5+ years", "senior experience, often around 8+ years of relevant work".
+  new RegExp(String.raw`,\s+(?:typically|usually|often|ideally|preferably)\s+(?:(?:around|about|at least|more than|over)\s+)?${YEARS}${NOT_THESE}`, "gi"),
+  // "Senior engineers (8+ years) who ...", "Ruby (5+ years, expert-level)", "Python or Go [3yrs]".
+  /[(\[](\d{1,2})\s*\+\s*(?:years?|yrs?)\b[^)\]\n]{0,30}[)\]]/gi,
+  /\[(\d{1,2})\s*(?:years?|yrs?)\]/gi,
+  // "Experienced in 6+ years of direct sales", "Looking for 5-8 yrs B2B marketing".
+  new RegExp(String.raw`\b(?:experienced? in|looking for)\s+(?:at least\s+)?${YEARS}${NOT_THESE}`, "gi"),
 ];
 
 /** The employer speaking of itself or its people: "our team has 20 years of ...", "for over 10 years". */

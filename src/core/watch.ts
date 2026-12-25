@@ -82,7 +82,7 @@ export function watchReason(s: WatchSuggestion): string {
   return [
     s.applied ? count(s.applied, "application", "applications") : "",
     s.saved ? count(s.saved, "saved job", "saved jobs") : "",
-    s.feedBest === null ? "" : `feed match scoring ${s.feedBest}`,
+    s.feedBest === null ? "" : `a job here fits ${s.feedBest} of 100`,
     s.contacts ? count(s.contacts, "person you know", "people you know") : "",
   ]
     .filter(Boolean)

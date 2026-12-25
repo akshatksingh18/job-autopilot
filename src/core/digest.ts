@@ -107,6 +107,15 @@ export function digestSince(last: string | undefined, now = Date.now()): string 
   return new Date(Number.isFinite(t) ? Math.min(Math.max(t, week), now) : day).toISOString();
 }
 
+/** Applications without news: worth a check-in, or silent so long that no answer is likely. Not those to withdraw. */
+export function withoutNews(histories: AppHistory[], staleDays: number, now = Date.now()): { quiet: Nudge[]; stale: AppHistory[] } {
+  const leaving = new Set(closeout(histories, now)?.others.map((h) => h.jobId));
+  return {
+    quiet: nudges(histories, { now, staleDays, waits: stageWaits(histories) }).filter((n) => !leaving.has(n.history.jobId)),
+    stale: computeInsights(histories, { now, staleDays }).stale.filter((h) => !leaving.has(h.jobId)),
+  };
+}
+
 export function buildDigest(input: DigestInput, since: string, now = Date.now()): Digest {
   const today = localDay(new Date(now));
   const toApply = waitingToApply(input.tracked, input.histories, { now, today, peopleAt: input.peopleAt });
@@ -134,8 +143,7 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
     newAlsoIn,
     closing,
     followUpsDue: input.followUps.filter((f) => f.date <= today && !queued.has(f.jobId) && !leaving.has(f.jobId)),
-    quiet: nudges(input.histories, { now, staleDays: input.staleDays, waits: stageWaits(input.histories) }).filter((n) => !leaving.has(n.history.jobId)),
-    stale: computeInsights(input.histories, { now, staleDays: input.staleDays }).stale.filter((h) => !leaving.has(h.jobId)),
+    ...withoutNews(input.histories, input.staleDays, now),
     closeout: leftover,
     start: startPlan(input.startBy, input.today, input.histories, input.offers),
     newJob: newJob(input.offers, input.today),

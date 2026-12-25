@@ -369,7 +369,7 @@ export function createApp(state: AppState): App {
         counts: {
           today: queue.length,
           jobs: onePerRole(withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config).filter(isUnseen(seenSince())).filter((j) => fitsUser(j))).length,
-          applications: needYou(applicationRows(state.store, state.profile, histories), !!currentDecision(histories)).length,
+          applications: needYou(applicationRows(state.store, state.config, state.profile, histories), !!currentDecision(histories)).length,
           people: peopleNow?.value.due.length ?? 0,
         },
       };
@@ -1566,12 +1566,13 @@ export function createApp(state: AppState): App {
     {
       method: "POST",
       re: /^\/job\/(\d+)\/followed-up$/,
-      fn: ({ res }, m) => {
+      fn: ({ res, form }, m) => {
+        const back = form.get("back") === "/pipeline" ? "/pipeline" : "/today";
         const days = state.config.followUpDays || 7;
         const id = Number(m[1]);
         const message = `Follow-up recorded, back in ${days} day${days === 1 ? "" : "s"}`;
-        if (!undoable(id, "/today", message, () => !!state.store.recordFollowUp(id, days))) flash = "That job is not at a stage to follow up on.";
-        redirect(res, "/today");
+        if (!undoable(id, back, message, () => !!state.store.recordFollowUp(id, days))) flash = "That job is not at a stage to follow up on.";
+        redirect(res, back);
       },
     },
     {
@@ -1916,7 +1917,7 @@ export function createApp(state: AppState): App {
         };
         const offers = state.store.offers().map((o) => ({ offer: o, pay: pay(o) }));
         const histories = state.store.applicationHistories();
-        const rows = applicationRows(state.store, state.profile, histories);
+        const rows = applicationRows(state.store, state.config, state.profile, histories);
         send(
           res,
           200,

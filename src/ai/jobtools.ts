@@ -124,11 +124,11 @@ function readJob(d: ToolDeps, input: Record<string, unknown>): string | undefine
 
 function listApplications(d: ToolDeps, input: Record<string, unknown>): string {
   const today = new Date().toLocaleDateString("en-CA");
-  const rows = applicationRows(d.store, d.profile).filter((r) => !input.stage || r.job.stage === input.stage);
+  const rows = applicationRows(d.store, d.config, d.profile).filter((r) => !input.stage || r.job.stage === input.stage);
   if (!rows.length) return "There are no applications there yet.";
   const lines = rows.slice(0, MOST_ROWS).map((r) => {
     const next = nextStep(r, today, false);
-    return `${r.job.id}: ${r.job.title}, ${r.job.company} | ${STAGE_LABELS[r.job.stage!]} | ${next.line}${next.go ? ` | next: ${next.go.label}` : ""} | /job/${r.job.id}`;
+    return `${r.job.id}: ${r.job.title}, ${r.job.company} | ${STAGE_LABELS[r.job.stage!]} | ${next.line}${next.go ? ` | next: ${next.go.label}` : next.end ? " | next: mark no response" : ""} | /job/${r.job.id}`;
   });
   return `${rows.length} application${rows.length === 1 ? "" : "s"}:\n${lines.join("\n")}`;
 }

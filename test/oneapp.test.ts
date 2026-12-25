@@ -12,7 +12,7 @@ import { parseAside, remaining, setAside, todayQueue, type TodayItem } from "../
 import { answerRate, whatToChange } from "../src/core/whattochange.ts";
 import type { Insights } from "../src/core/insights.ts";
 import type { SkillGaps } from "../src/core/skillgaps.ts";
-import { nextStep, type AppRow } from "../src/web/applications.ts";
+import { needYou, nextStep, type AppRow } from "../src/web/applications.ts";
 import type { Digest } from "../src/core/digest.ts";
 import type { JobRecord } from "../src/core/types.ts";
 
@@ -70,6 +70,9 @@ test("a fit reads as a word and reasons, with what speaks against it kept", () =
   assert.deepEqual(r.filter((x) => x.ok).map((x) => x.text), ["Title: matches data scientist", "You know someone there"]);
   assert.equal(r.filter((x) => !x.ok).length, 3);
   assert.ok(!r.some((x) => x.text.startsWith("Location")));
+  const level = { key: "seniority", label: "Level", points: 2, max: 10, detail: "Level not stated in title; asks 5+ years" };
+  const once = fitReasons(job({ score: { total: 60, blocked: false, parts: [level], flags: ["Asks 5+ years", "Contract"] } as never }), { needsSponsorship: false });
+  assert.deepEqual(once.map((x) => x.text), ["Contract", "Level not stated in title; asks 5+ years"], "the years are said once");
 });
 
 test("pass reasons are read back from the timeline and add up to advice", () => {
@@ -138,6 +141,13 @@ test("each application says where it stands and whose turn it is", () => {
   assert.equal(step(row("applied", { nextActionAt: "2026-03-12" })).go, undefined);
   assert.match(step(row("applied", { nextActionAt: "2026-03-12" })).line, /^Next check-in in 2 days$/);
   assert.equal(step(row("applied", { nextActionAt: "2026-03-10", draft: "Hello" })).draft, "Hello");
+  const quiet = step(row("applied", { appliedAt: "2026-03-01T10:00:00.000Z", quiet: { kind: "first", quietDays: 9 }, draft: "Hello" }));
+  assert.match(quiet.line, /^Applied 9 days ago, time to check in$/);
+  assert.equal(quiet.draft, "Hello");
+  assert.match(step(row("screening", { quiet: { kind: "status", quietDays: 8 } })).line, /no news for 8 days, time to check in$/);
+  assert.equal(step(row("applied", { quiet: { kind: "close", quietDays: 9 } })).end, true, "after two check-ins there is nothing left to send");
+  assert.match(step(row("applied", { silent: true })).line, /likely no answer/);
+  assert.equal(needYou([row("applied"), row("applied", { silent: true }), row("rejected", { silent: true })], false, "2026-03-10").length, 1);
   const interview = { at: "2026-03-11T10:00", kind: "screen", jobId: 9 } as never;
   assert.equal(step(row("interviewing", { interview })).go?.label, "Prepare");
   assert.equal(step(row("interviewing", { interview: { at: "2026-03-08T10:00", kind: "screen", jobId: 9 } as never })).go?.label, "Record how it went");

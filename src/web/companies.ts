@@ -43,8 +43,8 @@ function watchPanel(ctx: PageContext, watch: WatchSuggestion[], ignored: number,
   <h2>Worth following</h2>
   <p class="s">You applied, saved a job, know someone or have a strong match here, but the app doesn't check their own job board yet.${waiting ? html` <a href="#sponsors">Look for all their boards at once</a>` : ""}</p>
   ${watch.length
-    ? watch.map((s) => html`<div class="item"><div class="g"><strong>${s.company}</strong><div class="s">${watchReason(s)}</div></div>${findBoard(s.company)}
-      <form method="post" action="/companies/watch" class="inline">${csrfField(ctx)}<input type="hidden" name="key" value="${s.key}"><button class="small ghost">Not this one</button></form></div>`)
+    ? watch.map((s) => html`<div class="item"><div class="g"><strong>${s.company}</strong><div class="s">${watchReason(s)}</div></div><div class="both">${findBoard(s.company)}
+      <form method="post" action="/companies/watch" class="inline">${csrfField(ctx)}<input type="hidden" name="key" value="${s.key}"><button class="small ghost">Not this one</button></form></div></div>`)
     : html`<p class="muted">Nothing to suggest.</p>`}
   ${ignored ? html`<form method="post" action="/companies/watch">${csrfField(ctx)}<input type="hidden" name="action" value="reset"><button class="small ghost">Offer turned-down employers again (${ignored})</button></form>` : ""}
 </section>`;

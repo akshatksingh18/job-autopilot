@@ -95,7 +95,10 @@ form filler. Everything else it does is in [features.md](features.md).
   suggestions, including Ashby's location and country autocomplete (typed text that was never
   picked is cleared). A city is matched within the profile's US state: if it is offered only in
   other states, the field is left empty. A dropdown whose options do not clearly match (for example
-  several "Yes, <visa>" choices) is left for the user. On multi-step forms the button stays, and each press fills the
+  several "Yes, <visa>" choices) is left for the user. Half a second after filling, every
+  field is read back: one the page emptied, changed, cut short or marked as not valid is named in
+  the panel with what went wrong, and so is an answer longer than its box takes, which is not typed
+  in. An emptied field is tried again by the next press. On multi-step forms the button stays, and each press fills the
   step on screen. It never presses submit and never touches
   file uploads, captchas, passwords, signatures, consent boxes or voluntary self-identification
   questions (gender, race, veteran, disability and similar). Resume and answers shows the pairing

@@ -58,9 +58,10 @@ export function fitReasons(job: Pick<JobRecord, "score" | "visa">, opts: { needs
     if (ok === undefined || !p.detail) continue;
     out.push({ ok, text: p.detail.toLowerCase().includes(p.label.toLowerCase()) ? p.detail : `${p.label}: ${p.detail}`, weight: p.max || 30 });
   }
-  const said = new Set(out.map((r) => r.text));
+  // A flag repeating what a part already says ("...; asks 5+ years") is left out.
+  const said = out.map((r) => r.text.toLowerCase());
   // The work-authorisation part already says when no record was found.
-  for (const f of sc?.flags ?? []) if (!said.has(f) && f !== E_VERIFY_FLAG && f !== NO_RECORD_FLAG && !(opts.needsSponsorship && f === VISA_LABELS[job.visa.status])) out.push({ ok: false, text: f, weight: 20 });
+  for (const f of sc?.flags ?? []) if (!said.some((t) => t.includes(f.toLowerCase())) && f !== E_VERIFY_FLAG && f !== NO_RECORD_FLAG && !(opts.needsSponsorship && f === VISA_LABELS[job.visa.status])) out.push({ ok: false, text: f, weight: 20 });
   const most = opts.most ?? 5;
   const against = out.filter((r) => !r.ok).sort((a, b) => b.weight - a.weight).slice(0, most - 1);
   const forIt = out.filter((r) => r.ok).sort((a, b) => b.weight - a.weight).slice(0, most - against.length);

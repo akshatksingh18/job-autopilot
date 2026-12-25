@@ -3,7 +3,7 @@
 import { clashes } from "./core/availability.ts";
 import { boardProblem, type BoardProblem } from "./core/boardhealth.ts";
 import { localDay } from "./core/day.ts";
-import { buildDigest, type Digest } from "./core/digest.ts";
+import { buildDigest, withoutNews, type Digest } from "./core/digest.ts";
 import { canFollowUp, followUpDraft } from "./core/cadence.ts";
 import type { AppHistory } from "./core/insights.ts";
 import { localStamp, type Interview } from "./core/interviews.ts";
@@ -71,10 +71,13 @@ export function openItems(store: Store, digest: Digest, profile: Profile, people
 }
 
 /** Every job the user saved or applied to, with what its next step needs. */
-export function applicationRows(store: Store, profile: Profile, histories: AppHistory[] = store.applicationHistories()): AppRow[] {
+export function applicationRows(store: Store, config: Config, profile: Profile, histories: AppHistory[] = store.applicationHistories()): AppRow[] {
   const jobs = store.listJobs({ includeInactive: true, stages: STAGES.filter((st) => st !== "dismissed") });
   const byJob = new Map(histories.map((h) => [h.jobId, h]));
   const today = localDay();
+  const silence = withoutNews(histories, config.staleDays);
+  const quiet = new Map(silence.quiet.map((n) => [n.history.jobId, n]));
+  const silent = new Set(silence.stale.map((h) => h.jobId));
   const interviews = new Map<number, Interview>();
   // The round still to come, else the last one with nothing recorded about it.
   for (const iv of store.allInterviews().sort((a, b) => a.at.localeCompare(b.at))) {
@@ -86,6 +89,6 @@ export function applicationRows(store: Store, profile: Profile, histories: AppHi
     const app = store.application(job.id);
     const h = byJob.get(job.id);
     if (!app) return [];
-    return [{ job, ...app, interview: interviews.get(job.id), deadline: deadlines.get(job.id), draft: h && canFollowUp(h.stage) ? followUpDraft(h, senderName(profile)) : undefined }];
+    return [{ job, ...app, interview: interviews.get(job.id), deadline: deadlines.get(job.id), quiet: quiet.get(job.id), silent: silent.has(job.id), draft: h && canFollowUp(h.stage) ? followUpDraft(h, senderName(profile)) : undefined }];
   });
 }

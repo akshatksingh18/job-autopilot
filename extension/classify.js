@@ -216,6 +216,20 @@
   /** Whether a date or number input would keep this text rather than silently empty itself. */
   const fitsInput = (type, value) => (type === "date" ? /^\d{4}-\d{2}-\d{2}$/.test(value) : type === "number" ? /^-?\d+(\.\d+)?$/.test(value) : type === "month" ? /^\d{4}-\d{2}$/.test(value) : true);
 
+  /**
+   * What is wrong with a field some moments after it was filled, or undefined when it kept the answer.
+   * A page may tidy what was typed (a phone number gains brackets), so only a real difference counts.
+   */
+  function fieldTrouble(want, have, state = {}) {
+    if (!have.trim()) return "the page emptied it";
+    const digits = (s) => s.replace(/\D/g, "");
+    const bare = (s) => norm(s).replace(/ /g, "");
+    // A phone box may add or drop the country's dialling code.
+    const phone = (a, b) => /^[\d\s()+.-]+$/.test(want) && digits(a).length >= 7 && digits(b).length >= 7 && (digits(a).endsWith(digits(b)) || digits(b).endsWith(digits(a)));
+    if (bare(want) !== bare(have) && !phone(want, have)) return want.trim().startsWith(have.trim()) ? "the page cut it short" : "the page changed it";
+    return state.invalid ? "the page marks it as not valid" : undefined;
+  }
+
   const US_NAMES = ["united states", "united states of america", "usa", "us", "u s", "u s a"];
 
   /** Like chooseOption for a country list: other spellings of the US, and names followed by a dialling code. */
@@ -304,5 +318,5 @@
     return value === undefined ? {} : { value };
   }
 
-  globalThis.JapFill = { norm, classifyField, valueFor, answerFor, chooseOption, chooseCountry, chooseSource, chooseYears, pickerFor, fitsInput, chooseLocation, locationQuery, matchAnswer };
+  globalThis.JapFill = { norm, classifyField, valueFor, answerFor, chooseOption, chooseCountry, chooseSource, chooseYears, pickerFor, fitsInput, fieldTrouble, chooseLocation, locationQuery, matchAnswer };
 })();

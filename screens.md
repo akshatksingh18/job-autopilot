@@ -66,7 +66,9 @@ row above its heading (icons only on a phone).
   **Similar jobs** names the same work at other companies (two each at most, recent ones first) and
   the best others at this one. Without JavaScript the parts follow each other on the page.
 - **Applications:** everything under way grouped by stage, closest to an offer first, each with its
-  next step (compare an offer, prepare, write a check-in, apply). **Board** shows the same in a column per
+  next step (compare an offer, prepare, write a check-in, apply), the ones waiting on you first within a stage.
+  An application quiet long enough for Today to mention offers the check-in here too, and one with no answer
+  likely (or two check-ins sent) offers **Mark no response**. **Board** shows the same in a column per
   stage: drag a card to another column or use its Move to; either can be undone. With nothing under way it offers
   the five best fits to save. Below: ended applications, offer
   comparison, references, import and exports. **Update from an email** opens the pasted-email reader.

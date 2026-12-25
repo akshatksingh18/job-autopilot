@@ -418,7 +418,10 @@ test("quiet applications can be followed up or snoozed from Today", async () => 
   const body = await (await fetch(`${base}/today`)).text();
   assert.match(body, /Follow-up note[\s\S]*Subject: Following up: Data Scientist/);
   assert.match(body, new RegExp(`action="/job/${job.id}/followed-up"`));
+  assert.match(await (await fetch(`${base}/pipeline`)).text(), /no news for 9 days, time to check in[\s\S]*I sent it/, "Applications says it too");
   const changed = store.application(job.id)!.updatedAt;
+  const fromList = await post(`/job/${job.id}/followed-up`, { csrf, back: "/pipeline" }, { origin: base });
+  assert.equal(fromList.headers.get("location"), "/pipeline", "back to where the button was");
   for (let i = 0; i < 2; i++) assert.equal((await post(`/job/${job.id}/followed-up`, { csrf }, { origin: base })).status, 303);
   assert.equal(store.stageEvents(job.id).filter((e) => e.note === "Followed up").length, 1, "one record a day");
   assert.equal(store.application(job.id)!.updatedAt, changed, "silence keeps counting");

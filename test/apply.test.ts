@@ -18,6 +18,7 @@ const F = (globalThis as unknown as { JapFill: {
   chooseSource(options: string[], value: string): number;
   chooseYears(options: string[], value: string): number;
   fitsInput(type: string, value: string): boolean;
+  fieldTrouble(want: string, have: string, state?: { invalid?: boolean }): string | undefined;
   answerFor(label: string, hints: string, pack: unknown, type?: string): { value?: string; skip?: boolean };
   pickerFor(kind: string | null): (options: string[], value: string) => number;
   locationQuery(value: string): string;
@@ -206,6 +207,18 @@ test("source and years lists are picked only when one option clearly fits", () =
   assert.equal(F.fitsInput("date", "2030-01-15"), true);
   assert.equal(F.fitsInput("number", "2.5"), true);
   assert.equal(F.fitsInput("text", "anything"), true);
+});
+
+test("a filled field is read back, and only a real difference counts", () => {
+  assert.equal(F.fieldTrouble("Sam", "Sam"), undefined);
+  assert.equal(F.fieldTrouble("https://example.com/sam", "https://example.com/sam "), undefined);
+  assert.equal(F.fieldTrouble("555-010-0199", "(555) 010-0199"), undefined, "the page only added brackets");
+  assert.equal(F.fieldTrouble("+1 555 010 0199", "555-010-0199"), undefined, "the dialling code has its own box");
+  assert.match(F.fieldTrouble("Sam", "")!, /emptied/);
+  assert.match(F.fieldTrouble("I built a scheduler for batch jobs.", "I built a sched")!, /cut it short/);
+  assert.match(F.fieldTrouble("555-010-0199", "555-010-0142")!, /changed/);
+  assert.match(F.fieldTrouble("2", "12")!, /changed/);
+  assert.match(F.fieldTrouble("sam@example", "sam@example", { invalid: true })!, /not valid/);
 });
 
 test("a past start date is not filled, and a referral leaves the source to the user", () => {
