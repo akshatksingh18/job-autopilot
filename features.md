@@ -87,8 +87,10 @@ signing in to job sites for the user, and solving captchas.
   lookup beside each US job, since the employer must be enrolled whatever the posting says. For a profile
   that needs sponsorship, each US job also has the official facts on the $100,000 H-1B payment, with
   the page they come from and when it was read. The bare word "sponsorship" is ignored, to avoid false
-  hits, and so are refusals that cover only some jobs or visa types. Export-licence sentences, a clearance or citizenship that is only preferred, and
-  sponsorship offered in another country are left out.
+  hits, and so are refusals that cover only some jobs or visa types. A clearance or citizenship that is only preferred is
+  left out. "We sponsor for Germany; elsewhere you need the right to work" counts as a refusal for a US job. Export-licence
+  sentences do not change the status; when one lists who may do the work (citizens, green card holders, refugees),
+  the job page quotes it, and so do the checks before applying for a profile that needs sponsorship.
 - **Sponsorship history:** each company is matched to a USCIS petitioner (alias from config, then
   the exact normalised name, then the busiest petitioner whose name is it plus corporate words
   such as Labs or Technologies, so "Cohere" never matches "Cohere Health", and "DBA" trade names). When a posting says nothing about sponsorship, recent new-employment approvals
@@ -199,7 +201,7 @@ signing in to job sites for the user, and solving captchas.
   look at first, most serious first: already applied through another posting, posting closed, the employer's cap on applications reached,
   work authorisation blocked (with the quote), a posting that is not a live opening, what it asks
   you to send, dismissed earlier, pay warnings, contract,
-  temporary or part-time work, a staffing agency's posting or an employer that mostly places people elsewhere, hard mismatch and score cautions,
+  temporary or part-time work, a staffing agency's posting or an employer that mostly places people elsewhere, export rules that leave out a visa holder, hard mismatch and score cautions,
   the company-history cautions, reposts, a posting 30+ days old, travel of 25% or more, night, weekend or shift work, profile skills the posting names
   that the resume never says, and contacts, or someone who offered one, not yet asked for a referral. Advice only; nothing is
   blocked.

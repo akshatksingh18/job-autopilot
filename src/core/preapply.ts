@@ -18,6 +18,7 @@ import { applicationAsks, type Ask } from "./asks.ts";
 import { startsTooLate } from "./startby.ts";
 import { staffingSign } from "./staffing.ts";
 import type { JobRecord, Stage } from "./types.ts";
+import { exportRule } from "./visa.ts";
 
 /** "stop": do not apply without looking; "warn": a reason to think twice; "tip": something to do first. */
 export type CheckLevel = "stop" | "warn" | "tip";
@@ -136,6 +137,8 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
   const agency = staffingSign(job);
   if (agency) add("warn", `This may be a staffing agency hiring for another company: “${agency.quote}”. Ask who you would work for and who would employ you${input.needsSponsorship ? " and sign your visa papers" : ""}.`);
   else if (input.needsSponsorship && input.places) add("warn", `Most of this employer's visa filings in FY${input.places.year} (${input.places.placed} of ${input.places.n}) send people to work at another company. Ask where you would work and who would employ you.`);
+  const exportLine = input.needsSponsorship && !job.score?.blocked ? exportRule(job.description) : undefined;
+  if (exportLine) add("warn", `Export rules: anyone not on their list needs a U.S. government licence for this work, on top of a visa. Ask whether they apply for one: “${exportLine}”`);
   const cap = job.score?.parts.find((p) => p.key === "cap");
   // A pay or opening warning above already says why it is capped.
   const said = [...unwaged.map((w) => PAY_WARNING_NAMES[w.kind]), ...(opening ? [OPENING_NAMES[opening.kind]] : [])];

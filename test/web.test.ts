@@ -810,6 +810,13 @@ test("the job page says which of your posting skills the resume never states", a
   assert.match(page, /Before you apply[\s\S]*never says SQL/);
 });
 
+test("the Visa panel quotes export rules when the posting does not say whether they sponsor", async () => {
+  const text = "Build robots. Applicant must be a (i) U.S. citizen or national, (ii) refugee, or be eligible to obtain the required authorizations.";
+  store.upsertListing({ listingKey: "greenhouse:initech", complete: false, jobs: [raw({ externalId: "951", company: "Initech", title: "Robotics Engineer", descriptionText: text })] }, new Date().toISOString());
+  const page = await (await fetch(`${base}/job/${store.jobByExternal("greenhouse", "951")!.id}`)).text();
+  assert.match(page, /does not say clearly whether they sponsor[\s\S]*export rules[\s\S]*“Applicant must be a \(i\) U\.S\. citizen/);
+});
+
 test("an edited posting is compared with the copy kept when applying, and can be marked seen", async () => {
   const listing = (description: string) => ({ listingKey: "greenhouse:initech", complete: true, jobs: [raw({ externalId: "950", company: "Initech", title: "Data Engineer", descriptionText: description })] });
   store.upsertListing(listing("Build pipelines in Python.\nWe offer visa sponsorship."), new Date().toISOString());

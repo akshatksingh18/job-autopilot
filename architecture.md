@@ -183,7 +183,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 - **Visa detection favours precision.** A false "blocked" would hide real options, so patterns
   need explicit phrasing. Ranking: clearance > citizenship > no sponsorship > sponsors > unknown.
   "Sponsors" is ignored when a negation appears just before it or the line is about another
-  country, and a clearance or citizenship that is only preferred does not block.
+  country (a refusal for a US job when the line asks for the right to work everywhere else), and a clearance or citizenship that is only preferred does not block.
 - **Hard caps instead of weights for deal-breakers.** Keyword overlap could otherwise lift a Staff
   role or a London onsite role to the top for an early-career, US-based profile. Caps (45 for a
   level two or more steps off, 40 for outside the countries, 50 for not remote when remote-only)

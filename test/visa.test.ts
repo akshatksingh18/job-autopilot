@@ -1,7 +1,7 @@
 /** Sponsorship, citizenship and clearance wording that is easy to miss or to misread. Made-up postings. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detectVisa } from "../src/core/visa.ts";
+import { detectVisa, exportRule } from "../src/core/visa.ts";
 import type { VisaStatus } from "../src/core/types.ts";
 
 const each = (status: VisaStatus, lines: string[]) => {
@@ -22,6 +22,9 @@ test("refusals to sponsor in their many wordings", () => {
     "- Must be legally authorized to work in the United States without restriction or employer sponsorship.",
     "- Work authorization that doesn’t require visa sponsorship, now or in the future",
     "All applicants must be permanently authorized to work in the US.",
+    "- You are based in Ohio and you already have the right to work in the US.",
+    "Based in Ohio, with an existing right to work in the US.",
+    "We can sponsor visas to Germany; for any other country, you need to have existing right to work.",
   ]);
 });
 
@@ -29,6 +32,7 @@ test("offers to sponsor as a benefit, a header or a plain sentence", () => {
   each("sponsors", [
     "This position is eligible for visa sponsorship.",
     "- Visa sponsorship and relocation assistance for international candidates.",
+    "- Legally authorized to work in the UK, or eligible for sponsorship",
     "- Visa Sponsorship: We provide support for relocation and visas for strong full-time candidates.",
     "Acme Robotics | Engineer | Austin (Onsite) | Full-time | Visa sponsorship | https://example.com",
   ]);
@@ -39,6 +43,7 @@ test("US persons and citizens only", () => {
     "Regulated client environment; must be a US person and pass a background check.",
     "- Must be a U.S. Person as defined by ITAR",
     "We can only hire U.S. Persons.",
+    "Export laws require that applicants for this position must be US persons (including lawful permanent residents).",
     "A requirement for this role is to be a US Citizen.",
     "- Be a US Citizen",
     "- US Citizen/GC holder",
@@ -58,6 +63,11 @@ test("clearances, past the dots in U.S. and a higher level that is only preferre
     "- Clearance: Active TS/SCI required.",
     "- Active high-level clearance",
     "You will be required to obtain and hold security clearance.",
+    "- Eligible to obtain and maintain an Australian Government Negative Vetting 2 security clearance (NV2)",
+    "Nice to have:\n- German\nThis role requires active UK Security Check (SC) clearance at the start date.",
+    "- Eligibility for SC clearance (existing clearance is an advantage)",
+    "UK SC clearance eligibility required.",
+    "- Active Streng Geheim (Top Secret) security clearance (mandatory)",
   ]);
 });
 
@@ -70,11 +80,26 @@ test("near misses stay unread", () => {
     "However sponsorship is not available for all visa types.",
     "- Remote roles are not eligible for U.S. visa sponsorship",
     "No sponsorship required.",
+    "If you already have the right to work in the UK, tell us.",
+    "You don't need an existing right to work in the UK.",
+    "You may need to be eligible for UK Security Clearance (SC) from time to time.",
+    "Nice to have:\n- An active security clearance, or eligibility for an agency-sponsored clearance.",
     "- Must be authorized to work in the United States.",
     "- Manage conference sponsorships and event sponsors.",
     "We do not discriminate on national origin, citizenship or military status.",
     "Any offer may be conditioned on your authorization to receive controlled technology without sponsorship for an export license.",
   ]);
+});
+
+test("sponsorship for one country only counts for a job there", () => {
+  const line = "We can sponsor visas to Germany; for any other country, you need to have existing right to work.";
+  assert.equal(detectVisa(line, "other").status, "sponsors");
+  assert.equal(detectVisa(line).status, "unknown");
+});
+
+test("an export-control list is quoted, a plain mention of export laws is not", () => {
+  assert.match(exportRule("ITAR:\n- To conform to the rules, applicant must be a (i) U.S. citizen or national, (ii) lawful permanent resident, or be eligible to obtain the required authorizations.")!, /^applicant must be a \(i\) U\.S\. citizen/);
+  assert.equal(exportRule("This position may require access to information protected under U.S. export control laws."), undefined);
 });
 
 test("the evidence keeps the posting's own spelling", () => {

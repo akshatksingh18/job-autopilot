@@ -60,7 +60,7 @@ export function callQuestions(
   if (job.closedAt) add("Is this role still open?", "The posting has come down.");
   else if (opening) add("Is there a specific open role behind this now?", "The posting reads as something other than one live opening.");
   if (job.repostCount > 0) add("What is the search still looking for?", "The role was listed again after closing.");
-  if (who.needsSponsorship && job.visa.status === "unknown" && !said?.sponsorship) add("Does this role support H-1B visa sponsorship?", "The posting does not mention sponsorship.");
+  if (who.needsSponsorship && job.visa.status === "unknown" && !said?.sponsorship) add("Does this role support H-1B visa sponsorship?", "The posting does not say clearly.");
   if (who.needsSponsorship && who.prefersEVerify && !job.visa.everify) add("Is the company enrolled in E-Verify?", "The posting does not mention E-Verify.");
   if (!job.salary && !said?.payLow) add("What base salary range is budgeted for this role?", "The posting states no pay.");
   const toldDays = said !== undefined && said.officeDays !== null;

@@ -32,6 +32,8 @@ const NO_SPONSORSHIP: RegExp[] = [
   // A line or sentence that opens with it: "- No sponsorship or transfer of visa".
   /(?:^|\n|[.!?]\s)[^\w\n]*no\s+(?:visa\s+)?sponsorship\b(?!\s+(?:is\s+)?(?:required|needed|necessary))/i,
   /\bpermanently\s+authori[sz]ed\s+to\s+work\b/i,
+  // "you already have the right to work in the US", "with an existing right to work in Sweden"; not "if you already have".
+  /(?<!(?:\bnot|n't|\bif|\bwhether|\bunless)\b[^.\n]{0,20})\b(?:already\s+have\s+(?:the|a)|existing)\s+right\s+to\s+work\s+in\b/i,
   /(?:opt|cpt|stem opt|f-?1)[^.]{0,30}?(?:not\s+(?:accepted|eligible|considered)|ineligible)/i,
   /(?:not|cannot|unable to)\s+(?:accept|consider)[^.]{0,30}?\b(?:opt|cpt|f-?1|h-?1-?b)\b/i,
 ];
@@ -42,7 +44,7 @@ const CITIZENSHIP: RegExp[] = [
   /\b(?:u\.?s\.?|united states)\s+persons?\b[^.]{0,30}?\b(?:only|required)/i,
   /\b(?:only|requires?)\s+(?:u\.?s\.?|united states)\s+citizens/i,
   /\brequires?\s+(?:u\.?s\.?|united states)\s+(?:person|citizen)/i,
-  /\b(?:must|need\s+to|have\s+to|required\s+to|is\s+to)\s+be\s+an?\s+(?:us|united\s+states)\s+(?:persons?|citizens?)\b/i,
+  /\b(?:must|need\s+to|have\s+to|required\s+to|is\s+to)\s+be\s+(?:an?\s+)?(?:us|united\s+states)\s+(?:persons?|citizens?)\b/i,
   /\bmust\s+be\s+(?:an?\s+)?us\s+or\s+\w+\s+citizens?\b/i,
   /\b(?:only|exclusively)\s+(?:hire|consider|employ|accept)\s+(?:us|united\s+states)\s+(?:persons?|citizens?)\b/i,
   /\bcitizenship\s+is\s+(?:a\s+requirement|required)\b/i,
@@ -56,7 +58,11 @@ const CITIZENSHIP: RegExp[] = [
 
 const CLEARANCE: RegExp[] = [
   /\b(?:active|current)\s+(?:u\.?s\.?\s+)?(?:government\s+)?(?:secret|top secret|ts\/sci|ts|public trust|security)\b[^.\n]{0,70}?clearance/i,
-  /\b(?:ability|able|eligib\w+|willing\w*)\b[^.\n]{0,40}?\bobtain\b[^.\n]{0,60}?\bclearance/i,
+  /\b(?:ability|able|eligib\w+|willing\w*)\b[^.\n]{0,40}?\bobtain\b[^.\n]{0,90}?\bclearance/i,
+  // "requires active UK Security Check (SC) clearance", "Eligibility for SC clearance", "SC clearance eligibility required".
+  /\brequires?\s+(?:an?\s+)?active\b[^.\n]{0,40}?\bclearance\b/i,
+  /\beligibility\s+for\b[^.\n]{0,50}?\bclearance\b/i,
+  /\bclearance\b(?:\s+eligibility\s+(?:is\s+)?required|\s+\(mandatory\))/i,
   /\bmust\s+(?:possess|hold|have)\s+(?:an?\s+)?(?:active\s+)?clearance/i,
   // "Active or prior security clearance", "An active US Government TS/SCI clearance", "Active TS/SCI required".
   /(?<!\b(?:without|no)\s+(?:an?\s+)?)\bactive\s+(?:or\s+\w+\s+|final\s+|high-level\s+|us\s+|government\s+)*(?:(?:secret|top secret|ts\/sci|ts|public trust|security)\s+){0,2}clearance\b/i,
@@ -71,6 +77,8 @@ const SPONSORS: RegExp[] = [
   /\b(?:will|can|do|does|are able to|happy to|willing to)\s+(?:offer|provide|sponsor|support)(?:s|ing)?\b[^.]{0,30}?(?:visas?|h-?1-?b|immigration|sponsorship)/i,
   /\bsponsor(?:ship)?\s+(?:for\s+)?(?:h-?1-?b|work\s+visas?|visas?)\s+(?:is\s+)?available/i,
   /\bwe\s+sponsor\s+(?:visas|h-?1-?b)/i,
+  // "Legally authorized to work in Japan, or eligible for sponsorship".
+  /\b(?:authori[sz]ed|right)\s+to\s+work\b[^.\n]{0,40}?\bor\s+(?:be\s+)?eligible\s+for\s+(?:visa\s+)?sponsorship\b/i,
   /\b(?:position|role|job)\s+is\s+eligible\s+for\s+(?:visa|immigration|h-?1-?b)\s+sponsorship/i,
   /\bwe\s+(?:offer|provide)\s+support\s+for\s+(?:relocation\s+and\s+)?visas\b/i,
   // Hacker News headers: "| Full-time | Visa sponsorship |".
@@ -82,11 +90,13 @@ const SPONSORS: RegExp[] = [
 ];
 /** "We can sponsor visas to Germany; for any other country, ...": nothing for a job in the United States. */
 const SPONSORS_ELSEWHERE = /^[^.\n]{0,40}?(?:\bfor\s+\w+\s+only\b|\bany\s+other\s+country\b)/i;
+/** The same sentence, for a job in the United States, when it asks for the right to work everywhere else. */
+const RIGHT_TO_WORK_HERE = /\bsponsor\s+visas\s+(?:to|for|in)\s+(?!the\s+(?:us|united\s+states)\b)[^.\n]{0,30}?\bany\s+other\s+country\b[^.\n]{0,40}?\bright\s+to\s+work\b/i;
 /** A sponsor line that the next words take back. */
 const TAKEN_BACK = /^\W*(?:is\s+)?(?:not|no|un)\w*\b/i;
 /** Said to be welcome or not needed, as against required. */
 const OPTIONAL = /\bprefer(?:red|ably|ence)\b|\ba (?:strong |big |huge )?plus\b|\bbonus\b|\bnice[- ]to[- ]have\b|\bencouraged\b|\bdesir(?:ed|able)\b|\bnot (?:be )?(?:required|necessary|needed)\b|\bno (?:\w+ )?(?:security )?clearance\b/i;
-const NEEDED = /(?<!\bnot (?:be )?)\brequired\b|\bmust\b|\bminimum\b/i;
+const NEEDED = /(?<!\bnot (?:be )?)\brequired\b|\brequires\b|\bmust\b|\bminimum\b/i;
 /** A higher level said to be welcome on top of the one asked for: "Active Secret clearance (Top Secret preferred)". */
 const HIGHER_LEVEL = /\([^()]*\b(?:secret|ts\/sci|sci|polygraph)\b[^()]*\)|,\s*with\s+an?\s+(?:strong\s+)?preference\s+for\b.*/gi;
 
@@ -163,9 +173,20 @@ export function detectVisa(text: string, country: Country = "unknown"): VisaSign
   };
   if (CLEARANCE_WORDS.test(read)) consider("clearance_required", firstHit(text, read, CLEARANCE, optional));
   if (CITIZENSHIP_WORDS.test(read)) consider("citizenship_required", firstHit(text, read, CITIZENSHIP, optional));
-  consider("no_sponsorship", firstHit(text, read, NO_SPONSORSHIP));
+  consider("no_sponsorship", firstHit(text, read, country === "US" ? [...NO_SPONSORSHIP, RIGHT_TO_WORK_HERE] : NO_SPONSORSHIP));
   if (status === "unknown") consider("sponsors", firstHit(text, read, SPONSORS, (t, m) => negated(t, m) || (country !== "other" && elsewhere(t, m))));
   return { status, evidence, everify: EVERIFY.test(text) };
+}
+
+/** "Applicant must be a (i) U.S. citizen or national, (ii) ..., or be eligible to obtain the required authorizations". */
+const EXPORT_LIST = /\bapplicants?\s+must\s+(?:either\s+)?be\s+(?:an?\s+)?\(\w+\)\s+(?:an?\s+)?(?:us|united\s+states)\s+(?:citizen|person)[^\n]*/i;
+
+/** The export-control sentence that leaves a visa holder needing a government licence, in the posting's words. */
+export function exportRule(text: string): string | undefined {
+  const m = EXPORT_LIST.exec(readable(text));
+  if (!m) return undefined;
+  const said = text.slice(m.index, m.index + m[0].length);
+  return said.length > 150 ? `${said.slice(0, 150).replace(/\s+\S*$/, "")}…` : said;
 }
 
 export const VISA_LABELS: Record<VisaStatus, string> = {

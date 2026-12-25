@@ -75,6 +75,14 @@ test("people you know are asked before applying, and the advice follows the appl
   assert.match(referralAdvice({ stage: "rejected", appliedAt: daysAgo(30) }, false), /another role/);
 });
 
+test("export rules that leave out a visa holder are a warning for someone who needs a visa", () => {
+  const listed = job({ description: "Applicant must be a (i) U.S. citizen or national, (ii) refugee, or be eligible to obtain the required authorizations." });
+  assert.deepEqual(preApplyChecks(listed, { now: NOW }), []);
+  const [check, ...more] = preApplyChecks(listed, { needsSponsorship: true, now: NOW });
+  assert.match(check!.text, /^Export rules: .*government licence.*“Applicant must be a \(i\) U\.S\. citizen/);
+  assert.deepEqual(more, []);
+});
+
 test("an employer that places people elsewhere is worth a question, for someone who needs a visa", () => {
   const places = { year: 2026, n: 10, placed: 8 };
   assert.deepEqual(preApplyChecks(job(), { places, now: NOW }), []);

@@ -57,7 +57,7 @@ test("visa lines count for what they say, not for the words in them", () => {
   assert.equal(status("Visa sponsorship: we do sponsor visas!"), "sponsors");
   assert.equal(status("Visa sponsorship is not available."), "no_sponsorship");
   const oneCountry = "We can sponsor visas to Germany; for any other country, you need the right to work.";
-  assert.equal(status(oneCountry, "US"), "unknown");
+  assert.equal(status(oneCountry, "US"), "no_sponsorship");
   assert.equal(status(oneCountry, "other"), "sponsors");
 });
 

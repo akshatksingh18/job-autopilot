@@ -10,6 +10,7 @@ import type { StillOpen } from "../core/stillopen.ts";
 import { wasSent } from "../core/preapply.ts";
 import { atEnd } from "../core/text.ts";
 import { STAGES, type JobRecord, type Stage } from "../core/types.ts";
+import { exportRule } from "../core/visa.ts";
 import { sourceName } from "../sources/ats.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { aiNote, hiringFacts, ieSection, inIreland, successPanel, teamFacts } from "./postingextras.ts";
@@ -64,6 +65,7 @@ export function jobPage(ctx: PageContext, d: JobData): string {
   const j = d.job;
   const id = j.id;
   const sc = j.score;
+  const exportLine = exportRule(j.description);
   const stage = d.application?.stage;
   const sent = wasSent(d.application);
   const kit = kitParts(ctx, id, d.kit, sent, d.formAsked, coverTips(applicationAsks(j)), d.form);
@@ -118,7 +120,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
   ${openPanel(d.stillOpen)}
   <section class="panel"><h2>Visa</h2>
     <p>${visaBadge(j)}</p>
-    ${j.visa.evidence.length ? html`<ul class="quotes">${j.visa.evidence.map((e) => html`<li>“${e}”</li>`)}</ul>` : html`<p class="muted small">The posting does not mention sponsorship, citizenship or clearance.</p>`}
+    ${j.visa.evidence.length ? html`<ul class="quotes">${j.visa.evidence.map((e) => html`<li>“${e}”</li>`)}</ul>` : html`<p class="muted small">The posting does not say clearly whether they sponsor.</p>${exportLine ? html`<p class="muted small">It does have export rules, and anyone not on the list needs a government licence:</p><ul class="quotes"><li>“${exportLine}”</li></ul>` : ""}`}
     ${d.needsSponsorship ? html`<dl class="facts">${capFact(j)}</dl>` : ""}
     ${d.prefersEVerify && j.country === "US" ? everifyNote(j) : ""}
     ${countriesOf(j.locationText).includes("United Kingdom") ? ukSection(d.uk) : ""}
