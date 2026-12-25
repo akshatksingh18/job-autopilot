@@ -11,7 +11,7 @@ import { checklist } from "./guide.ts";
 import { html, raw, type Raw } from "./html.ts";
 import { ageText, passForm, payText, reasonList } from "./jobs.ts";
 import { csrfField, fitRing, goalRing, layout, type PageContext } from "./layout.ts";
-import { todayLists } from "./views.ts";
+import { todayLists, visaBadge } from "./views.ts";
 
 const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join(""));
 
@@ -55,7 +55,7 @@ function decide(ctx: PageContext, i: TodayItem, j: JobRecord, d: TodayData): Raw
   return html`<section class="panel now">
   <p class="s">${tag(i)} 1 of ${d.queue.length}</p>
   <div class="read-head"><div class="g"><h2 class="big"><a class="title" href="/job/${j.id}">${j.title}</a></h2>
-  <p class="s">${i.who} · ${facts(j)}</p></div>${fitRing(j.score, 54)}</div>
+  <p class="s">${i.who} · ${facts(j)}</p>${d.needsSponsorship ? html`<p class="s">${visaBadge(j)}</p>` : ""}</div>${fitRing(j.score, 54)}</div>
   ${reasonList(j, d.needsSponsorship, d.knows, 5)}
   ${i.text ? html`<p class="say">${i.text}</p>` : ""}
   <div class="acts"><a class="button primary" href="${i.go.href}">${i.go.label}</a>

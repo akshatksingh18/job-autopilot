@@ -94,7 +94,9 @@ signing in to job sites for the user, and solving captchas.
 - **Sponsorship history:** each company is matched to a USCIS petitioner (alias from config, then
   the exact normalised name, then the busiest petitioner whose name is it plus corporate words
   such as Labs or Technologies, so "Cohere" never matches "Cohere Health", and "DBA" trade names). When a posting says nothing about sponsorship, recent new-employment approvals
-  raise the work-authorisation part and no match lowers it, with the numbers in its detail line.
+  raise the work-authorisation part and no match lowers it, with the numbers in its detail line. These are US
+  files, so they count only for jobs that are not clearly in another country. Lists show one visa label a job:
+  the posting's words, else the company's record or **No H-1B record**.
   The job page says how the employer was matched and, for prefix matches or no match, offers a
   field to set the name the company files under, which is saved to `employerAliases` and re-scores.
 - **H-1B cap exemption (a lead to confirm):** for a profile that needs sponsorship, a job is

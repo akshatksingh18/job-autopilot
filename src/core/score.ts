@@ -380,7 +380,7 @@ function hardCaps(job: Scorable, profile: Profile, read?: RequirementRead, degre
 /**
  * `sponsor` is the employer's H-1B history: undefined when no employer data is loaded, null when
  * data is loaded but the company has no match. `filings` is its latest year of visa wage filings,
- * with the same two meanings.
+ * with the same two meanings. Both are US files, so they say nothing about a job in another country.
  */
 export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), sponsor?: SponsorHistory | null, read?: RequirementRead, pay?: PayBenchmark, filings?: FilingSnapshot | null): ScoreResult {
   const flags: string[] = [];
@@ -392,6 +392,7 @@ export function scoreJob(job: Scorable, profile: Profile, now = Date.now(), spon
     freshnessPart(job, now),
     salaryPart(job, profile, flags, pay),
   ];
+  if (job.country === "other") sponsor = filings = undefined;
   const visa = visaPart(job, profile, flags, sponsor, filings);
   parts.push(visa.part);
   const avoid = avoidPart(job, profile, flags);

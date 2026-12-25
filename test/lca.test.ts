@@ -7,7 +7,7 @@ import { xlsxRows, parseRow, columnIndex, decodeXml } from "../src/sources/xlsx.
 import { annualWage, fiscalYearOf, LCA_PAGE, LcaAggregate, lcaLinks, lcaRows, recentLca, similarTitle, titleCore, usState, type LcaRow } from "../src/sources/lca.ts";
 import { setFetcher } from "../src/sources/http.ts";
 import type { PageContext } from "../src/web/layout.ts";
-import { sponsorSection } from "../src/web/views.ts";
+import { sponsorSection, visaBadge } from "../src/web/views.ts";
 import { filingText, newerQuarterLikely, placesStaff } from "../src/core/filings.ts";
 import { fitReasons } from "../src/core/fitwords.ts";
 import { hasSponsorEvidence, NO_RECORD_FLAG, scoreJob } from "../src/core/score.ts";
@@ -279,6 +279,20 @@ test("filings speak for employers the H-1B files do not know", () => {
   assert.equal(reasons.filter((r) => /record|found under this name/.test(r)).length, 1, "said once");
   assert.equal(filingText({ n: 1, hires: 0, year: 2026 }), "1 visa filing in FY2026, none to hire someone new");
   assert.ok(placesStaff({ n: 10, placed: 6 }) && !placesStaff({ n: 10, placed: 5 }) && !placesStaff({ n: 2, placed: 2 }));
+});
+
+test("one visa label a job: the posting's words, else the US record, and none for a job abroad", () => {
+  const f = { name: "ACME INC", year: 2026, n: 21, hires: 12 };
+  const label = (job: Parameters<typeof record>[0], filings: typeof f | null | undefined) => {
+    const r = record(job);
+    return visaBadge({ ...r, score: scoreJob(r, PROFILE, Date.now(), undefined, undefined, undefined, filings) }).value.replace(/<[^>]+>/g, " ").trim();
+  };
+  const silent = { descriptionText: "Python." };
+  assert.equal(label(silent, f), "Visa filings for 12 new hires");
+  assert.equal(label(silent, null), "No H-1B record");
+  assert.equal(label(silent, undefined), "Visa not stated", "no government file loaded");
+  assert.match(label({ descriptionText: "We cannot sponsor visas." }, f), /^No sponsorship\s+Visa filings/);
+  for (const filings of [f, null]) assert.equal(label({ ...silent, locationText: "Bengaluru, India" }, filings), "Visa not stated");
 });
 
 test("a brand is found under its legal name, and one with a namesake is not mistaken for it", () => {

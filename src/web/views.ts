@@ -30,6 +30,7 @@ import { findOnCall, findShifts, findTravel } from "../core/conditions.ts";
 import type { PostingChanges } from "../core/snapshot.ts";
 import type { FilingHistory, JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
 import { ATS_KINDS, FEED_KINDS } from "../core/types.ts";
+import { NO_RECORD_FLAG } from "../core/score.ts";
 import { VISA_LABELS } from "../core/visa.ts";
 import { titleLevels } from "../core/enrich.ts";
 import type { InboxSort } from "../core/search.ts";
@@ -131,10 +132,19 @@ export function sponsorBadge(job: JobRecord): Raw | string {
   return html` <span class="badge ${cls}" title="USCIS FY${sp.year}: ${sp.initial} new, ${sp.continuing} continuing approvals (${sp.name})">${sp.initial ? `H-1B for ${sp.initial.toLocaleString("en-US")} new ${sp.initial === 1 ? "hire" : "hires"}, ${sp.year}` : `H-1B renewals only, ${sp.year}`}</span>`;
 }
 
+/** What the posting says about visas; when it says nothing, as most do, what the government files say instead. */
 export function visaBadge(job: JobRecord): Raw {
   const st = job.visa.status;
-  const cls = st === "sponsors" ? "good" : st === "unknown" ? "muted" : "bad";
-  return html`<span class="badge ${cls}" title="${job.visa.evidence.join(" | ")}">${st === "unknown" ? "Visa not stated" : VISA_LABELS[st]}</span>${job.visa.everify ? html` <span class="badge good" title="Posting mentions E-Verify">E-Verify</span>` : ""}${sponsorBadge(job)}`;
+  const record = sponsorBadge(job);
+  const said =
+    st !== "unknown"
+      ? html`<span class="badge ${st === "sponsors" ? "good" : "bad"}" title="${job.visa.evidence.join(" | ")}">${VISA_LABELS[st]}</span>`
+      : record
+        ? ""
+        : job.score?.flags.includes(NO_RECORD_FLAG)
+          ? html`<span class="badge warn" title="The posting does not mention visas, and no H-1B approvals or visa filings were found under this name.">No H-1B record</span>`
+          : html`<span class="badge muted">Visa not stated</span>`;
+  return html`${said}${job.visa.everify ? html` <span class="badge good" title="Posting mentions E-Verify">E-Verify</span>` : ""}${record}`;
 }
 
 export function stageButtons(ctx: PageContext, job: JobRecord, back: string): Raw {
