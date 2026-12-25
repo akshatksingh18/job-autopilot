@@ -81,7 +81,7 @@ form.stack { margin-bottom: 16px; }
 label.narrow { max-width: 220px; }
 .acts + p.muted { margin-top: 10px; }
 details { border-top: 1px solid var(--line); padding: 11px 0; }
-details > summary { cursor: pointer; color: var(--text2); }
+details > summary { cursor: pointer; padding: 2px 0; color: var(--text2); }
 details[open] > summary { margin-bottom: 8px; }
 p + details, ul + details, .acts + details { margin-top: 14px; }
 td details, li details, details details { border-top: 0; padding: 4px 0; }
@@ -101,7 +101,7 @@ td details, li details, details details { border-top: 0; padding: 4px 0; }
 .chip.on { background: var(--asoft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .chips.quick { margin: 0 0 14px; }
 .keypoints { display: grid; gap: 12px; margin-bottom: 12px; }
-.keypoints h4 { margin: 0 0 4px; font-size: 13px; color: var(--text2); }
+.keypoints h3 { margin: 0 0 4px; font-size: 13px; color: var(--text2); }
 .points { margin: 0; padding-left: 18px; }
 .points li { margin: 3px 0; }
 .keypoints .s { margin: 4px 0 0; }
@@ -207,7 +207,8 @@ details.note textarea { margin-top: 10px; }
 .fold .panel { border: 0; padding: 0; margin: 16px 0 0; }
 .company-lines { margin-bottom: 16px; }
 .menu-box { position: absolute; right: 0; top: 42px; width: 230px; background: var(--surface); border: 1px solid var(--line2); border-radius: 8px; padding: 12px 14px; z-index: 8; display: grid; gap: 10px; }
-.menu-box button { width: auto; min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); }
+.menu-box :is(a, button) { display: block; width: auto; min-height: 24px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 14px; line-height: 24px; }
+.menu-box form { display: block; margin: 0; }
 .part > .panel:last-child, .part .cols > div > .panel:last-child { margin-bottom: 0; }
 .part { margin-bottom: 16px; scroll-margin-top: 1000px; }
 button { justify-self: start; }

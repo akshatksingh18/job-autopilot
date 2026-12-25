@@ -28,6 +28,7 @@
 .menu > a svg.i { color: var(--c); }
 .menu > a.on { background: var(--csoft); color: var(--c); font-weight: 600; }
 .menu .n { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); }
+.menu .on .n, .tab.on .count { color: var(--text2); }
 .menu .gap { flex: 1; }
 .menu svg.i { width: 18px; height: 18px; flex: none; }
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 14px; }

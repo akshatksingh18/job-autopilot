@@ -40,10 +40,10 @@ export const practiceLink = (p: { q?: string | undefined; job?: number | undefin
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 function feedbackPart(f: PracticeFeedback): Raw {
-  const list = (title: string, lines: string[]) => (lines.length ? html`<h4>${title}</h4><ul class="points">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : "");
+  const list = (title: string, lines: string[]) => (lines.length ? html`<h3>${title}</h3><ul class="points">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : "");
   return html`<div id="feedback"><h3>What Claude says</h3>
   ${list("Works", f.works)}${list("Fix", f.fix)}${list("They may ask next", f.followUps)}
-  ${f.tighter ? html`<h4>Said tighter</h4><div class="copy"><pre>${f.tighter}</pre><button type="button" class="small" data-copy>Copy</button></div>
+  ${f.tighter ? html`<h3>Said tighter</h3><div class="copy"><pre>${f.tighter}</pre><button type="button" class="small" data-copy>Copy</button></div>
     ${f.unsupported.length ? html`<p class="warn small">Not in your answer, resume or stories: ${f.unsupported.join(", ")}. Leave ${f.unsupported.length === 1 ? "it" : "them"} out unless true.</p>` : html`<p class="s">Read it once: say only what is true.</p>`}` : ""}</div>`;
 }
 
@@ -54,7 +54,7 @@ function current(ctx: PageContext, d: PracticeData, q: PracticeQuestion): Raw {
   <p class="s">${q.from}${p?.rating ? `. Last time: ${RATINGS[p.rating].toLowerCase()}` : ""}</p>
   <h2 class="big">${q.question}</h2>
   ${q.hint ? html`<details><summary>What they want to hear</summary><p>${q.hint}</p></details>` : ""}
-  ${d.stories.length ? html`<details><summary>${d.stories.length === 1 ? "A story of yours that fits" : "Stories of yours that fit"}</summary>${d.stories.map((s) => html`<h4><a href="/materials#story-${s.id}">${s.title}</a></h4><p class="desc">${s.body}</p>`)}</details>` : ""}
+  ${d.stories.length ? html`<details><summary>${d.stories.length === 1 ? "A story of yours that fits" : "Stories of yours that fit"}</summary>${d.stories.map((s) => html`<h3><a href="/materials#story-${s.id}">${s.title}</a></h3><p class="desc">${s.body}</p>`)}</details>` : ""}
   <div class="acts"><button type="button" data-timer>Say it aloud: start the clock</button><span class="s" data-clock role="timer"></span></div>
   <form method="post" action="/practice" class="stack">${hidden}
     <label>Or write it as you would say it <textarea name="answer" rows="8" maxlength="${ANSWER_LIMIT}">${p?.answer ?? ""}</textarea></label>

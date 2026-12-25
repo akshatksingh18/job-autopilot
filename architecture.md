@@ -299,7 +299,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   be undone there or in the app.
 - **Each colour is written once, for both looks.** `shell.css` gives every colour as `light-dark(…)`; `menu.js`
   puts the choice on the page as `data-theme`. A section, stage or level of fit sets `data-hue`, and shared
-  parts use the `--c` and `--csoft` that follow. `look.test.ts` holds every pair of text and background to 4.5:1.
+  parts use the `--c` and `--csoft` that follow. `look.test.ts` holds every pair of text and background to 4.5:1 and
+  requires a label or an `aria-label` on every field (a placeholder is not a name).
 - **Every screen works without JavaScript.** The script adds the reading pane, tabs inside a job, the
   drawer, Find as you type and the parts that refresh while resumes are tailored (`data-watch`); without it each is an ordinary page or link.
 - **Interview times are local wall-clock text.** They are stored as `YYYY-MM-DDTHH:MM` with no

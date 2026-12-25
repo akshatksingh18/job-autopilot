@@ -146,7 +146,7 @@ export function aboutJob(job: JobRecord, most: number): Raw {
   if (!job.description) return html`<p class="muted small">There is no posting text.</p>`;
   const points = keyPoints(job.description);
   const list = (title: string, lines: string[], more: number) =>
-    lines.length ? html`<div><h4>${title}</h4><ul class="points">${lines.map((l) => html`<li>${l}</li>`)}</ul>${more ? html`<p class="s">${more} more in the full posting</p>` : ""}</div>` : "";
+    lines.length ? html`<div><h3>${title}</h3><ul class="points">${lines.map((l) => html`<li>${l}</li>`)}</ul>${more ? html`<p class="s">${more} more in the full posting</p>` : ""}</div>` : "";
   const about = points ? "" : excerpt(roleText(job.description), most);
   return html`${points ? html`<div class="keypoints">${list("What you'd do", points.work, points.moreWork)}${list("What they ask for", points.asks, points.moreAsks)}</div>` : html`<p class="desc">${about}</p>`}
     ${job.description.length > about.length ? html`<details><summary>Full posting</summary><div class="desc">${job.description}</div></details>` : ""}`;

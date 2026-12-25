@@ -103,8 +103,8 @@ function muteForm(ctx: PageContext, name: string, hide: boolean, back: string, l
 
 export function muteLine(ctx: PageContext, name: string, muted: boolean, back: string): Raw {
   return muted
-    ? html`<p class="small warn">You hid this company: its new postings stay out of Jobs, Today and alerts. ${muteForm(ctx, name, false, back, "Show it again")}</p>`
-    : html`<p class="small">${muteForm(ctx, name, true, back, "Hide this company")}</p>`;
+    ? html`<div class="small warn">You hid this company: its new postings stay out of Jobs, Today and alerts. ${muteForm(ctx, name, false, back, "Show it again")}</div>`
+    : html`<div class="small">${muteForm(ctx, name, true, back, "Hide this company")}</div>`;
 }
 
 function hiddenPanel(ctx: PageContext, names: string[]): Raw {
@@ -446,7 +446,7 @@ ${d.closedTracked.length ? html`<section class="panel"><h2>Saved jobs that close
   <table class="list compact">${d.closedTracked.map((j) => html`<tr><td>${jobLink(j.id, j.title, j.company)}</td><td class="muted nowrap">${j.stage ? STAGE_LABELS[j.stage] : ""}</td><td class="muted nowrap">closed ${dayOf(j.closedAt ?? "")}</td></tr>`)}</table></section>` : ""}
 ${d.quiet.length ? html`<section class="panel"><h2>Quiet applications <span class="count">${d.quiet.length}</span></h2>
   <table class="list compact">${d.quiet.map((n) => html`<tr><td>${jobLink(n.history.jobId, n.history.title, n.history.company)}</td><td class="muted nowrap">${STAGE_LABELS[n.history.stage]} · ${n.quietDays} days quiet</td><td class="muted small">${n.advice}${n.sent ? ` Followed up ${n.sent === 1 ? "once" : `${n.sent} times`}.` : ""}
-    <details><summary class="small">Follow-up note</summary><textarea readonly rows="9">${followUpDraft(n.history, senderName)}</textarea></details></td><td class="nowrap">${quietActions(ctx, n.history.jobId, n.history.stage)}</td></tr>`)}</table>
+    <details><summary class="small">Follow-up note</summary><textarea readonly rows="9" aria-label="Follow-up note">${followUpDraft(n.history, senderName)}</textarea></details></td><td class="nowrap">${quietActions(ctx, n.history.jobId, n.history.stage)}</td></tr>`)}</table>
   <p class="muted small">Copy the note, send it yourself, then press "I followed up". The app never sends anything for you.</p></section>` : ""}
 ${d.stale.length ? html`<section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
   <table class="list compact">${d.stale.map((h) => html`<tr><td>${jobLink(h.jobId, h.title, h.company)}</td><td class="muted nowrap">since ${dayOf(h.updatedAt)}</td>
@@ -707,7 +707,7 @@ export interface Schedule {
 /** The zones other than the computer's, after a first choice that stands for it. */
 function zoneSelect(name: string, selected: Zone | undefined): Raw {
   const own = localZone();
-  return html`<select name="${name}"><option value="">This computer's</option>${Object.entries(ZONES).filter(([id]) => id !== own).map(([id, l]) => html`<option value="${id}" ${raw(id === selected ? "selected" : "")}>${l}</option>`)}</select>`;
+  return html`<select name="${name}" aria-label="Time zone"><option value="">This computer's</option>${Object.entries(ZONES).filter(([id]) => id !== own).map(([id, l]) => html`<option value="${id}" ${raw(id === selected ? "selected" : "")}>${l}</option>`)}</select>`;
 }
 
 function availabilityBlock(jobId: number, s: Schedule): Raw {
@@ -716,7 +716,7 @@ function availabilityBlock(jobId: number, s: Schedule): Raw {
     <form method="get" action="/job/${jobId}#availability" class="stack">
       <div class="row"><label>Weekdays <input type="number" name="days" value="${o.days}" min="1" max="15" class="narrow"></label><label>From <input type="time" name="from" value="${clockValue(o.from)}"></label><label>To <input type="time" name="to" value="${clockValue(o.to)}"></label><label>At least (minutes) <input type="number" name="minutes" value="${o.minutes}" min="15" max="480" class="narrow"></label><label>Write them in ${zoneSelect("tz", o.zone)}</label><button class="small">Update</button></div>
     </form>
-    ${s.text ? html`<textarea readonly rows="${s.text.split("\n").length + 1}">${s.text}</textarea>` : html`<p class="muted small">No gap that long on those days.</p>`}
+    ${s.text ? html`<textarea readonly rows="${s.text.split("\n").length + 1}" aria-label="Times you can offer">${s.text}</textarea>` : html`<p class="muted small">No gap that long on those days.</p>`}
     <p class="muted small">${o.zone ? "From and To are your own clock. " : ""}From tomorrow, weekends left out, around the interviews recorded here with ${BUFFER_MINUTES} minutes to spare on each side. Your other calendar and holidays are not known, so read it before sending.</p>
   </details>`;
 }
@@ -732,7 +732,7 @@ export function interviewsSection(ctx: PageContext, d: JobData): Raw {
             ${i.notes ? html`<div class="muted small">${i.notes}</div>` : ""}
             ${(d.schedule.clashes.get(i.id) ?? []).map((o) => html`<div class="warn small">Overlaps with <a href="/job/${o.jobId}#interviews">${o.title}</a> at ${o.company}, ${interviewWhen(o.at)}.</div>`)}
             <form method="post" action="/job/${j.id}/interviews/${i.id}" class="inline">${csrfField(ctx)}
-              <select name="outcome" data-autosubmit><option value="">Outcome pending</option>${Object.entries(INTERVIEW_OUTCOMES).map(([v, l]) => html`<option value="${v}" ${raw(i.outcome === v ? "selected" : "")}>${l}</option>`)}</select>
+              <select name="outcome" aria-label="Outcome" data-autosubmit><option value="">Outcome pending</option>${Object.entries(INTERVIEW_OUTCOMES).map(([v, l]) => html`<option value="${v}" ${raw(i.outcome === v ? "selected" : "")}>${l}</option>`)}</select>
               <noscript><button class="small">Save</button></noscript></form>
             <form method="post" action="/job/${j.id}/interviews/${i.id}" class="inline">${csrfField(ctx)}<input type="hidden" name="action" value="remove"><button class="small ghost">Remove</button></form>
             ${askedForm(ctx, i)}</li>`,
@@ -826,7 +826,7 @@ export function peopleSection(ctx: PageContext, d: JobData): Raw | string {
         ${ctx.people
           ? html`<div class="acts"><a class="button small" href="${peopleDraftLink(c, j)}">Write to ${firstName(c.name)}</a>${iAskedForm(ctx, j.id, c)}</div>`
           : html`<details><summary class="small">Referral note</summary>
-          <textarea readonly rows="8">${referralNote(c, j, d.senderName)}</textarea>
+          <textarea readonly rows="8" aria-label="Referral note">${referralNote(c, j, d.senderName)}</textarea>
           ${iAskedForm(ctx, j.id, c)}
         </details>`}</li>`,
     )}</ul>`;
@@ -1083,7 +1083,7 @@ export function prepSection(ctx: PageContext, jobId: number, k: KitData, canDraf
   <h3>Thank-you note</h3>
   ${k.pastInterviews.length
     ? html`<form method="post" action="/job/${jobId}/kit/thanks" class="inline">${csrfField(ctx)}
-        <select name="interview">${k.pastInterviews.map((i) => html`<option value="${i.id}" ${raw(thanks?.interviewId === i.id ? "selected" : "")}>${interviewWhen(i.at)} · ${INTERVIEW_KINDS[i.kind]}</option>`)}</select>
+        <select name="interview" aria-label="Interview to thank them for">${k.pastInterviews.map((i) => html`<option value="${i.id}" ${raw(thanks?.interviewId === i.id ? "selected" : "")}>${interviewWhen(i.at)} · ${INTERVIEW_KINDS[i.kind]}</option>`)}</select>
         <button ${raw(canDraft ? "" : "disabled")}>${thanks ? "Draft again" : "Draft a thank-you note"}</button></form>
       ${thanks
         ? html`${madeWith(k.outputs.thanks, false)}${thanksFor ? html` <span class="muted small">for ${interviewWhen(thanksFor.at)}</span>` : ""}
@@ -1133,7 +1133,7 @@ function resumeSourceForm(ctx: PageContext, r: MaterialsData["resumeSource"]): R
   return html`<form method="post" action="/materials/resume-source" class="stack src">${csrfField(ctx)}
     <label class="check"><input type="radio" name="source" value="text" ${raw(r.file ? "" : "checked")}> Text kept here</label>
     <label class="check"><input type="radio" name="source" value="file" ${raw(r.file ? "checked" : "")}> A resume file on this computer (.tex, .md or .txt), read fresh for every draft and never copied</label>
-    <input name="file" value="${r.file ?? ""}" placeholder="Full path, for example C:\\Users\\you\\resume\\resume.tex">
+    <input name="file" aria-label="Path of the resume file" value="${r.file ?? ""}" placeholder="Full path, for example C:\\Users\\you\\resume\\resume.tex">
     <button>Save</button>
   </form>`;
 }
@@ -1141,8 +1141,8 @@ function resumeSourceForm(ctx: PageContext, r: MaterialsData["resumeSource"]): R
 function storyForm(ctx: PageContext, story: Story | undefined, start?: StoryStarter): Raw {
   const from = story ?? start;
   return html`<form method="post" action="/materials/story" class="stack bank">${csrfField(ctx)}${story ? html`<input type="hidden" name="id" value="${story.id}">` : ""}
-    <input name="title" value="${from?.title ?? ""}" placeholder="Short name, such as Cut training cost" maxlength="${STORY_TITLE_LIMIT}" required>
-    <textarea name="body" rows="${from ? 7 : 5}" maxlength="${STORY_BODY_LIMIT}" placeholder="The situation, what you did, and what came of it" required>${from?.body ?? ""}</textarea>
+    <input name="title" aria-label="Story name" value="${from?.title ?? ""}" placeholder="Short name, such as Cut training cost" maxlength="${STORY_TITLE_LIMIT}" required>
+    <textarea name="body" aria-label="The story" rows="${from ? 7 : 5}" maxlength="${STORY_BODY_LIMIT}" placeholder="The situation, what you did, and what came of it" required>${from?.body ?? ""}</textarea>
     <fieldset><legend>What it shows</legend>${THEME_KEYS.map((k) => html`<label class="check"><input type="checkbox" name="theme" value="${k}" ${raw(from?.themes.includes(k) ? "checked" : "")}> ${THEMES[k].label}</label>`)}</fieldset>
     <div class="row"><button>${story ? "Save" : "Add story"}</button>${story ? html`<button name="delete" value="1" class="link" formnovalidate>Delete</button>` : ""}</div></form>`;
 }
@@ -1208,7 +1208,7 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
         : ""}
       <details><summary class="small">What Claude sees (text read from the file)</summary><pre class="sentbody">${d.resumeSource.text}</pre></details>`
     : html`<form method="post" action="/materials/resume" class="stack">${csrfField(ctx)}
-    <textarea name="resume" rows="22">${d.resume}</textarea>
+    <textarea name="resume" rows="22" aria-label="Your resume">${d.resume}</textarea>
     <button>Save resume</button>
   </form>`}
   <p class="muted small">Text kept here is saved to <code>data/resume.md</code>; tailored resumes are saved per job in <code>data/tailored/</code>. Both stay on this computer and out of Git, and a resume file is never changed.</p>
@@ -1219,13 +1219,13 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
   ${d.versions.map(
     (v) => html`<details><summary><b>${v.name}</b> <span class="muted small">saved ${dayOf(v.updatedAt)}</span></summary>
       <form method="post" action="/materials/version" class="stack bank">${csrfField(ctx)}<input type="hidden" name="id" value="${v.id}">
-      <input name="name" value="${v.name}" maxlength="60" required>
-      <textarea name="content" rows="12">${v.content}</textarea>
+      <input name="name" aria-label="Version name" value="${v.name}" maxlength="60" required>
+      <textarea name="content" rows="12" aria-label="Text of this version">${v.content}</textarea>
       <div class="row"><button>Save</button><button name="delete" value="1" class="link">Delete</button></div></form></details>`,
   )}
   <form method="post" action="/materials/version" class="stack bank">${csrfField(ctx)}
-    <input name="name" placeholder="Version name" maxlength="60" required>
-    <textarea name="content" rows="4" placeholder="Paste this version, or leave empty to start from the master resume"></textarea>
+    <input name="name" aria-label="Version name" placeholder="Version name" maxlength="60" required>
+    <textarea name="content" aria-label="Text of this version" rows="4" placeholder="Paste this version, or leave empty to start from the master resume"></textarea>
     <button>Add version</button>
   </form>
 </section>
@@ -1242,13 +1242,13 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
   <p class="muted small">Your own answers to questions forms keep asking (why this field, work authorisation, notice period, relocation). Drafted answers quote these first.</p>
   ${d.bank.map(
     (b) => html`<form method="post" action="/materials/answer" class="stack bank">${csrfField(ctx)}<input type="hidden" name="id" value="${b.id}">
-      <input name="question" value="${b.question}" maxlength="500" required>
-      <textarea name="answer" rows="3" maxlength="5000">${b.answer}</textarea>
+      <input name="question" aria-label="Question" value="${b.question}" maxlength="500" required>
+      <textarea name="answer" rows="3" maxlength="5000" aria-label="Your answer">${b.answer}</textarea>
       <div class="row"><button>Save</button><button name="delete" value="1" class="link">Delete</button></div></form>`,
   )}
   <form method="post" action="/materials/answer" class="stack bank">${csrfField(ctx)}
-    <input name="question" placeholder="Question" maxlength="500" required>
-    <textarea name="answer" rows="3" placeholder="Your answer" maxlength="5000"></textarea>
+    <input name="question" aria-label="Question" placeholder="Question" maxlength="500" required>
+    <textarea name="answer" aria-label="Your answer" rows="3" placeholder="Your answer" maxlength="5000"></textarea>
     <button>Add to answer bank</button>
   </form>
   ${askedQuestions(ctx, d)}
@@ -1383,7 +1383,7 @@ export function refereeSection(ctx: PageContext, d: JobData): Raw | string {
       const note = headsUpNote(s.referee, j, d.senderName);
       return html`<form method="post" action="${action}" class="small">${csrfField(ctx)}<input type="hidden" name="referee" value="${s.referee.id}"><input type="hidden" name="action" value="remove">
           You gave <b>${s.referee.name}</b> on ${s.uses.find((u) => u.jobId === j.id)!.givenOn}. <button>Undo</button></form>
-        <details><summary class="small">Note to tell them</summary><textarea readonly rows="${note.split("\n").length + 2}">${note}</textarea></details>`;
+        <details><summary class="small">Note to tell them</summary><textarea readonly rows="${note.split("\n").length + 2}" aria-label="Note to tell them">${note}</textarea></details>`;
     })}
     ${free.length
       ? html`<form method="post" action="${action}" class="stack">${csrfField(ctx)}
@@ -1481,7 +1481,7 @@ export function callPage(ctx: PageContext, d: CallData): string {
       ${d.said ? html`<p class="small"><b>${saidSummary(d.said)}</b>${d.said.contact ? html`<br><span class="muted">${d.said.contact}</span>` : ""}</p>` : ""}
       <details><summary class="small">${d.said ? "Change it" : "Record their answers"}</summary>${saidForm(ctx, j.id, d.said, "call")}</details>
       <h2>Times you can offer</h2>
-      ${d.freeTimes ? html`<textarea readonly rows="${d.freeTimes.split("\n").length + 1}">${d.freeTimes}</textarea>` : html`<p class="muted small">No free time found on the next weekdays.</p>`}
+      ${d.freeTimes ? html`<textarea readonly rows="${d.freeTimes.split("\n").length + 1}" aria-label="Times you can offer">${d.freeTimes}</textarea>` : html`<p class="muted small">No free time found on the next weekdays.</p>`}
       <p class="muted small">From the interviews recorded here only. <a href="/job/${j.id}#availability">Change the days or time zone</a>.</p>
       ${d.application ? html`<h2>Note this call</h2>
       <form method="post" action="/call/${j.id}/note" class="stack">${csrfField(ctx)}
@@ -1549,13 +1549,13 @@ export function decisionPanel(ctx: PageContext, d: Decision | undefined, contact
   <p>Your nearest decision date is <b>${d.deadline}</b> (${daysLeft(d.days)}).</p>
   <table class="list compact">${d.offers.map((x) => html`<tr><td><a href="/job/${x.offer.jobId}#offer">${x.offer.title}</a> <span class="muted">· ${x.offer.company}</span>
     <div class="muted small">Ask for until ${x.until}: ${x.reason}.</div>
-    <details><summary class="small">Note asking for more time</summary><textarea readonly rows="12">${extensionDraft(x.offer, x.until, contacts.get(x.offer.jobId), senderName)}</textarea></details></td>
+    <details><summary class="small">Note asking for more time</summary><textarea readonly rows="12" aria-label="Note asking for more time">${extensionDraft(x.offer, x.until, contacts.get(x.offer.jobId), senderName)}</textarea></details></td>
     <td class="muted nowrap">${x.offer.deadline}</td><td class="nowrap">${sentControl(ctx, x.offer.jobId, "asked", x.askedAt)}</td></tr>`)}</table>
   ${d.others.length
     ? html`<p class="small"><b>Still under way</b></p>
   <table class="list compact">${d.others.map((r) => html`<tr><td><a href="/job/${r.history.jobId}">${r.history.title}</a> <span class="muted">· ${r.history.company}</span>
     ${r.next ? html`<div class="small ${r.late ? "warn" : "muted"}">${INTERVIEW_KINDS[r.next.kind]}, ${whenLabel(r.next)}${r.late ? "; a booked round falls after your decision date" : ""}</div>` : html`<div class="muted small">No round booked</div>`}
-    <details><summary class="small">Note about your timing</summary><textarea readonly rows="12">${speedUpDraft(r.history, d.deadline, senderName)}</textarea></details></td>
+    <details><summary class="small">Note about your timing</summary><textarea readonly rows="12" aria-label="Note about your timing">${speedUpDraft(r.history, d.deadline, senderName)}</textarea></details></td>
     <td class="muted nowrap">${STAGE_LABELS[r.history.stage]}</td><td class="nowrap">${sentControl(ctx, r.history.jobId, "told", r.toldAt)}</td></tr>`)}</table>`
     : html`<p class="muted small">No other application is at screening or interviewing.</p>`}
   ${d.unanswered ? html`<p class="muted small">${d.unanswered} sent application${d.unanswered === 1 ? " has" : "s have"} had no answer and ${d.unanswered === 1 ? "is" : "are"} unlikely to finish in time.</p>` : ""}
@@ -1568,7 +1568,7 @@ export function closeoutPanel(ctx: PageContext, c: Closeout | undefined, senderN
   return html`<section class="panel" id="closeout"><h2>Close out your other applications <span class="count">${c.others.length}</span></h2>
   <p>You accepted <a href="/job/${c.accepted.jobId}">${c.accepted.title}</a> <span class="muted">· ${c.accepted.company}</span>. These were still open when you did.</p>
   <table class="list compact">${c.others.map((h) => html`<tr><td><a href="/job/${h.jobId}">${h.title}</a> <span class="muted">· ${h.company}</span>
-    <details><summary class="small">${h.stage === "offer" ? "Note declining the offer" : "Withdrawal note"}</summary><textarea readonly rows="11">${withdrawalDraft(h, senderName)}</textarea></details></td>
+    <details><summary class="small">${h.stage === "offer" ? "Note declining the offer" : "Withdrawal note"}</summary><textarea readonly rows="11" aria-label="${h.stage === "offer" ? "Note declining the offer" : "Withdrawal note"}">${withdrawalDraft(h, senderName)}</textarea></details></td>
     <td class="muted nowrap">${STAGE_LABELS[h.stage]}</td>
     <td class="nowrap"><form method="post" action="/job/${h.jobId}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="stage" value="withdrawn"><input type="hidden" name="note" value="${WITHDRAWN_NOTE}"><input type="hidden" name="back" value="/pipeline#closeout"><button class="small">Mark withdrawn</button></form></td></tr>`)}</table>
   <p class="muted small">Copy each note, send it yourself, then mark it withdrawn. The app never sends anything for you.</p></section>`;
@@ -1800,16 +1800,16 @@ ${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer re
     <h3>Add a board</h3>
     <form method="post" action="/boards/add" class="row">
       ${csrfField(ctx)}
-      <select name="ats">${ATS_KINDS.map((a) => html`<option value="${a}">${sourceName(a)}</option>`)}</select>
-      <input name="token" required placeholder="board token, e.g. acme" pattern="[A-Za-z0-9._\\-]+">
-      <input name="company" placeholder="Company name">
+      <select name="ats" aria-label="Hiring system">${ATS_KINDS.map((a) => html`<option value="${a}">${sourceName(a)}</option>`)}</select>
+      <input name="token" aria-label="Board token" required placeholder="board token, e.g. acme" pattern="[A-Za-z0-9._\\-]+">
+      <input name="company" aria-label="Company name" placeholder="Company name">
       <button>Add</button>
     </form>
   </section></div>
   <div><section class="panel">
     <h2>Find a company's board</h2>
     <form method="get" action="/sources" class="row">
-      <input name="discover" required placeholder="Company name" value="${d.discovered?.query ?? ""}">
+      <input name="discover" aria-label="Company name" required placeholder="Company name" value="${d.discovered?.query ?? ""}">
       <button>Search ATS boards</button>
     </form>
     ${d.discovered

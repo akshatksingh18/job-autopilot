@@ -169,7 +169,8 @@ async function main(argv: string[]): Promise<number> {
     case "serve": {
       const { values } = parseArgs({ args: rest, options: { port: { type: "string" }, refresh: { type: "string" }, open: { type: "boolean" } } });
       const config = loadConfig();
-      const port = values.port ? Number(values.port) : config.server.port;
+      const hours = numberOption("refresh", values.refresh, 0, 168) ?? config.server.refreshHours;
+      const port = numberOption("port", values.port, 1, 65535) ?? config.server.port;
       const url = `http://127.0.0.1:${port}/`;
       const running = await whatRuns(url);
       if (running === "app" && values.open) {
@@ -185,7 +186,6 @@ async function main(argv: string[]): Promise<number> {
       const store = openStore();
       seedSearches(store, config);
       const app = createApp({ store, config, profile: loadProfile(), resume: loadStoredResume(), persist: true, baseUrl: url });
-      const hours = values.refresh ? Number(values.refresh) : config.server.refreshHours;
       await new Promise<void>((resolve) => app.server.listen(port, "127.0.0.1", resolve));
       console.log(`Job Autopilot on http://127.0.0.1:${port}  (Ctrl+C to stop)`);
       if (values.open) openBrowser(url + "today");
@@ -230,8 +230,8 @@ async function main(argv: string[]): Promise<number> {
         return 1;
       }
       const store = openStore();
-      const minScore = Number(values["min-score"] ?? 70);
-      const limit = Math.max(1, Number(values.limit ?? 10));
+      const minScore = numberOption("min-score", values["min-score"], 0, 100) ?? 70;
+      const limit = numberOption("limit", values.limit, 1) ?? 10;
       const have = store.requirementHashes();
       const k = { run: cliRunner(config.ai), model: config.ai.model, profile: loadProfile(), resume: loadResume(config), bank: store.answerBank() };
       const todo = withoutMuted(store.listJobs({}), config)
@@ -275,7 +275,7 @@ async function main(argv: string[]): Promise<number> {
       const profile = loadProfile();
       const filers = unfollowedFilers(store, config, profile, store.companySummaries().map((c) => c.company));
       const wanted = boardsWanted(store, config, worthFollowing(store, config), filers);
-      const next = wanted.slice(0, Math.max(1, Number(values.limit) || FIND_LIMIT));
+      const next = wanted.slice(0, numberOption("limit", values.limit, 1) ?? FIND_LIMIT);
       const run = await findBoards(store, config, profile, withClues(store, config, next), {
         onStep: (done, f) => {
           if (f.board) console.log(`${done}/${next.length}  ${f.name}: ${f.board.ats}:${f.board.token}, ${f.board.fits} of ${f.board.jobs} open jobs likely fit (${PROOF_TEXT[f.board.proof]})`);
@@ -314,7 +314,7 @@ async function main(argv: string[]): Promise<number> {
         }
         jobs = jobs.filter((j) => matches(j, s.spec));
       }
-      for (const j of jobs.slice(0, Number(values.limit ?? 25))) {
+      for (const j of jobs.slice(0, numberOption("limit", values.limit, 1) ?? 25)) {
         console.log(`${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company} [${j.locationText || "?"}] ${VISA_LABELS[j.visa.status]}  #${j.id}`);
       }
       store.close();
@@ -325,8 +325,8 @@ async function main(argv: string[]): Promise<number> {
       const store = openStore();
       const config = loadConfig();
       const now = new Date();
-      const days = values.days ? Number(values.days) : NaN;
-      const since = Number.isFinite(days) && days > 0 ? new Date(now.getTime() - Math.min(days, 30) * 86_400_000).toISOString() : digestSince(store.meta("digest_last_at"), now.getTime());
+      const days = numberOption("days", values.days, 1, 30);
+      const since = days ? new Date(now.getTime() - days * 86_400_000).toISOString() : digestSince(store.meta("digest_last_at"), now.getTime());
       const d = digestFrom(store, config, since, now.getTime(), loadProfile().startBy);
       console.log(digestText(d));
       if (values.notify) {
@@ -507,13 +507,24 @@ async function main(argv: string[]): Promise<number> {
 }
 
 function usage(msg: string): number {
-  console.error(`error: ${msg}\n\n${HELP}`);
+  console.error(`error: ${msg}\nFor every command and its options: node src/cli.ts help`);
   return 2;
+}
+
+/** A mistyped option: told in one line, with nothing started. */
+class OptionError extends Error {}
+
+function numberOption(name: string, value: string | undefined, min: number, max = Infinity): number | undefined {
+  if (value === undefined) return undefined;
+  const n = value.trim() ? Number(value) : NaN;
+  if (n >= min && n <= max && (Number.isInteger(n) || name === "refresh")) return n;
+  throw new OptionError(`--${name} needs a ${name === "refresh" ? "" : "whole "}number ${max === Infinity ? `of ${min} or more` : `from ${min} to ${max}`}, not "${value}"`);
 }
 
 main(process.argv.slice(2)).then(
   (code) => process.exit(code),
   (err) => {
+    if (err instanceof OptionError || String(err?.code).startsWith("ERR_PARSE_ARGS")) process.exit(usage(err.message));
     console.error(err);
     process.exit(1);
   },
