@@ -84,6 +84,19 @@ test("parseAshby skips unlisted jobs and reads compensation", () => {
   assert.equal(jobs[0]?.salary?.max, 200000);
 });
 
+test("a US opening on Ashby shows its US pay when the summary is in another currency", () => {
+  const part = (currencyCode: string, minValue: number, maxValue: number) => ({ compensationType: "Salary", interval: "1 YEAR", currencyCode, minValue, maxValue });
+  const compensation = {
+    summaryComponents: [part("CAD", 250000, 535000)],
+    compensationTiers: [{ components: [part("CAD", 250000, 535000)] }, { components: [{ compensationType: "EquityPercentage" }, part("USD", 205000, 380000)] }, { components: [part("USD", 175000, 325000)] }],
+  };
+  const pay = (location: string, c: unknown = compensation) => parseAshby({ jobs: [{ id: "u1", title: "ML Engineer", jobUrl: "https://x", location, compensation: c }] }, { ats: "ashby", token: "globex" })[0]?.salary;
+  assert.deepEqual(pay("New York"), { min: 175000, max: 380000, currency: "USD", interval: "year", origin: "structured" });
+  assert.equal(pay("Toronto, Canada")?.currency, "CAD");
+  assert.equal(pay("New York", { summaryComponents: [part("CAD", 1e5, 2e5)] })?.currency, "CAD", "nothing in US dollars to take");
+  assert.equal(pay("New York", { summaryComponents: [part("USD", 0, 298000)] })?.min, undefined);
+});
+
 test("feed parsers: Remotive, Arbeitnow and HN", () => {
   const [r] = parseRemotive({ jobs: [{ id: 7, title: "Dev", company_name: "Co", url: "https://remotive.com/x", candidate_required_location: "USA", salary: "$100k", description: "<p>Hi</p>", publication_date: "2026-06-12T08:00:00" }] });
   assert.equal(r?.workplace, "remote");

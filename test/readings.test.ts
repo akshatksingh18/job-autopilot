@@ -78,6 +78,11 @@ test("pay is read in the currency and period the posting uses", () => {
   assert.deepEqual(pay("$125,000 - $150,000 hourly equivalent"), [125_000, 150_000, "USD", "year"]);
   assert.deepEqual(pay("Canada: CAD 100,000 - CAD 120,000. United States: $150,000 - $180,000"), [150_000, 180_000, "USD", "year"], "US dollars first");
   assert.deepEqual(pay("Base Salary: $300,000"), [300_000, undefined, "USD", "year"]);
+  assert.deepEqual(pay("US: $174000 - $252000 (USD) + 15% bonus"), [174_000, 252_000, "USD", "year"]);
+  assert.deepEqual(pay("Salary Range - $120,000 - $140,000 (CAD)"), [120_000, 140_000, "CAD", "year"]);
+  assert.deepEqual(pay("- Compensation will be $45/hour"), [45, undefined, "USD", "hour"]);
+  assert.deepEqual(pay("Compensation will be paid in the range of up to $46.25/HR + Bonus."), [undefined, 46.25, "USD", "hour"]);
+  assert.equal(pay("Paid interviews. A $500 stipend, and rates of $5 per hour of compute"), undefined);
   assert.equal(pay("We raised $100 million to $200 million"), undefined);
   assert.equal(pay("We grew from 100 to 250 people in 2024"), undefined);
   assert.equal(pay("Revenue of $20-50M"), undefined);

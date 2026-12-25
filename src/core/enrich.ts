@@ -72,9 +72,10 @@ const SIGN_CODES: Record<string, string> = { "€": "EUR", "£": "GBP", CA$: "CA
 const PER = String.raw`(?:per|/|an?)\s*(?:hour|hr|year|yr|annum|month|mo)\b|annually|monthly|hourly`;
 /** One side of a range: an optional code and sign, the figure, then an optional code and period. */
 const side = (n: number): string =>
-  String.raw`(?:(?<code${n}>${CODES})\s*)?(?<sign${n}>${SIGN})?\s?(?<sum${n}>\d{1,3}(?:[,.]\d{3})+(?:\.\d{1,2})?(?!\d)|\d+(?:\.\d+)?\s?[kK]\b|\d{2,3}(?:\.\d{1,2})?(?![\d,.]*\d))(?!\s?(?:[mMbB]\b|mm\b|million|billion|%))\s*\+?\s*(?<after${n}>${CODES})?\s*(?<per${n}>${PER})?`;
+  String.raw`(?:(?<code${n}>${CODES})\s*)?(?<sign${n}>${SIGN})?\s?(?<sum${n}>\d{1,3}(?:[,.]\d{3})+(?:\.\d{1,2})?(?!\d)|\d{5,6}(?![\d,.]*\d)|\d+(?:\.\d+)?\s?[kK]\b|\d{2,3}(?:\.\d{1,2})?(?![\d,.]*\d))(?!\s?(?:[mMbB]\b|mm\b|million|billion|%))\s*\+?\s*(?:\(?(?<after${n}>${CODES})\b\)?)?\s*(?<per${n}>${PER})?`;
 const PAY_RANGE = new RegExp(String.raw`(?<![\w.,])${side(1)}\s*(?:-|–|—|to|and)\s*${side(2)}`, "gi");
 const PAY_SINGLE = new RegExp(String.raw`\b(?:base salary|base pay|salary|starting salary)\b(?!\s+range)[^.\n$€£\d]{0,40}?${side(1)}`, "gi");
+const PAY_HOURLY = new RegExp(String.raw`\b(?:compensation|salary|wage|pay|paid|rate)\b[^.\n$€£\d]{0,40}?${side(1)}`, "gi");
 
 /** "120,000", "46.000" and "$120k" as plain numbers. */
 function parseMoney(raw: string): number | undefined {
@@ -111,7 +112,7 @@ function rangeFrom(g: Side): Salary | undefined {
   return { min, max, currency, interval, origin: "text" };
 }
 
-/** The pay the text states: its first range, in US dollars when it gives one, else a single base salary. */
+/** The pay the text states: its first range, in US dollars when it gives one, else a single base salary or hourly rate. */
 export function parseSalaryText(text: string): Salary | undefined {
   let other: Salary | undefined;
   for (const m of text.matchAll(PAY_RANGE)) {
@@ -125,6 +126,13 @@ export function parseSalaryText(text: string): Salary | undefined {
     const min = parseMoney(g.sum1!);
     const currency = currencyOf(g);
     if (currency && min !== undefined && min >= 20_000 && !/\bup to\b/i.test(m[0])) return { min, currency, interval: "year", origin: "text" };
+  }
+  for (const m of text.matchAll(PAY_HOURLY)) {
+    const g = m.groups as Side;
+    const rate = parseMoney(g.sum1!);
+    const currency = currencyOf(g);
+    if (!currency || !rate || rate < 10 || rate >= 500 || !/h(?:ou)?r/i.test(g.per1 ?? "")) continue;
+    return { [/\bup to\b/i.test(m[0]) ? "max" : "min"]: rate, currency, interval: "hour", origin: "text" };
   }
   return undefined;
 }
@@ -152,7 +160,7 @@ export function annualTop(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 21;
+export const ENRICH_VERSION = 22;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;

@@ -69,8 +69,8 @@ signing in to job sites for the user, and solving captchas.
 - **Enrichment:** seniority from the title (intern to director, including L3–L7 codes), minimum
   years asked, remote / hybrid / in the office (the source's own field, then the place, then the
   posting's words; see [posting-facts.md](posting-facts.md)), US or other country, and salary from structured fields
-  or from the text (ranges, a single base salary, k-suffixes, hourly, monthly, other currencies; the US
-  dollar range wins when several are given). A number after the job noun ("Engineer 2",
+  or from the text (ranges, a single base salary, k-suffixes, hourly rates, monthly, other currencies; the US
+  dollar range wins when several are given, and a US opening on Ashby takes its US tiers). A number after the job noun ("Engineer 2",
   "SDE 3") reads like I, II and III, and years are read from "N+ years of software development" as
   well as "years of experience"; number words and looser wording ("10+ years selling software", "Python: 3 years (Required)", "typically 5+ years", "engineers (8+ years)", "Exp: 3-5yrs", "4.5+ years", rounded down) count only when no plain figure is given.
   When a posting names several figures, the highest one that applies to everybody counts; between choices

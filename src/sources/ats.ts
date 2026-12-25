@@ -13,6 +13,7 @@
 import type { AtsKind, ListingResult, RawJob, Salary, Workplace } from "../core/types.ts";
 import { ATS_KINDS, FEED_NAMES } from "../core/types.ts";
 import { inferWorkplace } from "../core/enrich.ts";
+import { inferCountry } from "../core/places.ts";
 import { htmlToText } from "../core/text.ts";
 import { tagText } from "./feeds.ts";
 import { fetchJson, fetchTextIfChanged, HttpError, mapLimit, type HttpOptions } from "./http.ts";
@@ -131,12 +132,21 @@ export function parseLever(json: unknown, board: Board): RawJob[] {
 
 // ---------- Ashby ----------
 
-function ashbySalary(v: unknown): Salary | undefined {
+/** Ashby's summary covers one currency; a US opening takes its US dollar tiers when the summary is in another. */
+function ashbySalary(v: unknown, locationText: string): Salary | undefined {
+  const isSalary = (x: Record<string, unknown>) => str(x.compensationType).toLowerCase() === "salary";
   const comps = arr(obj(v).summaryComponents).map(obj);
-  const c = comps.find((x) => str(x.compensationType).toLowerCase() === "salary") ?? comps[0];
+  let c = comps.find(isSalary) ?? comps[0];
   if (!c) return undefined;
-  const min = num(c.minValue);
-  const max = num(c.maxValue);
+  if (str(c.currencyCode) !== "USD" && inferCountry(locationText) === "US") {
+    const tiers = arr(obj(v).compensationTiers).flatMap((t) => arr(obj(t).components).map(obj)).filter((x) => isSalary(x) && str(x.currencyCode) === "USD");
+    const usd = tiers.filter((x) => str(x.interval) === str(tiers[0]!.interval));
+    const values = usd.flatMap((x) => [num(x.minValue), num(x.maxValue)]).filter((n) => n !== undefined);
+    if (values.length) c = { ...usd[0], minValue: Math.min(...values), maxValue: Math.max(...values) };
+  }
+  // A range that starts at 0 states only its top.
+  const min = num(c.minValue) || undefined;
+  const max = num(c.maxValue) || undefined;
   if (min === undefined && max === undefined) return undefined;
   const interval = str(c.interval).toLowerCase();
   return {
@@ -158,6 +168,7 @@ export function parseAshby(json: unknown, board: Board): RawJob[] {
       const wp = str(j.workplaceType).toLowerCase().replace(/[^a-z]/g, "");
       const workplace: Workplace | undefined =
         wp === "remote" || wp === "hybrid" || wp === "onsite" ? wp : j.isRemote === true ? "remote" : undefined;
+      const locationText = [str(j.location), ...secondary].filter(Boolean).join("; ");
       return {
         source: "ashby",
         externalId: str(j.id),
@@ -165,13 +176,13 @@ export function parseAshby(json: unknown, board: Board): RawJob[] {
         title: str(j.title).trim(),
         url: str(j.jobUrl),
         applyUrl: str(j.applyUrl) || undefined,
-        locationText: [str(j.location), ...secondary].filter(Boolean).join("; "),
+        locationText,
         workplace,
         department: str(j.department) || str(j.team) || undefined,
         employmentType: str(j.employmentType) || undefined,
         descriptionText: str(j.descriptionPlain) || htmlToText(str(j.descriptionHtml)),
         postedAt: iso(j.publishedAt),
-        salary: ashbySalary(j.compensation),
+        salary: ashbySalary(j.compensation, locationText),
       } satisfies RawJob;
     });
 }
@@ -411,7 +422,7 @@ export interface BoardContext {
 }
 
 /** Raise this when a parser starts reading a board differently, so that unchanged boards are read again. */
-export const BOARD_READING = 1;
+export const BOARD_READING = 2;
 
 async function fetchSmartRecruiters(board: Board, opts: HttpOptions, ctx: BoardContext): Promise<ListingResult> {
   const base = boardUrl(board);

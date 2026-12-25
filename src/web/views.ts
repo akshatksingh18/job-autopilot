@@ -35,6 +35,7 @@ import { titleLevels } from "../core/enrich.ts";
 import type { InboxSort } from "../core/search.ts";
 import type { ExclusionSuggestion } from "../core/tuning.ts";
 import type { SkillGaps } from "../core/skillgaps.ts";
+import { payText } from "./jobs.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { csrfField, layout, type PageContext } from "./layout.ts";
 import { refusedText, sourceName, type Board, type Discovery } from "../sources/ats.ts";
@@ -1481,7 +1482,7 @@ export function callPage(ctx: PageContext, d: CallData): string {
     <section class="panel">
       <h2>What the posting says</h2>
       <dl class="facts">
-        <dt>Pay</dt><dd>${a.range && j.salary ? `${j.salary.currency ?? ""} ${j.salary.min ?? "?"} – ${j.salary.max ?? "?"} per ${j.salary.interval ?? "year"}` : "Not stated"}</dd>
+        <dt>Pay</dt><dd>${payText(j)}</dd>
         <dt>Where</dt><dd>${j.locationText || "Not stated"} · ${j.remote ? WORKPLACE_NAMES.remote : j.workplace ? WORKPLACE_NAMES[j.workplace] : "Workplace not stated"}${office ? ` · ${office.days} day${office.days === 1 ? "" : "s"} a week in the office` : ""}</dd>
         <dt>Work authorisation</dt><dd>${visaBadge(j)}${j.visa.evidence.map((e) => html`<div class="muted small">“${e}”</div>`)}</dd>
         <dt>Level</dt><dd>${j.seniority}${j.minYears !== null ? ` · asks ${j.minYears}+ years` : ""}</dd>
