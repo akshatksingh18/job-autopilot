@@ -30,6 +30,10 @@ export const newRound = (waiting: readonly JobRecord[], putOff: (id: number) => 
   ids: waiting.filter((j) => !putOff(j.id)).slice(0, ROUND_SIZE).map((j) => j.id),
 });
 
+/** What can be taken first, then the best fit as scored now. */
+const byFitNow = (a: JobRecord, b: JobRecord): number =>
+  Number(a.score?.blocked ?? false) - Number(b.score?.blocked ?? false) || (b.score?.total ?? -1) - (a.score?.total ?? -1);
+
 /** Where a round stands. A posting that closed meanwhile without a choice is dropped from it. */
 export function roundState(round: Round, get: (id: number) => JobRecord | undefined, putOff: (id: number) => boolean): RoundState {
   const jobs = round.ids.flatMap((id) => get(id) ?? []).filter((j) => j.stage || !j.closedAt);
@@ -38,7 +42,7 @@ export function roundState(round: Round, get: (id: number) => JobRecord | undefi
     saved: jobs.filter((j) => j.stage && j.stage !== "dismissed"),
     passed: jobs.filter((j) => j.stage === "dismissed"),
     later: jobs.filter((j) => !j.stage && putOff(j.id)),
-    left: jobs.filter((j) => !j.stage && !putOff(j.id)),
+    left: jobs.filter((j) => !j.stage && !putOff(j.id)).sort(byFitNow),
   };
 }
 

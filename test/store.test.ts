@@ -41,6 +41,16 @@ test("partial feeds close only old, untracked jobs that left them", () => {
   st.close();
 });
 
+test("last month's Hacker News posts close when a new thread takes over", () => {
+  const st = new Store(":memory:");
+  const post = (id: string, postedAt: string) => raw({ source: "hn", externalId: id, title: `Engineer ${id}`, company: `Co ${id}`, postedAt });
+  // Stored under the thread's own key, as earlier versions did.
+  st.upsertListing({ listingKey: "hn:1", complete: false, jobs: [post("may", "2026-05-01T00:00:00.000Z")] }, T1);
+  assert.equal(st.upsertListing({ listingKey: "hn", complete: false, expireDays: 30, jobs: [post("june", "2026-06-05T00:00:00.000Z")] }, T3).closed, 1);
+  assert.deepEqual(st.listJobs().map((j) => j.externalId), ["june"]);
+  st.close();
+});
+
 test("cross-source duplicates prefer the ATS copy and survive its closing", () => {
   const st = new Store(":memory:");
   st.upsertListing({ listingKey: "hn:1", complete: false, jobs: [raw({ source: "hn", externalId: "h1", title: "Sr. ML Engineer", company: "Acme Robotics Inc" })] }, T1);

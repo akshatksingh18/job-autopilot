@@ -161,9 +161,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   and complete per company, which makes closing and repost detection exact. Aggregators are
   secondary feeds with their terms honoured.
 - **Complete versus partial listings.** A `ListingResult` says whether it is a company's full
-  list. Only complete listings close missing jobs. Feeds that are read partially never do, except
-  that one with `expireDays` closes untracked jobs that left it and are older than that; Arbeitnow
-  and HN never close anything.
+  list. Only complete listings close missing jobs. One read partially closes, through `expireDays`,
+  untracked jobs that left it and are older than that. Every month's Hacker News thread shares the
+  `hn` key, so a new thread retires the last one's posts.
 - **Dedupe is precision first,** since a wrong match hides a real job. The key is normalised company
   (suffixes and a trailing "AI" dropped) + normalised title (sr→senior, ml→machine learning and similar; what
   brackets say stays unless it is a gender, place or work mode) + location bucket (remote, or the

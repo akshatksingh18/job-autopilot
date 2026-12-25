@@ -31,6 +31,7 @@ import type { PostingChanges } from "../core/snapshot.ts";
 import type { FilingHistory, JobRecord, Level, PayBenchmark, Profile, SavedSearch, ScoreResult, SearchSpec, SponsorHistory, Stage } from "../core/types.ts";
 import { ATS_KINDS, FEED_KINDS } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
+import { titleLevels } from "../core/enrich.ts";
 import { ageDays } from "../core/score.ts";
 import type { InboxSort } from "../core/search.ts";
 import type { ExclusionSuggestion } from "../core/tuning.ts";
@@ -287,7 +288,8 @@ export function commissionNote(job: JobRecord): Raw | string {
 /** The level in the title, unless the posting says it hires at several. */
 export function levelFact(job: JobRecord): Raw {
   const several = hiringLevels(job.description);
-  return html`<dt>Level</dt><dd>${job.seniority === "unknown" ? "Not in the title" : job.seniority}${job.minYears !== null ? ` · asks ${job.minYears}+ years` : ""}${several ? html`<div class="small">Hiring at several levels${several.levels.length ? `: ${several.levels.join(", ")}` : ""}</div><div class="muted small">“${several.quote}”</div>` : ""}</dd>`;
+  const listed = several ? [] : titleLevels(job.title);
+  return html`<dt>Level</dt><dd>${job.seniority === "unknown" ? "Not in the title" : job.seniority}${job.minYears !== null ? ` · asks ${job.minYears}+ years` : ""}${several ? html`<div class="small">Hiring at several levels${several.levels.length ? `: ${several.levels.join(", ")}` : ""}</div><div class="muted small">“${several.quote}”</div>` : ""}${listed.length ? html`<div class="small">The title lists several levels: ${listed.join(", ")}</div>` : ""}</dd>`;
 }
 
 const H1B_PAGE = "https://www.uscis.gov/working-in-the-united-states/h-1b-specialty-occupations";

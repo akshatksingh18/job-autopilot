@@ -123,8 +123,8 @@ async function fetchArbeitnow(cfg: FeedConfig, opts: HttpOptions): Promise<Listi
     jobs.push(...batch);
     if (!obj(obj(json).links).next) break;
   }
-  // Only the first pages are read, so the listing is partial and nothing is closed from it.
-  return { listingKey: "arbeitnow", complete: false, jobs };
+  // Only the first pages are read, so an absent job closes only once it is old.
+  return { listingKey: "arbeitnow", complete: false, expireDays: 30, jobs };
 }
 
 // ---------- Hacker News "Who is hiring?" ----------
@@ -163,19 +163,34 @@ export function parseHnHeader(firstLine: string): { company: string; title: stri
   return { company, title: title.slice(0, 140), location };
 }
 
-const BULLET = /^\s*(?:[-•*–—]|>+|\d+[.)])\s*/;
+const BULLET = /^\s*(?:\*?\d+[.)]|->|[-•*–—]|>+)\s*/;
 
-/** The roles a comment lists under a header that names none: bullets first, then "hiring a ...". */
+/** "Staff Engineer (NYC) https://..." and "Java Engineers: ...": a role that opens its line. */
+const ROLE_LINE = /^(?![^:]*\b(?:we|our|us|you|your|is|are|see|apply|more|all|about|email|contact)\b)[^:.!?]{4,70}(?::?\s*https?:|:\s*\()/i;
+/** "We're hiring across: A, B, C" and "the following openings * A * B". */
+const INLINE_LIST = /\b(?:hiring|openings?|open roles|open positions)\b[^:*.!?]{0,40}(?::\s+|(?=\s\*\s))([^.!?]+)/i;
+/** The plain name of a role in running text, with the words that belong to it. */
+const PLAIN_ROLE =
+  /\b(?:hiring|looking for|seeking)\s+(?:(?!to\b|and\b|who\b)[\w'’/-]+,?\s+){0,5}?((?:(?:founding|senior|staff|principal|lead|junior|mid-level|software|data|product|platform|infrastructure|backend|frontend|full[- ]?stack|machine learning|ml|ai|sales|project|marketing|account|customer|hardware|security|research)\s+)+(?:engineers?|developers?|scientists?|designers?|managers?|researchers?))\b/i;
+
+/** The roles a comment lists under a header that names none: lists first, then "hiring a ...". */
 export function rolesInBody(lines: string[]): string {
   const named: string[] = [];
-  for (const line of lines) {
-    if (!BULLET.test(line)) continue;
-    const role = line.replace(BULLET, "").split(/\s+[-–—|]+>?\s+|\s*[(:|]|\.\s|\s*https?:|,\s(?=[a-z])/)[0]!.trim();
+  const add = (text: string) => {
+    const role = text.split(/\s+[-–—|]+>?\s+|\s*[(:|]|\.\s|\s*https?:|,\s(?=[a-z])/)[0]!.replace(/\*+$|^hiring\s+(?=[A-Z])/gi, "").trim();
     if (role.length > 4 && role.length <= 70 && /^[A-Z]/.test(role) && /[a-z]/.test(role) && ROLE_WORDS.test(role) && !/[.!?]$/.test(role) && !named.includes(role)) named.push(role);
+  };
+  for (const line of lines) if (BULLET.test(line)) add(line.replace(BULLET, ""));
+  if (!named.length) for (const line of lines) if (ROLE_LINE.test(line)) add(line);
+  if (!named.length) {
+    const list = lines.map((l) => INLINE_LIST.exec(l)?.[1]).find((l) => l && /[,*]/.test(l));
+    for (const part of list?.split(/\s*[,*]\s*|\s+and\s+/) ?? []) add(part);
   }
   if (named.length) return named.slice(0, 4).join(", ") + (named.length > 4 ? ` and ${named.length - 4} more` : "");
   const m = /\b(?:hiring|looking for|seeking)\s+(?:an?\s+)((?:[A-Z][\w/+-]*\s+){0,4}[A-Z][\w/+-]*)/.exec(lines.join(" "));
-  return m && ROLE_WORDS.test(m[1]!) ? m[1]! : "";
+  if (m && ROLE_WORDS.test(m[1]!)) return m[1]!;
+  const plain = lines.map((l) => PLAIN_ROLE.exec(l)?.[1]).find(Boolean);
+  return plain ? plain[0]!.toUpperCase() + plain.slice(1) : "";
 }
 
 export function parseHnThread(json: unknown): RawJob[] {
@@ -194,7 +209,7 @@ export function parseHnThread(json: unknown): RawJob[] {
       source: "hn",
       externalId: str(c.id),
       company: head.company,
-      title: head.title || rolesInBody(text.split("\n").slice(1)) || "See posting",
+      title: head.title || rolesInBody(text.split("\n").slice(1)) || "Role not named",
       url: `https://news.ycombinator.com/item?id=${str(c.id)}`,
       locationText: head.location,
       descriptionText: text,
@@ -211,12 +226,13 @@ async function fetchHn(opts: HttpOptions): Promise<ListingResult> {
   const story = arr(search.hits)
     .map(obj)
     .find((h) => /who is hiring/i.test(str(h.title)));
-  if (!story) return { listingKey: "hn", complete: false, jobs: [] };
+  if (!story) throw new Error("no hiring thread was found");
   const thread = await fetchJson(`https://hn.algolia.com/api/v1/items/${encodeURIComponent(str(story.objectID))}`, {
     ...opts,
     timeoutMs: Math.max(opts.timeoutMs ?? 0, 45_000),
   });
-  return { listingKey: `hn:${str(story.objectID)}`, complete: false, jobs: parseHnThread(thread) };
+  // One key for every month's thread, so last month's posts close when a new one takes over.
+  return { listingKey: "hn", complete: false, expireDays: 30, jobs: parseHnThread(thread) };
 }
 
 // ---------- RSS and Atom feeds ----------

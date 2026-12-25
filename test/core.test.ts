@@ -2,12 +2,36 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { containsTerm, htmlToText, splitList } from "../src/core/text.ts";
 import { detectVisa } from "../src/core/visa.ts";
-import { inferSeniority, parseSalaryText, annualMid } from "../src/core/enrich.ts";
+import { inferSeniority, parseSalaryText, annualMid, titleLevels } from "../src/core/enrich.ts";
 import { inferMinYears } from "../src/core/years.ts";
 import { inferCountry } from "../src/core/places.ts";
 import { scoreJob } from "../src/core/score.ts";
 import { dedupeKey, matches, rejectReason, withDefaults } from "../src/core/search.ts";
 import { NOW, PROFILE, daysAgo, record } from "./helpers.ts";
+
+test("architect, mid-market and fellow are read as the work, not a level", () => {
+  assert.equal(inferSeniority("Senior Solutions Architect"), "senior");
+  assert.equal(inferSeniority("Associate Solutions Architect", 2), "entry");
+  assert.equal(inferSeniority("Principal Architect", 3), "principal");
+  assert.equal(inferSeniority("Solutions Architect"), "staff");
+  assert.equal(inferSeniority("Solutions Architect", 8), "staff");
+  assert.equal(inferSeniority("Solutions Architect", 3), "unknown");
+  assert.equal(inferSeniority("Mid-Market Account Executive"), "unknown");
+  assert.equal(inferSeniority("Mid-Level Engineer"), "mid");
+  assert.equal(inferSeniority("Postdoctoral Research Fellow"), "unknown");
+  assert.equal(inferSeniority("Distinguished Fellow"), "principal");
+  assert.equal(inferSeniority("Senior Technical Fellow"), "principal");
+});
+
+test("a title that lists several levels is open to each of them", () => {
+  assert.deepEqual(titleLevels("Senior/Junior AI Engineer"), ["senior", "entry"]);
+  assert.deepEqual(titleLevels("Software Engineers, Platform (I, II, Senior, Staff)"), ["entry", "mid", "senior", "staff"]);
+  assert.deepEqual(titleLevels("Sr. and Mid SRE"), ["senior", "mid"]);
+  for (const t of ["Staff / Senior Staff Engineer", "Senior Engineer", "Associate Director", "Senior, Mid-Market Sales", "Engineer, AI and ML"]) assert.deepEqual(titleLevels(t), [], t);
+  const level = (title: string) => scoreJob(record({ title }), { ...PROFILE, seniority: ["entry"] }, NOW).parts.find((p) => p.key === "seniority")!;
+  assert.match(level("Senior/Junior ML Engineer").detail, /hire at several levels/);
+  assert.ok(level("Senior/Junior ML Engineer").points > level("Senior/Staff ML Engineer").points);
+});
 
 test("htmlToText decodes entity-escaped HTML and keeps structure", () => {
   const t = htmlToText("&lt;p&gt;Hello &amp;amp; welcome&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Python&lt;/li&gt;&lt;li&gt;SQL&lt;/li&gt;&lt;/ul&gt;");

@@ -11,11 +11,11 @@ const word = (alts: string) => new RegExp(String.raw`(?:^|[^a-z0-9])(?:${alts})(
 const SENIORITY_RULES: [RegExp, Level][] = [
   [word("intern|internship|co op|co-op|apprentice"), "intern"],
   [word("vp|vice president|director|head of|chief"), "director"],
-  [word("principal|distinguished|fellow|l7"), "principal"],
-  [word("staff|lead|architect|l6"), "staff"],
+  [word("principal|distinguished|(?:senior|technical|engineering) fellow|fellow engineer|l7"), "principal"],
+  [word("staff|lead|l6"), "staff"],
   [word("senior|sr|iii|iv|l5"), "senior"],
   [word("junior|jr|entry|entry level|early career|new grad|new college grad|graduate|associate|i|l3|level 1"), "entry"],
-  [word("ii|mid|mid level|intermediate|l4|level 2"), "mid"],
+  [word("ii|mid(?! market)|mid level|intermediate|l4|level 2"), "mid"],
 ];
 /** "Engineer 2", "SDE 3": a number right after the job noun, read like I, II and III. */
 const NUMBERED_LEVEL = /\b(?:engineer|developer|sde|swe|scientist|analyst)[ -]*([123])\b(?!\s*(?:\+|-?\s*(?:years?|yrs?|months?|openings?|positions?)\b))/i;
@@ -23,14 +23,31 @@ const NUMBER_LEVELS: Record<string, Level> = { "1": "entry", "2": "mid", "3": "s
 const MANAGER = word("manager|mgr");
 const NON_PEOPLE_MANAGER = word("product manager|program manager|project manager|account manager");
 
-export function inferSeniority(title: string): Level {
+/** An architect asked for fewer years than this is an ordinary role, not a senior one. */
+const ARCHITECT_YEARS = 5;
+
+/** `minYears` is what the posting asks for, where it says. */
+export function inferSeniority(title: string, minYears?: number): Level {
   // "Member of Technical Staff" is a job family, not the staff level.
   const t = normalizeText(title).replace(/\btechnical staff\b/g, " ");
   for (const [re, level] of SENIORITY_RULES.slice(0, 2)) if (re.test(t)) return level;
   if (MANAGER.test(t) && !NON_PEOPLE_MANAGER.test(t)) return "manager";
   for (const [re, level] of SENIORITY_RULES.slice(2)) if (re.test(t)) return level;
   const numbered = NUMBERED_LEVEL.exec(title);
-  return numbered ? NUMBER_LEVELS[numbered[1]!]! : "unknown";
+  if (numbered) return NUMBER_LEVELS[numbered[1]!]!;
+  // "Architect" names the work; only the years tell how senior it is.
+  return word("architect").test(t) && (minYears === undefined || minYears >= ARCHITECT_YEARS) ? "staff" : "unknown";
+}
+
+const LISTED_LEVEL = "(?:junior|jr|entry(?: level)?|early career|new grads?|i|ii|mid(?! market)(?: level)?|intermediate|senior|sr|iii|staff|principal|distinguished)";
+const SEVERAL_LEVELS = new RegExp(String.raw`(?:^|[^a-z0-9])(${LISTED_LEVEL}(?:\s*(?:[/&+,|–-]|and|or|to)+\s*${LISTED_LEVEL})+)(?=[^a-z0-9]|$)`, "i");
+
+/** The levels a title lists for one opening: "Senior/Junior Engineer", "Engineer (I, II, Senior)". */
+export function titleLevels(title: string): Level[] {
+  const listed = SEVERAL_LEVELS.exec(title.toLowerCase().replace(/\./g, "").replace(/(entry|mid|early)[- ](level|career|market)/g, "$1 $2").replace(/\b(?:senior|sr) (staff|principal)/g, "$1"))?.[1];
+  if (!listed) return [];
+  const levels = [...new Set([...listed.matchAll(new RegExp(LISTED_LEVEL + "(?![a-z0-9])", "g"))].map((m) => inferSeniority(m[0].replace(/s$/, ""))))];
+  return levels.length > 1 ? levels : [];
 }
 
 /** The source's own field first, then the place and title, then the posting's words. */
@@ -135,17 +152,18 @@ export function annualTop(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 18;
+export const ENRICH_VERSION = 19;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;
   const { remote, workplace } = inferWorkplace(job);
   const country = inferCountry(job.locationText);
+  const minYears = inferMinYears(job.descriptionText);
   return {
     remote,
     workplace,
-    seniority: inferSeniority(job.title),
-    minYears: inferMinYears(job.descriptionText),
+    seniority: inferSeniority(job.title, minYears),
+    minYears,
     country,
     visa: detectVisa(text, country),
     salary: job.salary ?? parseSalaryText(job.descriptionText),

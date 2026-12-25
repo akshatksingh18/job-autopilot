@@ -52,7 +52,7 @@ row above its heading (icons only on a phone).
   not advice, and not whether that employer sponsors.
 - **Go through new jobs:** the likely fits you have not decided on, one at a time in rounds of ten, best first, with the
   reasons, what you would do and what they ask for. **Save**, **Not for me** (with why) or **Later** (back in 3 days)
-  brings the next; the keys are `s`, `d`, `→`, `o` and `u`. A round says how far along it is and is kept for the day.
+  brings the next; the keys are `s`, `d`, `→`, `o` and `u`. A round says how far along it is and is kept for the day; until your first choice it picks up better jobs that arrive.
   At its end: what you saved, a button to apply to it, ten more, and up to three words from jobs you keep
   passing on, each lowering the score only when you press its button. Opened from Jobs, Today, Applications or Find.
 - **Paste a job:** a job found anywhere else, from its link and text, and who offered a [referral](companies.md) for it, if anyone. It is scored and saved like the

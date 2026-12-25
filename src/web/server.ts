@@ -2481,14 +2481,17 @@ export function createApp(state: AppState): App {
         const get = (id: number) => state.store.getJob(id);
         const make = () => {
           const r = newRound(waiting, off, localDay());
-          state.store.setMeta("decide_round", JSON.stringify(r));
+          const text = JSON.stringify(r);
+          if (text !== state.store.meta("decide_round")) state.store.setMeta("decide_round", text);
           return r;
         };
         const old = readRound(state.store.meta("decide_round"));
         // Yesterday's round is not picked up again: today's best may be others.
         let round = old?.day === localDay() ? old : make();
         let now = roundState(round, get, off);
-        if (!now.of && waiting.some((j) => !off(j.id))) now = roundState((round = make()), get, off);
+        // Until the first choice it follows the scores, so a better job that came in since is not missed.
+        const untouched = now.of === now.left.length;
+        if (untouched && waiting.some((j) => !off(j.id))) now = roundState((round = make()), get, off);
         const inRound = new Set(round.ids);
         const job = now.left[0];
         send(

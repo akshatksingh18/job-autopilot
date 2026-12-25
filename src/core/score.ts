@@ -2,7 +2,7 @@
 
 import { filingText } from "./filings.ts";
 import type { FilingSnapshot, JobRecord, Level, PayBenchmark, Profile, RequirementRead, ScorePart, ScoreResult, SponsorHistory, SponsorSnapshot } from "./types.ts";
-import { annualMid } from "./enrich.ts";
+import { annualMid, titleLevels } from "./enrich.ts";
 import { containsTerm, expandTitle, normalizeText } from "./text.ts";
 import { DEGREE_NAMES, DEGREE_RANK, degreeLevel, findDegree } from "./requirements.ts";
 import { PAY_WARNING_NAMES, payWarnings } from "./jobtype.ts";
@@ -124,6 +124,7 @@ function skillsPart(job: Scorable, profile: Profile): ScorePart {
 /** The title names a level outside the targets, but the posting hires at several, and yours may be one. */
 function otherLevels(job: Scorable, profile: Profile): boolean {
   if (!profile.seniority.length || job.seniority === "unknown" || job.seniority === "intern" || profile.seniority.includes(job.seniority)) return false;
+  if (titleLevels(job.title).some((l) => profile.seniority.includes(l))) return true;
   const h = hiringLevels(job.description);
   return !!h && (!h.levels.length || h.levels.some((l) => profile.seniority.includes(l)));
 }
@@ -132,12 +133,13 @@ function seniorityPart(job: Scorable, profile: Profile, flags: string[]): ScoreP
   const max = 10;
   let points: number;
   let detail: string;
+  const level = `${job.seniority[0]!.toUpperCase()}${job.seniority.slice(1)} level`;
   if (!profile.seniority.length) {
     points = max;
     detail = "Any level accepted";
   } else if (profile.seniority.includes(job.seniority)) {
     points = max;
-    detail = `Level ${job.seniority} is a target`;
+    detail = `${level}, one of yours`;
   } else if (job.seniority === "unknown") {
     points = 6;
     detail = "Level not stated in title";
@@ -151,7 +153,7 @@ function seniorityPart(job: Scorable, profile: Profile, flags: string[]): ScoreP
       return i >= 0 && j >= 0 && Math.abs(i - j) === 1;
     });
     points = near ? 4 : 0;
-    detail = `Level ${job.seniority} ${near ? "is next to" : "is outside"} your targets`;
+    detail = `${level}, ${near ? "next to" : "outside"} yours`;
   }
   if (job.minYears !== null && profile.yearsExperience !== undefined && job.minYears > profile.yearsExperience + 1) {
     const gap = job.minYears - profile.yearsExperience;
@@ -159,7 +161,7 @@ function seniorityPart(job: Scorable, profile: Profile, flags: string[]): ScoreP
     detail += `; asks ${job.minYears}+ years`;
     flags.push(`Asks ${job.minYears}+ years`);
   }
-  return { key: "seniority", label: "Seniority", points, max, detail };
+  return { key: "seniority", label: "Level", points, max, detail };
 }
 
 /** Somewhere the user did not name. A place that can't be read counts as home. */
@@ -173,7 +175,7 @@ function locationPart(job: Scorable, profile: Profile): ScorePart {
     if (isAbroad(job, profile)) {
       return { key: "location", label: "Location", points: 4, max, detail: `Remote, region looks outside your countries (${job.locationText})` };
     }
-    return { key: "location", label: "Location", points: max, max, detail: `Remote (${job.locationText || "no region"})` };
+    return { key: "location", label: "Location", points: max, max, detail: /\bremote\b/i.test(job.locationText) ? job.locationText : `Remote${job.locationText ? ` (${job.locationText})` : ""}` };
   }
   if (profile.remote === "only") return { key: "location", label: "Location", points: 0, max, detail: `${job.workplace ?? "Onsite"}: you want remote only` };
   const city = profile.locations.find((l) => l.trim() && job.locationText.toLowerCase().includes(l.toLowerCase()));

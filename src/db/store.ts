@@ -1355,8 +1355,8 @@ export class Store {
       olderThanDays === undefined
         ? this.db.prepare("select id from jobs where listing_key = ? and closed_at is null").all(listingKey)
         : this.db
-            .prepare("select id from jobs where listing_key = ? and closed_at is null and coalesce(posted_at, first_seen) < ? and id not in (select job_id from applications)")
-            .all(listingKey, new Date(Date.parse(now) - olderThanDays * 86_400_000).toISOString())
+            .prepare("select id from jobs where (listing_key = ? or listing_key like ? || ':%') and closed_at is null and coalesce(posted_at, first_seen) < ? and id not in (select job_id from applications)")
+            .all(listingKey, listingKey, new Date(Date.parse(now) - olderThanDays * 86_400_000).toISOString())
     ) as Row[];
     const seen = new Set(seenIds);
     const gone = open.map((r) => Number(r.id)).filter((id) => !seen.has(id));

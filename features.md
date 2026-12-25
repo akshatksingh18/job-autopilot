@@ -58,7 +58,8 @@ signing in to job sites for the user, and solving captchas.
 - **Feeds:** Remotive (remote jobs; fetched at most every 6 hours per its terms, with a link back
   to Remotive), Arbeitnow (first pages only), and the current Hacker News "Who is hiring?" thread
   through the Algolia HN API. The pipe-separated headers of HN comments are parsed into company,
-  role and location. Five more are off until switched on under Job sources: We Work Remotely,
+  role and location, and a role missing there is read from the text. Jobs that left a partly read
+  feed close after 30 days. Five more are off until switched on under Job sources: We Work Remotely,
   MoAIJobs, Himalayas (with its own search words and levels), Jobfound and Jobicy (remote jobs of the
   last seven days, by industry and place). They carry every profession, so only titles that
   share a word with a target title are kept, and AI-training piecework is dropped.
@@ -107,7 +108,9 @@ signing in to job sites for the user, and solving captchas.
   back-end). Partial title credit comes from the words that name the work, not "engineer" or
   "senior"; sharing only a field such as AI or data with an engineering target earns half unless
   the title is an engineering or research one; "Member of Technical Staff" counts as an engineering
-  title and not as staff level; and a title naming another function (sales, marketing, docs, recruiting and similar)
+  title and not as staff level; "Architect" is read as staff only when no other level is named and the
+  posting does not ask fewer than five years, and neither "Mid-Market" nor a research or programme
+  "Fellow" is a level; and a title naming another function (sales, marketing, docs, recruiting and similar)
   earns at most 5 unless a target title names it. A long skill list reaches full skill points at
   half its weight, since a posting names only a handful of tools. Hard mismatches cap the total
   and show as a "Hard mismatch" line: two or more levels off target, an internship when that is not a target level, a years ask three or more

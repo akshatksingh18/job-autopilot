@@ -73,7 +73,7 @@ export function decidePage(ctx: PageContext, d: DecideData): string {
     ? html`<div class="cols side"><div>${current(ctx, d, j)}
 <p class="muted small keys">Keys: <kbd>S</kbd> saves, <kbd>D</kbd> passes, <kbd>→</kbd> leaves it for later, <kbd>O</kbd> opens it, <kbd>U</kbd> undoes.</p></div><div>
 <section class="panel"><h2>This round</h2>${meter}<p class="s">${done} of ${r.of} decided${tally ? `: ${tally}` : ""}.</p>${d.waiting ? html`<p class="s">${plural(d.waiting, "more job")} waiting after these.</p>` : ""}</section>
-${r.left.length > 1 ? html`<section class="panel"><h2>Next</h2>${r.left.slice(1).map((x) => html`<div class="item">${fitRing(x.score)}<div class="g"><a class="title" href="/job/${x.id}">${x.title}</a><div class="s">${x.company}</div></div></div>`)}</section>` : ""}
+${r.left.length > 1 ? html`<section class="panel"><h2>Next</h2>${r.left.slice(1).map((x) => html`<div class="item">${fitRing(x.score)}<div class="g"><a class="title" href="/job/${x.id}">${x.title}</a><div class="s">${x.company}${x.score?.stretch === undefined ? "" : " · worth a stretch"}</div></div></div>`)}</section>` : ""}
 </div></div>`
     : html`<div class="${d.suggestions.length ? "cols side" : ""}"><div>
 <section class="panel now"><h2 class="big">Round done: ${tally}</h2>

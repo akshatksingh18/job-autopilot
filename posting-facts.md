@@ -100,7 +100,7 @@ unusual phrasing is missed rather than guessed.
   figures shown, noted under Pay and in Compare. General lines about sales roles are ignored.
   These five do not change the score.
 - **Hiring at several levels:** the posting says the opening is for more than one level, shown beside
-  Level. The title's level then costs only part of the level points and sets no cap, unless the
+  Level. A title that lists them ("Senior/Junior", "I, II, Senior") counts too. The title's level then costs only part of the level points and sets no cap, unless the
   levels named leave yours out. Working with or managing people at many levels is ignored.
 - **Hours to keep:** working hours or a time zone the posting requires, in its words; working with
   people across time zones is ignored. It does not change the score.

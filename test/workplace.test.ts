@@ -94,7 +94,16 @@ test("a Hacker News post that names no role in its header takes the ones it list
       { id: 3, text: "Globex | Berlin<p>Mail us." },
     ],
   });
-  assert.deepEqual(jobs.map((j) => j.title), ["Data Scientist, ML Engineer", "See posting"]);
+  assert.deepEqual(jobs.map((j) => j.title), ["Data Scientist, ML Engineer", "Role not named"]);
+});
+
+test("roles in a Hacker News post are read from numbered, linked, inline and plain wording", () => {
+  assert.equal(rolesInBody(["*1. AI Engineer:* build agents", "*2. Data Engineer:* build pipelines"]), "AI Engineer, Data Engineer");
+  assert.equal(rolesInBody(["Staff SWE, Platform (NYC) https://example.com/1", "Senior Engineer - Core: https://example.com/2"]), "Staff SWE, Platform, Senior Engineer");
+  assert.equal(rolesInBody(["We're hiring across: Growth Marketing Manager, Forward Deployed Engineer"]), "Growth Marketing Manager, Forward Deployed Engineer");
+  assert.equal(rolesInBody(["We have the following openings * Security Engineer * Product Engineer"]), "Security Engineer, Product Engineer");
+  assert.equal(rolesInBody(["We are looking for a founding software engineer to join us."]), "Founding software engineer");
+  assert.equal(rolesInBody(["We talk to engineers every day: https://example.com", "Looking for a new way to work?"]), "");
 });
 
 test("travel, shifts, degrees and wording asks are read as people write them", () => {

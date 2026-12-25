@@ -27,6 +27,35 @@ test("a round takes the best few and follows what became of each", () => {
   assert.deepEqual(s.left.map((j) => j.id), [7, 8, 9, 10, 11]);
 });
 
+test("what is left in a round goes by the scores as they are now", () => {
+  const at = (id: number, total: number, blocked = false) => job(id, { score: { total, blocked } as JobRecord["score"] });
+  const all = new Map([at(1, 45), at(2, 80), at(3, 90, true), at(4, 86)].map((j) => [j.id, j]));
+  const s = roundState({ day: "2026-06-10", ids: [1, 2, 3, 4] }, (id) => all.get(id), () => false);
+  assert.deepEqual(s.left.map((j) => j.id), [4, 2, 1, 3]);
+});
+
+test("a better job that arrives before the first choice joins the round, and not after it", async () => {
+  const t = await running(["Data Analyst"]);
+  const arrives = (n: number, title: string) => {
+    t.store.upsertListing({ listingKey: `lever:co${n}`, complete: true, jobs: [raw({ source: "lever", externalId: `n${n}`, title, company: `Initech ${n}`, descriptionText: "Python and PyTorch." })] });
+    t.store.rescoreAll(PROFILE);
+  };
+  try {
+    await t.get("/decide");
+    arrives(1, "Machine Learning Engineer");
+    let page = await t.get("/decide");
+    assert.match(page, /1 of 2/);
+    assert.equal(t.store.getJob(shown(page))!.title, "Machine Learning Engineer");
+    await t.post(`/job/${shown(page)}/stage`, { stage: "saved", back: "/decide" });
+    arrives(2, "ML Engineer");
+    page = await t.get("/decide");
+    assert.match(page, /2 of 2/);
+    assert.equal(t.store.getJob(shown(page))!.title, "Data Analyst");
+  } finally {
+    t.end();
+  }
+});
+
 test("rounds and jobs put off are read back, and old or broken ones left out", () => {
   assert.deepEqual(readRound('{"day":"2026-06-10","ids":[1,"2",3]}'), { day: "2026-06-10", ids: [1, 3] });
   for (const bad of [undefined, "", "nope", "null", '{"day":1,"ids":[]}', '{"day":"x"}']) assert.equal(readRound(bad), undefined);
