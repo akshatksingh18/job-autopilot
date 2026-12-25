@@ -90,8 +90,8 @@ export interface HiringLevels {
 
 /** The posting says the same opening is hired at more than one level, whatever its title says. */
 export function hiringLevels(description: string): HiringLevels | undefined {
-  if (!/\blevels?\b/i.test(description)) return undefined;
-  for (const s of sentences(description)) {
+  const lines = description.split("\n").filter((l) => /\blevels?\b/i.test(l));
+  for (const s of sentences(lines.join("\n"))) {
     const m = AT_LEVELS.exec(s);
     if (!m || OTHERS_LEVELS.test(s.slice(0, m.index + m[0].length))) continue;
     const words = [...new Set([...s.slice(m.index).matchAll(new RegExp(`\\b${LEVEL_WORD}\\b`, "gi"))].map((w) => w[0].toLowerCase()))];

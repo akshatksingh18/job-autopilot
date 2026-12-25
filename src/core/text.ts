@@ -94,9 +94,19 @@ export function termRegExp(term: string): RegExp {
   return re;
 }
 
+const WORDS = /[a-z0-9]+/g;
+/** The words of the last long text asked about: one posting is checked against every skill in turn. */
+let lastText = "";
+let lastWords: ReadonlySet<string> = new Set();
+
 export function containsTerm(haystack: string, term: string): boolean {
-  if (!term.trim()) return false;
-  return termRegExp(term).test(haystack);
+  const key = term.toLowerCase().trim();
+  if (!key) return false;
+  // A title is quicker to search than to split.
+  if (haystack.length < 300) return termRegExp(key).test(haystack);
+  if (haystack !== lastText) [lastText, lastWords] = [haystack, new Set(haystack.toLowerCase().match(WORDS))];
+  // A text without the term's words cannot hold it, and finding that out is far quicker than the pattern.
+  return (key.match(WORDS) ?? []).every((w) => lastWords.has(w)) && termRegExp(key).test(haystack);
 }
 
 export function containsAny(haystack: string, terms: readonly string[]): string | undefined {

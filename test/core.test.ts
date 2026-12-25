@@ -44,6 +44,10 @@ test("containsTerm respects word boundaries and symbols", () => {
   assert.ok(containsTerm("Experience with C++ and .NET", "c++"));
   assert.ok(containsTerm("Experience with C++ and .NET", ".net"));
   assert.ok(!containsTerm("JavaScript developer", "java"));
+  // A long text is first checked for the term's words.
+  const long = `${"We build tools for people who ship. ".repeat(20)}JavaScript, Node.js, C++ and machine-learning on Kubernetes.`;
+  for (const t of ["c++", "Node.js", "machine learning", "kubernetes", "people"]) assert.ok(containsTerm(long, t), t);
+  for (const t of ["java", "c#", "learning machine", "node.ts", " "]) assert.ok(!containsTerm(long, t), t);
   assert.ok(containsTerm("Go developer", "go"));
   assert.ok(!containsTerm("Google", "go"));
   assert.deepEqual(splitList("a, b\nc,, "), ["a", "b", "c"]);

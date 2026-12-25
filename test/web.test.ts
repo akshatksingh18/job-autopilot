@@ -202,6 +202,7 @@ test("insights page, exports and employer alias form", async () => {
   const page = await (await fetch(`${base}/job/${job.id}`)).text();
   assert.match(page, /GLOBEX SOFTWARE LLC/);
   assert.match(page, /by your alias/);
+  assert.match(page, /Work authorisation[\s\S]*GLOBEX SOFTWARE LLC/, "the score is worked out again with the new name");
   assert.equal((await post(`/job/${job.id}/alias`, { csrf, employer: "" }, { origin: base })).status, 303);
   assert.match(await (await fetch(`${base}/job/${job.id}`)).text(), /ACME ROBOTICS INC/);
 });

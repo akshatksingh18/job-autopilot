@@ -16,6 +16,14 @@ test("asks that all apply count as the highest", () => {
   ]);
 });
 
+test("a number in words with its figure, and asks put as a condition", () => {
+  read([
+    ["Minimum of three (3) years building ML systems", 3],
+    ["You'll fit if you have 6+ years in DevOps, SRE or infrastructure", 6],
+    ["For your first four (4) years using the plan", undefined],
+  ]);
+});
+
 test("choices count as the lowest", () => {
   read([
     ["- Bachelor's degree and 5+ years of relevant experience; or\n- Master's degree and 2+ years of relevant experience", 2],

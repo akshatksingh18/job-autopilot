@@ -10,10 +10,19 @@ const VISA_WORDS = String.raw`(?:visa|immigration|employment|work authori[sz]ati
 const NO_SPONSORSHIP: RegExp[] = [
   // "will not sponsor", "unable to offer visa sponsorship", "do not provide H-1B sponsorship"
   new RegExp(
-    String.raw`(?:not|unable to|cannot|can't|won't|will not|do not|don't|does not|doesn't|are not able to|is not able to)\s+(?:currently\s+|presently\s+)?(?:be\s+able\s+to\s+)?(?:offer|provide|support|sponsor)(?:ing|s)?\b[^.]{0,40}?${VISA_WORDS}`,
+    String.raw`(?:not|unable to|cannot|can't|won't|will not|do not|don't|does not|doesn't|are not able to|is not able to)\s+(?:currently\s+|presently\s+)?(?:be\s+able\s+to\s+)?(?:offer|provide|support|sponsor)(?:ing|s)?\b[^.]{0,40}?${VISA_WORDS}(?!s?[^.,;\n]{0,20}\bfor\s+every\b)`,
     "i",
   ),
   /\b(?:will|do|does|can|are)\s+not\s+(?:be\s+)?sponsor(?:ing|ed)?\b/i,
+  // "not currently able to sponsor visas for fellows", "do not have the ability to sponsor"; not "for every role".
+  /\b(?:not|n't)\s+(?:(?:currently|presently)\s+)?(?:(?:able|in\s+a\s+position)\s+to|have\s+the\s+(?:ability|capacity)\s+to)\s+(?:sponsor|(?:offer|provide)\s+(?:\w+\s+)?sponsorship)\b(?![^.,;\n]{0,20}\bfor\s+every\b)/i,
+  // "Applicants requiring sponsorship will not be considered".
+  /\brequir(?:e|es|ing)\s+(?:\w+\s+){0,2}sponsorship\b[^.\n]{0,40}?(?:\bnot|n't)\s+(?:be\s+)?(?:considered|accepted|eligible)\b/i,
+  // "authorization that does not now or in the future require sponsorship", "candidates who do not need sponsorship".
+  /(?<!\b(?:if|whether|unless)\b[^.\n]{0,40})\b(?:do|does|will|would)(?:\s+not|n't)\b(?!\s+(?:hesitate|worry|matter|discriminate|ask))[^.\n]{0,40}?\b(?:need|require)\s+(?:\w+\s+){0,2}?sponsorship\b/i,
+  // A form-like line: "Visa sponsorship: No", "Sponsorship available? No".
+  /\bsponsorship\s*(?:available|offered|provided)?\s*[:?]\s*(?:no\b(?!\s+(?:problem|issue|limit))|none\b|n\/a\b|not\s+(?:available|offered|provided|possible|eligible|supported)\b|unavailable\b)/i,
+  /\bh-?1-?b\s+transfers?\s+(?:only\b|but\s+not\b)/i,
   // Not "without sponsorship for an export license", which is about export rules.
   /without\s+(?:(?:the\s+)?(?:need|requirement|necessity)\s+(?:for|of)\s+)?(?:current\s+or\s+future\s+|future\s+|any\s+)?(?:employer\s+|company\s+)?(?:visa\s+|immigration\s+)?sponsorship(?!\s+(?:for|of)\s+(?:an?\s+)?export)/i,
   /\b(?:does\s+not|doesn't)\s+require\s+(?:\w+\s+)?sponsorship/i,
@@ -77,6 +86,8 @@ const SPONSORS: RegExp[] = [
   /\b(?:will|can|do|does|are able to|happy to|willing to)\s+(?:offer|provide|sponsor|support)(?:s|ing)?\b[^.]{0,30}?(?:visas?|h-?1-?b|immigration|sponsorship)/i,
   /\bsponsor(?:ship)?\s+(?:for\s+)?(?:h-?1-?b|work\s+visas?|visas?)\s+(?:is\s+)?available/i,
   /\bwe\s+sponsor\s+(?:visas|h-?1-?b)/i,
+  /\bopen\s+to\s+sponsoring\s+(?:\w+\s+)?visas?\b/i,
+  /\bvisa\s+sponsorship\s*(?:available|offered|provided)?\s*[:?]\s*(?:yes|available|offered|provided)\b/i,
   // "Legally authorized to work in Japan, or eligible for sponsorship".
   /\b(?:authori[sz]ed|right)\s+to\s+work\b[^.\n]{0,40}?\bor\s+(?:be\s+)?eligible\s+for\s+(?:visa\s+)?sponsorship\b/i,
   /\b(?:position|role|job)\s+is\s+eligible\s+for\s+(?:visa|immigration|h-?1-?b)\s+sponsorship/i,

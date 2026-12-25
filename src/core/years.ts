@@ -33,7 +33,9 @@ const LOOSER = [
   // "At least five years of progressive professional experience".
   new RegExp(String.raw`(?<![\w.-])${YEARS}[^.\n]{0,40}?(?:experience|exp\b|industry|professional)`, "gi"),
   // A bullet or sentence that opens with it: "- You have 6+ years in site reliability engineering".
-  new RegExp(String.raw`(?:^[^\w\n]*${LABEL}|[.!?]\s+)${OPENERS}${YEARS}${NOT_THESE}${ASIDE}${AFTER}`, "gi"),
+  new RegExp(String.raw`(?:^[^\w\n]*${LABEL}|[.!?]\s+)${OPENERS}(?:[a-z]+\s+\()?${YEARS}${NOT_THESE}${ASIDE}${AFTER}`, "gi"),
+  // "You'll fit if you have 6+ years in DevOps".
+  new RegExp(String.raw`\byou(?:['’]ve| have)\s+(?:(?:got|at least|over|more than)\s+)?${YEARS}${NOT_THESE}${ASIDE}${AFTER}`, "gi"),
   // "An experienced recruiter with 5+ years at a search firm".
   new RegExp(String.raw`\bwith\s+\+?(?:(?:at least|over|more than|about|around|roughly|approximately)\s+)?${YEARS}${NOT_THESE}${ASIDE}${AFTER}`, "gi"),
   // "Proven experience (typically 5+ years) in data center planning".

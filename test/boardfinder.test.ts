@@ -4,7 +4,7 @@ import { boardProof, boardTokens } from "../src/core/boardmatch.ts";
 import { boardFit, boardName, boardsWanted, FIND_KINDS, findBoards, followFind, lookUpCompany, openFinds, unfollowedFilers, withClues } from "../src/boardfinder.ts";
 import { normalizeConfig } from "../src/config.ts";
 import type { WatchSuggestion } from "../src/core/watch.ts";
-import { Store } from "../src/db/store.ts";
+import { aliasFor, Store } from "../src/db/store.ts";
 import { discoverBoards, refusedText } from "../src/sources/ats.ts";
 import { employerKeys } from "../src/sources/h1b.ts";
 import { setFetcher } from "../src/sources/http.ts";
@@ -85,6 +85,8 @@ test("many employers are looked up at once, politely, and followed by the user's
   // A board that calls itself something shorter would show no visa record, so the two are tied.
   followFind(store, config, { ...found!, board: { ...found!.board, token: "globex2", company: "Globex" } });
   assert.deepEqual(config.employerAliases, { Globex: "Globex Robotics Inc" });
+  assert.equal(aliasFor("globex", config.employerAliases), "Globex Robotics Inc");
+  assert.equal(aliasFor("constructor", config.employerAliases), undefined);
   assert.equal(store.filingHistory("Globex", config.employerAliases)?.name, "Globex Robotics Inc");
   assert.deepEqual(openFinds(store.boardFinds(), config), []);
   store.close();

@@ -2206,7 +2206,8 @@ export function createApp(state: AppState): App {
         if (employer) aliases[job.company] = employer;
         state.config = { ...state.config, employerAliases: aliases };
         persistConfig();
-        rescore();
+        // Only this company's jobs are matched under the new name.
+        rescore([job.id, ...state.store.employerJobs(companyKeys(job.company, undefined)).map((x) => x.job.id)]);
         redirect(res, `/job/${job.id}`);
       },
     },

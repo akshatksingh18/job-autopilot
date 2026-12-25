@@ -25,12 +25,24 @@ test("refusals to sponsor in their many wordings", () => {
     "- You are based in Ohio and you already have the right to work in the US.",
     "Based in Ohio, with an existing right to work in the US.",
     "We can sponsor visas to Germany; for any other country, you need to have existing right to work.",
+    "We do sponsor visas! However, we aren't able to sponsor visas for every role.\nVisa Sponsorship: We are not currently able to sponsor visas for fellows.",
+    "We do not currently have the ability to sponsor visas for this role.",
+    "Applicants requiring visa sponsorship will not be considered.",
+    "We can only consider candidates who do not need sponsorship now or in the future.",
+    "Must have valid work authorization that does not now and/or will not in the future require sponsorship of a visa.",
+    "Visa sponsorship: No",
+    "Sponsorship available? Not available",
+    "We sponsor H-1B transfers only.",
   ]);
 });
 
 test("offers to sponsor as a benefit, a header or a plain sentence", () => {
   each("sponsors", [
     "This position is eligible for visa sponsorship.",
+    "We do sponsor visas! However, we aren't able to successfully sponsor visas for every role and every candidate.",
+    "We are not able to sponsor visas for every role, but we do sponsor visas for this one.",
+    "We are open to sponsoring employment visas for this role.",
+    "Visa sponsorship: Yes",
     "- Visa sponsorship and relocation assistance for international candidates.",
     "- Legally authorized to work in the UK, or eligible for sponsorship",
     "- Visa Sponsorship: We provide support for relocation and visas for strong full-time candidates.",
@@ -73,6 +85,11 @@ test("clearances, past the dots in U.S. and a higher level that is only preferre
 
 test("near misses stay unread", () => {
   each("unknown", [
+    "Do not hesitate to apply if you require sponsorship.",
+    "Tell us if you do not require sponsorship.",
+    "Applicants requiring sponsorship will be considered.",
+    "Visa sponsorship: no problem, ask us.",
+    "Will you now or in the future require sponsorship for employment visa status?",
     "Candidates without active clearance will work on other accounts.",
     "- Active security clearance preferred",
     "DOD Clearance Required: No.",

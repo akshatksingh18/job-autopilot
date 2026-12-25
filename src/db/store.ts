@@ -688,7 +688,8 @@ function toRecord(r: Row): JobRecord {
 /** The configured USCIS name for a job's company (exact key first, then case-insensitive). */
 export function aliasFor(company: string, aliases?: Record<string, string>): string | undefined {
   if (!aliases) return undefined;
-  return aliases[company] ?? Object.entries(aliases).find(([k]) => k.toLowerCase() === company.toLowerCase())?.[1];
+  // By its own keys only: a company called "constructor" is not an alias.
+  return Object.hasOwn(aliases, company) ? aliases[company] : Object.entries(aliases).find(([k]) => k.toLowerCase() === company.toLowerCase())?.[1];
 }
 
 /** Groups of wage filings written at a time. */
@@ -1372,7 +1373,8 @@ export class Store {
   rescoreAll(profile: Profile, opts: RescoreOptions = {}): number {
     const now = opts.now ?? Date.now();
     const ids = opts.ids ? new Set(opts.ids) : undefined;
-    const rows = (this.db.prepare("select * from jobs where closed_at is null and (source != 'import' or description != '')").all() as Row[]).filter((r) => !ids || ids.has(Number(r.id)));
+    const open = "select * from jobs where closed_at is null and (source != 'import' or description != '')";
+    const rows = (ids ? this.db.prepare(`${open} and id in (select value from json_each(?))`).all(JSON.stringify([...ids])) : this.db.prepare(open).all()) as Row[];
     const upd = this.db.prepare("update jobs set score = ?, score_detail = ? where id = ?");
     const loaded = this.h1bLoaded();
     const reads = new Map<number, RequirementRead | undefined>();
