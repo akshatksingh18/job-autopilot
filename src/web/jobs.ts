@@ -1,12 +1,14 @@
 // Jobs: the list with a reading pane beside it, and that pane on its own for the script to swap in.
 
 import type { PlainKey } from "../core/plainsearch.ts";
+import { agoText } from "../core/day.ts";
 import { excerpt } from "../core/excerpt.ts";
 import { keyPoints, roleText } from "../core/keypoints.ts";
 import { fitReasons, fitWord, stretchNote } from "../core/fitwords.ts";
 import type { PassReason, PassTally } from "../core/passreasons.ts";
 import { PASS_REASONS } from "../core/passreasons.ts";
 import { alsoIn } from "../core/roles.ts";
+import { ageDays } from "../core/score.ts";
 import type { InboxSort } from "../core/search.ts";
 import type { JobRecord, SavedSearch } from "../core/types.ts";
 import type { IePermitsFound } from "../sources/iepermits.ts";
@@ -16,7 +18,7 @@ import type { VisaRoute } from "../core/countries.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { csrfField, fitRing, icon, layout, tabs, type PageContext } from "./layout.ts";
 import {
-  age, appliedBadge, capBadge, deadlineBadge, knowsBadge, officeNote, openingBadge, SORT_LABELS, stageBadge, startBadge, typeBadge, ukBadge, visaBadge,
+  appliedBadge, capBadge, deadlineBadge, knowsBadge, officeNote, openingBadge, SORT_LABELS, stageBadge, startBadge, typeBadge, ukBadge, visaBadge,
 } from "./views.ts";
 
 export type JobsView = "new" | "know" | "visa" | "all" | "dismissed";
@@ -102,9 +104,8 @@ export function payText(job: JobRecord): string {
 
 /** Newer or older, in words. */
 export function ageText(job: JobRecord): string {
-  const a = age(job);
-  const d = Number.parseInt(a, 10);
-  return !a ? "" : a === "today" ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
+  const d = ageDays(job);
+  return d >= 999 ? "" : agoText(d);
 }
 
 export function reasonList(job: JobRecord, needsSponsorship: boolean, knows: number, most?: number): Raw {

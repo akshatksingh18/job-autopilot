@@ -2,7 +2,7 @@
 
 import type { Nudge } from "../core/cadence.ts";
 import type { Closeout } from "../core/closeout.ts";
-import { dayOf, localDay } from "../core/day.ts";
+import { agoText, dayOf, localDay } from "../core/day.ts";
 import { daysUntil } from "../core/offers.ts";
 import type { Decision } from "../core/decision.ts";
 import { INTERVIEW_KINDS, interviewWhen, type Interview } from "../core/interviews.ts";
@@ -69,10 +69,7 @@ const COLUMNS: { title: string; to: Stage; stages: Stage[] }[] = [
 ];
 
 const inDays = (n: number) => (n <= 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
-const ago = (day: string, today: string) => {
-  const n = -daysUntil(day, today);
-  return n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`;
-};
+const ago = (day: string, today: string) => agoText(-daysUntil(day, today));
 
 /** Where it stands in one line, and the next step when it is the user's turn. */
 export function nextStep(r: AppRow, today: string, racing: boolean): Step {

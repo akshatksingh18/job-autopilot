@@ -90,7 +90,9 @@ export function onePerRole(jobs: readonly JobRecord[], roles = sameRoles(jobs)):
 
 /** "also in Austin, TX and 2 more places"; empty for a role posted once. `here` is the shown posting's own place. */
 export function alsoIn(others: readonly JobRecord[], here = ""): string {
-  const places = [...new Set(others.map((j) => j.locationText.trim()).filter((p) => p && p !== here.trim()))];
+  const parts = (text: string) => text.split(";").map((p) => p.trim()).filter(Boolean);
+  const own = new Set(parts(here));
+  const places = [...new Set(others.flatMap((j) => parts(j.locationText)))].filter((p) => !own.has(p));
   if (!others.length) return "";
   if (!places.length) return `${others.length + 1} postings`;
   const first = places[0]!.length > 40 ? `${places[0]!.slice(0, 40).replace(/[\s,;]+\S*$/, "")}…` : places[0]!;

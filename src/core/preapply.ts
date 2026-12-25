@@ -5,7 +5,7 @@
 import { findAiRules } from "./airules.ts";
 import { findApplyRules, limitUse } from "./applylimits.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "./deadline.ts";
-import { dayOf, localDay } from "./day.ts";
+import { agoText, dayOf, localDay } from "./day.ts";
 import { daysUntil } from "./offers.ts";
 import { OLD_POSTING_DAYS } from "./queue.ts";
 import { findRelocation } from "./requirements.ts";
@@ -161,7 +161,7 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
   if (job.repostCount > 0) add("warn", `Reposted ${job.repostCount} time${job.repostCount === 1 ? "" : "s"} after closing, which can mean a ghost job.`);
   const posted = job.postedAt ? Date.parse(job.postedAt) : NaN;
   const age = Math.floor((now - posted) / 86_400_000);
-  if (age >= OLD_POSTING_DAYS) add("tip", `Posted ${age} days ago, so apply soon if you are going to.`);
+  if (age >= OLD_POSTING_DAYS) add("tip", `Posted ${agoText(age)}, ${age < 90 ? "so apply soon if you are going to" : "so check it is still being filled first"}.`);
   const arriving = deadline ? undefined : readAsTheyArrive(job.description);
   if (arriving) add("tip", `Sooner is better here: “${arriving}”`);
   const location = job.score?.parts.find((p) => p.key === "location");

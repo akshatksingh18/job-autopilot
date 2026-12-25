@@ -112,6 +112,8 @@ test("a role posted once per city is one line that names the other places", () =
   assert.deepEqual(otherPlaces(jobs[1]!, jobs).map((j) => j.id), [1, 3]);
   assert.equal(alsoIn([jobs[1]!, jobs[2]!]), "also in Denver, CO and 1 more place");
   assert.equal(alsoIn([]), "");
+  // A posting that lists several places counts each once, and never cuts a name in half.
+  assert.equal(alsoIn([role(8, "Europe; Denver, CO; United Kingdom"), role(9, "Reno, NV; Europe")], "Denver, CO; Austin, TX"), "also in Europe and 2 more places");
 });
 
 test("the digest counts a role once, and skips one you already keep in another city", () => {

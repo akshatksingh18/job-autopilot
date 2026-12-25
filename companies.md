@@ -29,8 +29,8 @@ watches. The rest of the feature set is in [features.md](features.md).
   pay for a year; the latest one per reason. Deterministic; nothing is sent anywhere.
 - **Target companies:** first on Companies when the people pages list any: how many of the five steps
   are done for each and the next one. They belong to the people pages and are never stored here.
-- **Companies page:** every company with open jobs, how many were posted in the last week (the list
-  can be ordered by that instead of fit), its best score, pipeline count and visa
+- **Companies page:** every company with open jobs (the first 50, the rest behind Show all), how many
+  were posted in the last week (the list can be ordered by that instead of fit), its best score, pipeline count and visa
   record (newest filings, then latest H-1B year); with filings loaded, employers whose newest ones
   bring someone in for one of the user's target titles and that no job comes from, those that mostly
   place staff elsewhere last; and the busiest tech and professional-services sponsors (NAICS 51 and 54) not yet
@@ -55,7 +55,7 @@ watches. The rest of the feature set is in [features.md](features.md).
 - **Boards worth watching (Companies page):** up to 25 employers whose own job board is not watched
   but who are in the pipeline (dismissed jobs aside), have an untriaged feed match at or above
   `alertScore`, or employ a contact, ranked by applications, feed match, saved jobs and people
-  known. A watched board covers its company name or token and the names its jobs carry, allowing
+  known; the first five show and the rest fold. A watched board covers its company name or token and the names its jobs carry, allowing
   for aliases and shorter or unspaced forms. Each has "Find board" and "Not this one" (undone for
   all at once), and a job that came from a feed says so on its page with the same link. Adding the
   board stays the user's click.

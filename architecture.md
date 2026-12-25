@@ -27,7 +27,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/search.ts` | Saved-search matching with a reject reason, sort orders on Jobs and dedupe keys. |
 | `core/tuning.ts` | Exclusion suggestions from dismissed titles against kept ones, computed on each view of Searches; only the ignored terms are stored (meta `tuning_ignored`). |
 | `core/insights.ts` | Analytics over application histories: funnel, segments, response time, stale list. |
-| `core/day.ts` | Calendar-day helpers: the local day of a time, day arithmetic and the Monday of a week. |
+| `core/day.ts` | Calendar-day helpers: the local day of a time, how long ago in words, day arithmetic and the Monday of a week. |
 | `core/deadline.ts` | The application deadline a posting states (cue words then a date, precision first); computed from the text on each view, nothing stored. |
 | `core/requirements.ts` | Degree asked, office days a week and relocation statements, precision first; computed from the text on each view and score, nothing stored. |
 | `core/applylimits.ts` | An employer's cap on applications and its wait before applying again, and how much of the cap your own applications used; computed on each view, nothing stored. |

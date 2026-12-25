@@ -1,5 +1,6 @@
 // Explainable 0-100 fit score. Every point comes from a named part with a human-readable reason.
 
+import { agoText } from "./day.ts";
 import { filingText } from "./filings.ts";
 import type { FilingSnapshot, JobRecord, Level, PayBenchmark, Profile, RequirementRead, ScorePart, ScoreResult, SponsorHistory, SponsorSnapshot } from "./types.ts";
 import { annualMid, titleLevels } from "./enrich.ts";
@@ -196,8 +197,7 @@ function freshnessPart(job: Scorable, now: number): ScorePart {
   const max = 10;
   const d = ageDays(job, now);
   const points = d <= 1 ? 10 : d <= 3 ? 8 : d <= 7 ? 6 : d <= 14 ? 3 : d <= 30 ? 1 : 0;
-  const label = d < 1 ? "today" : `${Math.floor(d)} day${Math.floor(d) === 1 ? "" : "s"} ago`;
-  return { key: "freshness", label: "Freshness", points, max, detail: `Posted ${label}${job.postedAt ? "" : " (first seen)"}` };
+  return { key: "freshness", label: "Freshness", points, max, detail: `Posted ${agoText(d)}${job.postedAt ? "" : " (first seen)"}` };
 }
 
 const k = (n: number) => `$${Math.round(n / 1000)}k`;

@@ -13,6 +13,16 @@ export function dayOf(value: string): string {
   return Number.isNaN(d.getTime()) ? value.slice(0, 10) : localDay(d);
 }
 
+/** How long ago something was, in words: "yesterday", "12 days ago", "8 months ago", "over a year ago". */
+export function agoText(days: number): string {
+  const d = Math.floor(days);
+  if (d < 1) return "today";
+  if (d === 1) return "yesterday";
+  if (d < 60) return `${d} days ago`;
+  if (d < 365) return `${Math.min(11, Math.round(d / 30.4))} months ago`;
+  return d < 730 ? "over a year ago" : `over ${Math.floor(d / 365)} years ago`;
+}
+
 /** The calendar date `n` days after `day` (negative for before). */
 export function addDays(day: string, n: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);

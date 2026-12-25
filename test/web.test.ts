@@ -173,7 +173,7 @@ test("companies page, H-1B history and new-since-last-visit markers", async () =
   assert.match(jobPage, /FY2023/);
 
   const sources = await (await fetch(`${base}/sources`)).text();
-  assert.match(sources, /<option>workable<\/option>/);
+  assert.match(sources, /<option value="workable">Workable<\/option>/);
   assert.match(sources, /FY2023/);
   assert.equal((await post("/boards/add", { csrf, ats: "recruitee", token: "Bad_Token" })).status, 400);
 
@@ -992,6 +992,7 @@ test("the inbox sorts, notes office days and saved searches keep the triage filt
   assert.equal(saved().spec.minPay, 120_000);
   assert.equal(saved().spec.maxOfficeDays, 0);
   assert.equal(saved().spec.maxTravel, 20);
+  assert.match(await (await fetch(`${base}/searches?edit=${saved().id}`)).text(), /<details open><summary>More filters \(4 in use\)</);
   assert.equal(saved().spec.hideOnCall, true);
   assert.equal(saved().spec.hideMismatch, true);
   assert.match(await (await fetch(`${base}/searches?edit=${saved().id}`)).text(), /name="maxOfficeDays" value="0"/);
@@ -1346,6 +1347,8 @@ test("compare, the company order and the job page's new panels open", async () =
   assert.match(await page("/compare"), /Compare saved jobs/);
   assert.match(await page("/compare?job=999999&job=x"), /Pick two or more|Save at least two/);
   assert.match(await page("/companies?sort=new"), /Most new jobs this week first/);
+  assert.match(await page("/companies?all=1"), /Companies with open jobs/);
+  assert.match(await page("/searches"), /<details ><summary>More filters<\/summary>[\s\S]*We Work Remotely/);
   assert.match(await page("/insights"), /What jobs that fit you pay/);
   assert.match(await page("/job/1"), /Is it still open\?/);
 });

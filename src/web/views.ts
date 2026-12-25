@@ -32,13 +32,12 @@ import type { FilingHistory, JobRecord, Level, PayBenchmark, Profile, SavedSearc
 import { ATS_KINDS, FEED_KINDS } from "../core/types.ts";
 import { VISA_LABELS } from "../core/visa.ts";
 import { titleLevels } from "../core/enrich.ts";
-import { ageDays } from "../core/score.ts";
 import type { InboxSort } from "../core/search.ts";
 import type { ExclusionSuggestion } from "../core/tuning.ts";
 import type { SkillGaps } from "../core/skillgaps.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { csrfField, layout, type PageContext } from "./layout.ts";
-import { refusedText, type Board, type Discovery } from "../sources/ats.ts";
+import { refusedText, sourceName, type Board, type Discovery } from "../sources/ats.ts";
 import type { FetchRun } from "../db/store.ts";
 import type { Segment } from "../core/insights.ts";
 import type { Review } from "../core/review.ts";
@@ -120,13 +119,6 @@ export function scoreBar(score: ScoreResult | null): Raw {
   const total = score?.total ?? 0;
   return html`<span class="score ${score?.blocked ? "blocked" : ""}" title="Fit score ${total}/100">
     <span class="num">${score ? total : "–"}</span><span class="bar"><span style="width:${total}%"></span></span></span>`;
-}
-
-export function age(job: JobRecord): string {
-  const d = ageDays(job);
-  if (d >= 999) return "";
-  if (d < 1) return "today";
-  return `${Math.floor(d)}d`;
 }
 
 export function sponsorBadge(job: JobRecord): Raw | string {
@@ -562,7 +554,7 @@ function saidForm(ctx: PageContext, jobId: number, s: EmployerSaid | undefined, 
       <label>Do they sponsor this role? <select name="sponsorship">${option("", "Not said")}${option("yes", "Yes")}${option("no", "No")}</select></label>
       <label>Office days a week (0 is remote) <input name="officeDays" type="number" min="0" max="5" value="${s?.officeDays ?? ""}"></label>
       <label>You should hear by <input name="hearBy" type="date" value="${s?.hearBy ?? ""}"></label>
-      <div><button>Save</button>${s ? html` <span class="muted small">Recorded ${new Date(s.updatedAt).toLocaleDateString()}.</span>` : ""}</div></form>`;
+      <div><button>Save</button>${s ? html` <span class="muted small">Recorded ${dayOf(s.updatedAt)}.</span>` : ""}</div></form>`;
 }
 
 export function saidSection(ctx: PageContext, d: JobData): Raw {
@@ -584,7 +576,7 @@ export function payAskSection(ctx: PageContext, d: JobData): Raw | string {
     <p class="small">“${a.say}”</p>
     <form method="post" action="/job/${d.job.id}/stated-pay" class="stack">${csrfField(ctx)}
       <label>What you told them, base a year <input name="told" value="${told ? (told.high === null ? String(told.low) : `${told.low}-${told.high}`) : ""}" placeholder="150k or 150k-165k" required></label>
-      <div><button>Save</button>${told ? html` <span class="muted small">Recorded ${new Date(told.at).toLocaleDateString()}.</span>` : ""}</div></form>
+      <div><button>Save</button>${told ? html` <span class="muted small">Recorded ${dayOf(told.at)}.</span>` : ""}</div></form>
     ${told ? html`<form method="post" action="/job/${d.job.id}/stated-pay" class="inline">${csrfField(ctx)}<input type="hidden" name="action" value="remove"><button class="small ghost">Remove</button></form>` : ""}
   </details>`;
 }
@@ -778,12 +770,12 @@ const seenForm = (ctx: PageContext, jobId: number, signature: string, back?: str
 
 export function changesPanel(ctx: PageContext, jobId: number, c: PostingChanges | undefined, kept: string | undefined): Raw | string {
   if (!c) return "";
-  const on = new Date(c.takenAt).toLocaleDateString();
+  const on = dayOf(c.takenAt);
   return html`<section class="panel" id="changed">
     <h2>Changed since you applied ${c.seen ? "" : seenForm(ctx, jobId, c.signature)}</h2>
     <p class="muted small">Compared with the text kept on ${on}. Claude drafts use the current text.</p>
     ${c.facts.length ? html`<ul class="reqs">${c.facts.map((f) => html`<li class="small">${f}</li>`)}</ul>` : ""}
-    ${c.repost ? html`<p class="small">The role was <a href="/job/${c.repost.jobId}">listed again</a> on ${new Date(c.repost.firstSeen).toLocaleDateString()}.</p>` : ""}
+    ${c.repost ? html`<p class="small">The role was <a href="/job/${c.repost.jobId}">listed again</a> on ${dayOf(c.repost.firstSeen)}.</p>` : ""}
     ${changeList("Added", c.added)}
     ${changeList("Removed", c.removed)}
     ${kept && (c.added.length || c.removed.length) ? html`<details><summary class="small">The description as it was on ${on}</summary><div class="desc">${kept}</div></details>` : ""}
@@ -898,7 +890,7 @@ export function formPanel(ctx: PageContext, jobId: number, f: FormView): Raw | s
   return html`<div id="form"><h3>What the form asks <span class="count">${f.fields.length}</span></h3>
     ${f.fields.length ? html`<ul class="reqs">${(["detail", "answer", "ready", "saved", "form"] as const).map(group)}</ul>` : html`<p class="s">The board lists no questions for this job.</p>`}
     ${f.voluntary ? html`<p class="muted small">It also has ${f.voluntary} voluntary question${f.voluntary === 1 ? "" : "s"} about you, which are always left to you.</p>` : ""}
-    <p class="muted small">Read ${f.readAt ? new Date(f.readAt).toLocaleDateString() : ""}. "Filled" means the browser extension can put it in for you to check.</p><div class="row">${read("Read again", "small")}</div></div>`;
+    <p class="muted small">Read ${f.readAt ? dayOf(f.readAt) : ""}. "Filled" means the browser extension can put it in for you to check.</p><div class="row">${read("Read again", "small")}</div></div>`;
 }
 
 function jobQuestions(ctx: PageContext, jobId: number, asked: FormQuestion[], form: FormView): Raw | string {
@@ -1214,7 +1206,7 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
   <h2>Resume versions</h2>
   <p class="muted small">Named copies of the resume you actually send (say "ML research" and "ML infra"). Pick the version when you record something as sent, and Progress shows which version gets responses. Drafts still use only the master resume.</p>
   ${d.versions.map(
-    (v) => html`<details><summary><b>${v.name}</b> <span class="muted small">saved ${new Date(v.updatedAt).toLocaleDateString()}</span></summary>
+    (v) => html`<details><summary><b>${v.name}</b> <span class="muted small">saved ${dayOf(v.updatedAt)}</span></summary>
       <form method="post" action="/materials/version" class="stack bank">${csrfField(ctx)}<input type="hidden" name="id" value="${v.id}">
       <input name="name" value="${v.name}" maxlength="60" required>
       <textarea name="content" rows="12">${v.content}</textarea>
@@ -1465,7 +1457,7 @@ export function callPage(ctx: PageContext, d: CallData): string {
   const upcoming = d.interviews.filter((i) => i.at >= localStamp(new Date()) && i.outcome !== "cancelled");
   const body = html`<article class="job">
   <header>
-    <p class="muted">${d.application ? html`<b>${STAGE_LABELS[d.application.stage]}</b>${d.application.appliedAt ? html` · applied ${new Date(d.application.appliedAt).toLocaleDateString()}` : ""}` : "Not in your pipeline"} · <a href="/job/${j.id}">full job page</a>${j.url ? html` · <a href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">posting</a>` : ""}${j.closedAt ? html` · <b>posting closed</b>` : ""}</p>
+    <p class="muted">${d.application ? html`<b>${STAGE_LABELS[d.application.stage]}</b>${d.application.appliedAt ? html` · applied ${dayOf(d.application.appliedAt)}` : ""}` : "Not in your pipeline"} · <a href="/job/${j.id}">full job page</a>${j.url ? html` · <a href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">posting</a>` : ""}${j.closedAt ? html` · <b>posting closed</b>` : ""}</p>
   </header>
   <div class="cols">
     <section class="panel">
@@ -1657,6 +1649,8 @@ export function importPreviewPage(ctx: PageContext, csv: string, outcomes: Impor
 }
 
 function specFields(spec: SearchSpec): Raw {
+  const check = (name: string, on: boolean, label: string) => html`<label class="check"><input type="checkbox" name="${name}" ${raw(on ? "checked" : "")}> ${label}</label>`;
+  const inUse = [spec.minPay, spec.maxOfficeDays !== null, spec.maxTravel !== null, spec.hideOnCall, spec.sponsorEvidence, spec.closingSoon, spec.permanentOnly, spec.capExempt, spec.sources.length].filter(Boolean).length;
   return html`
   <label>Keywords (any, title or description) <input name="keywords" value="${spec.keywords.join(", ")}" placeholder="machine learning, mlops"></label>
   <label>In plain words, as in the Jobs filter <input name="plain" maxlength="300" value="${spec.plain}" placeholder="remote, over 150k, this week, not senior"></label>
@@ -1667,22 +1661,23 @@ function specFields(spec: SearchSpec): Raw {
     <label>Max age (days) <input type="number" min="0" name="maxAgeDays" value="${spec.maxAgeDays ?? ""}"></label>
     <label>Min score <input type="number" min="0" max="100" name="minScore" value="${spec.minScore}"></label>
   </div>
+  ${check("remoteOnly", spec.remoteOnly, "Remote only")}
+  ${check("hideMismatch", spec.hideMismatch, "Hide hard mismatches (level, years, degree, graduation, language, country, where you live, remote, talent pools and closed applications)")}
+  ${check("hideBlocked", spec.hideBlocked, "Hide jobs blocked by work authorisation")}
+  <details ${raw(inUse ? "open" : "")}><summary>More filters${inUse ? ` (${inUse} in use)` : ""}</summary><div class="stack">
   <div class="row">
     <label>Min posted pay (USD a year) <input type="number" min="0" step="any" name="minPay" value="${spec.minPay ?? ""}" placeholder="unstated pay still shows"></label>
     <label>Most office days a week <input type="number" min="0" max="5" name="maxOfficeDays" value="${spec.maxOfficeDays ?? ""}" placeholder="any"></label>
     <label>Most travel (% of time) <input type="number" min="0" max="100" name="maxTravel" value="${spec.maxTravel ?? ""}" placeholder="any"></label>
   </div>
-  <label class="check"><input type="checkbox" name="hideMismatch" ${raw(spec.hideMismatch ? "checked" : "")}> Hide hard mismatches (level, years, degree, graduation, language, country, where you live, remote, talent pools and closed applications)</label>
-  <label class="check"><input type="checkbox" name="hideOnCall" ${raw(spec.hideOnCall ? "checked" : "")}> Hide jobs that state on-call, night, weekend or shift work</label>
-  <label class="check"><input type="checkbox" name="remoteOnly" ${raw(spec.remoteOnly ? "checked" : "")}> Remote only</label>
-  <label class="check"><input type="checkbox" name="hideBlocked" ${raw(spec.hideBlocked ? "checked" : "")}> Hide jobs blocked by work authorisation</label>
-  <label class="check"><input type="checkbox" name="sponsorEvidence" ${raw(spec.sponsorEvidence ? "checked" : "")}> Only jobs with sponsorship evidence (posting says so, or the employer recently had H-1B approvals or made visa filings for new hires)</label>
-  <label class="check"><input type="checkbox" name="closingSoon" ${raw(spec.closingSoon ? "checked" : "")}> Only jobs whose stated deadline is within ${CLOSING_SOON_DAYS} days</label>
-  <label class="check"><input type="checkbox" name="permanentOnly" ${raw(spec.permanentOnly ? "checked" : "")}> Only permanent paid jobs (hide contract, temporary, part-time, internship, unpaid and commission-only; unstated jobs stay)</label>
-  <label class="check"><input type="checkbox" name="capExempt" ${raw(spec.capExempt ? "checked" : "")}> Only employers that may be exempt from the H-1B cap (universities, research bodies, or the posting says so)</label>
+  ${check("hideOnCall", spec.hideOnCall, "Hide jobs that state on-call, night, weekend or shift work")}
+  ${check("sponsorEvidence", spec.sponsorEvidence, "Only jobs with sponsorship evidence (posting says so, or the employer recently had H-1B approvals or made visa filings for new hires)")}
+  ${check("closingSoon", spec.closingSoon, `Only jobs whose stated deadline is within ${CLOSING_SOON_DAYS} days`)}
+  ${check("permanentOnly", spec.permanentOnly, "Only permanent paid jobs (hide contract, temporary, part-time, internship, unpaid and commission-only; unstated jobs stay)")}
+  ${check("capExempt", spec.capExempt, "Only employers that may be exempt from the H-1B cap (universities, research bodies, or the posting says so)")}
   <fieldset><legend>Sources (none = all)</legend>
-    ${[...ATS_KINDS, ...FEED_KINDS].map((src) => html`<label class="check"><input type="checkbox" name="sources" value="${src}" ${raw(spec.sources.includes(src as never) ? "checked" : "")}> ${src}</label>`)}
-  </fieldset>`;
+    ${[...ATS_KINDS, ...FEED_KINDS].map((src) => html`<label class="check"><input type="checkbox" name="sources" value="${src}" ${raw(spec.sources.includes(src as never) ? "checked" : "")}> ${sourceName(src)}</label>`)}
+  </fieldset></div></details>`;
 }
 
 /** Title words the user keeps dismissing, each applied only by its own button. */
@@ -1734,7 +1729,7 @@ export function searchesPage(
       ${csrfField(ctx)}
       ${editing ? html`<input type="hidden" name="id" value="${editing.id}">` : ""}
       <label>Name <input name="name" required maxlength="80" value="${editing?.name ?? ""}"></label>
-      <label class="check"><input type="checkbox" name="enabled" ${raw(editing && !editing.enabled ? "" : "checked")}> Enabled</label>
+      ${editing ? html`<label class="check"><input type="checkbox" name="enabled" ${raw(editing.enabled ? "checked" : "")}> Enabled</label>` : html`<input type="hidden" name="enabled" value="on">`}
       ${specFields(spec)}
       <button class="primary">Save search</button>
     </form>
@@ -1786,7 +1781,7 @@ ${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer re
     <h3>Add a board</h3>
     <form method="post" action="/boards/add" class="row">
       ${csrfField(ctx)}
-      <select name="ats">${ATS_KINDS.map((a) => html`<option>${a}</option>`)}</select>
+      <select name="ats">${ATS_KINDS.map((a) => html`<option value="${a}">${sourceName(a)}</option>`)}</select>
       <input name="token" required placeholder="board token, e.g. acme" pattern="[A-Za-z0-9._\\-]+">
       <input name="company" placeholder="Company name">
       <button>Add</button>
@@ -1837,13 +1832,13 @@ ${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer re
   </section>
   <section class="panel" id="uk">
     <h2>UK licensed sponsors</h2>
-    <p class="muted">${d.uk ? `Loaded ${new Date(d.uk.at).toLocaleDateString()}: ${d.uk.names.toLocaleString("en-US")} names.` : "Not loaded. UK jobs then show whether the employer may sponsor workers there."}</p>
+    <p class="muted">${d.uk ? `Loaded ${dayOf(d.uk.at)}: ${d.uk.names.toLocaleString("en-US")} names.` : "Not loaded. UK jobs then show whether the employer may sponsor workers there."}</p>
     <div class="acts"><form method="post" action="/uk/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.uk ? "Update" : "Download"} from GOV.UK</button></form></div>
     <p class="muted small">The <a href="${UK_REGISTER_PAGE}" target="_blank" rel="noopener noreferrer">register of licensed sponsors</a> is updated often; the file is about 11 MB. Contains public sector information licensed under the Open Government Licence v3.0.</p>
   </section>
   <section class="panel" id="ie">
     <h2>Irish employment permits</h2>
-    <p class="muted">${d.ie ? `Loaded ${new Date(d.ie.at).toLocaleDateString()}: ${d.ie.names.toLocaleString("en-US")} employers, ${d.ie.period}.` : "Not loaded. Jobs in Ireland then show how many permits the employer was issued."}</p>
+    <p class="muted">${d.ie ? `Loaded ${dayOf(d.ie.at)}: ${d.ie.names.toLocaleString("en-US")} employers, ${d.ie.period}.` : "Not loaded. Jobs in Ireland then show how many permits the employer was issued."}</p>
     <div class="acts"><form method="post" action="/ie/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.ie ? "Update" : "Download"} from enterprise.gov.ie</button></form></div>
     <p class="muted small">The <a href="${iePermitsPage(new Date().getFullYear())}" target="_blank" rel="noopener noreferrer">permit figures</a> are updated each month; the file is about 0.5 MB. Source: Department of Enterprise, Tourism and Employment, Ireland.</p>
   </section>
@@ -1994,7 +1989,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
     ${v.open.length
       ? html`<table class="list"><thead><tr><th>Fit</th><th>Role</th><th>First seen</th></tr></thead>
         ${v.open.slice(0, 200).map(
-          (j) => html`<tr><td>${scoreBar(j.score)}</td><td><a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.locationText || "Location not stated"}${j.stage ? html` · ${stageBadge(j.stage)}` : ""}</div></td><td class="muted nowrap">${new Date(j.firstSeen).toLocaleDateString()}</td></tr>`,
+          (j) => html`<tr><td>${scoreBar(j.score)}</td><td><a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.locationText || "Location not stated"}${j.stage ? html` · ${stageBadge(j.stage)}` : ""}</div></td><td class="muted nowrap">${dayOf(j.firstSeen)}</td></tr>`,
         )}</table>`
       : html`<p class="muted">No open roles are stored.</p>`}
     ${patternPanel(v)}

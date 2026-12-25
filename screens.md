@@ -107,6 +107,7 @@ row above its heading (icons only on a phone).
   and Backup (copies on this computer, and the second copy in another folder).
 - **Find** (`Ctrl+K`): jobs, companies, contacts and pages by name, as you type.
 - **Employer calling:** the [call sheet](interviews-offers.md) in a drawer over the current page.
+- **Ages:** the days since something happened read as yesterday, 12 days ago, 8 months ago or over a year ago.
 - **Undo:** the message after a stage change, snooze or "I followed up" has an Undo button that puts
   the application back exactly as it was, timeline, follow-up date, rejection reason and kept posting
   included. Only the latest such change can be undone, and not once the job has changed again or the

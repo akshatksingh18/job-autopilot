@@ -30,21 +30,27 @@ export interface CompaniesData {
   targets?: PeopleTarget[] | undefined;
   /** Busiest this week first, rather than best fit. */
   byFresh?: boolean | undefined;
+  /** Every company with open jobs, not only the first ones. */
+  all?: boolean | undefined;
 }
 
-const SHOWN = 400;
+const SHOWN = 50;
+/** Suggestions shown before the rest is folded away. */
+const WATCH_FIRST = 5;
 
 /** The employer by itself, for signs that need no posting. */
 const alone = (company: string) => ({ company, title: "", description: "", visa: { status: "unknown" as const, evidence: [], everify: false } });
 
 function watchPanel(ctx: PageContext, watch: WatchSuggestion[], ignored: number, waiting: number): Raw | string {
   if (!watch.length && !ignored) return "";
+  const row = (s: WatchSuggestion) => html`<div class="item"><div class="g"><strong>${s.company}</strong><div class="s">${watchReason(s)}</div></div><div class="both">${findBoard(s.company)}
+      <form method="post" action="/companies/watch" class="inline">${csrfField(ctx)}<input type="hidden" name="key" value="${s.key}"><button class="small ghost">Not this one</button></form></div></div>`;
+  const rest = watch.slice(WATCH_FIRST);
   return html`<section class="panel" id="watch">
   <h2>Worth following</h2>
   <p class="s">You applied, saved a job, know someone or have a strong match here, but the app doesn't check their own job board yet.${waiting ? html` <a href="#sponsors">Look for all their boards at once</a>` : ""}</p>
   ${watch.length
-    ? watch.map((s) => html`<div class="item"><div class="g"><strong>${s.company}</strong><div class="s">${watchReason(s)}</div></div><div class="both">${findBoard(s.company)}
-      <form method="post" action="/companies/watch" class="inline">${csrfField(ctx)}<input type="hidden" name="key" value="${s.key}"><button class="small ghost">Not this one</button></form></div></div>`)
+    ? html`${watch.slice(0, WATCH_FIRST).map(row)}${rest.length ? html`<details><summary>${rest.length} more</summary>${rest.map(row)}</details>` : ""}`
     : html`<p class="muted">Nothing to suggest.</p>`}
   ${ignored ? html`<form method="post" action="/companies/watch">${csrfField(ctx)}<input type="hidden" name="action" value="reset"><button class="small ghost">Offer turned-down employers again (${ignored})</button></form>` : ""}
 </section>`;
@@ -86,14 +92,15 @@ function visaCell(c: CompaniesData["companies"][number], loaded: boolean): Raw {
   return html`<span title="${filingText(c.filings)} (${c.filings.name})">${c.filings.hires ? `Filed to hire ${c.filings.hires.toLocaleString("en-US")} in FY${c.filings.year}` : `Filed in FY${c.filings.year}, not for new hires`}</span>${old ? html`<div class="muted small">${old}</div>` : ""}`;
 }
 
-function hiringTable(d: CompaniesData, rows: CompaniesData["companies"], mark: boolean): Raw {
+function hiringTable(d: CompaniesData, rows: CompaniesData["companies"], mark: boolean, all = ""): Raw {
+  const shown = all ? rows.slice(0, SHOWN) : rows;
   return html`<div class="scroll"><table class="list"><thead><tr><th>Company</th><th>Open jobs</th><th>New this week</th><th>Best fit</th><th>H-1B visas</th><th>You</th></tr></thead>
-  ${rows.slice(0, SHOWN).map((c) => {
+  ${shown.map((c) => {
     const known = d.knows(c.company);
     return html`<tr><td>${companyLink(c.company)}${mark ? capBadge(alone(c.company)) : ""}</td><td>${c.open}</td><td>${c.fresh || html`<span class="muted">0</span>`}</td><td>${c.best || html`<span class="muted">–</span>`}</td>
       <td>${visaCell(c, d.h1bLoaded || d.filers !== undefined)}</td>
       <td>${[known ? `You know ${known}` : "", c.tracked ? `${c.tracked} in Applications` : ""].filter(Boolean).join(", ")}</td></tr>`;
-  })}</table></div>${rows.length > SHOWN ? html`<p class="muted small">The first ${SHOWN} of ${rows.length}. Use Find for the others.</p>` : ""}`;
+  })}</table></div>${rows.length > shown.length ? html`<p class="s">The first ${SHOWN} of ${rows.length}. <a href="${all}">Show all</a>, or type a name in Find.</p>` : ""}`;
 }
 
 export function companiesPage(ctx: PageContext, d: CompaniesData): string {
@@ -107,7 +114,7 @@ ${d.targets?.length
     : ""}
 <div class="part" id="hiring">
   ${watchPanel(ctx, d.watch, d.watchIgnored, d.boards.waiting)}
-  <section class="panel" id="hiring-list"><h2>Companies with open jobs <span class="count">${d.companies.length}</span></h2>${d.companies.length ? html`<p class="s">${d.byFresh ? html`Most new jobs this week first. <a href="/companies#hiring-list">Best fit first</a>` : html`Best fit first. <a href="/companies?sort=new#hiring-list">Most new jobs this week first</a>`}</p>` : ""}${d.companies.length ? hiringTable(d, d.companies, d.needsSponsorship) : html`<p class="muted">None yet. <a href="/sources">Add a job source</a> first.</p>`}</section>
+  <section class="panel" id="hiring-list"><h2>Companies with open jobs <span class="count">${d.companies.length}</span></h2>${d.companies.length ? html`<p class="s">${d.byFresh ? html`Most new jobs this week first. <a href="/companies#hiring-list">Best fit first</a>` : html`Best fit first. <a href="/companies?sort=new#hiring-list">Most new jobs this week first</a>`}</p>` : ""}${d.companies.length ? hiringTable(d, d.companies, d.needsSponsorship, d.all ? "" : `/companies?all=1${d.byFresh ? "&sort=new" : ""}#hiring-list`) : html`<p class="muted">None yet. <a href="/sources">Add a job source</a> first.</p>`}</section>
 </div>
 <div class="part" id="sponsors">${boardsPanel(ctx, d.boards)}${d.filers
     ? html`<section class="panel"><h2>Sponsoring roles like yours <span class="count">${d.filers.length}</span></h2>

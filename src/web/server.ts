@@ -2329,7 +2329,7 @@ export function createApp(state: AppState): App {
         const suggested = toWatch();
         const finds = state.store.boardFinds();
         const boards = { found: openFinds(finds, state.config), none: new Set(finds.filter((f) => !f.board).map((f) => f.key)), waiting: boardsWanted(state.store, state.config, suggested, filers ?? []).length, looking };
-        send(res, 200, companiesPage(page("companies"), { filers: filers?.slice(0, 40), boards, companies, needsSponsorship: state.profile.needsSponsorship, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: suggested.slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length, targets: peopleNow?.value.targets, byFresh }));
+        send(res, 200, companiesPage(page("companies"), { filers: filers?.slice(0, 40), boards, companies, needsSponsorship: state.profile.needsSponsorship, leaders, h1bLoaded, knows: knowsFn(), contactTotal: state.store.contactTotal(), watch: suggested.slice(0, WATCH_LIMIT), watchIgnored: watchIgnored().length, targets: peopleNow?.value.targets, byFresh, all: url.searchParams.has("all") }));
       },
     },
     {

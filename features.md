@@ -171,7 +171,7 @@ signing in to job sites for the user, and solving captchas.
 - **Deciding on new jobs:** one at a time in rounds of ten; see [screens.md](screens.md).
 - **Saved searches:** standing filters (plain words read as in the Jobs filter box, a country, keywords, title keywords, exclusions, remote-only, maximum
   age, minimum score, minimum posted pay, most office days, most travel, hide on-call or shift work, hide blocked, hide hard mismatches,
-  sponsorship evidence, closing soon, possibly cap-exempt, permanent paid jobs only, sources), seeded from `config.json` and
+  sponsorship evidence, closing soon, possibly cap-exempt, permanent paid jobs only, sources; the less common ones sit under More filters, open when one is in use), seeded from `config.json` and
   edited in the UI. **Keep this filter as a tab** on Jobs turns the words and country on screen into
   one, on top of the tab they were typed in. "Sponsorship evidence" keeps jobs whose posting says it
   sponsors or whose employer had H-1B approvals or visa filings for new hires; "closing soon" keeps jobs whose

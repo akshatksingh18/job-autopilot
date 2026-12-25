@@ -4,7 +4,7 @@ import { test } from "node:test";
 // Each test file runs in its own process, so this fixes a zone west of UTC for this file only.
 process.env.TZ = "America/New_York";
 
-const { addDays, dayOf, localDay, mondayOf } = await import("../src/core/day.ts");
+const { addDays, agoText, dayOf, localDay, mondayOf } = await import("../src/core/day.ts");
 const { nudges } = await import("../src/core/cadence.ts");
 const { weekOf } = await import("../src/core/insights.ts");
 const { matches, withDefaults } = await import("../src/core/search.ts");
@@ -55,4 +55,10 @@ test("a saved search can keep only jobs closing soon", () => {
   assert.equal(matches(job("Apply by June 13, 2026."), spec, now), false, "passed");
   assert.equal(matches(job("Build models."), spec, now), false, "no deadline stated");
   assert.equal(matches(job("Build models."), withDefaults({ hideBlocked: false }), now), true);
+});
+
+test("how long ago reads in the largest unit that still says enough", () => {
+  assert.deepEqual([0.4, 1.9, 12, 59, 61, 245, 364, 366, 800].map(agoText), [
+    "today", "yesterday", "12 days ago", "59 days ago", "2 months ago", "8 months ago", "11 months ago", "over a year ago", "over 2 years ago",
+  ]);
 });
