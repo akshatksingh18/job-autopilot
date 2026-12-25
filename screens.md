@@ -92,8 +92,8 @@ row above its heading (icons only on a phone).
 - **Companies:** target companies from the people pages when there are any, companies with open jobs,
   job boards of sponsors to follow in one go, employers sponsoring roles like yours, H-1B sponsors, employers that may hire outside the lottery, and contacts; see
   [companies.md](companies.md).
-- **Progress:** what employers ask for, titles you may be missing and who is hiring most (first on the page
-  until you apply somewhere), the funnel, applications per week, what to change (once rejections share a pattern or enough applications have
+- **Progress:** what employers ask for, titles you may be missing and who is hiring most (until you apply
+  somewhere, only these and the skills your resume leaves unsaid), the funnel, applications per week, what to change (once rejections share a pattern or enough applications have
   been answered to compare), quiet applications, and every table folded below; see
   [insights.md](insights.md).
 - **Guide:** the user's own notes, read from their files each time (`guide.files`): a section at a time, with
@@ -104,7 +104,8 @@ row above its heading (icons only on a phone).
   Code are listed there too. The chat is gone when the app stops. Needs Claude drafts turned on.
 - **Settings:** You (what you're looking for, your skills, permission to work and contact details for forms, all kept by
   any of its Save buttons; light or dark), Resume and answers, Searches, Job sources, People and LinkedIn data,
-  and Backup (copies on this computer, and the second copy in another folder).
+  and Backup (copies on this computer, and the second copy in another folder). Job sources lists twelve boards,
+  those that failed or were just added first, with the rest one click below.
 - **Find** (`Ctrl+K`): jobs, companies, contacts and pages by name, as you type.
 - **Employer calling:** the [call sheet](interviews-offers.md) in a drawer over the current page.
 - **Ages:** the days since something happened read as yesterday, 12 days ago, 8 months ago or over a year ago.

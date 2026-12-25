@@ -80,7 +80,8 @@ const post = (path: string, body: Record<string, string>) => fetch(base + path, 
 
 test("Progress shows the market first while nothing is applied to, and a title can be turned down or added", async () => {
   const page = await get("/insights");
-  assert.ok(page.indexOf("What employers ask for") > 0 && page.indexOf("What employers ask for") < page.indexOf("From applying to offer"));
+  assert.match(page, /What employers ask for[\s\S]*Once you apply/);
+  assert.doesNotMatch(page, /From applying to offer|Week by week/, "no tables of zeros");
   assert.match(page, /<b>Platform Engineer<\/b>/);
   await post("/insights/title", { title: "Platform Engineer", action: "ignore" });
   assert.match(await get("/insights"), /1 turned down/);
@@ -98,6 +99,7 @@ test("Applications offers the best fits while empty, then shows a list or a boar
   assert.match(empty, /name="stage" value="saved">Save</);
   const [j] = store.listJobs({ text: "Machine Learning" });
   store.setStage(j!.id, "applied");
+  assert.match(await get("/insights"), /From applying to offer[\s\S]*What employers ask for[\s\S]*Week by week/);
   const list = await get("/pipeline");
   assert.doesNotMatch(list, /These fit you best|data-card/);
   const board = await get("/pipeline?view=board");

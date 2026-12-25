@@ -131,6 +131,9 @@ test("what to change needs clear evidence, and the answer rate enough applicatio
   assert.match(tips[1]!.text, /^Terraform is asked for by 9 of the 12 jobs/);
   assert.deepEqual(whatToChange(d(9, 2, [seg("within 2 days", 4, 2), seg("8–30 days", 5, 0)]), { read: 0, gaps: [] }), []);
   assert.equal(whatToChange(d(9, 2, []), { read: 0, gaps: [] }, ["Most rejections came after a screen."])[0]!.text, "Most rejections came after a screen.");
+  const gap = (term: string, resume: string | null, jobs: number) => ({ term, resume, jobs, examples: [] });
+  const unsaid = whatToChange(d(9, 2, []), { read: 0, gaps: [] }, [], { checked: 20, gaps: [gap("Kafka", null, 9), gap("Rust", null, 2), gap("Kubernetes", "k8s", 12)] });
+  assert.deepEqual(unsaid.map((t) => t.text), ["Your resume never says Kafka (asked for by 9), going by the 20 open jobs that suit you best. Add it if it is true of you."]);
   assert.equal(answerRate(d(30, 10, [])), "About 1 in 3 applications gets an answer");
   assert.match(answerRate(d(3, 1, [])), /too few/);
 });

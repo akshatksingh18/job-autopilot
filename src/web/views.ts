@@ -1262,7 +1262,7 @@ ${storiesPanel(ctx, d)}
   <form method="post" action="/materials/fill-token" class="inline">${csrfField(ctx)}<button class="small ghost">Make a new token</button></form>
   <p class="muted small">The token lets the extension read your contact details and answers from this app. Making a new one disconnects the extension until you enter it again.</p>
 </section>`;
-  return layout(ctx, "Materials", body);
+  return layout(ctx, "Resume and answers", body);
 }
 
 const MATCH_LABELS = { alias: "by your alias", exact: "by exact name", legal: "the company's legal name", prefix: "by name prefix; check it is the right employer" } as const;
@@ -1425,7 +1425,7 @@ export function callsPage(ctx: PageContext, query: string, rows: CallCandidate[]
       ${total > rows.length ? html`<p class="muted small">${total - rows.length} more; type more of the name.</p>` : ""}`
     : html`<p class="muted">${query ? html`Nothing in your pipeline matches. <a href="/?${new URLSearchParams({ view: "all", q: query }).toString()}">Search all jobs</a>.` : "Nothing in your pipeline yet."}</p>`}
   </section>`;
-  return layout(ctx, "Call", body, { heading: "Who is calling?" });
+  return layout(ctx, "Employer calling", body, { heading: "Who is calling?" });
 }
 
 export interface CallData {
@@ -1762,7 +1762,21 @@ function runCell(last: FetchRun | undefined): Raw {
   return html`<span class="muted small nowrap">${when}${last.added ? ` · +${last.added}` : ""}</span>`;
 }
 
+/** Boards listed before the rest are folded away. */
+const BOARDS_SHOWN = 12;
+
 export function sourcesPage(ctx: PageContext, d: SourcesData): string {
+  // A board that failed, has a problem or was just added is never among the folded ones.
+  const look = (b: SourcesData["boardRuns"][number]) => !!b.problem || !b.last || b.last.ok === false;
+  const ordered = [...d.boardRuns.filter(look), ...d.boardRuns.filter((b) => !look(b))];
+  const boards = (rows: SourcesData["boardRuns"]) => html`<div class="scroll"><table class="list compact">
+      <thead><tr><th>Company</th><th>Open</th><th>Last fetch</th><th></th></tr></thead>
+      ${rows.map(
+        (b) => html`<tr><td>${b.board.company ?? b.board.token}<div class="muted small">${b.board.ats}:${b.board.token}</div></td><td>${b.open}</td><td>${runCell(b.last)}${b.problem ? html`<div class="warn small">${problemText(b.problem)} · ${findBoard(b.problem.name)}</div>` : ""}</td>
+          <td><form method="post" action="/boards/remove" class="inline" data-confirm="Stop watching this board? Its stored jobs stay.">${csrfField(ctx)}
+            <input type="hidden" name="key" value="${b.key}"><button class="small ghost" aria-label="Remove ${b.board.company ?? b.board.token}">Remove</button></form></td></tr>`,
+      )}
+    </table></div>`;
   const body = html`
 ${d.missed ? html`<p class="warn small">${d.missed}</p>` : ""}
 ${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer requests, so it is left alone until ${new Date(p.until).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Its jobs are shown as last seen.</p>`)}
@@ -1770,14 +1784,8 @@ ${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer re
   <div><section class="panel">
     <h2>Company boards <span class="count">${d.boardRuns.length}</span></h2>
     <p class="muted small">Each board is a company's public ATS job list (Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee, Workable or Personio). A posting that disappears from its board is marked closed.</p>
-    <div class="scroll"><table class="list compact">
-      <thead><tr><th>Company</th><th>Open</th><th>Last fetch</th><th></th></tr></thead>
-      ${d.boardRuns.map(
-        (b) => html`<tr><td>${b.board.company ?? b.board.token}<div class="muted small">${b.board.ats}:${b.board.token}</div></td><td>${b.open}</td><td>${runCell(b.last)}${b.problem ? html`<div class="warn small">${problemText(b.problem)} · ${findBoard(b.problem.name)}</div>` : ""}</td>
-          <td><form method="post" action="/boards/remove" class="inline" data-confirm="Stop watching this board? Its stored jobs stay.">${csrfField(ctx)}
-            <input type="hidden" name="key" value="${b.key}"><button class="small ghost" aria-label="Remove ${b.board.company ?? b.board.token}">Remove</button></form></td></tr>`,
-      )}
-    </table></div>
+    ${boards(ordered.slice(0, BOARDS_SHOWN))}
+    ${ordered.length > BOARDS_SHOWN ? html`<details><summary>Show the other ${ordered.length - BOARDS_SHOWN}</summary>${boards(ordered.slice(BOARDS_SHOWN))}</details>` : ""}
     <h3>Add a board</h3>
     <form method="post" action="/boards/add" class="row">
       ${csrfField(ctx)}
@@ -1852,7 +1860,7 @@ ${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer re
     <p class="muted small">From the U.S. Labor Department. A year is four files of about 80 MB each and takes a few minutes to download and read; the app is slow to answer meanwhile. If the download fails, save every <b>LCA_Disclosure_Data_FY&lt;year&gt;_Q&lt;quarter&gt;.xlsx</b> of the year from the department's <a href="${LCA_PAGE}" target="_blank" rel="noopener noreferrer">Performance Data</a> page in data/lca, then import.</p>
   </section></div>
 </div>`;
-  return layout(ctx, "Sources", body);
+  return layout(ctx, "Job sources", body);
 }
 
 export const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "–");
@@ -1870,8 +1878,8 @@ export function gapsPanel(g: SkillGaps): Raw {
   return html`<section class="panel" id="gaps"><h2>Skills postings ask that you lack</h2>
   ${g.gaps.length
     ? html`<p class="muted small">From ${g.read} roles Claude has read, leaving out dismissed ones: skills named by two or more that neither your profile nor your master resume mentions. If you have one, add it to your <a href="/profile">profile</a>.</p>
-      <table class="list compact"><thead><tr><th>Skill</th><th>Roles</th><th>Must-have</th><th>For example</th></tr></thead>
-      ${g.gaps.map((x) => html`<tr><td><strong>${x.skill}</strong></td><td>${x.jobs}</td><td>${x.must || ""}</td><td class="small">${x.examples.map((e, i) => html`${i ? " · " : ""}<a href="/job/${e.jobId}">${e.company}</a>`)}</td></tr>`)}</table>`
+      <div class="scroll"><table class="list compact"><thead><tr><th>Skill</th><th>Roles</th><th>Must-have</th><th>For example</th></tr></thead>
+      ${g.gaps.map((x) => html`<tr><td><strong>${x.skill}</strong></td><td>${x.jobs}</td><td>${x.must || ""}</td><td class="small">${x.examples.map((e, i) => html`${i ? " · " : ""}<a href="/job/${e.jobId}">${e.company}</a>`)}</td></tr>`)}</table></div>`
     : html`<p class="muted">${g.read
         ? g.read === 1 ? "Claude has read only one role so far, and it takes two to compare." : `No skill you lack appears in two or more of the ${g.read} roles read so far.`
         : "Nothing to compare yet. Read requirements on job pages, or run ai-read, to see which skills keep coming up."}</p>`}
@@ -1883,8 +1891,8 @@ export function wordingPanel(w: Wording): Raw | string {
   return html`<section class="panel" id="wording"><h2>Skills your resume leaves unsaid</h2>
   ${w.gaps.length
     ? html`<p class="muted small">From ${w.checked} open roles you saved, started or match strongly: profile skills that two or more postings name and your master resume does not say in those words. Screening searches often look for the exact term.</p>
-      <table class="list compact"><thead><tr><th>Posting says</th><th>Your resume says</th><th>Roles</th><th>For example</th></tr></thead>
-      ${w.gaps.map((g) => html`<tr><td><strong>${g.term}</strong></td><td>${g.resume ?? html`<span class="muted">nothing</span>`}</td><td>${g.jobs}</td><td class="small">${g.examples.map((e, i) => html`${i ? " · " : ""}<a href="/job/${e.jobId}">${e.company}</a>`)}</td></tr>`)}</table>`
+      <div class="scroll"><table class="list compact"><thead><tr><th>Posting says</th><th>Your resume says</th><th>Roles</th><th>For example</th></tr></thead>
+      ${w.gaps.map((g) => html`<tr><td><strong>${g.term}</strong></td><td>${g.resume ?? html`<span class="muted">nothing</span>`}</td><td>${g.jobs}</td><td class="small">${g.examples.map((e, i) => html`${i ? " · " : ""}<a href="/job/${e.jobId}">${e.company}</a>`)}</td></tr>`)}</table></div>`
     : html`<p class="muted">Your resume states every profile skill that two or more of ${w.checked} open roles name.</p>`}
   </section>`;
 }

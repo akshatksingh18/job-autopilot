@@ -51,8 +51,8 @@ function payPanel(p: ProgressData): Raw {
     : html`<p class="muted">Too few to say anything yet.</p>`}`;
 }
 
-/** What the open jobs ask for; it says something from the first refresh, before any application. */
-function marketPanel(ctx: PageContext, p: ProgressData): Raw {
+/** What the open jobs ask for; it says something from the first refresh, before any application. `under` goes below the skills. */
+function marketPanel(ctx: PageContext, p: ProgressData, under: Raw | string = ""): Raw {
   const m = p.market;
   const bars = (rows: Market["yours"]) =>
     rows.map((r) => html`<div class="funnel named"><span>${r.name}</span><div class="meter"><i style="width:${Math.round((r.companies / m.companies) * 100)}%"></i></div><span class="s">${r.companies} of ${m.companies}</span></div>`);
@@ -64,7 +64,7 @@ function marketPanel(ctx: PageContext, p: ProgressData): Raw {
   ${m.companies ? html`<p class="s">Read from ${m.roles} open jobs with a fit of ${MARKET_FIT} or more, at ${m.companies} companies. Each bar is how many of the companies name the skill.</p>
   <h3>Your skills</h3>${bars(m.yours)}
   ${m.others.length ? html`<h3>Not in your profile</h3><div data-hue="settings">${bars(m.others)}</div><p class="s">Have you used one of these? Add it in <a href="/profile">Settings</a>, and to your resume, so it counts.</p>` : ""}` : html`<p class="s">Nothing to read yet. It fills in after the first refresh, once some jobs fit your profile.</p>`}
-</section></div><div>
+</section>${under}</div><div>
 ${titles ? html`<section class="panel" id="titles"><h2>Titles you may be missing</h2>
   ${p.titles.length ? html`<p class="s">These jobs ask for your skills, but the title is not one you look for, so they score lower.</p>` : ""}
   ${p.titles.map((t) => html`<div class="item"><div class="g"><b>${t.title}</b><div class="s">${t.jobs} jobs at ${t.companies} companies, fit up to ${t.best} today. For example ${t.examples.map((x, n) => html`${n ? " and " : ""}<a href="/job/${x.id}">${x.title}</a> at ${x.company}`)}.</div><div class="acts">${act(t.title, "add", "Look for this too")}${act(t.title, "ignore", "Not for me", "ghost")}</div></div></div>`)}
@@ -88,12 +88,11 @@ const STEP_HUES = ["applied", "applying", "screening", "interviewing", "offer"];
 export function progressPage(ctx: PageContext, p: ProgressData): string {
   const d = p.insights;
   const applied = d.funnel[0]?.count ?? 0;
-  const tips = whatToChange(d, p.gaps, p.ended.notes);
+  const tips = whatToChange(d, p.gaps, p.ended.notes, p.wording);
   const top = Math.max(1, p.goal, ...p.weeks);
   const maxWeek = Math.max(1, ...d.weekly.map((w) => w.count));
-  const asked = marketPanel(ctx, p);
-  // Before the first application the jobs are the only thing there is to say.
-  const body = html`${applied ? "" : asked}<div class="cols side"><div>
+  // Before the first application the jobs and the resume are all there is to say, so no table of zeros is shown.
+  const results = applied ? html`<div class="cols side"><div>
 <section class="panel"><h2>From applying to offer</h2>
   ${d.funnel.map((f, n) => html`<div class="funnel" data-hue="${STEP_HUES[n]}"><span>${f.label}</span><div class="meter"><i style="width:${applied ? Math.round((f.count / applied) * 100) : 0}%"></i></div><span><b>${f.count}</b>${f.key === "applied" ? "" : html` <span class="muted small">${pct(f.count, applied)}</span>`}</span></div>`)}
   ${d.medianDaysToResponse === null ? "" : html`<p class="s">An answer usually takes ${d.medianDaysToResponse} day${d.medianDaysToResponse === 1 ? "" : "s"}, over ${d.responses} answer${d.responses === 1 ? "" : "s"}.</p>`}
@@ -116,13 +115,15 @@ export function progressPage(ctx: PageContext, p: ProgressData): string {
   ${d.stale.length > 50 ? html`<p class="muted small">and ${d.stale.length - 50} more</p>` : ""}
 </section>
 </div></div>
-${applied ? asked : ""}
+${marketPanel(ctx, p)}
 ${fold("Week by week", reviewPanel(p.review))}
 ${fold("By fit, sponsorship, source and timing", html`<div class="cols">${segmentTable("By score band", d.byScore)}${segmentTable("By sponsorship signal", d.bySponsorship)}${segmentTable("By source", d.bySource.map((s) => ({ ...s, label: sourceName(s.label) })))}${table("By how soon you applied after posting", d.byTiming)}${table("By resume version", d.byResumeVersion)}
-  <section class="panel"><h2>Every week</h2><table class="list compact">${d.weekly.map((w) => html`<tr><td class="nowrap">${w.week}</td><td class="full"><span class="bar wide"><span style="width:${Math.round((w.count / maxWeek) * 100)}%"></span></span></td><td>${w.count}</td></tr>`)}</table></section></div>`)}
+  <section class="panel"><h2>Every week</h2><table class="list compact">${d.weekly.map((w) => html`<tr><td class="nowrap">${w.week}</td><td class="full"><span class="bar wide"><span style="width:${Math.round((w.count / maxWeek) * 100)}%"></span></span></td><td>${w.count}</td></tr>`)}</table></section></div>`)}` : html`${marketPanel(ctx, p, wordingPanel(p.wording))}
+<section class="panel"><h2>Once you apply</h2><p class="s">This page then also shows how far your applications get, how many you send a week, which have gone quiet, and what the answered ones have in common.</p><div class="acts"><a class="button" href="/decide">Go through new jobs</a></div></section>`;
+  const body = html`${results}
 ${fold("What jobs that fit you pay", payPanel(p))}
 ${fold("Why applications ended", endingsPanel(p.ended))}
-${fold("Skills to add or say", html`${gapsPanel(p.gaps)}${wordingPanel(p.wording)}`)}
+${fold("Skills to add or say", html`${gapsPanel(p.gaps)}${applied ? wordingPanel(p.wording) : ""}`)}
 ${fold("What each board and feed has led to", yieldPanel(p.yields.rows, p.yields.alertScore))}
 ${fold("Interview questions", questionsPanel(p.questions, p.stories))}
 <p class="s">Want to get better at them? <a href="/practice">Practise interview questions</a>, one at a time.</p>`;

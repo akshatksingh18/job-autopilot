@@ -78,7 +78,7 @@ export function profilePage(ctx: PageContext, p: Profile, inResume: string[] = [
 </form>
 ${inResume.length ? html`<form method="post" action="/profile/from-resume" id="from-resume">${csrfField(ctx)}</form>` : ""}
 ${lookPanel}`;
-  return layout(ctx, "Profile", body);
+  return layout(ctx, "Settings", body);
 }
 
 export interface BackupData {

@@ -399,6 +399,24 @@ test("a board that keeps failing is flagged on Sources and Today with a way to f
   assert.doesNotMatch(await (await fetch(`${base}/today`)).text(), /Boards to check/);
 });
 
+test("a long list of boards folds after twelve, and one never read or failing stays in view", async () => {
+  const own = new Store(":memory:");
+  const boards = Array.from({ length: 15 }, (_, i) => ({ ats: "lever" as const, token: `board${i}` }));
+  for (const b of boards.slice(0, 14)) own.finishRun(own.startRun(`lever:${b.token}`), { ok: b.token !== "board13", error: b.token === "board13" ? "HTTP 500" : undefined });
+  const other = createApp({ store: own, config: normalizeConfig({ boards }), profile: PROFILE, resume: "", persist: false });
+  await new Promise<void>((r) => other.server.listen(0, "127.0.0.1", r));
+  try {
+    const page = await (await fetch(`http://127.0.0.1:${(other.server.address() as AddressInfo).port}/sources`)).text();
+    const [shown, folded] = page.split("<summary>Show the other 3</summary>");
+    const listed = (part: string) => [...part.matchAll(/name="key" value="lever:(board\d+)"/g)].map((m) => m[1]);
+    assert.deepEqual(listed(shown!).slice(0, 3), ["board13", "board14", "board0"]);
+    assert.deepEqual(listed(folded!), ["board10", "board11", "board12"]);
+  } finally {
+    other.server.close();
+    own.close();
+  }
+});
+
 test("a job saved a while ago is listed on Today until it is applied to or snoozed", async () => {
   const job = store.listJobs().find((x) => !x.stage)!;
   store.setStage(job.id, "saved", undefined, new Date(Date.now() - 4 * 86_400_000).toISOString());

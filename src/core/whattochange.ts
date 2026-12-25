@@ -1,6 +1,7 @@
 // What the user's own results suggest doing differently, in plain sentences. Says nothing on thin evidence.
 
 import type { Insights, Segment } from "./insights.ts";
+import type { Wording } from "./keywords.ts";
 import type { SkillGaps } from "./skillgaps.ts";
 
 export interface Suggestion {
@@ -26,7 +27,7 @@ function standout(segments: Segment[]): Segment | undefined {
 }
 
 /** `endings`: what the rejections have in common, already in sentences. */
-export function whatToChange(d: Insights, gaps: SkillGaps, endings: string[] = []): Suggestion[] {
+export function whatToChange(d: Insights, gaps: SkillGaps, endings: string[] = [], wording?: Wording): Suggestion[] {
   const out: Suggestion[] = endings.map((text) => ({ text }));
   const timing = standout(d.byTiming);
   if (timing) out.push({ text: `${timing.label === "within 2 days" ? "Apply sooner. " : ""}Applications sent ${timing.label.replace("over 30 days", "more than 30 days")} after posting were answered most: ${timing.responded} of ${timing.applied}.` });
@@ -36,6 +37,12 @@ export function whatToChange(d: Insights, gaps: SkillGaps, endings: string[] = [
   if (version) out.push({ text: `Your resume version "${version.label}" was answered most: ${version.responded} of ${version.applied}.` });
   const gap = gaps.gaps[0];
   if (gap && gap.jobs >= 3) out.push({ text: `${gap.skill} is asked for by ${gap.jobs} of the ${gaps.read} jobs read, and neither your profile nor your resume names it.`, link: { label: "Show them", href: "#gaps" } });
+  const unsaid = (wording?.gaps ?? []).filter((g) => g.resume === null && g.jobs >= 3).slice(0, 3);
+  if (unsaid.length)
+    out.push({
+      text: `Your resume never says ${unsaid.map((g) => `${g.term} (asked for by ${g.jobs})`).join(", ")}, going by the ${wording!.checked} open jobs that suit you best. Add ${unsaid.length === 1 ? "it if it is" : "the ones that are"} true of you.`,
+      link: { label: "Show them", href: "#wording" },
+    });
   return out;
 }
 

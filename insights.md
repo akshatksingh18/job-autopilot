@@ -2,7 +2,8 @@
 
 What the app says about the search as a whole. The rest of the feature set is in
 [features.md](features.md). All of it is computed from what is stored, with no Claude; the slower figures are kept until
-the database, settings, resume or day changes.
+the database, settings, resume or day changes. Until the first application the page shows only what open jobs ask
+for, the unsaid skills and the tables that already have something in them.
 
 - **Funnel and rates:** the funnel (applied, heard back, screened, interviewed, offer) with rates,
   median days to the first response, applications per week, and heard-back and interview rates
@@ -12,7 +13,8 @@ the database, settings, resume or day changes.
   (applied, unchanged for `staleDays`, default 21, with no round booked and no follow-up date ahead or
   missed by less than a week), each with a one-click "Mark no response", and one button for all of them, undone as one change. `insights` prints the pipeline figures in the CLI.
 - **What to change:** what most rejections have in common, the timing, score band or resume version that
-  gets clearly more answers, and the skill most asked for and missing. Under 50 applications it says a
+  gets clearly more answers, the skill most asked for and missing, and up to three unsaid skills that three or
+  more of the best-fitting jobs name. Under 50 applications it says a
   difference can still be chance.
 - **Typical wait:** a line under the tiles with the median days from first applying to first
   screening, screening to interviewing and interviewing to offer in your own history, with the
