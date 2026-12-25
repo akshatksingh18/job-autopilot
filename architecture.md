@@ -203,7 +203,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   1 and flags it). An explicit "no sponsorship" in the posting still blocks. Sponsorship evidence
   becomes a filter only when a saved search asks for it.
 - **Employer matching prefers false negatives.** Names normalise to keys without legal suffixes;
-  a job's company matches its alias, then the exact key with its initials joined or spaced ("usa", "u s a";
+  a job's company matches its alias, then its checked legal name, then the exact key with its initials joined or spaced ("usa", "u s a";
   the spelling with the newest year is used), then the petitioner with the most
   approvals whose key starts with the company key plus a space (keys of three or more
   characters). Each fiscal year a file contains replaces that year, so re-imports are safe. H-1B keys

@@ -1593,7 +1593,6 @@ export class Store {
     const alias = aliasFor(company, aliases);
     const spelled = table === "h1b" ? sameSpelling : (k: string) => k;
     const key = spelled(employerKey(alias ?? company));
-    if (key.length < 3) return undefined;
     const size = table === "h1b" ? "sum(initial + continuing)" : "sum(n)";
     const legal = alias ? undefined : legalKeys(company)?.map(spelled);
     if (legal) {
@@ -1602,6 +1601,7 @@ export class Store {
         .get(...legal) as Row | undefined;
       return best && { key: String(best.employer_key), match: "legal" };
     }
+    if (key.length < 3) return undefined;
     const spellings = initialSpellings(key);
     // One employer's years can be split between spellings: the one it still files under says most.
     const own = this.db

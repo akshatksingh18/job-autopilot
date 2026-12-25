@@ -1,36 +1,68 @@
 // Companies whose job boards carry a brand but whose visa paperwork carries another legal name.
-// Each pair was checked against the government files: same business, same home state. Names are
+// Each pair was checked against the government files: same business, same home state, and work that
+// fits it. A brand whose name on file could be another business stays off the list. Names are
 // normalised employer keys. The user's own alias always wins over this list.
 
 import { employerKey } from "../sources/h1b.ts";
 
 const LEGAL: Record<string, string[]> = {
+  "1x": ["1x technologies"],
   "6sense": ["6sense insights"],
   adyen: ["adyen", "adyen n v"],
+  aecom: ["aecom technical services", "aecom"],
+  ancestry: ["ancestry com operations"],
   anduril: ["anduril industries"],
+  "artos ai": ["artos"],
   centurylink: ["centurylink communications"],
+  "clear street": ["clear street management"],
   cohere: ["cohere us"],
+  cresta: ["cresta intelligence"],
   deepmind: ["google"],
   elevenlabs: ["eleven labs"],
   "general dynamics it": ["general dynamics information technology"],
+  extrahop: ["extrahop networks"],
+  fal: ["fal features labels"],
+  fanatics: ["fanatics retail group fulfillment", "fanatics retail gr fulfillment", "fanatics", "fanatics holdings", "fanatics loyalty", "fanatics spv"],
   gdit: ["general dynamics information technology"],
   "ge healthcare": ["ge healthcare", "ge healthcare iits usa", "ge precision healthcare"],
   "google deepmind": ["google"],
   // The legal AI company; "Harvey & Company" in the files is a consultancy.
-  harvey: ["counsel ai"],
+  harvey: ["harvey ai", "counsel ai"],
   imc: ["imc americas"],
   "imc trading": ["imc americas"],
+  imeg: ["imeg consultants", "imeg"],
+  "jane street": ["jane street group"],
+  liftoff: ["liftoff mobile"],
+  "lucid motors": ["lucid usa", "lucid group usa"],
   lumen: ["lumen technologies service group"],
   "lumen technologies": ["lumen technologies service group"],
+  // The banking app; the plain "Mercury" and "Motive" in the files are other businesses.
+  mercury: ["mercury technologies"],
+  modivcare: ["modivcare solutions"],
+  "motion recruitment": ["motion recruitment partners"],
   motional: ["motional ad"],
+  motive: ["motive technologies"],
+  nooks: ["nooks communications"],
+  "orion innovation": ["orion systems integrators"],
+  oura: ["ouraring"],
   peloton: ["peloton interactive"],
+  point72: ["point72 l p", "point72", "point72 asset management l p", "point72 asset management"],
+  // The stablecoin payments company.
+  rain: ["signify holdings"],
   ramp: ["ramp business"],
+  sigmoid: ["streamvector"],
+  terracon: ["terracon consultants"],
+  tilt: ["tilt finance", "empower finance"],
   "together ai": ["together computer"],
   torc: ["torc robotics"],
   turing: ["turing enterprises"],
   upstart: ["upstart network"],
+  valtech: ["valtech solutions"],
+  via: ["via transportation"],
+  "vsp vision": ["vision service plan"],
   writer: ["writer", "writer f k a qordoba"],
   xpeng: ["xmotors ai", "xmotors usa"],
+  zoom: ["zoom communications", "zoom video communications"],
 };
 
 /** The legal names a brand files under, or undefined when its own name is the one to look for. */
