@@ -11,6 +11,30 @@ document.addEventListener("submit", (e) => {
   if (form instanceof HTMLFormElement && form.dataset.confirm && !window.confirm(form.dataset.confirm)) e.preventDefault();
 });
 
+// A form that was not saved comes back as it was typed. It is kept in this tab, only until the next page.
+document.addEventListener("submit", (e) => {
+  const form = e.target;
+  if (e.defaultPrevented || form.method !== "post") return;
+  const typed = [...new FormData(form)].filter(([name, value]) => name !== "csrf" && typeof value === "string");
+  try {
+    sessionStorage.setItem("typed", JSON.stringify({ to: form.getAttribute("action"), typed, at: location.hash }));
+  } catch {} // Too long to keep.
+});
+const kept = JSON.parse(sessionStorage.getItem("typed") ?? "null");
+sessionStorage.removeItem("typed");
+if (kept && $(".flash[data-refused]")) {
+  if (!location.hash && kept.at) history.replaceState(null, "", kept.at);
+  const typed = (name) => kept.typed.filter(([n]) => n === name).map(([, value]) => value);
+  const same = (form) => form.getAttribute("action") === kept.to && all("input[type=hidden]:not([name=csrf])", form).every((i) => typed(i.name).includes(i.value));
+  const form = all("form").find(same);
+  for (const el of form?.elements ?? []) {
+    if (!el.name || ["hidden", "file", "submit"].includes(el.type)) continue;
+    if (el.type === "checkbox" || el.type === "radio") el.checked = typed(el.name).includes(el.value);
+    else if (typed(el.name).length) el.value = typed(el.name)[0];
+  }
+  for (let box = form?.closest("details"); box; box = box.parentElement.closest("details")) box.open = true;
+}
+
 // On a phone the tabs are one row that slides: start it at the tab you are on.
 for (const on of all(".tabs .on")) if (on.offsetLeft + on.offsetWidth > on.parentElement.clientWidth) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 40;
 

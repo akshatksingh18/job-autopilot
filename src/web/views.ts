@@ -411,7 +411,7 @@ export function todayLists(ctx: PageContext, d: Digest, days: number, senderName
 <div class="tabs">${choices.map(([n, label]) => html`<a class="tab ${n === days ? "on" : ""}" href="/today?days=${n}">${label}</a>`)}</div>
 ${digestEmpty(d) ? html`<p class="empty">Nothing needs you. New matches show up here after a refresh.</p>` : ""}
 ${d.closeout ? html`<section class="panel"><h2>Close out your other applications <span class="count">${d.closeout.others.length}</span></h2>
-  <p>You accepted ${jobLink(d.closeout.accepted.jobId, d.closeout.accepted.title, d.closeout.accepted.company)}. <a href="/pipeline#closeout">Withdraw from the rest on Pipeline</a>.</p></section>` : ""}
+  <p>You accepted ${jobLink(d.closeout.accepted.jobId, d.closeout.accepted.title, d.closeout.accepted.company)}. <a href="/pipeline#closeout">Withdraw from the rest on Applications</a>.</p></section>` : ""}
 ${d.newJob ? html`<section class="panel"><h2>Starting at ${d.newJob.company}</h2>
   ${d.newJob.steps.length ? html`<table class="list compact">${d.newJob.steps.map((s) => html`<tr><td class="nowrap">${s.date}</td><td>${s.text}</td><td class="muted nowrap ${s.days < 0 ? "warn" : ""}">${stepWhen(s.days)}</td></tr>`)}</table>
   <p class="muted small">Customary lead times, not the employer's deadlines; ask them for the real ones.</p>`
@@ -421,7 +421,7 @@ ${d.start ? html`<section class="panel"><h2>Your start date</h2>
 ${d.offerDeadlines.length ? html`<section class="panel"><h2>Offer deadlines <span class="count">${d.offerDeadlines.length}</span></h2>
   <table class="list compact">${d.offerDeadlines.map((o) => html`<tr><td class="nowrap">${o.deadline}${o.deadline! < localDay() ? html`<div class="muted small">passed</div>` : ""}</td><td>${jobLink(o.jobId, o.title, o.company)}</td><td class="muted nowrap">${usd(o.base)} base</td></tr>`)}</table>
   ${d.racing ? html`<p class="small">${racingText(d.racing)} <a href="/pipeline#decide">Ask for more time or tell them</a>.</p>` : ""}
-  <p class="muted small"><a href="/pipeline">Compare offers on Pipeline</a>.</p></section>` : ""}
+  <p class="muted small"><a href="/pipeline">Compare offers on Applications</a>.</p></section>` : ""}
 ${d.awaitingOutcome.length ? html`<section class="panel"><h2>Interview outcomes to record <span class="count">${d.awaitingOutcome.length}</span></h2>
   <table class="list compact">${d.awaitingOutcome.map((i) => html`<tr><td class="nowrap">${whenLabel(i)}</td><td>${jobLink(i.jobId, i.title, i.company)}</td><td class="muted nowrap">${INTERVIEW_KINDS[i.kind]}</td><td class="nowrap"><a href="/job/${i.jobId}#interviews" class="small">Record</a>${i.kind === "assessment" ? "" : html` · <a href="/job/${i.jobId}#prep" class="small">Thank-you note</a>`}</td></tr>`)}</table>
   <p class="muted small">A short thank-you note the same day is still worth sending; the app never sends it for you.</p></section>` : ""}
@@ -440,9 +440,9 @@ ${d.toApply.length ? html`<section class="panel"><h2>Saved, not applied yet <spa
   <table class="list compact">${d.toApply.slice(0, 25).map((w) => html`<tr><td>${scoreBar(w.job.score)}</td><td>${jobLink(w.job.id, w.job.title, w.job.company)}<div class="muted small">${STAGE_LABELS[w.job.stage ?? "saved"]} ${w.days} day${w.days === 1 ? "" : "s"}${w.listedDays === null ? "" : ` · posted ${w.listedDays === 0 ? "today" : `${w.listedDays} day${w.listedDays === 1 ? "" : "s"} ago`}`}${w.remindedFor ? ` · reminder ${w.remindedFor}` : ""}</div></td><td class="muted small">${w.advice}</td>
     <td class="nowrap"><a href="${safeUrl(w.job.applyUrl ?? w.job.url)}" target="_blank" rel="noopener noreferrer" class="small">Apply page</a>
     <form method="post" action="/job/${w.job.id}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="/today"><button name="stage" value="applied" class="small">Mark applied</button> <button name="stage" value="dismissed" class="small ghost">Dismiss</button></form><br>${quietActions(ctx, w.job.id, w.job.stage ?? "saved")}</td></tr>`)}</table>
-  ${d.toApply.length > 25 ? html`<p class="muted small">${d.toApply.length - 25} more on <a href="/pipeline">Pipeline</a>.</p>` : ""}</section>` : ""}
+  ${d.toApply.length > 25 ? html`<p class="muted small">${d.toApply.length - 25} more on <a href="/pipeline">Applications</a>.</p>` : ""}</section>` : ""}
 ${d.closedTracked.length ? html`<section class="panel"><h2>Saved jobs that closed <span class="count">${d.closedTracked.length}</span></h2>
-  <p class="muted small">The posting disappeared from its board. Apply elsewhere or move them out of the pipeline.</p>
+  <p class="muted small">The posting disappeared from its board. Apply elsewhere or move them out of your applications.</p>
   <table class="list compact">${d.closedTracked.map((j) => html`<tr><td>${jobLink(j.id, j.title, j.company)}</td><td class="muted nowrap">${j.stage ? STAGE_LABELS[j.stage] : ""}</td><td class="muted nowrap">closed ${dayOf(j.closedAt ?? "")}</td></tr>`)}</table></section>` : ""}
 ${d.quiet.length ? html`<section class="panel"><h2>Quiet applications <span class="count">${d.quiet.length}</span></h2>
   <table class="list compact">${d.quiet.map((n) => html`<tr><td>${jobLink(n.history.jobId, n.history.title, n.history.company)}</td><td class="muted nowrap">${STAGE_LABELS[n.history.stage]} · ${n.quietDays} days quiet</td><td class="muted small">${n.advice}${n.sent ? ` Followed up ${n.sent === 1 ? "once" : `${n.sent} times`}.` : ""}
@@ -643,7 +643,7 @@ function negotiateBlock(ctx: PageContext, d: JobData): Raw | string {
 function offerForm(ctx: PageContext, jobId: number, o: Offer | undefined): Raw {
   const amt = (n: number | undefined) => (n ? String(n) : "");
   return html`<form method="post" action="/job/${jobId}/offer" class="stack">${csrfField(ctx)}
-    <div class="row"><label>Base salary <input name="base" value="${amt(o?.base)}" placeholder="150000 or 150k" required></label><label>Target bonus <input name="bonus" value="${amt(o?.bonus)}"></label></div>
+    <div class="row"><label>Base salary <input name="base" value="${amt(o?.base)}" placeholder="150000 or 150k" required></label><label>Target bonus <input name="bonus" value="${amt(o?.bonus)}" placeholder="15000 or 10%"></label></div>
     <div class="row"><label>Equity a year <input name="equity" value="${amt(o?.equityPerYear)}" placeholder="grant / vesting years"></label><label>Sign-on <input name="signOn" value="${amt(o?.signOn)}"></label><label>Relocation <input name="relocation" value="${amt(o?.relocation)}"></label></div>
     <div class="row"><label>Start date <input type="date" name="startDate" value="${o?.startDate ?? ""}"></label><label>Decide by <input type="date" name="deadline" value="${o?.deadline ?? ""}"></label><label>Paid days off <input type="number" name="ptoDays" min="0" max="366" value="${o?.ptoDays ?? ""}"></label></div>
     <label>Notes <textarea name="notes" rows="2" placeholder="Benefits, remote policy, visa support">${o?.notes ?? ""}</textarea></label>
@@ -1434,7 +1434,7 @@ export function callsPage(ctx: PageContext, query: string, rows: CallCandidate[]
   ${rows.length
     ? html`<ul class="related">${rows.map((r) => html`<li><a href="/call/${r.jobId}">${r.company}: ${r.title}</a> <span class="muted">${STAGE_LABELS[r.stage]} · ${dayOf(r.updatedAt)}</span></li>`)}</ul>
       ${total > rows.length ? html`<p class="muted small">${total - rows.length} more; type more of the name.</p>` : ""}`
-    : html`<p class="muted">${query ? html`Nothing in your pipeline matches. <a href="/?${new URLSearchParams({ view: "all", q: query }).toString()}">Search all jobs</a>.` : "Nothing in your pipeline yet."}</p>`}
+    : html`<p class="muted">${query ? html`None of your applications match. <a href="/?${new URLSearchParams({ view: "all", q: query }).toString()}">Search all jobs</a>.` : "You have no applications yet."}</p>`}
   </section>`;
   return layout(ctx, "Employer calling", body, { heading: "Who is calling?" });
 }
@@ -1468,7 +1468,7 @@ export function callPage(ctx: PageContext, d: CallData): string {
   const upcoming = d.interviews.filter((i) => i.at >= localStamp(new Date()) && i.outcome !== "cancelled");
   const body = html`<article class="job">
   <header>
-    <p class="muted">${d.application ? html`<b>${STAGE_LABELS[d.application.stage]}</b>${d.application.appliedAt ? html` · applied ${dayOf(d.application.appliedAt)}` : ""}` : "Not in your pipeline"} · <a href="/job/${j.id}">full job page</a>${j.url ? html` · <a href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">posting</a>` : ""}${j.closedAt ? html` · <b>posting closed</b>` : ""}</p>
+    <p class="muted">${d.application ? html`<b>${STAGE_LABELS[d.application.stage]}</b>${d.application.appliedAt ? html` · applied ${dayOf(d.application.appliedAt)}` : ""}` : "Not in your applications"} · <a href="/job/${j.id}">full job page</a>${j.url ? html` · <a href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">posting</a>` : ""}${j.closedAt ? html` · <b>posting closed</b>` : ""}</p>
   </header>
   <div class="cols">
     <section class="panel">
@@ -1618,7 +1618,7 @@ export function mailPreviewPage(ctx: PageContext, message: string, r: MailReadin
       <div class="row"><label>Assessment due <input type="date" name="date" value="${r.due?.date ?? ""}"></label><label>Time <input type="time" name="time" value="${r.due?.time ?? "23:59"}"></label></div>
       <button>Record</button> <a href="/pipeline">Cancel</a>
     </form>`
-    : html`<p>There is no application in your pipeline to update. <a href="/pipeline">Back to Applications</a></p>`}
+    : html`<p>There is no application here to update. <a href="/pipeline">Back to Applications</a></p>`}
 </section>`;
   return layout(ctx, "From their email", body);
 }
@@ -1626,7 +1626,7 @@ export function mailPreviewPage(ctx: PageContext, message: string, r: MailReadin
 /** Where to paste applications tracked elsewhere; nothing is saved until the preview is confirmed. */
 export function importPanel(ctx: PageContext): Raw {
   return html`<details class="panel" id="import"><summary>Import applications you tracked elsewhere</summary>
-  <p class="muted small">Paste a CSV with company and job title columns. It may also have status, date applied, last update, link, location and notes. Dates are read as YYYY-MM-DD, month/day/year or "5 Mar 2026". You see what would happen before anything is saved, and applications already in your pipeline are not changed.</p>
+  <p class="muted small">Paste a CSV with company and job title columns. It may also have status, date applied, last update, link, location and notes. Dates are read as YYYY-MM-DD, month/day/year or "5 Mar 2026". You see what would happen before anything is saved, and applications already in your applications are not changed.</p>
   <form method="post" action="/applications/import" class="stack">
     ${csrfField(ctx)}
     <label>CSV <textarea name="csv" rows="6" required placeholder="company,title,status,date applied"></textarea></label>
@@ -1637,13 +1637,13 @@ export function importPanel(ctx: PageContext): Raw {
 const IMPORT_RESULTS: Record<ImportOutcome["result"], string> = {
   new: "New record",
   matched: "Tracks a posting on file",
-  tracked: "Already in your pipeline, unchanged",
+  tracked: "Already in your applications, unchanged",
 };
 
 export function importPreviewPage(ctx: PageContext, csv: string, outcomes: ImportOutcome[], parsed: ParsedApplications): string {
   const adding = outcomes.filter((o) => o.result !== "tracked").length;
   const body = html`<section class="panel">
-  <p>${adding} to add, ${outcomes.length - adding} already in your pipeline, ${parsed.skipped.length} skipped.${parsed.truncated ? ` Only the first ${MAX_APPLICATION_ROWS} rows were read.` : ""}</p>
+  <p>${adding} to add, ${outcomes.length - adding} already in your applications, ${parsed.skipped.length} skipped.${parsed.truncated ? ` Only the first ${MAX_APPLICATION_ROWS} rows were read.` : ""}</p>
   ${parsed.skipped.length
     ? html`<h3>Skipped</h3><ul class="small">${parsed.skipped.slice(0, 50).map((x) => html`<li>Row ${x.row}: ${x.reason}</li>`)}</ul>${parsed.skipped.length > 50 ? html`<p class="muted small">and ${parsed.skipped.length - 50} more</p>` : ""}`
     : ""}
@@ -1996,7 +1996,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
   const v = d.view;
   const body = html`
 <div class="company-lines">
-  <p class="muted">${v.open.length} open role${v.open.length === 1 ? "" : "s"} · ${v.tracked.length} in your pipeline${v.dismissed ? ` · ${v.dismissed} dismissed` : ""} · <a href="/?${new URLSearchParams({ view: "all", q: `company:"${d.name.replaceAll('"', "")}"` }).toString()}">See them in Jobs</a></p>
+  <p class="muted">${v.open.length} open role${v.open.length === 1 ? "" : "s"} · ${v.tracked.length} in your applications${v.dismissed ? ` · ${v.dismissed} dismissed` : ""} · <a href="/?${new URLSearchParams({ view: "all", q: `company:"${d.name.replaceAll('"', "")}"` }).toString()}">See them in Jobs</a></p>
   ${companyFunding(v.open)}
   ${d.needsSponsorship ? companyCapLine(d.name, v) : ""}
   ${d.watched ? "" : html`<p class="muted small">You don't watch this company's own job board. ${findBoard(d.name)}</p>`}

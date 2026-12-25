@@ -41,7 +41,9 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .hits { position: absolute; top: 40px; left: -1px; right: -1px; background: var(--surface); border: 1px solid var(--line2); border-radius: 8px; z-index: 9; overflow: hidden; }
 .hits a, .hits span { display: block; padding: 8px 12px; color: var(--text); }
 .hits a:hover, .hits a.on { background: var(--soft); text-decoration: none; }
-.flash { border-left: 4px solid var(--c, var(--accent)); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; padding: 10px 14px; background: var(--asoft); border-radius: 8px; }
+/* The message stays in sight: most forms come back to their own part of a long page. */
+.flash { position: sticky; top: 8px; z-index: 7; border-left: 4px solid var(--c, var(--accent)); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; padding: 10px 14px; background: var(--asoft); border-radius: 8px; }
+html:has(.flash) { scroll-padding-top: 76px; }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); background: var(--surface); border-left: 1px solid var(--line2); padding: 16px 22px 30px; overflow: auto; z-index: 20; }
 .drawer > .close { display: flex; justify-content: flex-end; }
 .drawer .panel { border: 0; padding: 0; margin: 0 0 16px; }
@@ -292,6 +294,8 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line2); border-rad
 /* The guide. */
 .guide { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; align-items: start; }
 .toc { display: grid; gap: 2px; position: sticky; top: 16px; }
+.flash ~ #content :is(.toc, .read) { top: 76px; }
+.flash ~ #content .read { max-height: calc(100vh - 92px); }
 .toc a { border-radius: 8px; padding: 7px 10px; color: var(--text2); }
 .toc a:hover { background: var(--soft); text-decoration: none; }
 .toc a.on { background: var(--csoft); color: var(--c); font-weight: 600; }

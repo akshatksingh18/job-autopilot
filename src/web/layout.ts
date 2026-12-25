@@ -12,6 +12,8 @@ export interface PageContext {
   nav: Nav;
   refreshing: boolean;
   flash?: string | undefined;
+  /** The message is about a form that was not saved, so what was typed goes back into it. */
+  refused?: boolean | undefined;
   /** The move an Undo button beside the message would take back. */
   undo?: number | undefined;
   /** Things waiting on each main page, shown beside its menu entry; 0 is left out. */
@@ -214,7 +216,7 @@ ${menu(ctx)}
   <div class="g"><span class="mark">${icon(section ?? (ctx.nav === "call" ? "call" : ctx.nav === "ask" ? "ask" : "find"))}</span><div class="g"><h1>${head.heading ?? (settings ? "Settings" : title)}</h1>${head.sub ? html`<p>${head.sub}</p>` : ""}</div></div>
   ${head.actions ? html`<div class="does">${head.actions}</div>` : ""}
 </div>
-${ctx.flash ? html`<div class="flash" role="status">${ctx.flash}${ctx.undo ? html` <form method="post" action="/undo" class="inline" id="undo">${csrfField(ctx)}<input type="hidden" name="move" value="${ctx.undo}"><button class="small">Undo</button></form>` : ""}</div>` : ""}
+${ctx.flash ? html`<div class="flash" role="status"${raw(ctx.refused ? " data-refused" : "")}>${ctx.flash}${ctx.undo ? html` <form method="post" action="/undo" class="inline" id="undo">${csrfField(ctx)}<input type="hidden" name="move" value="${ctx.undo}"><button class="small">Undo</button></form>` : ""}</div>` : ""}
 ${settings ? settingsTabs(ctx) : ""}
 <div id="content">${body}</div>
 </main>

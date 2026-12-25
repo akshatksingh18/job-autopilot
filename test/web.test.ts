@@ -12,6 +12,7 @@ import type { Notice } from "../src/notify.ts";
 import { LcaAggregate } from "../src/sources/lca.ts";
 import { parseContacts } from "../src/core/contacts.ts";
 import { employerKeys } from "../src/sources/h1b.ts";
+import { request } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 
@@ -108,6 +109,17 @@ test("POST requires the CSRF token and a same-origin Origin", async () => {
   const [job] = store.listJobs({ text: "Data Scientist" });
   assert.equal((await post(`/job/${job!.id}/stage`, { stage: "saved" })).status, 403);
   assert.equal((await post(`/job/${job!.id}/stage`, { stage: "saved", csrf }, { origin: "https://evil.example" })).status, 403);
+  // A tab open since before a restart goes back to its page, which says so; nothing is changed.
+  const old = (referer: string) =>
+    new Promise<unknown[]>((done, fail) => {
+      // fetch sets its own sec-fetch-mode.
+      const headers = { origin: base, referer, "sec-fetch-mode": "navigate" };
+      request(`${base}/job/${job!.id}/stage`, { method: "POST", headers }, (r) => done([r.resume().statusCode, r.headers.location])).on("error", fail).end("stage=saved&csrf=old");
+    });
+  assert.deepEqual(await old(`${base}/job/${job!.id}?from=x`), [303, `/job/${job!.id}?from=x`]);
+  assert.equal(store.application(job!.id), undefined);
+  assert.match(await (await fetch(`${base}/today`)).text(), /data-refused>The app restarted after this page was opened/);
+  assert.deepEqual(await old("https://evil.example/today"), [403, undefined]);
   const ok = await post(`/job/${job!.id}/stage`, { stage: "applied", csrf, back: "//evil.example/" }, { origin: base });
   assert.equal(ok.status, 303);
   assert.equal(ok.headers.get("location"), "/");
@@ -615,11 +627,14 @@ test("interviews are added from the job page, move the stage forward, show on To
   assert.match(await (await fetch(`${base}/today`)).text(), /whole number from 0/);
 });
 
-test("an offer is recorded from the job page, moves the stage and shows on Pipeline", async () => {
+test("an offer is recorded from the job page, moves the stage and shows on Applications", async () => {
   const job = store.listJobs({ text: "Data Scientist", includeInactive: true })[0]!;
   store.setStage(job.id, "interviewing");
   assert.equal((await post(`/job/${job.id}/offer`, { csrf, base: "lots" }, { origin: base })).status, 303);
   assert.equal(store.offer(job.id), undefined, "bad amount rejected");
+  const refused = `${base}/job/${job.id}`;
+  assert.match(await (await fetch(refused)).text(), /class="flash" role="status" data-refused>Base salary must be an amount/);
+  assert.doesNotMatch(await (await fetch(refused)).text(), /data-refused/, "said once");
   await post(`/job/${job.id}/offer`, { csrf, base: "150k", bonus: "10k", signOn: "5k", deadline: "2030-01-01", notes: "<i>hybrid</i>" }, { origin: base });
   assert.equal(store.offer(job.id)?.base, 150000);
   assert.equal(store.application(job.id)?.stage, "offer");
@@ -1089,7 +1104,7 @@ test("interview stories are kept on Materials and matched on the job page and In
 test("call sheet finds a tracked application, shows what to ask and keeps a call note", async () => {
   store.upsertListing({ listingKey: "greenhouse:quillon", complete: true, jobs: [raw({ externalId: "call-1", company: "Quillon Cartography", title: "Robotics Engineer", descriptionText: "We build robots." })] });
   const job = store.jobByExternal("greenhouse", "call-1")!;
-  assert.ok((await (await fetch(`${base}/call?q=quillon`)).text()).includes("Nothing in your pipeline matches"));
+  assert.ok((await (await fetch(`${base}/call?q=quillon`)).text()).includes("None of your applications match"));
   await post(`/call/${job.id}/note`, { csrf, note: "too early" });
   assert.equal(store.stageEvents(job.id).length, 0);
 
@@ -1177,7 +1192,7 @@ test("a hidden company leaves the inbox until it is shown again", async () => {
   assert.match(await inbox(), /Zeppelin Wrangler/);
 });
 
-test("after accepting an offer, Pipeline lists the other live applications to withdraw", async () => {
+test("after accepting an offer, Applications lists the other live applications to withdraw", async () => {
   const [first, second] = store.listJobs({ includeInactive: true, stages: ["new", "saved", "applying", "applied", "screening", "interviewing", "offer", "accepted", "rejected"] }).map((j) => j.id);
   store.setStage(second!, "applied");
   store.setStage(first!, "accepted");

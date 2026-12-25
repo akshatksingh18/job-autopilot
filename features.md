@@ -151,7 +151,7 @@ signing in to job sites for the user, and solving captchas.
 - **Daily digest (Today's full lists):** what needs attention, for the past day, three days or week:
   offers to decide on within a week or already overdue, interviews from today to a week ahead (with the
   [stories](interviews-offers.md) that fit each), past interviews from
-  the last two weeks with no outcome yet (with a reminder that a thank-you note is the user's to
+  the last two weeks with no outcome yet, unless the application has ended (with a reminder that a thank-you note is the user's to
   send), follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), older
   untriaged matches whose stated deadline is within 7 days (whatever the window, with the same
   buttons), open jobs

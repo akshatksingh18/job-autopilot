@@ -1,7 +1,7 @@
 // Synthetic data only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { counterPlan, daysUntil, firstYear, money, offerChecks, offerFacts, parseOffer, stageAfterOffer, yearly, type OfferRow } from "../src/core/offers.ts";
+import { counterPlan, daysUntil, firstYear, money, offerChecks, offerFacts, parseOffer, stageAfterOffer, yearly, type OfferInput, type OfferRow } from "../src/core/offers.ts";
 import { negotiatePrompt, readNegotiate } from "../src/ai/kit.ts";
 import { record } from "./helpers.ts";
 import { buildDigest, digestText } from "../src/core/digest.ts";
@@ -28,7 +28,9 @@ test("the offer form is validated", () => {
   assert.equal(firstYear(o as never), 225000);
   assert.equal(yearly(o as never), 205000);
   assert.equal(parseOffer(form({ base: "" })), "Enter the base salary.");
-  assert.equal(parseOffer(form({ base: "100k", bonus: "some" })), "Bonus must be an amount such as 150000 or 150k.");
+  assert.equal((parseOffer(form({ base: "150k", bonus: "12.5 %" })) as OfferInput).bonus, 18750, "a share of the base");
+  assert.equal(parseOffer(form({ base: "100k", bonus: "some" })), "Bonus must be an amount such as 150000 or 150k, or a share of the base such as 10%.");
+  assert.equal(parseOffer(form({ base: "100k", signOn: "10%" })), "Sign-on bonus must be an amount such as 150000 or 150k.");
   assert.equal(parseOffer(form({ base: "100k", deadline: "soon" })), "The decision deadline must be a date.");
   assert.equal(parseOffer(form({ base: "100k", ptoDays: "2.5" })), "Paid days off must be a whole number of days.");
 });
@@ -72,6 +74,9 @@ test("offers are stored per job and their deadlines and missing interview outcom
   st.setInterviewOutcome(a!.id, iv, "passed");
   assert.deepEqual(st.interviewsAwaiting("2026-06-01T00:00", "2026-06-15T09:00"), []);
   st.setInterviewOutcome(a!.id, iv, null);
+  st.setStage(a!.id, "accepted");
+  assert.deepEqual(st.interviewsAwaiting("2026-06-01T00:00", "2026-06-15T09:00"), [], "not asked once the job has ended");
+  st.setStage(a!.id, "offer");
   const d = buildDigest(
     { open: [], tracked: [], followUps: [], histories: [], alertScore: 70, staleDays: 21, interviews: [], weeklyGoal: 0, offers, awaiting: st.interviewsAwaiting("2026-06-01T00:00", "2026-06-15T09:00"), today: "2026-06-15" },
     daysAgo(1),

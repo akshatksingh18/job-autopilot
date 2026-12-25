@@ -22,7 +22,8 @@ How the local server and the extension are protected. The rest of the design is 
   answer bank.
 - Binds to 127.0.0.1. Requests whose Host is not `127.0.0.1:<port>` or `localhost:<port>` get
   421, which blocks DNS rebinding.
-- POST needs the per-process CSRF token. A cross-origin Origin header gets 403. Redirect targets
+- POST needs the per-process CSRF token; one with an old token changes nothing, and goes back to its page when
+  that is one of the app's own. A cross-origin Origin header gets 403. Redirect targets
   must be same-site paths.
 - Content-Security-Policy: `default-src 'none'`, scripts and styles from self only (inline style
   attributes are allowed for bar widths), `form-action 'self'`, `frame-ancestors 'none'`; also

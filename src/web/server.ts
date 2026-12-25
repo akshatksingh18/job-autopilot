@@ -251,6 +251,7 @@ export function createApp(state: AppState): App {
   const csrf = randomBytes(18).toString("base64url");
   let refreshing: Promise<RefreshSummary> | undefined;
   let flash: string | undefined;
+  let refused: string | undefined;
   /** The last one-click change to a job, kept until it is undone or another takes its place. */
   let lastMove: { id: number; back: string; message: string; restore: () => boolean } | undefined;
   let moves = 0;
@@ -381,7 +382,7 @@ export function createApp(state: AppState): App {
   const frame = (nav: PageContext["nav"]): PageContext => ({ csrf, nav, refreshing: !!refreshing, counts: menuCounts(), people: peopleOn(), guide: guideOn(), ask: state.config.ai.enabled });
   const page = (nav: PageContext["nav"]): PageContext => {
     // Undo is offered only beside the message about that very change.
-    const ctx: PageContext = { ...frame(nav), flash, undo: lastMove && lastMove.message === flash ? lastMove.id : undefined };
+    const ctx: PageContext = { ...frame(nav), flash, refused: refused === flash, undo: lastMove && lastMove.message === flash ? lastMove.id : undefined };
     flash = undefined;
     return ctx;
   };
@@ -400,6 +401,10 @@ export function createApp(state: AppState): App {
     const given = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1] ?? "";
     const want = fillToken();
     return given.length === want.length && timingSafeEqual(Buffer.from(given), Buffer.from(want));
+  };
+  /** A form that could not be saved: the page says why and puts back what was typed. */
+  const refuse = (why: string) => {
+    flash = refused = why;
   };
   const redirect = (res: ServerResponse, to: string) => {
     const safe = to.startsWith("/") && !to.startsWith("//") ? to : "/";
@@ -1472,7 +1477,7 @@ export function createApp(state: AppState): App {
             // A late invitation brings a ghosted application back.
             const next = app.stage === "ghosted" ? "screening" : stageAfterScheduling("assessment", app.stage);
             if (next) state.store.setStage(id, next, scheduledNote(parsed));
-            flash = "Assessment added. It is on Today and in the calendar export on Pipeline.";
+            flash = "Assessment added. It is on Today and in the calendar export on Applications.";
           }
         } else {
           return send(res, 400, errorPage(page("pipeline"), 400, "Pick what to record."));
@@ -1488,14 +1493,14 @@ export function createApp(state: AppState): App {
         if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
         const parsed = parseInterview(form);
         if (typeof parsed === "string") {
-          flash = parsed;
+          refuse(parsed);
           return redirect(res, `/job/${job.id}#interviews`);
         }
         const added = state.store.addInterview(job.id, parsed);
         const over = clashes(state.store.allInterviews(), localStamp(new Date())).get(added) ?? [];
         const next = stageAfterScheduling(parsed.kind, state.store.application(job.id)?.stage);
         if (next) state.store.setStage(job.id, next, scheduledNote(parsed));
-        flash = `${parsed.kind === "assessment" ? "Assessment" : "Interview"} added${next ? ` and the job moved to ${next === "screening" ? "Screening" : "Interviewing"}` : ""}. It is in the calendar export on Pipeline.${over.length ? ` Check the time: it overlaps with ${over.map((i) => `${i.company} (${interviewWhen(i.at)})`).join(", ")}.` : ""}`;
+        flash = `${parsed.kind === "assessment" ? "Assessment" : "Interview"} added${next ? ` and the job moved to ${next === "screening" ? "Screening" : "Interviewing"}` : ""}. It is in the calendar export on Applications.${over.length ? ` Check the time: it overlaps with ${over.map((i) => `${i.company} (${interviewWhen(i.at)})`).join(", ")}.` : ""}`;
         redirect(res, `/job/${job.id}#interviews`);
       },
     },
@@ -1532,7 +1537,7 @@ export function createApp(state: AppState): App {
           return redirect(res, `/job/${job.id}#pay-ask`);
         }
         const parsed = parseStatedPay(form.get("told") ?? "");
-        if (typeof parsed === "string") flash = parsed;
+        if (typeof parsed === "string") refuse(parsed);
         else {
           state.store.saveStatedPay(job.id, parsed);
           flash = `Recorded that you told them ${rangeText(parsed.low, parsed.high)}.`;
@@ -1547,7 +1552,7 @@ export function createApp(state: AppState): App {
         const job = state.store.getJob(Number(m[1]));
         if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
         const parsed = parseSaid(form);
-        if (typeof parsed === "string") flash = parsed;
+        if (typeof parsed === "string") refuse(parsed);
         else {
           state.store.saveSaid(job.id, parsed);
           flash = parsed ? "Saved what they told you." : "Cleared what they told you.";
@@ -1567,14 +1572,14 @@ export function createApp(state: AppState): App {
         }
         const parsed = parseOffer(form);
         if (typeof parsed === "string") {
-          flash = parsed;
+          refuse(parsed);
           return redirect(res, `/job/${job.id}#offer`);
         }
         const isNew = !state.store.offer(job.id);
         state.store.saveOffer(job.id, parsed);
         const next = stageAfterOffer(state.store.application(job.id)?.stage);
         if (next) state.store.setStage(job.id, next, "Offer recorded.");
-        flash = `${isNew ? "Offer saved" : "Offer updated"}${next ? " and the job moved to Offer" : ""}. Compare offers on Pipeline.`;
+        flash = `${isNew ? "Offer saved" : "Offer updated"}${next ? " and the job moved to Offer" : ""}. Compare offers on Applications.`;
         redirect(res, `/job/${job.id}#offer`);
       },
     },
@@ -1610,7 +1615,7 @@ export function createApp(state: AppState): App {
         const days = Number(form.get("days"));
         if (![3, 7, 14].includes(days)) return send(res, 400, errorPage(page("today"), 400, "Snooze for 3, 7 or 14 days."));
         const id = Number(m[1]);
-        if (!undoable(id, "/today", `Snoozed for ${days} days`, () => !!state.store.snooze(id, days))) flash = "That job is not in the pipeline.";
+        if (!undoable(id, "/today", `Snoozed for ${days} days`, () => !!state.store.snooze(id, days))) flash = "That job is not in your applications.";
         redirect(res, "/today");
       },
     },
@@ -1634,7 +1639,7 @@ export function createApp(state: AppState): App {
       fn: ({ res, form }) => {
         const n = Number(form.get("weeklyGoal"));
         if (!Number.isInteger(n) || n < 0 || n > 200) {
-          flash = "The weekly goal is a whole number from 0 (no goal) to 200.";
+          refuse("The weekly goal is a whole number from 0 (no goal) to 200.");
         } else {
           state.config.weeklyGoal = n;
           persistConfig();
@@ -1908,8 +1913,8 @@ export function createApp(state: AppState): App {
       fn: ({ res, form }) => {
         const id = form.has("id") ? Number(form.get("id")) : undefined;
         const parsed = parseReferee(form);
-        if (typeof parsed === "string") flash = parsed;
-        else if (id === undefined && state.store.referees().length >= MAX_REFEREES) flash = `The list holds ${MAX_REFEREES} references.`;
+        if (typeof parsed === "string") refuse(parsed);
+        else if (id === undefined && state.store.referees().length >= MAX_REFEREES) refuse(`The list holds ${MAX_REFEREES} references.`);
         else flash = state.store.saveReferee(parsed, id) ? `Saved ${parsed.name}.` : "That reference is no longer on the list.";
         redirect(res, "/references");
       },
@@ -2419,14 +2424,14 @@ export function createApp(state: AppState): App {
         const csv = form.get("csv") ?? "";
         const parsed = parseApplications(csv);
         if (!parsed.headerFound || (!parsed.rows.length && !parsed.skipped.length)) {
-          flash = "No applications found: the CSV needs a header row with a company column and a job title column, then one row per application.";
+          refuse("No applications found: the CSV needs a header row with a company column and a job title column, then one row per application.");
           return redirect(res, "/pipeline");
         }
         const confirmed = form.get("confirm") === "yes";
         const outcomes = state.store.importApplications(parsed.rows, { dryRun: !confirmed });
         if (!confirmed) return send(res, 200, importPreviewPage(page("pipeline"), csv, outcomes, parsed));
         const added = outcomes.filter((o) => o.result !== "tracked").length;
-        flash = `Imported ${added} application${added === 1 ? "" : "s"}; ${outcomes.length - added} already in your pipeline, ${parsed.skipped.length} rows skipped.`;
+        flash = `Imported ${added} application${added === 1 ? "" : "s"}; ${outcomes.length - added} already in your applications, ${parsed.skipped.length} rows skipped.`;
         redirect(res, "/pipeline");
       },
     },
@@ -2439,17 +2444,17 @@ export function createApp(state: AppState): App {
         try {
           parsed = parseContactsAny(form.get("csv") ?? "");
         } catch (e) {
-          flash = `No contacts imported: ${(e as Error).message}.`;
+          refuse(`No contacts imported: ${(e as Error).message}.`);
           return redirect(res, "/companies#contacts");
         }
         const { rows, skipped } = parsed;
         if (!rows.length) {
-          flash = "No contacts found: the CSV needs a header row with a name (or first and last name) column and a company column.";
+          refuse("No contacts found: the CSV needs a header row with a name (or first and last name) column and a company column.");
           return redirect(res, "/companies#contacts");
         }
         const replace = parsed.exchange || form.get("replace") === "yes";
         if (!replace && state.store.contactSource() === "exchange") {
-          flash = "Your contacts came from another tool's export, which is the whole list. Tick \"Replace all contacts\" to switch to this CSV instead.";
+          refuse("Your contacts came from another tool's export, which is the whole list. Tick \"Replace all contacts\" to switch to this CSV instead.");
           return redirect(res, "/companies#contacts");
         }
         const r = state.store.importContacts(rows, parsed.exchange ? "exchange" : "csv", { replace });
@@ -3019,7 +3024,15 @@ export function createApp(state: AppState): App {
         const origin = req.headers.origin;
         if (origin && !hostOk(origin.replace(/^https?:\/\//, ""), port)) return send(res, 403, "Cross-origin request refused", "text/plain");
         form = new URLSearchParams(await readBody(req));
-        if (form.get("csrf") !== csrf) return send(res, 403, errorPage(page("inbox"), 403, "This form expired (the app restarted). Go back, reload and try again."));
+        if (form.get("csrf") !== csrf) {
+          // Usually a tab left open while the app restarted: back to that page, with what was typed.
+          const from = URL.canParse(req.headers.referer ?? "") ? new URL(req.headers.referer!) : undefined;
+          if (origin && from && hostOk(from.host, port) && routes.some((r) => r.method === "GET" && r.re.test(from.pathname))) {
+            refuse("The app restarted after this page was opened, so nothing was saved. Press the button again.");
+            return req.headers["sec-fetch-mode"] === "navigate" ? redirect(res, from.pathname + from.search) : send(res, 403, "This form expired.", "text/plain");
+          }
+          return send(res, 403, errorPage(page("inbox"), 403, "This form expired (the app restarted). Go back, reload and try again."));
+        }
       }
       if (req.method === "POST") counted = undefined;
       for (const r of routes) {

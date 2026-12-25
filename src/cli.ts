@@ -471,7 +471,7 @@ async function main(argv: string[]): Promise<number> {
       const outcomes = store.importApplications(parsed.rows, { dryRun: Boolean(values["dry-run"]) });
       for (const x of parsed.skipped) console.log(`  row ${x.row} skipped: ${x.reason}`);
       const added = outcomes.filter((o) => o.result !== "tracked").length;
-      console.log(`${values["dry-run"] ? "Would import" : "Imported"} ${added} application(s); ${outcomes.length - added} already in the pipeline, ${parsed.skipped.length} row(s) skipped${parsed.truncated ? `, ${parsed.truncated} beyond the row limit not read` : ""}.`);
+      console.log(`${values["dry-run"] ? "Would import" : "Imported"} ${added} application(s); ${outcomes.length - added} already in your applications, ${parsed.skipped.length} row(s) skipped${parsed.truncated ? `, ${parsed.truncated} beyond the row limit not read` : ""}.`);
       store.close();
       return 0;
     }

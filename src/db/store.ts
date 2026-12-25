@@ -1971,7 +1971,11 @@ export class Store {
   /** Past interviews from `from` up to `to` (local times) with no outcome yet, oldest first. */
   interviewsAwaiting(from: string, to: string): UpcomingInterview[] {
     const rows = this.db
-      .prepare("select i.*, j.title, j.company from interviews i join jobs j on j.id = i.job_id where i.at >= ? and i.at < ? and i.outcome is null order by i.at, i.id")
+      .prepare(
+        `select i.*, j.title, j.company from interviews i join jobs j on j.id = i.job_id left join applications a on a.job_id = i.job_id
+         where i.at >= ? and i.at < ? and i.outcome is null
+           and coalesce(a.stage, '') not in ('accepted', 'rejected', 'withdrawn', 'ghosted', 'dismissed') order by i.at, i.id`,
+      )
       .all(from, to) as Row[];
     return rows.map((r) => ({ ...interviewRow(r), title: String(r.title), company: String(r.company) }));
   }

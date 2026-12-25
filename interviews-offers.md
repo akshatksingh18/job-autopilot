@@ -87,7 +87,7 @@ What the app does once an application gets a reply. The rest of the feature set 
   their range. A posting in another currency is judged on its own range alone. The figure or range
   the user says they gave is recorded per job and stays on the page.
 - **Offers:** a job's offer (base, target bonus, equity a year, sign-on, relocation, paid days off,
-  start date, decision deadline, notes; amounts like `150k` or `$150,000`). Recording one moves the
+  start date, decision deadline, notes; amounts like `150k` or `$150,000`, the bonus also as a share of the base, `10%`). Recording one moves the
   job to Offer from any earlier stage. The job page shows first-year and usual-year pay, and, with
   LCA filings loaded, where the base falls among the employer's similar certified filings and a
   warning when it is under their median prevailing wage (an H-1B petition must pay at least the

@@ -76,7 +76,7 @@ test("the company page gathers one employer and links to it", async () => {
   const res = await fetch(`${base}/company?name=Acme%20Robotics`);
   assert.equal(res.status, 200);
   const page = await res.text();
-  assert.match(page, /2 open roles · 1 in your pipeline/);
+  assert.match(page, /2 open roles · 1 in your applications/);
   assert.match(page, /ML Engineer &lt;b&gt;x&lt;\/b&gt;/);
   assert.match(page, /Recruiter screen/);
   assert.match(page, /don't watch this company's own job board/);

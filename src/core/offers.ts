@@ -48,10 +48,12 @@ export function money(text: string | null): number | undefined {
 /** Validates the offer form; returns an error message for the user on bad input. */
 export function parseOffer(f: { get(name: string): string | null }): OfferInput | string {
   const amounts: Record<string, number> = {};
+  // Offer letters often give the bonus as a share of the base.
+  const share = /^(\d{1,3}(?:\.\d+)?)\s*%$/.exec((f.get("bonus") ?? "").trim())?.[1];
   const labels = { base: "Base salary", bonus: "Bonus", equity: "Equity per year", signOn: "Sign-on bonus", relocation: "Relocation" };
   for (const [key, label] of Object.entries(labels)) {
-    const n = money(f.get(key));
-    if (n === undefined) return `${label} must be an amount such as 150000 or 150k.`;
+    const n = key === "bonus" && share ? Math.round((amounts.base! * Number(share)) / 100) : money(f.get(key));
+    if (n === undefined) return `${label} must be an amount such as 150000 or 150k${key === "bonus" ? ", or a share of the base such as 10%" : ""}.`;
     amounts[key] = n;
   }
   if (!amounts.base) return "Enter the base salary.";
