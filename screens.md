@@ -24,7 +24,7 @@ row above its heading (icons only on a phone).
   **Daily checklist** is above those: its daily items with their links, unticked again each morning, and the
   one-time items folded below.
 - **Jobs:** tabs For you (untriaged jobs that score 50 or more and are not ruled out, with a line that
-  counts the weaker ones and links to them in All open), I know someone, Likely sponsors, one per saved search, All open
+  counts the weaker ones and links to them in All open), I know someone and Likely sponsors (these three wait with jobs outside your countries until you pick one), one per saved search, All open
   and Not for me; a country and a sort choice; a filter box that reads plain words, with one-tap filters below and a way to keep the filter as a tab. The list sits beside a reading pane
   with the fit in reasons (what counts most first; your skills and anything against it always shown), the start of
   the posting, the full posting and the score table; on a phone a job opens its own page. Rows show

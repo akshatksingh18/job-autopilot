@@ -882,7 +882,8 @@ export function createApp(state: AppState): App {
         const found = pool.filter((j) => inView(view)(j) && (!fits || fits(j)) && matches(j, spec));
         // Jobs abroad wait until a country is picked or named.
         const anywhere = !!country || asks.countries.length > 0;
-        const shows = (j: JobRecord, any = anywhere) => !likelyOnly || !!asks.stretch || fitsUser(j, any);
+        const homeFirst = view === "know" || view === "visa";
+        const shows = (j: JobRecord, any = anywhere) => (homeFirst ? any || !j.score?.abroad : !likelyOnly || !!asks.stretch || fitsUser(j, any));
         const inCountry = (j: JobRecord) => !country || countriesOf(j.locationText).includes(country);
         const matching = found.filter((j) => shows(j));
         // Jobs the user passed on stay reachable even after their company was hidden.
@@ -897,7 +898,7 @@ export function createApp(state: AppState): App {
           const r = passReasonOf(state.store.stageEvents(j.id).at(-1)?.note);
           return r ? [[j.id, r] as const] : [];
         }));
-        const size = (v: JobsView) => onePerRole(all.filter((j) => inView(v)(j) && (v !== "new" || fitsUser(j))), roles).length;
+        const size = (v: JobsView) => onePerRole(all.filter((j) => inView(v)(j) && (v === "new" ? fitsUser(j) : (v !== "know" && v !== "visa") || !j.score?.abroad)), roles).length;
         const places = view === "dismissed" ? listed : withoutMuted(found.filter((j) => shows(j, true)), state.config);
         const weaker = likelyOnly ? onePerRole(withoutMuted(found.filter((j) => !shows(j) && inCountry(j) && (anywhere || !j.score?.abroad)), state.config), roles).length : 0;
         const abroad = onePerRole(places.filter((j) => !shows(j)), roles).length;

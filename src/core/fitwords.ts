@@ -55,9 +55,10 @@ export function fitReasons(job: Pick<JobRecord, "score" | "visa">, opts: { needs
   for (const p of sc?.parts ?? []) {
     if (p.key === "visa" && opts.needsSponsorship && job.visa.status !== "unknown") continue;
     // Skills count most, so they are said even when they fall in between.
-    const ok = verdict(p.points, p.max) ?? (p.key === "skills" ? p.points / p.max >= 0.5 : undefined);
+    // A posting a few weeks old is ordinary, so its age is said only when new or over a month old.
+    const ok = p.key === "freshness" && p.points > 0 && p.points < 6 ? undefined : verdict(p.points, p.max) ?? (p.key === "skills" ? p.points / p.max >= 0.5 : undefined);
     if (ok === undefined || !p.detail) continue;
-    out.push({ ok, text: p.detail.toLowerCase().includes(p.label.toLowerCase()) ? p.detail : `${p.label}: ${p.detail}`, weight: p.max || 30 });
+    out.push({ ok, text: p.key === "freshness" || p.detail.toLowerCase().includes(p.label.toLowerCase()) ? p.detail : `${p.label}: ${p.detail}`, weight: p.max || 30 });
   }
   // A flag repeating what a part already says ("...; asks 5+ years") is left out.
   const said = out.map((r) => r.text.toLowerCase());

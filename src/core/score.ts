@@ -193,9 +193,13 @@ export function ageDays(job: Pick<JobRecord, "postedAt" | "firstSeen">, now = Da
   return Number.isFinite(t) ? Math.max(0, (now - t) / 86_400_000) : 999;
 }
 
+/** Past this a posting comes down at half the usual weekly rate, so it is often no longer being filled. */
+const STANDING_DAYS = 180;
+
 function freshnessPart(job: Scorable, now: number): ScorePart {
   const max = 10;
   const d = ageDays(job, now);
+  if (job.postedAt && d > STANDING_DAYS) return { key: "freshness", label: "Freshness", points: -6, max, detail: `Posted ${agoText(d)}; one up this long is often no longer being filled` };
   const points = d <= 1 ? 10 : d <= 3 ? 8 : d <= 7 ? 6 : d <= 14 ? 3 : d <= 30 ? 1 : 0;
   return { key: "freshness", label: "Freshness", points, max, detail: `Posted ${agoText(d)}${job.postedAt ? "" : " (first seen)"}` };
 }

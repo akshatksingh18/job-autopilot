@@ -282,6 +282,21 @@ test("filings speak for employers the H-1B files do not know", () => {
   assert.ok(placesStaff({ n: 10, placed: 6 }) && !placesStaff({ n: 10, placed: 5 }) && !placesStaff({ n: 2, placed: 2 }));
 });
 
+test("a posting's age is said when it matters, and one up for over half a year loses points", () => {
+  const now = Date.parse("2026-06-15T00:00:00.000Z");
+  const at = (days: number) => {
+    const r = record({ descriptionText: "Python.", postedAt: new Date(now - days * 86_400_000).toISOString() });
+    const score = scoreJob(r, PROFILE, now);
+    return { score, said: fitReasons({ ...r, score }, { needsSponsorship: false, most: 9 }).find((x) => x.text.startsWith("Posted")) };
+  };
+  assert.equal(at(1).said?.ok, true);
+  assert.equal(at(12).said, undefined);
+  assert.equal(at(25).said, undefined);
+  assert.equal(at(60).said?.ok, false);
+  assert.match(at(200).said!.text, /often no longer being filled/);
+  assert.equal(at(60).score.total - at(200).score.total, 6);
+});
+
 test("applying where nothing shows they sponsor comes with a word first", () => {
   const r = record({ descriptionText: "Python." });
   const bare = { ...r, score: scoreJob(r, PROFILE, Date.now(), undefined, undefined, undefined, null) };

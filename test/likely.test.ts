@@ -171,6 +171,13 @@ test("a good fit abroad waits until its country is picked or named", async () =>
   assert.match(you, /<option value="">Your countries<\/option>.*<option value="United Kingdom" >United Kingdom \(1\)/s);
   assert.match(you, /2 weaker matches/);
   assert.match(you, /1 new likely fit since/);
+  store.upsertListing({ listingKey: "greenhouse:hooli", complete: true, jobs: [raw({ externalId: "10", company: "Hooli", title: "Payroll Lead", locationText: "London, UK", descriptionText: "We offer visa sponsorship." })] });
+  store.rescoreAll(PROFILE);
+  const sponsors = await page("/?view=visa");
+  assert.ok(!sponsors.includes("Payroll Lead"));
+  assert.match(sponsors, /2 more are outside your countries/);
+  assert.ok((await page("/?view=visa&country=United+Kingdom")).includes("Payroll Lead"));
+  store.setStage(store.listJobs({}).find((j) => j.company === "Hooli")!.id, "dismissed");
   for (const path of ["/?country=United+Kingdom", "/?q=in+the+UK", "/?view=all"]) assert.ok((await page(path)).includes(">Data Scientist<"), path);
   const spec = (over: object) => withDefaults({ hideBlocked: false, ...over });
   assert.deepEqual([{}, { minScore: 50 }, { hideMismatch: true }, { minScore: 50, country: "United Kingdom" }, { minScore: 50, plain: "in the UK" }].map((o) => rejectReason(job, spec(o))), [undefined, "country", "country", undefined, undefined]);

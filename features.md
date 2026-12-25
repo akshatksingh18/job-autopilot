@@ -116,7 +116,9 @@ signing in to job sites for the user, and solving captchas.
   posting does not ask fewer than five years, and neither "Mid-Market" nor a research or programme
   "Fellow" is a level; and a title naming another function (sales, marketing, docs, recruiting and similar)
   earns at most 5 unless a target title names it. A long skill list reaches full skill points at
-  half its weight, since a posting names only a handful of tools. Hard mismatches cap the total
+  half its weight, since a posting names only a handful of tools. Freshness falls to nothing after a month, and
+  a posting up for over 180 days loses 6 points: in stored data those come down at about half the usual weekly rate,
+  so many are no longer being filled. Hard mismatches cap the total
   and show as a "Hard mismatch" line: two or more levels off target, an internship when that is not a target level, a years ask three or more
   above the profile's, a required degree above the profile's, a graduation window or language the profile misses, a remote job limited to places you do not
   live, no wage (above), closed applications or a talent pool, or not remote when remote-only. A job outside the chosen countries keeps its real score and is flagged; For you, Today, alerts, the counts and saved searches that ask for a minimum score leave it out until a country is picked or named, and For you says how many wait there. When a years ask of up to four more is the only cap and the rest reaches 60, the

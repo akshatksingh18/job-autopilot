@@ -126,8 +126,8 @@ export function breakdown(job: JobRecord): Raw | string {
   const sc = job.score;
   if (!sc) return "";
   return html`<details><summary>How the fit was worked out</summary><div class="scroll"><table class="breakdown compact">${sc.parts.map(
-    (p) => html`<tr><th>${p.label}</th><td class="pts">${p.points}${p.max ? `/${p.max}` : ""}</td>
-      <td class="barcell">${p.max ? html`<span class="bar"><span style="width:${Math.max(0, (p.points / p.max) * 100)}%"></span></span>` : html`<span class="bar neg"><span style="width:${Math.min(100, -p.points * 4)}%"></span></span>`}</td>
+    (p) => html`<tr><th>${p.label}</th><td class="pts">${p.points}${p.max && p.points >= 0 ? `/${p.max}` : ""}</td>
+      <td class="barcell">${p.max && p.points >= 0 ? html`<span class="bar"><span style="width:${(p.points / p.max) * 100}%"></span></span>` : html`<span class="bar neg"><span style="width:${Math.min(100, -p.points * 4)}%"></span></span>`}</td>
       <td class="muted">${p.detail}</td></tr>`,
   )}</table></div>
   ${sc.flags.length ? html`<div class="flags">${sc.flags.map((f) => html`<span class="flag">${f}</span>`)}</div>` : ""}</details>`;
@@ -228,7 +228,7 @@ ${!first
 ${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${NUMBER.format(d.total)}. ${d.most < MOST_SHOWN ? html`<a href="${upTo(d.most + LIST_STEP)}#n${d.jobs.length}">Show ${Math.min(LIST_STEP, d.total - d.jobs.length)} more</a>` : "Narrow with a tab or the filter."}</p>` : ""}
 <p class="muted small keys">Keys: <kbd>J</kbd> and <kbd>K</kbd> move, <kbd>S</kbd> saves, <kbd>D</kbd> passes, <kbd>O</kbd> opens, <kbd>U</kbd> undoes.${d.duplicates ? ` ${d.duplicates} repeated posting${d.duplicates === 1 ? "" : "s"} merged.` : ""}</p>`}
 ${d.weaker ? html`<p class="muted">${NUMBER.format(d.weaker)} weaker match${d.weaker === 1 ? " is" : "es are"} in <a href="${link({ view: "all", ...(d.text ? { q: d.text } : {}) })}">All open</a>.</p>` : ""}
-${d.abroad ? html`<p class="muted">${NUMBER.format(d.abroad)} more likely fit${d.abroad === 1 ? " is" : "s are"} outside your countries. Pick a country above to see them.</p>` : ""}`;
+${d.abroad ? html`<p class="muted">${NUMBER.format(d.abroad)} more ${d.view === "new" ? `likely fit${d.abroad === 1 ? "" : "s"} ` : ""}${d.abroad === 1 ? "is" : "are"} outside your countries. Pick a country above to see them.</p>` : ""}`;
   const actions = html`${d.views.new ? html`<a class="button" href="/decide">Go one by one</a>` : ""}<a class="button" href="/jobs/add">Paste a job</a><form method="post" action="/refresh" class="inline">${csrfField(ctx)}<button ${raw(ctx.refreshing ? "disabled" : "")}>${ctx.refreshing ? "Refreshing…" : "Refresh now"}</button></form>`;
   return layout(ctx, "Jobs", body, { sub: `${d.newSinceSeen ? `${NUMBER.format(d.newSinceSeen)} new likely fit${d.newSinceSeen === 1 ? "" : "s"} since you last marked them seen` : d.unseen ? "No new likely fits since you last looked" : "Nothing new since you last looked"}, ${checked}`, actions });
 }
