@@ -1733,7 +1733,7 @@ export function searchesPage(
       ({ search, count }) => html`<tr><td><a href="/?search=${search.id}">${search.name}</a>${search.enabled ? "" : html` <span class="badge muted">off</span>`}</td>
         <td>${count} matches</td>
         <td class="nowrap"><a href="/searches?edit=${search.id}">Edit</a>
-        <form method="post" action="/searches/${search.id}/delete" class="inline" data-confirm="Delete this search?">${csrfField(ctx)}<button class="small ghost">Delete</button></form></td></tr>`,
+        <form method="post" action="/searches/${search.id}/delete" class="inline">${csrfField(ctx)}<button class="small ghost">Delete</button></form></td></tr>`,
     )}</table>
   </section>
   <section class="panel">
@@ -1786,7 +1786,7 @@ export function sourcesPage(ctx: PageContext, d: SourcesData): string {
       <thead><tr><th>Company</th><th>Open</th><th>Last fetch</th><th></th></tr></thead>
       ${rows.map(
         (b) => html`<tr><td>${b.board.company ?? b.board.token}<div class="muted small">${b.board.ats}:${b.board.token}</div></td><td>${b.open}</td><td>${runCell(b.last)}${b.problem ? html`<div class="warn small">${problemText(b.problem)} · ${findBoard(b.problem.name)}</div>` : ""}</td>
-          <td><form method="post" action="/boards/remove" class="inline" data-confirm="Stop watching this board? Its stored jobs stay.">${csrfField(ctx)}
+          <td><form method="post" action="/boards/remove" class="inline">${csrfField(ctx)}
             <input type="hidden" name="key" value="${b.key}"><button class="small ghost" aria-label="Remove ${b.board.company ?? b.board.token}">Remove</button></form></td></tr>`,
       )}
     </table></div>`;

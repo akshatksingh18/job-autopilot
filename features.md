@@ -159,7 +159,7 @@ signing in to job sites for the user, and solving captchas.
   saved for 3+ days or started 1+ day and not yet applied to (below), saved or
   in-progress jobs whose posting closed, quiet applications that merit a nudge (or sooner or later by a [hear-by day](interviews-offers.md) they gave or a reply time in the posting; applied 7+ days,
   screening 7+, interviewing 5+ days unchanged, or up to 14 when your own median wait to the next stage over 3+ cases is longer, with a one-line suggestion each: first or second
-  check-in, ask for status or timeline, or a last ask when quiet for `staleDays`; hidden while a
+  check-in after a look in the spam folder, ask for status or timeline, or a last ask when quiet for `staleDays`; hidden while a
   follow-up date is ahead or a round is booked), applications that look ghosted (never also listed as due or quiet;
   more than three are one entry on Today, closed together), and boards that need a look (below). Follow-up and quiet rows can be
   snoozed 3, 7 or 14 days, and at the applied, screening and interviewing stages marked "I

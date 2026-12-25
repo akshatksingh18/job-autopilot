@@ -115,6 +115,7 @@ row above its heading (icons only on a phone).
   before the app restarted does the same.
 - **Undo:** the message after a stage change, snooze or "I followed up" has an Undo button that puts
   the application back exactly as it was, timeline, follow-up date, rejection reason and kept posting
-  included. Only the latest such change can be undone, and not once the job has changed again or the
-  app has restarted.
+  included. Saving or deleting a search, removing a board and hiding a company or showing it again work the
+  same way, and a saved search also says how many jobs it matches now and matched before. Only the latest change can be
+  undone, and not once the same thing has changed again or the app has restarted.
 - **Addresses:** `/jobs`, `/applications`, `/progress`, `/settings` and `/job-sources` open the page of that name.

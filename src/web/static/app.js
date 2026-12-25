@@ -6,10 +6,6 @@ document.addEventListener("change", (e) => {
   const el = e.target;
   if (el instanceof HTMLSelectElement && el.hasAttribute("data-autosubmit")) el.form?.submit();
 });
-document.addEventListener("submit", (e) => {
-  const form = e.target;
-  if (form instanceof HTMLFormElement && form.dataset.confirm && !window.confirm(form.dataset.confirm)) e.preventDefault();
-});
 
 // A form that was not saved comes back as it was typed. It is kept in this tab, only until the next page.
 document.addEventListener("submit", (e) => {

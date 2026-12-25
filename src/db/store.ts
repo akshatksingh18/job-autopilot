@@ -2672,14 +2672,11 @@ export class Store {
   }
 
   saveSearch(input: { id?: number | undefined; name: string; enabled: boolean; spec: SearchSpec }): number {
-    if (input.id) {
-      this.db.prepare("update searches set name = ?, enabled = ?, spec = ? where id = ?").run(input.name, input.enabled ? 1 : 0, JSON.stringify(input.spec), input.id);
-      return input.id;
-    }
+    // A given id is kept, so a deleted search can come back as it was.
     const res = this.db
-      .prepare("insert into searches (name, enabled, spec, created_at) values (?, ?, ?, ?)")
-      .run(input.name, input.enabled ? 1 : 0, JSON.stringify(input.spec), new Date().toISOString());
-    return Number(res.lastInsertRowid);
+      .prepare("insert into searches (id, name, enabled, spec, created_at) values (?, ?, ?, ?, ?) on conflict (id) do update set name = excluded.name, enabled = excluded.enabled, spec = excluded.spec")
+      .run(input.id ?? null, input.name, input.enabled ? 1 : 0, JSON.stringify(input.spec), new Date().toISOString());
+    return input.id ?? Number(res.lastInsertRowid);
   }
 
   deleteSearch(id: number): void {

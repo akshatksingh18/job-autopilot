@@ -341,6 +341,11 @@ mark { background: var(--wsoft); color: inherit; border-radius: 3px; }
   .item > .fit ~ .g ~ * { margin-left: 56px; }
 }
 
+/* Beside the menu, two columns would be too narrow for a table with buttons. */
+@media (max-width: 1100px) {
+  .cols:not(.side) { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 900px) {
   table.compare th[scope=row] { width: 84px; white-space: normal; }
   table.compare td, table.compare thead th { min-width: 160px; }

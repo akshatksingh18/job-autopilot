@@ -1183,6 +1183,51 @@ test("what a recruiter says is kept from the call sheet and used on the job page
   assert.equal(store.said(job.id), undefined);
 });
 
+test("saving or deleting a search, removing a board and hiding a company say what happened and can be undone", async () => {
+  const read = async (path: string) => (await fetch(`${base}${path}`)).text();
+  const undo = async (page: string) => post("/undo", { csrf, move: /name="move" value="(\d+)"/.exec(page)![1]! });
+  const find = (name: string) => store.listSearches().find((s) => s.name === name);
+
+  await post("/searches/save", { csrf, name: "Wide net", enabled: "on" });
+  const made = await read("/searches");
+  const all = Number(/Saved &quot;Wide net&quot;: (\d+) match/.exec(made)![1]);
+  assert.ok(all > 0);
+  const first = find("Wide net")!;
+  await post("/searches/save", { csrf, id: String(first.id), name: "Wide net", enabled: "on", titleKeywords: "zzz-no-such-title" });
+  const narrowed = await read("/searches");
+  assert.match(narrowed, new RegExp(`Saved &quot;Wide net&quot;: 0 matches now, ${all} before\\.`));
+  await undo(narrowed);
+  assert.deepEqual(find("Wide net"), first);
+
+  await post(`/searches/${first.id}/delete`, { csrf });
+  assert.equal(find("Wide net"), undefined);
+  const deleted = await read("/searches");
+  assert.match(deleted, /Deleted the search &quot;Wide net&quot;/);
+  await undo(deleted);
+  assert.deepEqual(find("Wide net"), first, "it comes back under its own number");
+  await post(`/searches/${first.id}/delete`, { csrf });
+  const again = await read("/searches");
+  await post("/searches/save", { csrf, name: "Wide net", enabled: "on" });
+  await undo(again);
+  assert.notEqual(find("Wide net")?.id, undefined, "an older page's Undo changes nothing");
+  store.deleteSearch(find("Wide net")!.id);
+
+  await post("/boards/add", { csrf, ats: "lever", token: "initech", company: "Initech" });
+  await post("/boards/remove", { csrf, key: "lever:initech" });
+  const gone = await read("/sources");
+  assert.match(gone, /No longer watching Initech\. The jobs it brought in stay/);
+  assert.doesNotMatch(gone, /value="lever:initech"/);
+  await undo(gone);
+  assert.match(await read("/sources"), /value="lever:initech"/);
+  await post("/boards/remove", { csrf, key: "lever:initech" });
+
+  await post("/company/mute", { csrf, name: "Initech", hide: "1" });
+  const hidden = await read("/searches");
+  assert.match(hidden, /Initech is hidden\./);
+  await undo(hidden);
+  assert.doesNotMatch(await read("/searches"), /<li>Initech /);
+});
+
 test("a hidden company leaves the inbox until it is shown again", async () => {
   store.upsertListing({ listingKey: "greenhouse:globex", complete: true, jobs: [raw({ externalId: "g1", company: "Globex", title: "Zeppelin Wrangler" })] });
   const job = store.listJobs({ stages: ["new"] }).find((j) => j.company === "Globex")!;

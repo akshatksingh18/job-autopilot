@@ -54,7 +54,7 @@ export function followUpsSent(h: Pick<AppHistory, "stage" | "events">): number {
 }
 
 const ADVICE: Record<NudgeKind, string> = {
-  first: "A short check-in on your application is reasonable now.",
+  first: "Look in your spam folder for a reply first; if there is none, a short check-in is reasonable now.",
   second: "One more polite nudge, or reach out to someone you know there, before closing it out.",
   status: "Ask the recruiter what the next step is and when to expect it.",
   timeline: "Ask when you will hear back and thank them again; a decision may be pending.",

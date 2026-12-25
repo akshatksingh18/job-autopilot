@@ -262,7 +262,7 @@ export function createApp(state: AppState): App {
   let refreshing: Promise<RefreshSummary> | undefined;
   let flash: string | undefined;
   let refused: string | undefined;
-  /** The last one-click change to a job, kept until it is undone or another takes its place. */
+  /** The last one-click change, kept until it is undone or another takes its place. */
   let lastMove: { id: number; back: string; message: string; restore: () => boolean } | undefined;
   let moves = 0;
   /** The chat with Claude, kept only while the app runs. Each suggestion keeps the checked change behind it. */
@@ -435,12 +435,16 @@ export function createApp(state: AppState): App {
     const job = state.store.getJob(jobId);
     return undoableAll([jobId, ...also], back, job ? `${message}: ${job.title} at ${also.length ? `${job.company}, in ${also.length + 1} places` : atEnd(job.company)}.` : `${message}.`, change);
   };
+  /** Says what a change did and remembers how to take it back; `restore` answers whether it could. */
+  const canTakeBack = (back: string, message: string, restore: () => boolean) => {
+    flash = message;
+    lastMove = { id: ++moves, back, message, restore };
+  };
   const undoableAll = (ids: number[], back: string, message: string, change: () => unknown): boolean => {
     const start = ids.map((id) => ({ id, before: state.store.moveCheckpoint(id) }));
     if (change() === false) return false;
-    flash = message;
     const undo = start.map((o) => ({ ...o, after: state.store.moveCheckpoint(o.id) }));
-    lastMove = { id: ++moves, back, message: flash, restore: () => undo.map((u) => state.store.restoreCheckpoint(u.id, u.before, u.after)).some(Boolean) };
+    canTakeBack(back, message, () => undo.map((u) => state.store.restoreCheckpoint(u.id, u.before, u.after)).some(Boolean));
     return true;
   };
   /** Marks every application that likely gets no answer, as one change. */
@@ -881,6 +885,9 @@ export function createApp(state: AppState): App {
 
   const searchCounts = (jobs: JobRecord[], roles = sameRoles(jobs)) =>
     state.store.listSearches().map((search) => ({ search, count: onePerRole(jobs.filter((j) => matches(j, search.spec)), roles).length }));
+
+  /** Untriaged jobs a saved search shows now. */
+  const matchCount = (id: number) => searchCounts(withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config)).find((s) => s.search.id === id)?.count ?? 0;
 
   const routes: { method: string; re: RegExp; fn: (c: Ctx, m: RegExpMatchArray) => void | Promise<void> }[] = [
     {
@@ -1455,6 +1462,7 @@ export function createApp(state: AppState): App {
           notes: (form.get("notes") ?? "").slice(0, 20_000),
           nextActionAt: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
         });
+        flash = "Notes saved.";
         redirect(res, `/job/${id}`);
       },
     },
@@ -1660,7 +1668,7 @@ export function createApp(state: AppState): App {
           return redirect(res, "/");
         }
         lastMove = undefined;
-        flash = move.restore() ? `Undone. ${move.message}` : "That job has changed since, so nothing was undone.";
+        flash = move.restore() ? `Undone. ${move.message}` : "It has changed since, so nothing was undone.";
         redirect(res, move.back);
       },
     },
@@ -2138,12 +2146,22 @@ export function createApp(state: AppState): App {
           country: COUNTRY_NAMES.find((c) => c === form.get("country")) ?? "",
           sources,
         };
-        const id = Number(form.get("id")) || undefined;
+        const before = state.store.getSearch(Number(form.get("id")) || 0);
+        const had = before && matchCount(before.id);
+        let id: number;
         try {
-          state.store.saveSearch({ id, name, enabled: form.has("enabled"), spec });
+          id = state.store.saveSearch({ id: before?.id, name, enabled: form.has("enabled"), spec });
         } catch {
           throw new Refused("searches", "A search with that name already exists.");
         }
+        const count = matchCount(id);
+        const after = JSON.stringify(state.store.getSearch(id));
+        canTakeBack("/searches", `Saved "${name}": ${plural(count, "match", "matches")}${had === undefined ? "" : had === count ? ", as before" : ` now, ${had} before`}.`, () => {
+          if (JSON.stringify(state.store.getSearch(id)) !== after) return false;
+          if (before) state.store.saveSearch(before);
+          else state.store.deleteSearch(id);
+          return true;
+        });
         redirect(res, "/searches");
       },
     },
@@ -2151,7 +2169,16 @@ export function createApp(state: AppState): App {
       method: "POST",
       re: /^\/searches\/(\d+)\/delete$/,
       fn: ({ res }, m) => {
-        state.store.deleteSearch(Number(m[1]));
+        const gone = state.store.getSearch(Number(m[1]));
+        if (gone) {
+          state.store.deleteSearch(gone.id);
+          canTakeBack("/searches", `Deleted the search "${gone.name}".`, () => {
+            // Its name may be taken by a newer search.
+            if (state.store.listSearches().some((s) => s.name === gone.name)) return false;
+            state.store.saveSearch(gone);
+            return true;
+          });
+        }
         redirect(res, "/searches");
       },
     },
@@ -2200,8 +2227,17 @@ export function createApp(state: AppState): App {
       re: /^\/boards\/remove$/,
       fn: ({ res, form }) => {
         const key = form.get("key") ?? "";
-        state.config.boards = state.config.boards.filter((b) => listingKey(b) !== key);
-        persistConfig();
+        const at = state.config.boards.findIndex((b) => listingKey(b) === key);
+        const [board] = at < 0 ? [] : state.config.boards.splice(at, 1);
+        if (board) {
+          persistConfig();
+          canTakeBack("/sources", `No longer watching ${atEnd(board.company ?? board.token)}. The jobs it brought in stay.`, () => {
+            if (state.config.boards.some((b) => listingKey(b) === key)) return false;
+            state.config.boards.splice(at, 0, board);
+            persistConfig();
+            return true;
+          });
+        }
         redirect(res, "/sources");
       },
     },
@@ -2224,9 +2260,17 @@ export function createApp(state: AppState): App {
       fn: ({ res, form }) => {
         const name = (form.get("name") ?? "").replace(/\s+/g, " ").trim();
         if (!name || name.length > 200) throw new Refused("companies", "Give a company name of up to 200 characters.");
-        state.config = { ...state.config, mutedCompanies: setMuted(state.config, name, form.get("hide") === "1") };
-        persistConfig();
-        redirect(res, form.get("back") ?? "/searches#hidden");
+        const back = form.get("back") ?? "/searches#hidden";
+        const hide = form.get("hide") === "1";
+        const before = state.config.mutedCompanies;
+        const setTo = (mutedCompanies: string[]) => {
+          state.config = { ...state.config, mutedCompanies };
+          persistConfig();
+          return true;
+        };
+        setTo(setMuted(state.config, name, hide));
+        canTakeBack(back, hide ? `${name} is hidden.` : `${name} is shown again.`, () => setTo(before));
+        redirect(res, back);
       },
     },
     {
