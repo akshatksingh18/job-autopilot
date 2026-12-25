@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { Store } from "../src/db/store.ts";
 import { withDefaults } from "../src/core/search.ts";
 import { PROFILE, raw } from "./helpers.ts";
@@ -49,6 +53,22 @@ test("last month's Hacker News posts close when a new thread takes over", () => 
   assert.equal(st.upsertListing({ listingKey: "hn", complete: false, expireDays: 30, jobs: [post("june", "2026-06-05T00:00:00.000Z")] }, T3).closed, 1);
   assert.deepEqual(st.listJobs().map((j) => j.externalId), ["june"]);
   st.close();
+});
+
+test("a transaction holds the write lock from its start, so another command cannot make its writes fail", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jap-lock-"));
+  const st = new Store(join(dir, "jobs.db"));
+  const other = new DatabaseSync(join(dir, "jobs.db"));
+  other.exec("pragma busy_timeout = 0");
+  st.tx(() => {
+    assert.equal(st.meta("x"), undefined);
+    assert.throws(() => other.exec("insert into meta (key, value) values ('x', 'other')"), /locked/);
+    st.setMeta("x", "ours");
+  });
+  assert.equal(st.meta("x"), "ours");
+  other.close();
+  st.close();
+  rmSync(dir, { recursive: true });
 });
 
 test("cross-source duplicates prefer the ATS copy and survive its closing", () => {

@@ -769,7 +769,8 @@ export class Store {
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
-    this.db.exec("pragma journal_mode = wal; pragma foreign_keys = on; pragma busy_timeout = 5000;");
+    // Another command, such as a scheduled refresh, may be writing: wait for it for up to a minute.
+    this.db.exec("pragma busy_timeout = 60000; pragma journal_mode = wal; pragma foreign_keys = on;");
     // A big refresh grows the write-ahead log; without a limit the file keeps that size for good.
     this.db.exec("pragma journal_size_limit = 16777216;");
     this.migrate();
@@ -808,14 +809,14 @@ export class Store {
 
   /** Re-derives enrichment for every stored job, e.g. after detection rules improve. */
   reenrichAll(): number {
-    const rows = this.db.prepare("select * from jobs").all() as Row[];
+    const count = Number((this.db.prepare("select count(*) as n from jobs").get() as Row).n);
     // The app is not reachable until this is done; stderr, since the Claude Code connection owns stdout.
-    if (rows.length > 1000) console.error("Reading your saved postings again after an app update. This happens once and can take a minute.");
+    if (count > 1000) console.error("Reading your saved postings again after an app update. This happens once and can take a minute.");
     const upd = this.db.prepare(
       "update jobs set remote = ?, workplace = ?, seniority = ?, min_years = ?, country = ?, visa = ?, salary = ?, dedupe_key = ? where id = ?",
     );
     this.tx(() => {
-      for (const r of rows) {
+      for (const r of this.db.prepare("select * from jobs").all() as Row[]) {
         const raw = rowToRaw(r);
         const e = enrich(raw);
         // Title spellings the duplicate key writes one way can change with the rules too.
@@ -824,7 +825,7 @@ export class Store {
       }
       this.linkDuplicates();
     });
-    return rows.length;
+    return count;
   }
 
   close(): void {
@@ -843,8 +844,9 @@ export class Store {
     }
   }
 
+  /** Takes the write lock at once: a transaction that reads first cannot wait for another command's write. */
   tx<T>(fn: () => T): T {
-    this.db.exec("begin");
+    this.db.exec("begin immediate");
     try {
       const out = fn();
       this.db.exec("commit");
@@ -1198,7 +1200,7 @@ export class Store {
     }));
     const event = this.db.prepare("insert into stage_events (job_id, stage, at, note) values (?, ?, ?, ?)");
     const out: ImportOutcome[] = [];
-    this.db.exec("begin");
+    this.db.exec("begin immediate");
     try {
       for (const row of rows) {
         const raw: RawJob = {
@@ -1396,28 +1398,31 @@ export class Store {
     const cache = new Map<string, SponsorHistory | null>();
     const lcaLoaded = this.lcaLoaded();
     const lcaCache = new Map<string, { groups: LcaGroup[]; filings: FilingSnapshot | null }>();
-    this.tx(() => {
-      for (const r of rows) {
-        const job = toRecord(r);
-        let sponsor: SponsorHistory | null | undefined;
-        if (loaded) {
-          if (!cache.has(job.company)) cache.set(job.company, this.sponsorHistory(job.company, opts.employerAliases));
-          sponsor = cache.get(job.company);
-        }
-        let pay: PayBenchmark | undefined;
-        let filings: FilingSnapshot | null | undefined;
-        if (lcaLoaded) {
-          let filed = lcaCache.get(job.company);
-          if (!filed) {
-            const groups = this.lcaGroups(job.company, opts.employerAliases);
-            lcaCache.set(job.company, (filed = { groups, filings: filingSnapshot(filingHistory(groups)) }));
-          }
-          pay = payBenchmark(job, filed.groups);
-          filings = filed.filings;
-        }
-        const result = scoreJob(job, profile, now, sponsor, reads.get(job.id), pay, filings);
-        upd.run(result.total, JSON.stringify(result), job.id);
+    // Worked out before the write, which other commands have to wait for.
+    const scored: [number, string, number][] = [];
+    for (const r of rows) {
+      const job = toRecord(r);
+      let sponsor: SponsorHistory | null | undefined;
+      if (loaded) {
+        if (!cache.has(job.company)) cache.set(job.company, this.sponsorHistory(job.company, opts.employerAliases));
+        sponsor = cache.get(job.company);
       }
+      let pay: PayBenchmark | undefined;
+      let filings: FilingSnapshot | null | undefined;
+      if (lcaLoaded) {
+        let filed = lcaCache.get(job.company);
+        if (!filed) {
+          const groups = this.lcaGroups(job.company, opts.employerAliases);
+          lcaCache.set(job.company, (filed = { groups, filings: filingSnapshot(filingHistory(groups)) }));
+        }
+        pay = payBenchmark(job, filed.groups);
+        filings = filed.filings;
+      }
+      const result = scoreJob(job, profile, now, sponsor, reads.get(job.id), pay, filings);
+      scored.push([result.total, JSON.stringify(result), job.id]);
+    }
+    this.tx(() => {
+      for (const s of scored) upd.run(...s);
     });
     if (!ids) this.setMeta("scores_outdated", "0");
     return rows.length;

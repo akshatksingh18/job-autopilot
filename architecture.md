@@ -305,6 +305,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   requires a label or an `aria-label` on every field (a placeholder is not a name).
 - **Every screen works without JavaScript.** The script adds the reading pane, tabs inside a job, the
   drawer, Find as you type and the parts that refresh while resumes are tailored (`data-watch`); without it each is an ordinary page or link.
+- **Several commands can use one database.** A scheduled refresh, the app and the Claude Code connection may run at
+  once, so a transaction takes the write lock at its start and waits up to a minute for another's, and scores are
+  worked out before the write that saves them.
 - **Interview times are local wall-clock text.** They are stored as `YYYY-MM-DDTHH:MM` with no
   zone and exported as iCalendar floating times, so an interview stays at the time the user typed
   even if the computer's zone changes; "upcoming" compares against local time. The app is
