@@ -133,6 +133,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `ai/chat.ts` | The Ask Claude panel's question: runs `claude -p` with only `ai/jobtools.ts`, reads the answer and the changes it suggested. |
 | `mcp.ts` | The `mcp` command: the Model Context Protocol over standard input and output, written by hand for the few messages it needs. |
 | `ai/evidence.ts` | Verbatim quote matching (typography-tolerant) and the numbers-must-be-in-the-quote rule. |
+| `ai/wording.ts` | Wording checks on drafts: a bigger part than the original gives, stock cover-note phrases, blanks left in, and sentences already sent to another employer. |
 | `core/resume-doc.ts` | Master resume parsing (`.tex` with comments and `excludecomment` environments masked, or text/Markdown) into bullet groups and skill lists with source offsets, and the tailored rendering: only those spans change, unchanged bullets keep their raw source, new text is LaTeX-escaped. |
 | `core/tailor-build.ts` | Writes a tailored resume to `data/tailored/<job id>/`, compiles a `.tex` one with `-no-shell-escape` (build folder first on `TEXINPUTS`, then the master's folder) and trims bullets until it has no more pages than the master. |
 | `ai/kit.ts` | Kit prompts, JSON schemas, reply validation (tailored resume, cover note, answers, interview prep brief, thank-you note, counter-offer email), requirement coverage and input hashes (`KIT_VERSION`). |

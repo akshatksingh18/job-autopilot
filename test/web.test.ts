@@ -40,6 +40,7 @@ async function fakeAi(req: AiRequest): Promise<unknown> {
       ],
       gaps: ["Rust"],
     };
+  if ("paragraphs" in props) return { paragraphs: ["I shipped the PyTorch models that three of our product teams use.", "I am a perfect fit."], claims: [] };
   return { answers: [{ question: "Why us?", answer: "I like robots.", basis: "answer bank", evidence: "I like robots" }, { question: "Expected salary?", answer: "$500k", basis: "resume", evidence: "x" }] };
 }
 
@@ -1328,4 +1329,23 @@ test("compare, the company order and the job page's new panels open", async () =
   assert.match(await page("/companies?sort=new"), /Most new jobs this week first/);
   assert.match(await page("/insights"), /What jobs that fit you pay/);
   assert.match(await page("/job/1"), /Is it still open\?/);
+});
+
+test("a cover note follows the user's own letter and names sentences sent before", async () => {
+  const [job] = store.listJobs({ text: "Data Scientist" });
+  store.upsertListing({ listingKey: "greenhouse:initech", complete: true, jobs: [raw({ externalId: "note-1", company: "Initech", title: "Research Engineer" })] });
+  const other = store.listJobs({ text: "Research Engineer" }).find((j) => j.company === "Initech");
+  assert.match(await (await fetch(`${base}/job/${job!.id}`)).text(), /Keep it in Settings/);
+  assert.equal((await post("/materials/letter", { csrf, letter: "x".repeat(10_001) }, { origin: base })).status, 400);
+  assert.equal((await post("/materials/letter", { csrf, letter: "I like <b>quiet</b> work.\r\nTruly." }, { origin: base })).status, 303);
+  assert.match(await (await fetch(`${base}/materials`)).text(), /name="letter"[^>]*>I like &lt;b&gt;quiet&lt;\/b&gt; work\.\nTruly\.</);
+  store.recordSent(other!.id, "cover note", "I shipped the PyTorch models that three of our product teams use.");
+  assert.equal((await post(`/job/${job!.id}/kit/cover`, { csrf }, { origin: base })).status, 303);
+  assert.match(aiCalls.at(-1)!.prompt, /<own_letter>\nI like/);
+  const body = await (await fetch(`${base}/job/${job!.id}`)).text();
+  assert.match(body, /One sentence is the same as in a note you sent before[\s\S]*Sent to Initech/);
+  assert.match(body, /Most cover notes say “perfect fit”/);
+  assert.ok(!body.includes("Keep it in Settings"));
+  assert.equal((await post("/materials/letter", { csrf, letter: "" }, { origin: base })).status, 303);
+  assert.match(await (await fetch(`${base}/job/${job!.id}`)).text(), /changed since/, "the draft followed a letter that is gone");
 });

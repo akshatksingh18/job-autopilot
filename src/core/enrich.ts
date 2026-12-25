@@ -135,7 +135,7 @@ export function annualTop(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 17;
+export const ENRICH_VERSION = 18;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;

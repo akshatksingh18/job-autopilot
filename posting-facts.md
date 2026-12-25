@@ -19,7 +19,7 @@ unusual phrasing is missed rather than guessed.
   latest start date is a badge on Jobs and a before-you-apply warning. It does not change the score.
 - **Remote, hybrid or in the office:** the source's own field counts first, then the place ("Remote
   or hybrid" counts as remote), and only when neither says is it read from the posting's words: office
-  days asked, `#LI-Hybrid` style tags, "this is a hybrid role", "Location: Austin (Hybrid)". Wording
+  days asked, `#LI-Hybrid` style tags, "this is a hybrid role", "Location: Austin (Hybrid)", "this role can be remote", "is hiring a full-time, in-office clerk". Wording
   that contradicts itself is left alone. Rows on Jobs, the job page, Compare and the call page show
   it. A job labelled remote whose own words ask for the office keeps its label, but the job page says
   so with the words and it is a before-you-apply warning; a company's general way of working does not count.

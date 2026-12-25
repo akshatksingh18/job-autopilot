@@ -130,3 +130,16 @@ test("rows and the job page say how the work is done, and a remote label the pos
   assert.ok(!warned(record({ workplace: "remote", descriptionText: "Benefits include a flexible hybrid work model." })));
   assert.ok(!warned(record({ workplace: "remote", descriptionText: "This is a fully remote position." })));
 });
+
+test("on-site, hybrid and remote are read in the ways job posts put them", () => {
+  const says = (t: string) => statedWorkplace(t)?.workplace;
+  assert.equal(says("This role is based onsite in our Austin office."), "onsite");
+  assert.equal(says("In this salaried, 100% on-site position, you will run diagnostics."), "onsite");
+  assert.equal(says("Globex is hiring a full-time, in-office clerk."), "onsite");
+  assert.equal(says("This hybrid role is based in our Boston office."), "hybrid");
+  assert.equal(says("This role can be based remotely in Canada."), "remote");
+  assert.equal(says("Benefits\n- 100% remote"), "remote");
+  assert.equal(says("This hybrid role combines sales and research."), undefined);
+  assert.equal(says("Tell us if this role can be remote for you."), undefined);
+  assert.equal(says("Manage remote teams and on-site vendors."), undefined);
+});

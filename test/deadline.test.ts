@@ -90,3 +90,7 @@ test("a close deadline moves a saved job to the top and is checked before applyi
   assert.match(ics, /UID:job-3-deadline@/);
   assert.match(ics, /DTSTART;VALUE=DATE:20260630\r\nDTEND;VALUE=DATE:20260701/);
 });
+
+test("a comma after the month does not hide a deadline", () => {
+  assert.equal(dateOf("Application Deadline: July, 17 2026"), "2026-07-17");
+});

@@ -844,6 +844,10 @@ export interface KitData {
   coverage: { item: string; must: boolean; covered: boolean }[];
   /** Posting skills against the resume that would be sent; null without a resume. */
   keywords: (KeywordCheck & { tailored: boolean }) | null;
+  /** The user keeps a cover letter of their own for drafts to follow. */
+  ownLetter: boolean;
+  /** Sentences of the cover note an earlier one to another employer already used. */
+  reused: { sentence: string; company: string }[];
   sent: SentRecord[];
   /** Names of saved resume versions, for tagging what was sent. */
   versions: string[];
@@ -954,16 +958,19 @@ export function kitParts(ctx: PageContext, jobId: number, k: KitData, applied: b
   ${keywordLines(k.keywords)}
   ${tailor
     ? tailoredSection(ctx, jobId, k, tailor, isStale("tailor"), applied)
-    : html`<p class="muted small">${k.hasResume && !k.canTailor ? "No bullet points were found in your master resume, so there is nothing to tailor." : "Reorders and rewords your master resume's bullets toward this job and puts its skills first. A rewording is used only if it adds no number, skill or tool its bullet lacks; gaps stay gaps. LaTeX resumes come back as a PDF in your own template."}</p>`}`,
+    : html`<p class="muted small">${k.hasResume && !k.canTailor ? "No bullet points were found in your master resume, so there is nothing to tailor." : "Reorders and rewords your master resume's bullets toward this job and puts its skills first. A rewording is used only if it adds no number, skill or tool its bullet lacks and makes your part no bigger; gaps stay gaps. LaTeX resumes come back as a PDF in your own template."}</p>`}`,
     cover: html`<h3>Cover note ${kitButton(ctx, jobId, "cover", cover ? "Draft again" : "Draft cover note", canDraft)}</h3>
   ${tips.map((t) => html`<p class="small">${t}</p>`)}
   ${cover
-    ? html`${madeWith(k.outputs.cover, isStale("cover"))}
+    ? html`${madeWith(k.outputs.cover, isStale("cover"), "your resume, letter, answer bank or the posting")}
       ${cover.problems.map((p) => html`<p class="small warn">${p}</p>`)}
+      ${k.reused.length ? html`<details><summary class="small">${k.reused.length === 1 ? "One sentence is" : `${k.reused.length} sentences are`} the same as in a note you sent before</summary><ul class="small">${k.reused.map((r) => html`<li>${r.sentence} <span class="muted">Sent to ${r.company}</span></li>`)}</ul></details>` : ""}
       ${sentForm(ctx, jobId, "cover note", cover.text, applied, k.versions)}
       <details><summary class="small">Claims and their sources (${cover.claims.filter((c) => c.ok).length}/${cover.claims.length} verified)</summary>
         <ul class="claims">${cover.claims.map((c) => html`<li class="${c.ok ? "" : "unverified"}">${c.text}<div class="muted small">${c.ok ? "" : html`<b>${c.problems.join("; ")}</b> `}“${c.evidence}”</div></li>`)}</ul></details>`
-    : ""}`,
+    : k.ownLetter
+      ? ""
+      : html`<p class="muted small">Have a letter you like? <a href="/materials#letter">Keep it in Settings</a> and drafts follow its voice.</p>`}`,
     questions: html`<h3>Application questions</h3>
   ${formPanel(ctx, jobId, form)}
   ${jobQuestions(ctx, jobId, asked, form)}
@@ -1107,6 +1114,8 @@ export interface MaterialsData {
   common: CommonQuestion[];
   askedDismissed: number;
   versions: ResumeVersion[];
+  /** A cover letter the user wrote; empty when none is kept. */
+  ownLetter: string;
   stories: Story[];
   starters: StoryStarter[];
   /** For naming the skills each story shows. */
@@ -1173,7 +1182,7 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
   const body = html`
 <section class="panel narrow">
   <h2>Claude drafts</h2>
-  <p class="small">Drafts run through Claude Code on this computer (<code>${d.ai.command}</code>) using your Claude subscription login; API keys in the environment are ignored, so nothing is billed per token. Each draft sends the posting, your master resume and your answer bank (a prep brief also your interview stories) to Anthropic, and counts toward your plan's usage limits. Nothing is sent while this is off.</p>
+  <p class="small">Drafts run through Claude Code on this computer (<code>${d.ai.command}</code>) using your Claude subscription login; API keys in the environment are ignored, so nothing is billed per token. Each draft sends the posting, your master resume and your answer bank (a cover note also your own letter, a prep brief your interview stories) to Anthropic, and counts toward your plan's usage limits. Nothing is sent while this is off.</p>
   <form method="post" action="/materials/ai" class="stack">${csrfField(ctx)}
     <label class="check"><input type="checkbox" name="enabled" ${raw(d.ai.enabled ? "checked" : "")}> Use Claude for application-kit drafts</label>
     <label>Model <select name="model">${AI_MODELS.map((m) => html`<option ${raw(d.ai.model === m ? "selected" : "")}>${m}</option>`)}${(AI_MODELS as readonly string[]).includes(d.ai.model) ? "" : html`<option selected>${d.ai.model}</option>`}</select></label>
@@ -1213,6 +1222,14 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
     <input name="name" placeholder="Version name" maxlength="60" required>
     <textarea name="content" rows="4" placeholder="Paste this version, or leave empty to start from the master resume"></textarea>
     <button>Add version</button>
+  </form>
+</section>
+<section class="panel narrow" id="letter">
+  <h2>Your own cover letter</h2>
+  <p class="muted small">Optional. Paste one you wrote and like. Cover notes then keep its voice, order and length, and change only what the job needs. Write [Company] where the employer's name goes.</p>
+  <form method="post" action="/materials/letter" class="stack">${csrfField(ctx)}
+    <textarea name="letter" rows="${d.ownLetter ? 14 : 5}" maxlength="10000" aria-label="Your own cover letter">${d.ownLetter}</textarea>
+    <div><button>Save letter</button></div>
   </form>
 </section>
 <section class="panel narrow" id="answers">

@@ -71,7 +71,7 @@ signing in to job sites for the user, and solving captchas.
   or from the text (ranges, a single base salary, k-suffixes, hourly, monthly, other currencies; the US
   dollar range wins when several are given). A number after the job noun ("Engineer 2",
   "SDE 3") reads like I, II and III, and years are read from "N+ years of software development" as
-  well as "years of experience"; number words and looser wording count only when no plain figure is given.
+  well as "years of experience"; number words and looser wording ("10+ years selling software", "Python: 3 years (Required)") count only when no plain figure is given.
   When a posting names several figures, the highest one that applies to everybody counts; between choices
   (a degree or more years, one level or another) the lowest does. Preferred years count only when none
   are required, and the employer's own years in business never do.
@@ -253,7 +253,7 @@ signing in to job sites for the user, and solving captchas.
   three; clicking the Windows toast opens Jobs.
 - **Backup:** `backup` or Settings copies everything on demand, and `fetch` and `serve` make one copy
   a day, keeping the last three. With `backup.folder` set, a small second copy of applications, notes,
-  interviews, answers and saved searches goes there when they change; see [setup.md](setup.md#recovery).
+  interviews, answers, the user's own cover letter and saved searches goes there when they change; see [setup.md](setup.md#recovery).
 - **Start by double-click:** `start.cmd` starts the app and opens Today in the browser, or only opens the
   page when the app is already running.
 - **Guide and daily checklist:** the user's own notes stay in their files; the app reads them, never copies them.

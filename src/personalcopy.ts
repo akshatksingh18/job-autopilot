@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { inside } from "./backup.ts";
 import { localDay } from "./core/day.ts";
-import { Store } from "./db/store.ts";
+import { OWN_LETTER, Store } from "./db/store.ts";
 
 /** Everything typed, decided or drafted. Downloaded lists, contacts and other jobs come back by themselves. */
 export const PERSONAL_TABLES = [
@@ -28,6 +28,8 @@ function print(db: DatabaseSync): string {
     const cols = columns(db, "main", t).sort();
     if (cols.length) hash.update(`${t}\n${JSON.stringify(db.prepare(`select ${cols.join(",")} from "${t}" order by ${cols.join(",")}`).all())}\n`);
   }
+  const letter = db.prepare("select value from meta where key = ? and value <> ''").get(OWN_LETTER);
+  if (letter) hash.update(`letter\n${JSON.stringify(letter)}\n`);
   return hash.digest("hex");
 }
 
@@ -60,6 +62,7 @@ function fill(file: string, live: string): string {
       if (cols) db.exec(`insert into main."${table}" (${cols}) select ${cols} from live."${table}" ${where}`);
     };
     for (const t of PERSONAL_TABLES) take(t);
+    db.prepare("insert into main.meta (key, value) select key, value from live.meta where key = ?").run(OWN_LETTER);
     const owned = PERSONAL_TABLES.filter((t) => columns(db, "main", t).includes('"job_id"')).map((t) => `select job_id from main."${t}"`).join(" union ");
     take("jobs", `where id in (${owned}) or id in (select duplicate_of from live.jobs where id in (${owned}))`);
     db.exec("commit; detach database live;");

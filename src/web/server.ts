@@ -24,11 +24,12 @@ import { backupData, backupName } from "../backup.ts";
 import { personalCopies } from "../personalcopy.ts";
 import { extname, isAbsolute, join } from "node:path";
 import type { Config } from "../config.ts";
+import { reusedSentences } from "../ai/wording.ts";
 import { dataDir, PROJECT_ROOT, normalizeProfile, paths, saveConfig, saveProfile, saveResume } from "../config.ts";
 import { parseResume, resumeFormat, type ResumeDoc } from "../core/resume-doc.ts";
 import { buildTailored, latexAvailable, latexCompiler, sourceDirOf, tailoredFile, type LatexCompiler } from "../core/tailor-build.ts";
 import { cliRunner, type AiRunner } from "../ai/claude.ts";
-import { coverage, KIT_KINDS, kitInputHash, nextInterview, ONE_OFF_KINDS, prepExtra, readRequirements, runKit, splitQuestions, type AnswersDraft, type KitKind, type Requirements, type TailorDraft } from "../ai/kit.ts";
+import { coverage, KIT_KINDS, kitInputHash, LETTER_LIMIT, nextInterview, ONE_OFF_KINDS, prepExtra, readRequirements, runKit, splitQuestions, type AnswersDraft, type CoverDraft, type KitKind, type Requirements, type TailorDraft } from "../ai/kit.ts";
 import type { AtsKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
 import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, FEED_NAMES, LEVELS, STAGES } from "../core/types.ts";
 import { DEFAULT_SPEC, inboxSort, matches, blockedLast, sortJobs } from "../core/search.ts";
@@ -810,7 +811,8 @@ export function createApp(state: AppState): App {
   const kitData = (job: JobRecord) => {
     const outputs = state.store.kitOutputs(job.id);
     const doc = resumeDoc();
-    const k = { model: state.config.ai.model, resume: doc.text, bank: state.store.answerBank() };
+    const k = { model: state.config.ai.model, resume: doc.text, bank: state.store.answerBank(), ownLetter: state.store.ownLetter() };
+    const cover = outputs.cover?.output as CoverDraft | undefined;
     const stale = KIT_KINDS.filter((kind) => !ONE_OFF_KINDS.includes(kind) && outputs[kind] && outputs[kind].inputHash !== kitInputHash(kind, job, { ...k, model: outputs[kind].model }, kind === "prep" ? prepExtra(askedLines(job), storiesText(state.store.stories())) : ""));
     const req = outputs.requirements?.output as Requirements | undefined;
     return {
@@ -825,6 +827,8 @@ export function createApp(state: AppState): App {
       stale,
       coverage: req ? coverage(req, state.profile, doc.text) : [],
       keywords: keywordsFor(job),
+      ownLetter: !!k.ownLetter,
+      reused: cover ? reusedSentences({ company: job.company, text: cover.text }, state.store.sentNotes(job.id), k.ownLetter) : [],
       sent: state.store.sentMaterials(job.id),
       versions: state.store.resumeVersions().map((v) => v.name),
       pastInterviews: state.store.interviews(job.id).filter((i) => i.at <= localStamp(new Date()) && i.outcome !== "cancelled" && i.kind !== "assessment"),
@@ -1074,7 +1078,7 @@ export function createApp(state: AppState): App {
           const req = state.store.kitOutputs(id).requirements?.output as Requirements | undefined;
           const interviews = state.store.interviews(id);
           const doc = resumeDoc();
-          const r = await runKit(kind, job, { run, model: state.config.ai.model, profile: state.profile, resume: doc.text, bank: state.store.answerBank(), doc }, {
+          const r = await runKit(kind, job, { run, model: state.config.ai.model, profile: state.profile, resume: doc.text, bank: state.store.answerBank(), doc, ownLetter: state.store.ownLetter() }, {
             req,
             questions: splitQuestions(form.get("questions") ?? ""),
             next: nextInterview(interviews, localStamp(new Date())),
@@ -1164,6 +1168,7 @@ export function createApp(state: AppState): App {
             common: unanswered(state.store.answerBank()),
             askedDismissed: state.store.formQuestions().filter((q) => q.dismissed).length,
             versions: state.store.resumeVersions(),
+            ownLetter: state.store.ownLetter(),
             stories: state.store.stories(),
             starters: storyStarters(resumeDoc().groups, state.store.stories()),
             profile: state.profile,
@@ -1241,6 +1246,17 @@ export function createApp(state: AppState): App {
         rescore();
         flash = "Resume saved; jobs re-scored.";
         redirect(res, "/materials");
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/materials\/letter$/,
+      fn: ({ res, form }) => {
+        const text = (form.get("letter") ?? "").replace(/\r\n/g, "\n");
+        if (text.length > LETTER_LIMIT) return send(res, 400, errorPage(page("materials"), 400, `The letter is over ${LETTER_LIMIT.toLocaleString("en-US")} characters.`));
+        state.store.saveOwnLetter(text);
+        flash = text.trim() ? "Letter saved; new cover notes follow it." : "No letter kept; cover notes are written from your resume and answers.";
+        redirect(res, "/materials#letter");
       },
     },
     {

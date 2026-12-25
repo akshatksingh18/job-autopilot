@@ -97,3 +97,7 @@ test("a required degree above the profile's caps the score and is a caution", ()
     assert.ok(!scoreJob(record({ descriptionText: text }), over, NOW).flags.some((f) => f.startsWith("Requires a")), text);
   }
 });
+
+test("shortened and spelled-out bachelor's degrees are read", () => {
+  for (const t of ["- BS (or higher) in Computer Science", "- B.S in Mechanical Engineering with 8 years of experience", "- Bachelor of Science in Statistics or a related field"]) assert.equal(degree(t), "bachelor required", t);
+});

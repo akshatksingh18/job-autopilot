@@ -79,3 +79,15 @@ test("a folder inside the project is refused, and every table is either copied o
   const fetched = ["jobs", "fetch_runs", "meta", "lca", "contacts", "uk_sponsors", "ie_permits", "job_forms", "board_finds", "h1b"];
   assert.deepEqual(all.sort(), [...PERSONAL_TABLES, ...fetched].sort());
 });
+
+test("the user's own cover letter is in the copy", () => {
+  change((st) => st.saveOwnLetter("I like quiet, careful work."));
+  const name = personalCopy(on(20));
+  assert.ok(name);
+  assert.equal(personalCopy(on(21)), undefined, "unchanged");
+  const restored = join(root, "letter.db");
+  cpSync(join(folder, name), restored);
+  const st = new Store(restored);
+  assert.equal(st.ownLetter(), "I like quiet, careful work.");
+  st.close();
+});

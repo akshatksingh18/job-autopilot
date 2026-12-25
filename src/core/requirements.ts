@@ -37,7 +37,7 @@ const MASTER = [
 ];
 const BACHELOR = [
   /\bbachelor(?:['’]?s)?\b|\b(?:undergraduate|university|college|4[- ]year|four[- ]year) degree\b|\bundergraduate\b(?=\s*(?:\/|or\b|and\b))/i,
-  /\bB\.S\.|\bB\.A\.|\bB\.?Sc\b|\bB\.?Tech\b|\bBS\b(?=\s*(?:\/|,\s*(?:or\s+)?MS|(?:or|and)\s|degree\b|in\s))|\bBA\b(?=\s*(?:\/|degree\b|in\s|or B\.?S))/,
+  /\bB\.S\b|\bB\.A\.|\bB\.?Sc\b|\bB\.?Tech\b|\bBS\b(?=\s*(?:\/|\(or higher\)|,\s*(?:or\s+)?MS|(?:or|and)\s|degree\b|in\s))|\bBA\b(?=\s*(?:\/|degree\b|in\s|or B\.?S))/,
 ];
 const LEVEL_PATTERNS: [DegreeLevel, RegExp[]][] = [["bachelor", BACHELOR], ["master", MASTER], ["phd", PHD]];
 
@@ -48,7 +48,7 @@ function lowestLevel(text: string): DegreeLevel | undefined {
 }
 
 const REQUIREMENT_CUE =
-  /\bdegree\b|\brequir|\bmust\b|\bholds?\b|\b(?:have|has) an?\b|\bpursuing\b|\benrolled\b|\bequivalent\b|\bor (?:higher|above)\b|(?:ph\.?d|\bMS\b|\bBS\b|\bM\.S\.|\bB\.S\.|master['’]?s|bachelor['’]?s)[^\n]{0,30}?\bin\b|^[\s•*–—-]*(?:an? )?(?:ph\.?d|MS|BS|M\.S|B\.S|MSc|BSc|master['’]?s|bachelor['’]?s)\b/i;
+  /\bdegree\b|\brequir|\bmust\b|\bholds?\b|\b(?:have|has) an?\b|\bpursuing\b|\benrolled\b|\bequivalent\b|\bor (?:higher|above)\b|(?:ph\.?d|\bMS\b|\bBS\b|\bM\.S\.|\bB\.S\.|master['’]?s|bachelor['’]?s)[^\n]{0,30}?\bin\b|^[\s•*–—-]*(?:an? )?(?:ph\.?d|MS|BS|M\.S|B\.S|MSc|BSc|master['’]?s|bachelor['’]?s|(?:master|bachelor) of)\b/i;
 /** Sentences about the people already there, or about not needing a degree. */
 const NOT_A_REQUIREMENT =
   /\bour (?:team|founders|researchers|engineers|staff)\b|\bteam (?:of|includes|comprises)\b|\bfounded by\b|\b(?:work|collaborat|partner)(?:e|es|ing)? (?:closely )?(?:with|alongside)\b|\bno (?:\w+ )?degree\b|\bdegree (?:is )?not (?:required|necessary)\b|\b(?:don['’]t|do not) (?:need|require) (?:a |an )?(?:\w+ )?degree\b|\bwe welcome\b|\bplans? to attend\b|\b(?:source|sourcing|attract|attracting|recruiters)\b|https?:\/\//i;

@@ -50,3 +50,18 @@ test("ranges, written-out numbers and the employer's own years", () => {
     ["No figure at all", undefined],
   ]);
 });
+
+test("years asked without the word experience beside them", () => {
+  read([
+    ["- 10+ years selling cloud software to hospitals\n- 3+ years leading a sales team", 10],
+    ["- Security foundation: 5+ years in incident response", 5],
+    ["- 14+ total years building products", 14],
+    ["[7+] years of software engineering experience", 7],
+    ["- Substantial experience (typically 7+ years) in risk", 7],
+    ["- Experience of 7+ years, with at least 3 years in Kubernetes", 7],
+    ["- 15+ years (not including internships) of experience in software", 15],
+    ["Python: 3 years (Required)", 3],
+    ["- 4 years vesting with a one-year cliff", undefined],
+    ["- 401k match after 1 year in the plan", undefined],
+  ]);
+});

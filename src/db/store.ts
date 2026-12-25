@@ -747,6 +747,9 @@ const OPEN_KEPT_MS = 60_000;
 /** The most employers any screen asks for. */
 const FILERS_KEPT = 1000;
 
+/** The `meta` row holding the user's own cover letter. */
+export const OWN_LETTER = "own_letter";
+
 export class Store {
   readonly db: DatabaseSync;
   private open: { stamp: string; jobs: JobRecord[]; timer: NodeJS.Timeout } | undefined;
@@ -1031,6 +1034,21 @@ export class Store {
       createdAt: String(r.created_at),
       version: s(r.version),
     }));
+  }
+
+  /** Cover notes recorded as sent for other jobs, newest first. */
+  sentNotes(exceptJob: number): { company: string; text: string }[] {
+    const rows = this.db.prepare("select j.company, m.content from sent_materials m join jobs j on j.id = m.job_id where m.kind = 'cover note' and m.job_id <> ? order by m.created_at desc, m.id desc").all(exceptJob) as Row[];
+    return rows.map((r) => ({ company: String(r.company), text: String(r.content) }));
+  }
+
+  /** A cover letter the user wrote, which drafts follow. */
+  ownLetter(): string {
+    return this.meta(OWN_LETTER) ?? "";
+  }
+
+  saveOwnLetter(text: string): void {
+    this.setMeta(OWN_LETTER, text.trim());
   }
 
   // ---------- Listings ----------

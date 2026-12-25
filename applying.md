@@ -16,13 +16,19 @@ form filler. Everything else it does is in [features.md](features.md).
   ([what to send](posting-facts.md)). The draft is asked to use a text word once, to point to work
   links the resume or answer bank gives, and to address what the posting says a letter should
   cover. A local check flags a missing word, a link found in none of the resume, bank and posting,
-  and wording the posting aims at AI software.
+  and wording the posting aims at AI software. It also points out blanks left to fill in, phrases most
+  cover notes use ("proven track record"), claims that make the user's part bigger than their own
+  text does, and sentences already sent to another employer in a note recorded as sent.
+- **The user's own cover letter (optional):** pasted once under Settings, Resume and answers, it is
+  sent with each cover note, which then keeps its voice, order and length and changes only what the
+  job needs. It counts as a source for claims, its phrases are never pointed out, and changing it
+  marks earlier notes out of date. The second backup copy includes it.
 - **Tailored resume (Claude):** **Tailor my resume** reorders the master resume's bullets within
   each role toward the posting, may leave out up to a quarter of them (at most three), rewords
   bullets toward the posting's language and moves the posting's skills to the front of each skill
   list. Every role keeps a bullet and nothing else in the resume changes. A rewording is used only
   when a local check finds it adds no number, profile, requirement or resume skill that its
-  bullet lacks, is at most 15% longer and changes no more than half the words; otherwise the
+  bullet lacks, gives the user no bigger part ("helped build" never becomes "led"), is at most 15% longer and changes no more than half the words; otherwise the
   original wording stays and the page lists why. Requirements with no evidence are listed as gaps.
   The page shows a preview with each bullet marked reworded, moved up or the same (added words
   highlighted), what was left out and why, and must-have coverage. A LaTeX master (`.tex`) comes
@@ -57,7 +63,7 @@ form filler. Everything else it does is in [features.md](features.md).
   `.md` or `.txt` file on this computer (`resume.file` in config) read fresh whenever it changes
   and never copied or edited, with its bullet and skill-list counts, whether LaTeX runs, and the
   text Claude sees; changing either re-scores. Then named resume
-  versions (a new one starts from the master), the answer bank, interview stories, and the Claude
+  versions (a new one starts from the master), the user's own cover letter, the answer bank, interview stories, and the Claude
   switch and model (Sonnet, Opus or Haiku). Claude runs through the Claude Code CLI on the
   subscription login, never an API key.
 - **You (Settings):** edits the targeting profile and re-scores every open job on save. It also

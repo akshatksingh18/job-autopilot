@@ -14,24 +14,40 @@ export interface StatedWorkplace {
 }
 
 const JOB = "(?:role|position|job|opportunity)";
+const KIND = String.raw`(?:(?:currently|a|an|on|our|fully|100%|primarily|based|full[- ]time|part[- ]time|long[- ]term|permanent|salaried|hourly|exempt|paid|and)[\s,]+)*`;
 /** "This is a full-time, ", "This role is ", "The position will be ". */
-const THIS_IS = String.raw`\b(?:this|the)\s+(?:${JOB}\s+)?(?:is|will be|operates|follows)\s+(?:(?:currently|a|an|on|our|fully|100%|primarily|full[- ]time|permanent|salaried|exempt|and)[\s,]+)*`;
+const THIS_IS = String.raw`\b(?:this|the)\s+(?:${JOB}\s+)?(?:is|will be|operates|follows)\s+${KIND}`;
+/** "In this salaried, 100% on-site position", "Acme is hiring a full-time remote clerk". */
+const THIS_KIND = String.raw`\bthis\s+${KIND}`;
+const HIRING = String.raw`\b(?:is|are) hiring (?:for )?${KIND}`;
 const LABEL = String.raw`(?:^|\n)[\s•*–—-]*(?:job |work )?(?:location|workplace|work ?(?:type|model|mode|arrangement|setting|style))(?: type)?\s*:[^\n.]{0,60}?`;
 const NOT_AFTER = "(?!\\s+or\\s+(?:fully\\s+)?remote)(?![- ](?:friendly|cloud|infrastructure|search|retrieval|environments?|quantum|ai|teams?|sensing|component|technical|commercial|product|engineering|role (?:that|combining|blending|spanning|between|across|focused)))";
 
-const kind = (words: string, tag: string, more: string[] = []): RegExp[] => [
-  new RegExp(String.raw`#LI[-_ ]?${tag}\b`, "i"),
-  new RegExp(String.raw`${THIS_IS}${words}\b${NOT_AFTER}`, "i"),
-  new RegExp(String.raw`${LABEL}\b${words}\b${NOT_AFTER}`, "i"),
-  ...more.map((m) => new RegExp(m, "i")),
-];
-/** How many of the patterns above speak of the job itself. */
-const ABOUT_JOB = 3;
+/** `job` speaks of the job itself; `company` of how the employer works in general. */
+const kind = (words: string, tag: string, job: string[], company: string[] = []): { job: RegExp[]; company: RegExp[] } => ({
+  job: [
+    new RegExp(String.raw`#LI[-_ ]?${tag}\b`, "i"),
+    new RegExp(String.raw`${THIS_IS}${words}\b${NOT_AFTER}`, "i"),
+    new RegExp(String.raw`${LABEL}\b${words}\b${NOT_AFTER}`, "i"),
+    new RegExp(String.raw`${HIRING}${words}\b${NOT_AFTER}`, "i"),
+    ...job.map((m) => new RegExp(m, "i")),
+  ],
+  company: company.map((m) => new RegExp(m, "i")),
+});
 
-const SAYS: [Workplace, RegExp[]][] = [
-  ["hybrid", kind("hybrid", "Hybrid", [String.raw`\bhybrid[- ](?:(?:work(?:ing|place)?|office)[- ])?(?:schedule|arrangement|work(?:ing)? (?:model|policy|environment|set-?up))\b`])],
-  ["onsite", kind(String.raw`(?:on-?site|in[- ](?:the[- ])?office|in[- ]person)`, "On-?site", [String.raw`\bwe(?:['’]re| are) (?:an? )?(?:fully )?(?:in[- ]office|in[- ]person|on-?site) (?:company|team)\b`])],
-  ["remote", kind("remote", "Remote", [String.raw`\b(?:fully|100%)[- ]remote ${JOB}\b`])],
+const SAYS: [Workplace, ReturnType<typeof kind>][] = [
+  // "This hybrid role combines sales and research" is about the work, not the place.
+  ["hybrid", kind("hybrid", "Hybrid", [String.raw`${THIS_KIND}hybrid ${JOB} (?:is|will be) (?:based|located)\b`], [String.raw`\bhybrid[- ](?:(?:work(?:ing|place)?|office)[- ])?(?:schedule|arrangement|work(?:ing)? (?:model|policy|environment|set-?up))\b`])],
+  ["onsite", kind(String.raw`(?:on-?site|in[- ](?:the[- ])?office|in[- ]person)`, "On-?site", [String.raw`${THIS_KIND}(?:on-?site|in[- ]office|in[- ]person) ${JOB}\b`], [String.raw`\bwe(?:['’]re| are) (?:an? )?(?:fully )?(?:in[- ]office|in[- ]person|on-?site) (?:company|team)\b`])],
+  [
+    "remote",
+    kind("remote", "Remote", [
+      String.raw`${THIS_KIND}remote ${JOB}\b`,
+      String.raw`(?<!\bif )\b(?:this|the) ${JOB} can be (?:based |performed |done |worked )?(?:fully )?remote(?:ly)?\b`,
+      String.raw`(?:^|\n)[^\w\n]*(?:fully|100%)[- ]remote\b(?!\s+(?:to|or|and)\b)${NOT_AFTER}`,
+      String.raw`\b(?:fully|100%)[- ]remote ${JOB}\b`,
+    ]),
+  ],
 ];
 const NOT_REMOTE =
   /\b(?:not|n['’]t|no|unable to|cannot)\b[^.\n]{0,30}\bremote\b|\bremote (?:work |working |applicants |candidates )?(?:is|are|will)(?: not|n['’]t)\b/i;
@@ -42,18 +58,23 @@ export function disputedRemote(job: { remote: boolean; description: string }): S
   return said?.aboutJob && said.workplace !== "remote" ? said : undefined;
 }
 
+function first(patterns: RegExp[], text: string): RegExpExecArray | undefined {
+  for (const re of patterns) {
+    const m = re.exec(text);
+    if (m) return m;
+  }
+  return undefined;
+}
+
 /** What the posting's text says; undefined when it says nothing clear, or contradicts itself. */
 export function statedWorkplace(text: string): StatedWorkplace | undefined {
   const office = findOfficeDays(text);
   if (office) return { workplace: office.days >= 5 ? "onsite" : "hybrid", quote: office.quote, aboutJob: true };
   const found: StatedWorkplace[] = [];
-  for (const [workplace, patterns] of SAYS) {
-    for (const [n, re] of patterns.entries()) {
-      const m = re.exec(text);
-      if (!m) continue;
-      found.push({ workplace, quote: sentenceAt(text, m.index + m[0].length - 1, 1), aboutJob: n < ABOUT_JOB });
-      break;
-    }
+  for (const [workplace, says] of SAYS) {
+    const aboutJob = first(says.job, text);
+    const m = aboutJob ?? first(says.company, text);
+    if (m) found.push({ workplace, quote: sentenceAt(text, m.index + m[0].length - 1, 1), aboutJob: !!aboutJob });
   }
   if (found.length !== 1) return undefined;
   return found[0]!.workplace === "remote" && NOT_REMOTE.test(text) ? undefined : found[0];
