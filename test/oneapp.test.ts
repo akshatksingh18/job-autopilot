@@ -130,6 +130,7 @@ test("what to change needs clear evidence, and the answer rate enough applicatio
   assert.match(tips[0]!.text, /^Apply sooner\. .*7 of 12\.$/);
   assert.match(tips[1]!.text, /^Terraform is asked for by 9 of the 12 jobs/);
   assert.deepEqual(whatToChange(d(9, 2, [seg("within 2 days", 4, 2), seg("8–30 days", 5, 0)]), { read: 0, gaps: [] }), []);
+  assert.equal(whatToChange(d(9, 2, []), { read: 0, gaps: [] }, ["Most rejections came after a screen."])[0]!.text, "Most rejections came after a screen.");
   assert.equal(answerRate(d(30, 10, [])), "About 1 in 3 applications gets an answer");
   assert.match(answerRate(d(3, 1, [])), /too few/);
 });
@@ -143,6 +144,7 @@ test("each application says where it stands and whose turn it is", () => {
   assert.equal(step(row("applied", { nextActionAt: "2026-03-12" })).go, undefined);
   assert.match(step(row("applied", { nextActionAt: "2026-03-12" })).line, /^Next check-in in 2 days$/);
   assert.equal(step(row("applied", { nextActionAt: "2026-03-10", draft: "Hello" })).draft, "Hello");
+  assert.equal(step(row("applied", { nextActionAt: "2026-02-01", draft: "Hello", silent: true })).end, true, "an old check-in date does not ask for one more");
   const quiet = step(row("applied", { appliedAt: "2026-03-01T10:00:00.000Z", quiet: { kind: "first", quietDays: 9 }, draft: "Hello" }));
   assert.match(quiet.line, /^Applied 9 days ago, time to check in$/);
   assert.equal(quiet.draft, "Hello");

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildDigest, digestDue, digestNotice, digestSince, digestText } from "../src/core/digest.ts";
 import { localDay } from "../src/core/day.ts";
+import { todayQueue } from "../src/core/todayqueue.ts";
 import type { ScoreResult } from "../src/core/types.ts";
 import { NOW, daysAgo, record } from "./helpers.ts";
 
@@ -100,6 +101,23 @@ test("a slower own wait to the next stage delays the first nudge, never hastens 
   assert.equal(nudges([hist(4, "applied", 5)], { now: NOW, waits: fast }).length, 0, "never earlier than the usual 7 days");
   const huge = [{ from: "applied", to: "screening", median: 60, cases: 5 }];
   assert.equal(nudges([hist(5, "applied", 15)], { now: NOW, waits: huge }).length, 1, "capped at 14 days");
+});
+
+test("a long missed check-in gives way to silence, and a booked round to neither", () => {
+  const apps = [hist(1, "applied", 40, "2026-05-20"), hist(2, "applied", 40, "2026-06-12"), { ...hist(3, "applied", 40), round: "2026-06-18T10:00" }, { ...hist(4, "interviewing", 8), round: "2026-06-18T10:00" }];
+  const due = apps.slice(0, 2).map((h) => ({ jobId: h.jobId, title: h.title, company: h.company, stage: h.stage, date: h.nextActionAt!, url: "" }));
+  const d = buildDigest({ ...input, open: [], tracked: [], followUps: due, histories: apps }, daysAgo(1), NOW);
+  assert.deepEqual(d.stale.map((h) => h.jobId), [1]);
+  assert.deepEqual(d.followUpsDue.map((f) => f.jobId), [2], "one of your own from this week still counts");
+  assert.deepEqual(d.quiet, []);
+});
+
+test("many silent applications are one thing to do, and an overdue offer stays on the list", () => {
+  const offer = { jobId: 90, title: "Data Engineer", company: "Initech", stage: "offer", base: 100_000, deadline: "2026-06-12", updatedAt: daysAgo(9) };
+  const queue = (n: number) => todayQueue(buildDigest({ ...input, open: [], tracked: [], followUps: [], histories: Array.from({ length: n }, (_, i) => hist(i + 1, "applied", 40)), offers: [offer as never] }, daysAgo(1), NOW), { today: input.today });
+  assert.match(queue(1)[0]!.text, /Your answer was due 2026-06-12: record what you decided/);
+  assert.deepEqual(queue(3).slice(1).map((i) => i.done.kind), ["no-response", "no-response", "no-response"]);
+  assert.deepEqual(queue(4).slice(1).map((i) => [i.title, i.done.kind]), [["4 applications with no answer", "all-no-response"]]);
 });
 
 test("quiet applications reach the digest, its text and notice", () => {

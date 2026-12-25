@@ -122,6 +122,8 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
   const queued = new Set(toApply.map((w) => w.job.id));
   const leftover = closeout(input.histories, now);
   const leaving = new Set(leftover?.others.map((h) => h.jobId));
+  const silence = withoutNews(input.histories, input.staleDays, now);
+  const silent = new Set(silence.stale.map((h) => h.jobId));
   const matches = input.open.filter((j) => !j.stage && j.score && reaches(j, input.alertScore));
   const added = matches.filter((j) => j.firstSeen >= since).sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0));
   // A role you already keep or applied to in one city is not news in another.
@@ -142,8 +144,8 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
     newMatches,
     newAlsoIn,
     closing,
-    followUpsDue: input.followUps.filter((f) => f.date <= today && !queued.has(f.jobId) && !leaving.has(f.jobId)),
-    ...withoutNews(input.histories, input.staleDays, now),
+    followUpsDue: input.followUps.filter((f) => f.date <= today && !queued.has(f.jobId) && !leaving.has(f.jobId) && !silent.has(f.jobId)),
+    ...silence,
     closeout: leftover,
     start: startPlan(input.startBy, input.today, input.histories, input.offers),
     newJob: newJob(input.offers, input.today),
@@ -153,7 +155,7 @@ export function buildDigest(input: DigestInput, since: string, now = Date.now())
     overlapping: new Set(input.clashes?.keys()),
     week: weekProgress(input.histories, input.weeklyGoal, new Date(now)),
     offerDeadlines: input.offers
-      .filter((o) => o.stage === "offer" && o.deadline !== null && daysUntil(o.deadline, input.today) >= 0 && daysUntil(o.deadline, input.today) <= 7)
+      .filter((o) => o.stage === "offer" && o.deadline !== null && !leaving.has(o.jobId) && daysUntil(o.deadline, input.today) <= 7)
       .sort((a, b) => (a.deadline! < b.deadline! ? -1 : a.deadline! > b.deadline! ? 1 : 0)),
     racing: decision(input.offers, input.histories, input.interviews, input.today, now)?.others.length ?? 0,
     awaitingOutcome: input.awaiting,

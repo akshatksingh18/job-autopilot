@@ -9,8 +9,11 @@ the database, settings, resume or day changes.
   by score band, sponsorship signal, source and, once sent records name one, resume version, and
   by how long after the source's posting date you applied (within 2, 3–7, 8–30 or over 30 days;
   shown once any application has a posting date). It also lists likely-ghosted applications
-  (applied, unchanged for `staleDays`, default 21, with no follow-up ahead), each with a
-  one-click "Mark no response". `insights` prints the pipeline figures in the CLI.
+  (applied, unchanged for `staleDays`, default 21, with no round booked and no follow-up date ahead or
+  missed by less than a week), each with a one-click "Mark no response", and one button for all of them, undone as one change. `insights` prints the pipeline figures in the CLI.
+- **What to change:** what most rejections have in common, the timing, score band or resume version that
+  gets clearly more answers, and the skill most asked for and missing. Under 50 applications it says a
+  difference can still be chance.
 - **Typical wait:** a line under the tiles with the median days from first applying to first
   screening, screening to interviewing and interviewing to offer in your own history, with the
   number of cases; a step nobody has completed in order is left out, as are imported records with

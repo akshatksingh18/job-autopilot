@@ -81,13 +81,13 @@ function boardsPanel(ctx: PageContext, b: CompaniesData["boards"]): Raw | string
 
 function visaCell(c: CompaniesData["companies"][number], loaded: boolean): Raw {
   if (!c.sponsor && !c.filings) return html`<span class="muted">${loaded ? "No record found" : "Not loaded"}</span>`;
-  const old = c.sponsor ? html`<span title="H-1B approvals, ${c.sponsorName ?? ""}">FY${c.sponsor.year}: ${c.sponsor.initial} new · ${c.sponsor.continuing} cont.</span>` : "";
+  const old = c.sponsor ? html`<span title="H-1B approvals, ${c.sponsorName ?? ""}">Approved in FY${c.sponsor.year}: ${c.sponsor.initial} new, ${c.sponsor.continuing} continuing</span>` : "";
   if (!c.filings) return html`${old}`;
-  return html`<span title="${filingText(c.filings)} (${c.filings.name})">FY${c.filings.year}: files for ${c.filings.hires.toLocaleString("en-US")} new</span>${old ? html`<div class="muted small">${old}</div>` : ""}`;
+  return html`<span title="${filingText(c.filings)} (${c.filings.name})">${c.filings.hires ? `Filed to hire ${c.filings.hires.toLocaleString("en-US")} in FY${c.filings.year}` : `Filed in FY${c.filings.year}, not for new hires`}</span>${old ? html`<div class="muted small">${old}</div>` : ""}`;
 }
 
 function hiringTable(d: CompaniesData, rows: CompaniesData["companies"], mark: boolean): Raw {
-  return html`<div class="scroll"><table class="list"><thead><tr><th>Company</th><th>Open jobs</th><th>New this week</th><th>Best fit</th><th>Visas</th><th>You</th></tr></thead>
+  return html`<div class="scroll"><table class="list"><thead><tr><th>Company</th><th>Open jobs</th><th>New this week</th><th>Best fit</th><th>H-1B visas</th><th>You</th></tr></thead>
   ${rows.slice(0, SHOWN).map((c) => {
     const known = d.knows(c.company);
     return html`<tr><td>${companyLink(c.company)}${mark ? capBadge(alone(c.company)) : ""}</td><td>${c.open}</td><td>${c.fresh || html`<span class="muted">0</span>`}</td><td>${c.best || html`<span class="muted">–</span>`}</td>

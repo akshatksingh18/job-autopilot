@@ -62,7 +62,7 @@ watches. The rest of the feature set is in [features.md](features.md).
 - **Source yield (Progress and `insights`):** for each watched board and enabled feed, the
   jobs ever seen (closed ones too), those no other source is showing instead, how many of those
   score at least `alertScore`, and how many were saved, dismissed, applied to, answered and
-  interviewed for. Once a source has been seen for 21 days with nothing saved or applied to, it
+  interviewed for. Sources with nothing scored that high, saved or applied to are folded. Once a source has been seen for 21 days with nothing saved or applied to, it
   says why it may not be worth watching: everything repeats another source, five or more of its
   jobs were dismissed, or none scored high enough. Removing it stays the user's choice.
 - **Board health:** a watched board is flagged when its last three or more fetches all failed over

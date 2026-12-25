@@ -143,7 +143,7 @@ signing in to job sites for the user, and solving captchas.
 
 - **Screens:** what each page shows and does is in [screens.md](screens.md).
 - **Daily digest (Today's full lists):** what needs attention, for the past day, three days or week:
-  offer deadlines in the coming week, interviews from today to a week ahead (with the
+  offers to decide on within a week or already overdue, interviews from today to a week ahead (with the
   [stories](interviews-offers.md) that fit each), past interviews from
   the last two weeks with no outcome yet (with a reminder that a thank-you note is the user's to
   send), follow-ups due, new untriaged matches at or above `alertScore` (with Save and Dismiss), older
@@ -153,7 +153,8 @@ signing in to job sites for the user, and solving captchas.
   in-progress jobs whose posting closed, quiet applications that merit a nudge (or sooner or later by a [hear-by day](interviews-offers.md) they gave or a reply time in the posting; applied 7+ days,
   screening 7+, interviewing 5+ days unchanged, or up to 14 when your own median wait to the next stage over 3+ cases is longer, with a one-line suggestion each: first or second
   check-in, ask for status or timeline, or a last ask when quiet for `staleDays`; hidden while a
-  follow-up date is ahead), applications that look ghosted, and boards that need a look (below). Follow-up and quiet rows can be
+  follow-up date is ahead or a round is booked), applications that look ghosted (never also listed as due or quiet;
+  more than three are one entry on Today, closed together), and boards that need a look (below). Follow-up and quiet rows can be
   snoozed 3, 7 or 14 days, and at the applied, screening and interviewing stages marked "I
   followed up", which notes it on the timeline and hides the row for `followUpDays` (7 when 0)
   without restarting the quiet count; two unanswered follow-ups change the advice to letting it
@@ -221,7 +222,8 @@ signing in to job sites for the user, and solving captchas.
   (accepted, rejected, withdrawn, no response, dismissed). Each change is a timeline event with an
   optional note. The people pages use these same stages. The first "applied" date is kept, and the job keeps notes and a follow-up date.
   Moving a job to
-  "applied" sets a follow-up date `followUpDays` later (default 7) unless one is already ahead.
+  "applied" sets a follow-up date `followUpDays` later (default 7) unless one is already ahead. Any later
+  move clears a follow-up date that is due, and leaving "applied" clears it altogether: they answered.
 - **Latest start date:** an optional day in Settings you must be able to start work by. Today and the
   digest show the days left, the last day to apply and be on time, and applications in progress,
   until an accepted offer starts in time. The last day to apply allows the median time from

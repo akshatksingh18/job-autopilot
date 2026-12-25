@@ -302,7 +302,7 @@ test("LCA pay panel and notification settings", async () => {
   assert.match(page, /not that a visa was granted/);
 
   const companies = await (await fetch(`${base}/companies`)).text();
-  assert.match(companies, /files for 2 new/);
+  assert.match(companies, /Filed to hire 2 in FY/);
   assert.match(companies, /Sponsoring roles like yours[\s\S]*Quillwork Inc[\s\S]*Find board/);
   assert.match(companies, /Job boards you could follow[\s\S]*Look up all of them/);
 
@@ -432,6 +432,22 @@ test("quiet applications can be followed up or snoozed from Today", async () => 
   assert.equal(store.application(job.id)!.nextActionAt, addDays(localDay(), 14));
   assert.equal(store.recordFollowUp(999_999, 7), false);
   store.setStage(job.id, "applied");
+});
+
+test("silent applications are closed together, with one Undo", async () => {
+  const add = (title: string) => store.addPastedJob({ title, company: "Initech", locationText: "", url: "", descriptionText: "" }).jobId;
+  const ids = [add("Silent role one"), add("Silent role two")];
+  const old = new Date(Date.now() - 60 * 86_400_000).toISOString();
+  for (const id of ids) store.setStage(id, "applied", undefined, old, { followUpDays: 7 });
+  const page = await (await fetch(`${base}/insights`)).text();
+  assert.match(page, /Mark all 2 no response/);
+  await post("/insights/no-response", { csrf }, { origin: base });
+  assert.deepEqual(ids.map((id) => store.application(id)!.stage), ["ghosted", "ghosted"]);
+  const after = await (await fetch(`${base}/insights`)).text();
+  assert.match(after, /2 applications marked no response\./);
+  await post("/undo", { csrf, move: /name="move" value="(\d+)"/.exec(after)![1]! }, { origin: base });
+  assert.deepEqual(ids.map((id) => store.application(id)!.stage), ["applied", "applied"]);
+  for (const id of ids) store.setStage(id, "new");
 });
 
 test("the extension's fill report moves a new job to Applying, with a token and JSON only", async () => {

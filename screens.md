@@ -66,7 +66,7 @@ row above its heading (icons only on a phone).
   **Similar jobs** names the same work at other companies (two each at most, recent ones first) and
   the best others at this one. Without JavaScript the parts follow each other on the page.
 - **Applications:** everything under way grouped by stage, closest to an offer first, each with its
-  next step (compare an offer, prepare, write a check-in, apply), the ones waiting on you first within a stage.
+  next step (compare an offer, prepare, write a check-in, apply), the ones waiting on you first within a stage and the silent ones after them.
   An application quiet long enough for Today to mention offers the check-in here too, and one with no answer
   likely (or two check-ins sent) offers **Mark no response**. **Board** shows the same in a column per
   stage: drag a card to another column or use its Move to; either can be undone. With nothing under way it offers
@@ -93,7 +93,7 @@ row above its heading (icons only on a phone).
   job boards of sponsors to follow in one go, employers sponsoring roles like yours, H-1B sponsors, employers that may hire outside the lottery, and contacts; see
   [companies.md](companies.md).
 - **Progress:** what employers ask for, titles you may be missing and who is hiring most (first on the page
-  until you apply somewhere), the funnel, applications per week, what to change (only once enough applications have
+  until you apply somewhere), the funnel, applications per week, what to change (once rejections share a pattern or enough applications have
   been answered to compare), quiet applications, and every table folded below; see
   [insights.md](insights.md).
 - **Guide:** the user's own notes, read from their files each time (`guide.files`): a section at a time, with

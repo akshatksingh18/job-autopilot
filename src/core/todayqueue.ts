@@ -9,7 +9,7 @@ import { daysUntil } from "./offers.ts";
 import type { JobRecord } from "./types.ts";
 
 /** What pressing the "done" button does: record it on the application, or only take the entry off the list. */
-export type DoneKind = "aside" | "followed-up" | "applied" | "no-response";
+export type DoneKind = "aside" | "followed-up" | "applied" | "no-response" | "all-no-response";
 
 export interface TodayItem {
   /** Names the thing itself, so it returns only when something about it changed. */
@@ -38,6 +38,8 @@ export type Aside = Record<string, string>;
 /** New matches and saved jobs beyond these stay on Jobs and Applications, so the list can be finished in a day. */
 const MOST_NEW = 5;
 const MOST_TO_APPLY = 5;
+/** More silent applications than this become one entry, closed together. */
+const MOST_SILENT = 3;
 const LATER_DAYS = 3;
 const ASIDE_LIMIT = 500;
 
@@ -109,10 +111,10 @@ export function todayQueue(d: Digest, o: QueueOptions): TodayItem[] {
       tag: "Offer to decide",
       title: f.title,
       who: f.company,
-      text: `$${f.base.toLocaleString("en-US")} base. ${days <= 0 ? "They expect your answer today" : `You have ${plural(days, "day")} to answer`}${d.racing ? `, and ${d.racing === 1 ? "another company is" : `${d.racing} other companies are`} still in progress` : ""}.`,
+      text: `$${f.base.toLocaleString("en-US")} base. ${days < 0 ? `Your answer was due ${f.deadline}: record what you decided` : days === 0 ? "They expect your answer today" : `You have ${plural(days, "day")} to answer`}${d.racing ? `, and ${d.racing === 1 ? "another company is" : `${d.racing} other companies are`} still in progress` : ""}.`,
       go: { label: d.racing ? "Compare or ask for time" : "Look at the offer", href: d.racing ? "/pipeline#decide" : `/job/${f.jobId}#offer` },
       done: seenIt,
-      rank: 9 + days * 3,
+      rank: 9 + Math.max(0, days) * 3,
     });
   }
   if (d.closeout)
@@ -229,7 +231,18 @@ export function todayQueue(d: Digest, o: QueueOptions): TodayItem[] {
       done: seenIt,
       rank: 50,
     });
-  for (const h of d.stale)
+  if (d.stale.length > MOST_SILENT)
+    out.push({
+      key: `stale:${d.stale.length}:${d.stale[0]!.jobId}`,
+      tag: "Likely no answer",
+      title: `${d.stale.length} applications with no answer`,
+      who: `the oldest since ${dayOf(d.stale[0]!.updatedAt)}`,
+      text: "Closing them keeps your numbers honest; you can reopen any of them.",
+      go: { label: "See them", href: "/insights#quiet" },
+      done: { label: "Mark all no response", kind: "all-no-response" },
+      rank: 52,
+    });
+  else for (const h of d.stale)
     out.push({
       key: `stale:${h.jobId}:${dayOf(h.updatedAt)}`,
       jobId: h.jobId,

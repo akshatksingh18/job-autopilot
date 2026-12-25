@@ -18,6 +18,8 @@ export interface AppHistory {
   appliedAt: string | null;
   updatedAt: string;
   nextActionAt: string | null;
+  /** Local time of the latest interview with no outcome recorded. */
+  round?: string | null | undefined;
   events: { stage: string; at: string; note?: string | null }[];
   /** When the source published the posting, if it said. */
   listedAt?: string | null | undefined;
@@ -30,6 +32,9 @@ export interface AppHistory {
   /** Who you are dealing with there, if recorded. */
   contactName?: string | undefined;
 }
+
+/** A check-in this many days late was dropped, not planned: the silence speaks for itself again. */
+const MISSED_CHECK_IN_DAYS = 7;
 
 /** Stages that mean the employer answered (a human screen, an interview, an offer or a rejection). */
 const RESPONSE_STAGES = new Set(["screening", "interviewing", "offer", "accepted", "rejected"]);
@@ -104,7 +109,7 @@ export interface Insights {
   stageWaits: StageWait[];
   /** Applications per ISO week (Monday start), oldest first, for the last `weeks` weeks. */
   weekly: { week: string; count: number }[];
-  /** Applied with no stage change for `staleDays` and no future follow-up date. */
+  /** Applied with no stage change for `staleDays`, no interview ahead and no check-in planned, or one missed for over a week. */
   stale: AppHistory[];
 }
 
@@ -174,6 +179,9 @@ export function weekOf(iso: string): string {
   return mondayOf(dayOf(iso));
 }
 
+/** Whether a round is booked for today or later, so there is nothing to chase. */
+export const roundAhead = (h: Pick<AppHistory, "round">, today: string): boolean => !!h.round && h.round.slice(0, 10) >= today;
+
 export function computeInsights(all: AppHistory[], opts: { now?: number; staleDays?: number; weeks?: number } = {}): Insights {
   const now = opts.now ?? Date.now();
   const staleDays = opts.staleDays ?? 21;
@@ -208,8 +216,9 @@ export function computeInsights(all: AppHistory[], opts: { now?: number; staleDa
   }
 
   const today = localDay(new Date(now));
+  const missed = addDays(today, -MISSED_CHECK_IN_DAYS);
   const stale = all
-    .filter((h) => h.stage === "applied" && now - Date.parse(h.updatedAt) >= staleDays * 86_400_000 && !(h.nextActionAt && h.nextActionAt > today))
+    .filter((h) => h.stage === "applied" && now - Date.parse(h.updatedAt) >= staleDays * 86_400_000 && !(h.nextActionAt && h.nextActionAt > missed) && !roundAhead(h, today))
     .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
 
   return {

@@ -79,16 +79,16 @@ export function nextStep(r: AppRow, today: string, racing: boolean): Step {
   const at = `/job/${r.job.id}`;
   const applied = r.appliedAt ? `Applied ${ago(dayOf(r.appliedAt), today)}` : "";
   if (r.job.stage === "offer")
-    return { line: r.deadline ? `Decide ${daysUntil(r.deadline, today) < 0 ? `was due ${r.deadline}` : `${inDays(daysUntil(r.deadline, today))}, ${r.deadline}`}` : "No decision date recorded", go: racing ? { label: "Compare or ask for time", href: "#decide" } : { label: "Look at the offer", href: `${at}#offer` } };
+    return { line: r.deadline ? daysUntil(r.deadline, today) < 0 ? `Your answer was due ${r.deadline}` : `Decide ${inDays(daysUntil(r.deadline, today))}, ${r.deadline}` : "No decision date recorded", go: racing ? { label: "Compare or ask for time", href: "#decide" } : { label: "Look at the offer", href: `${at}#offer` } };
   if (r.interview) {
     const past = daysUntil(r.interview.at.slice(0, 10), today) < 0;
     return { line: `${INTERVIEW_KINDS[r.interview.kind]}, ${interviewWhen(r.interview.at)}`, go: past ? { label: "Record how it went", href: `${at}#interviews` } : { label: "Prepare", href: `${at}#prep` } };
   }
   if (r.job.stage === "applying") return { line: r.job.closedAt ? "The posting closed" : "Started, not sent yet", go: { label: "Finish applying", href: `${at}#apply` } };
   if (r.job.stage === "saved") return { line: r.job.closedAt ? "The posting closed" : "Saved, not applied yet", go: { label: "Apply", href: `${at}#apply` } };
+  if (r.silent) return { line: `${applied || "Under way"}, likely no answer`, end: true };
   const due = r.nextActionAt ? daysUntil(r.nextActionAt.slice(0, 10), today) : null;
   if (due !== null && due <= 0) return { line: `${applied || "Under way"}, time to check in`, draft: r.draft, go: r.draft ? undefined : { label: "Open it", href: at } };
-  if (r.silent) return { line: `${applied || "Under way"}, likely no answer`, end: true };
   if (r.quiet?.kind === "close") return { line: `${applied || "Under way"}, two check-ins and no reply`, end: true };
   if (r.quiet) {
     const since = r.job.stage === "applied" ? "" : `, no news for ${r.quiet.quietDays === 1 ? "a day" : `${r.quiet.quietDays} days`}`;
@@ -111,8 +111,9 @@ export function applicationsPage(ctx: PageContext, d: ApplicationsData): string 
   const step = (r: AppRow) => nextStep(r, today, !!d.decision);
   const waitsOnYou = new Set(needYou(d.rows, !!d.decision, today));
   const yours = waitsOnYou.size;
-  // Within a stage, the ones waiting on the user come first.
-  const inOrder = [...d.rows].sort((a, b) => Number(waitsOnYou.has(b)) - Number(waitsOnYou.has(a)));
+  // Within a stage, the ones waiting on the user come first, those only left to close after them.
+  const turn = (r: AppRow) => (!waitsOnYou.has(r) ? 2 : step(r).end ? 1 : 0);
+  const inOrder = [...d.rows].sort((a, b) => turn(a) - turn(b));
   const live = inOrder.filter((r) => !ENDED.includes(r.job.stage!));
   const row = (r: AppRow): Raw => {
     const s = step(r);

@@ -2,7 +2,7 @@
 // Pure and deterministic; nothing is sent. Applied jobs quiet for `staleDays` are left to the
 // "likely ghosted" list, so the two never overlap.
 
-import type { AppHistory, StageWait } from "./insights.ts";
+import { roundAhead, type AppHistory, type StageWait } from "./insights.ts";
 import { dayOf, localDay } from "./day.ts";
 import { firstName } from "./recruiter.ts";
 
@@ -65,7 +65,7 @@ const ADVICE: Record<NudgeKind, string> = {
 
 /**
  * Quiet applications that deserve a nudge today, longest quiet first. Skips jobs with a follow-up
- * date still ahead (the user already scheduled the next move), and applied jobs that are old
+ * date still ahead (the user already scheduled the next move) or a round booked, and applied jobs that are old
  * enough to count as likely ghosted. A day the employer said you would hear by replaces the stage's
  * usual wait, until the application changes after that day; a reply time in the posting does the same
  * for a job you applied to and have not chased yet. `waits` (the user's own stage waits)
@@ -81,7 +81,7 @@ export function nudges(histories: AppHistory[], opts: { now?: number; staleDays?
     if (usual === undefined) continue;
     const reply = h.stage === "applied" && h.replyWithin && !followUpsSent(h) ? h.replyWithin : null;
     const first = reply ? reply.days + 1 : usual;
-    if (h.nextActionAt && h.nextActionAt > today) continue;
+    if ((h.nextActionAt && h.nextActionAt > today) || roundAhead(h, today)) continue;
     const quietDays = Math.floor((now - Date.parse(h.updatedAt)) / 86_400_000);
     const promised = h.hearBy && h.hearBy >= dayOf(h.updatedAt) ? h.hearBy : null;
     if (promised && promised >= today) continue;

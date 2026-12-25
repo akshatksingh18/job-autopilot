@@ -25,8 +25,9 @@ function standout(segments: Segment[]): Segment | undefined {
   return best.responded / best.applied >= CLEARLY * others ? best : undefined;
 }
 
-export function whatToChange(d: Insights, gaps: SkillGaps): Suggestion[] {
-  const out: Suggestion[] = [];
+/** `endings`: what the rejections have in common, already in sentences. */
+export function whatToChange(d: Insights, gaps: SkillGaps, endings: string[] = []): Suggestion[] {
+  const out: Suggestion[] = endings.map((text) => ({ text }));
   const timing = standout(d.byTiming);
   if (timing) out.push({ text: `${timing.label === "within 2 days" ? "Apply sooner. " : ""}Applications sent ${timing.label.replace("over 30 days", "more than 30 days")} after posting were answered most: ${timing.responded} of ${timing.applied}.` });
   const fit = standout(d.byScore);

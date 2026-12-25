@@ -416,7 +416,7 @@ ${d.newJob ? html`<section class="panel"><h2>Starting at ${d.newJob.company}</h2
 ${d.start ? html`<section class="panel"><h2>Your start date</h2>
   ${startLines(d.start, localDay()).map((line) => html`<p class="small">${line}</p>`)}</section>` : ""}
 ${d.offerDeadlines.length ? html`<section class="panel"><h2>Offer deadlines <span class="count">${d.offerDeadlines.length}</span></h2>
-  <table class="list compact">${d.offerDeadlines.map((o) => html`<tr><td class="nowrap">${o.deadline}</td><td>${jobLink(o.jobId, o.title, o.company)}</td><td class="muted nowrap">${usd(o.base)} base</td></tr>`)}</table>
+  <table class="list compact">${d.offerDeadlines.map((o) => html`<tr><td class="nowrap">${o.deadline}${o.deadline! < localDay() ? html`<div class="muted small">passed</div>` : ""}</td><td>${jobLink(o.jobId, o.title, o.company)}</td><td class="muted nowrap">${usd(o.base)} base</td></tr>`)}</table>
   ${d.racing ? html`<p class="small">${racingText(d.racing)} <a href="/pipeline#decide">Ask for more time or tell them</a>.</p>` : ""}
   <p class="muted small"><a href="/pipeline">Compare offers on Pipeline</a>.</p></section>` : ""}
 ${d.awaitingOutcome.length ? html`<section class="panel"><h2>Interview outcomes to record <span class="count">${d.awaitingOutcome.length}</span></h2>
@@ -1429,7 +1429,7 @@ export function callsPage(ctx: PageContext, query: string, rows: CallCandidate[]
     <button>Find</button>
   </form>
   ${rows.length
-    ? html`<ul class="related">${rows.map((r) => html`<li><a href="/call/${r.jobId}">${r.company}: ${r.title}</a> <span class="muted">${STAGE_LABELS[r.stage]} · ${new Date(r.updatedAt).toLocaleDateString()}</span></li>`)}</ul>
+    ? html`<ul class="related">${rows.map((r) => html`<li><a href="/call/${r.jobId}">${r.company}: ${r.title}</a> <span class="muted">${STAGE_LABELS[r.stage]} · ${dayOf(r.updatedAt)}</span></li>`)}</ul>
       ${total > rows.length ? html`<p class="muted small">${total - rows.length} more; type more of the name.</p>` : ""}`
     : html`<p class="muted">${query ? html`Nothing in your pipeline matches. <a href="/?${new URLSearchParams({ view: "all", q: query }).toString()}">Search all jobs</a>.` : "Nothing in your pipeline yet."}</p>`}
   </section>`;
@@ -1878,7 +1878,7 @@ export function gapsPanel(g: SkillGaps): Raw {
       <table class="list compact"><thead><tr><th>Skill</th><th>Roles</th><th>Must-have</th><th>For example</th></tr></thead>
       ${g.gaps.map((x) => html`<tr><td><strong>${x.skill}</strong></td><td>${x.jobs}</td><td>${x.must || ""}</td><td class="small">${x.examples.map((e, i) => html`${i ? " · " : ""}<a href="/job/${e.jobId}">${e.company}</a>`)}</td></tr>`)}</table>`
     : html`<p class="muted">${g.read
-        ? `No skill you lack appears in two or more of the ${g.read} roles read so far.`
+        ? g.read === 1 ? "Claude has read only one role so far, and it takes two to compare." : `No skill you lack appears in two or more of the ${g.read} roles read so far.`
         : "Nothing to compare yet. Read requirements on job pages, or run ai-read, to see which skills keep coming up."}</p>`}
   </section>`;
 }
@@ -1896,17 +1896,19 @@ export function wordingPanel(w: Wording): Raw | string {
 
 export function yieldPanel(rows: SourceYield[], alertScore: number) {
   if (!rows.length) return "";
-  return html`<section class="panel"><h2>What each board and feed has led to</h2>
+  const quiet = rows.filter((r) => !r.note && !r.matches && !r.saved && !r.dismissed && !r.applied);
+  const table = (some: SourceYield[]) => html`<table class="list compact"><tr><th>Source</th><th>Seen</th><th>Only here</th><th>Scored ${alertScore}+</th><th>Saved</th><th>Dismissed</th><th>Applied</th><th>Heard back</th><th>Interviewed</th></tr>
+  ${some.map((r) => html`<tr><td class="full">${r.name}${r.note ? html`<div class="muted small">${r.note}</div>` : ""}</td><td>${r.listed}</td><td>${r.onlyHere}</td><td>${r.matches}</td><td>${r.saved}</td><td>${r.dismissed}</td><td>${r.applied}</td><td>${r.responded}</td><td>${r.interviewed}</td></tr>`)}</table>`;
+  return html`<section class="panel">
   <p class="muted small">Every job seen from the sources you watch now, closed ones included. "Only here" leaves out roles shown from another source. Change what is watched on <a href="/sources">Sources</a>.</p>
-  <table class="list compact"><tr><th>Source</th><th>Seen</th><th>Only here</th><th>Scored ${alertScore}+</th><th>Saved</th><th>Dismissed</th><th>Applied</th><th>Heard back</th><th>Interviewed</th></tr>
-  ${rows.map((r) => html`<tr><td class="full">${r.name}${r.note ? html`<div class="muted small">${r.note}</div>` : ""}</td><td>${r.listed}</td><td>${r.onlyHere}</td><td>${r.matches}</td><td>${r.saved}</td><td>${r.dismissed}</td><td>${r.applied}</td><td>${r.responded}</td><td>${r.interviewed}</td></tr>`)}</table>
+  ${rows.length > quiet.length ? table(rows.filter((r) => !quiet.includes(r))) : ""}
+  ${quiet.length ? html`<details><summary>${quiet.length} with nothing scored ${alertScore} or more, saved or applied to yet</summary>${table(quiet)}</details>` : ""}
 </section>`;
 }
 
 export function endingsPanel(e: Endings): Raw | string {
   if (!e.byStage.some((s) => s.rejected || s.ghosted || s.withdrawn)) return "";
   return html`<section class="panel" id="endings"><h2>Where applications end</h2>
-  ${e.notes.map((n) => html`<p class="small">${n}</p>`)}
   <table class="list compact"><tr><th></th><th>Rejected</th><th>No response</th><th>Withdrawn</th></tr>
   ${e.byStage.map((s) => html`<tr><td>${s.label}</td><td>${s.rejected}</td><td>${s.ghosted}</td><td>${s.withdrawn}</td></tr>`)}</table>
   ${e.byReason.length
@@ -1930,7 +1932,7 @@ export function questionsPanel(rows: AskedQuestion[], stories: Story[]): Raw | s
 
 export function reviewPanel(r: Review) {
   const rows: [string, (w: Review["weeks"][number]) => number][] = [["Applied", (w) => w.applied], ["Heard back", (w) => w.heardBack], ["Reached an interview", (w) => w.interviews], ["Offers", (w) => w.offers], ["Rejections", (w) => w.rejections]];
-  return html`<section class="panel"><h2>Week by week</h2>
+  return html`<section class="panel">
   ${r.reading.length ? html`<p>${r.reading.join(" ")}</p>` : html`<p class="muted small">Nothing recorded in these weeks yet.</p>`}
   <table class="list compact"><tr><th></th>${r.weeks.map((w, i) => html`<th class="nowrap">${i === 0 ? "This week" : `Week of ${w.week}`}</th>`)}</tr>
     ${rows.map(([label, get]) => html`<tr><td>${label}</td>${r.weeks.map((w) => html`<td>${get(w)}</td>`)}</tr>`)}</table>

@@ -51,7 +51,7 @@ import { downloadH1b, downloadIePermits, downloadLca, downloadUkSponsors, import
 import { payBenchmark } from "../core/pay.ts";
 import { fillAnswers, fillContact, heardFrom, jobRefFromUrl, workAuth, type FillPack } from "../core/apply.ts";
 import { boardProblem } from "../core/boardhealth.ts";
-import { digestDue, digestNotice, digestSince, type Digest } from "../core/digest.ts";
+import { digestDue, digestNotice, digestSince, withoutNews, type Digest } from "../core/digest.ts";
 import { desktopNotifier, matchNotice, type Notifier } from "../notify.ts";
 import { computeInsights } from "../core/insights.ts";
 import { buildReview } from "../core/review.ts";
@@ -414,15 +414,22 @@ export function createApp(state: AppState): App {
   const persistConfig = () => state.persist && saveConfig(state.config);
   /** Makes a one-click change to a job, says what happened and remembers how to take it back. */
   const undoable = (jobId: number, back: string, message: string, change: () => unknown, also: number[] = []): boolean => {
-    const others = also.map((id) => ({ id, before: state.store.moveCheckpoint(id) }));
-    const before = state.store.moveCheckpoint(jobId);
-    if (change() === false) return false;
     const job = state.store.getJob(jobId);
-    flash = job ? `${message}: ${job.title} at ${also.length ? `${job.company}, in ${also.length + 1} places` : atEnd(job.company)}.` : `${message}.`;
-    const after = state.store.moveCheckpoint(jobId);
-    const undo = [{ id: jobId, before, after }, ...others.map((o) => ({ ...o, after: state.store.moveCheckpoint(o.id) }))];
+    return undoableAll([jobId, ...also], back, job ? `${message}: ${job.title} at ${also.length ? `${job.company}, in ${also.length + 1} places` : atEnd(job.company)}.` : `${message}.`, change);
+  };
+  const undoableAll = (ids: number[], back: string, message: string, change: () => unknown): boolean => {
+    const start = ids.map((id) => ({ id, before: state.store.moveCheckpoint(id) }));
+    if (change() === false) return false;
+    flash = message;
+    const undo = start.map((o) => ({ ...o, after: state.store.moveCheckpoint(o.id) }));
     lastMove = { id: ++moves, back, message: flash, restore: () => undo.map((u) => state.store.restoreCheckpoint(u.id, u.before, u.after)).some(Boolean) };
     return true;
+  };
+  /** Marks every application that likely gets no answer, as one change. */
+  const closeSilent = (back: string) => {
+    const ids = withoutNews(state.store.applicationHistories(), state.config.staleDays).stale.map((h) => h.jobId);
+    if (!ids.length) return void (flash = "No application has been silent that long.");
+    undoableAll(ids, back, `${ids.length} application${ids.length === 1 ? "" : "s"} marked ${STAGE_LABELS.ghosted.toLowerCase()}.`, () => ids.forEach((id) => state.store.setStage(id, "ghosted")));
   };
   /** The master resume, read fresh from its file (when one is set) whenever the file changes. */
   let resumeCache: { file: string; mtime: number; doc: ResumeDoc } | undefined;
@@ -1679,6 +1686,8 @@ export function createApp(state: AppState): App {
           undoable(id, "/today", STAGE_LABELS.applied, () => state.store.setStage(id, "applied", undefined, undefined, { followUpDays: state.config.followUpDays }));
         } else if (id !== undefined && kind === "no-response") {
           undoable(id, "/today", STAGE_LABELS.ghosted, () => state.store.setStage(id, "ghosted"));
+        } else if (kind === "all-no-response") {
+          closeSilent("/today");
         } else if (id !== undefined && kind === "followed-up") {
           undoable(id, "/today", "Follow-up recorded", () => !!state.store.recordFollowUp(id, state.config.followUpDays || 7));
         } else {
@@ -2198,7 +2207,7 @@ export function createApp(state: AppState): App {
           res,
           200,
           progressPage(page("insights"), {
-            insights,
+            insights: { ...insights, stale: withoutNews(histories, state.config.staleDays).stale },
             staleDays: state.config.staleDays,
             gaps: skillGaps(reads, state.profile, resumeText()),
             yields: { rows: yields, alertScore: state.config.alertScore },
@@ -2215,6 +2224,14 @@ export function createApp(state: AppState): App {
             minSalary: state.profile.minSalary,
           }),
         );
+      },
+    },
+    {
+      method: "POST",
+      re: /^\/insights\/no-response$/,
+      fn: ({ res }) => {
+        closeSilent("/insights");
+        redirect(res, "/insights");
       },
     },
     {

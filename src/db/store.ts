@@ -2373,6 +2373,7 @@ export class Store {
    */
   setStage(jobId: number, stage: Stage | "new", note?: string, now = new Date().toISOString(), opts: { followUpDays?: number } = {}): void {
     this.tx(() => {
+      const was = this.application(jobId)?.stage;
       if (stage === "new") {
         this.db.prepare("delete from applications where job_id = ?").run(jobId);
       } else {
@@ -2385,6 +2386,9 @@ export class Store {
           .run(jobId, stage, now, stage === "applied" ? now : null);
       }
       this.db.prepare("insert into stage_events (job_id, stage, at, note) values (?, ?, ?, ?)").run(jobId, stage, now, note ?? null);
+      // News answers the check-in planned before it: one already due, or any once the employer replied.
+      if (was && was !== stage)
+        this.db.prepare("update applications set next_action_at = null where job_id = ? and (? = 'applied' or next_action_at <= ?)").run(jobId, was, dayOf(now));
       // A reason belongs to a rejection; moving on from that stage (usually a mistake) drops it.
       if (stage !== "rejected") this.db.prepare("delete from rejections where job_id = ?").run(jobId);
       if (stage !== "new" && KEEP_STAGES.includes(stage)) this.keepPosting(jobId, now);
@@ -2513,7 +2517,8 @@ export class Store {
     const rows = this.db
       .prepare(
         `select a.*, j.title, j.company, j.source, j.posted_at, j.score, j.visa, j.score_detail, s.name as contact_name, s.hear_by,
-           case when a.stage = 'applied' then j.description end as applied_to
+           case when a.stage = 'applied' then j.description end as applied_to,
+           (select max(i.at) from interviews i where i.job_id = a.job_id and i.outcome is null) as round
          from applications a join jobs j on j.id = a.job_id left join employer_said s on s.job_id = a.job_id where a.stage != 'dismissed'`,
       )
       .all() as Row[];
@@ -2540,6 +2545,7 @@ export class Store {
         appliedAt: s(r.applied_at),
         updatedAt: String(r.updated_at),
         nextActionAt: s(r.next_action_at),
+        round: s(r.round),
         events: events.get(Number(r.job_id)) ?? [],
         hearBy: s(r.hear_by),
         replyWithin: r.applied_to ? replyPromise(String(r.applied_to)) : undefined,

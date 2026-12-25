@@ -97,6 +97,23 @@ test("CSV export quotes fields and neutralises formulas", () => {
   assert.equal(toCsv(["a", "b"], [[1, "x\ny"]]), 'a,b\r\n1,"x\ny"\r\n');
 });
 
+test("news answers the check-in planned before it", () => {
+  const st = new Store(":memory:");
+  st.upsertListing({ listingKey: "greenhouse:acme", complete: true, jobs: [raw({ externalId: "1" }), raw({ externalId: "2", title: "Data Scientist" })] });
+  const [a, b] = st.listJobs({}).map((j) => j.id) as [number, number];
+  st.setStage(a, "applied", undefined, "2026-06-15T12:00:00.000Z", { followUpDays: 7 });
+  st.setStage(a, "applied", "A note", "2026-06-16T12:00:00.000Z");
+  assert.equal(st.application(a)?.nextActionAt, "2026-06-22", "the same stage again is no news");
+  st.setStage(a, "screening", undefined, "2026-06-18T12:00:00.000Z");
+  assert.equal(st.application(a)?.nextActionAt, null, "they replied, so there is nothing to chase");
+  st.updateApplication(a, { nextActionAt: "2026-07-01" });
+  st.setStage(a, "interviewing", undefined, "2026-06-20T12:00:00.000Z");
+  assert.equal(st.application(a)?.nextActionAt, "2026-07-01", "a later reminder of one's own stays");
+  st.setStage(b, "saved", undefined, "2026-06-15T12:00:00.000Z");
+  st.addInterview(b, { at: "2026-06-25T10:00", minutes: 30, kind: "screen", withWhom: "", location: "", notes: "" }, "2026-06-15T12:00:00.000Z");
+  assert.equal(st.applicationHistories().find((h) => h.jobId === b)?.round, "2026-06-25T10:00");
+});
+
 test("moving to applied sets a follow-up date unless one is ahead", () => {
   const st = new Store(":memory:");
   st.upsertListing({ listingKey: "greenhouse:acme", complete: true, jobs: [raw({ externalId: "1" }), raw({ externalId: "2", title: "Data Scientist" })] });
