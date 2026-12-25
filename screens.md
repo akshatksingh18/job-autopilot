@@ -111,7 +111,8 @@ row above its heading (icons only on a phone).
 - **Ages:** the days since something happened read as yesterday, 12 days ago, 8 months ago or over a year ago.
 - **Messages** after a button stay in sight at the top while the page scrolls.
 - **A form that was not saved** says why and keeps what was typed (held in the
-  browser tab until the next page, never stored by the app). A page opened before the app restarted does the same.
+  browser tab until the next page, never stored by the app), on the page it was sent from. A page opened
+  before the app restarted does the same.
 - **Undo:** the message after a stage change, snooze or "I followed up" has an Undo button that puts
   the application back exactly as it was, timeline, follow-up date, rejection reason and kept posting
   included. Only the latest such change can be undone, and not once the job has changed again or the

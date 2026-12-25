@@ -290,9 +290,11 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   `web/layout.ts` replaces what is between them as the page passes. A page without the marks keeps its
   own menu, and the marked page opened as a plain file does too, so either side can be updated alone.
   Links carry `data-section` so the page can show which one is open.
-- **The list of open jobs is read once per page.** A page and its menu counts ask for it several times,
-  and it holds every posting's text, so the store keeps it for three seconds and drops it at any write,
-  its own or another process's.
+- **The list of open jobs is read again only when a job changed.** Reading it takes about a second, so
+  the store keeps it until a minute after its last use. Triggers on `jobs` count this process's writes
+  to it, and any write by another process drops it. Stages are read fresh each time, so saving or
+  applying never reloads it. A question about a few jobs (one company, a least score, tracked
+  stages) is looked up directly while no list is kept, which is why Today opens fast after a start.
 - **Suggest in the panel, do from Claude Code.** Both run the same tools. The panel starts them with `--suggest`,
   where a change does nothing; the app reads from Claude's own tool calls what it wanted, checks it, and shows a
   button. In Claude Code the user is already in a conversation that can ask, so a change is made at once and can

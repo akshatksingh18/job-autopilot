@@ -116,7 +116,7 @@ import { setupSteps } from "../core/setup.ts";
 import type { IePermitsFound } from "../sources/iepermits.ts";
 import type { UkSponsorFound } from "../sources/uksponsors.ts";
 import { countryCounts, visaRoute } from "../core/countries.ts";
-import { likelyFit, reaches } from "../core/fitwords.ts";
+import { LIKELY_FIT, likelyFit, reaches } from "../core/fitwords.ts";
 import { FEED_MIN_INTERVAL_HOURS, feedDefaults } from "../sources/feeds.ts";
 import { pausedNow } from "../core/pauses.ts";
 import { cutShortNote, missedNote, readRunning, readState } from "../core/refreshstate.ts";
@@ -181,6 +181,15 @@ export interface AppState {
   baseUrl?: string | undefined;
   /** Replaces how the people folder's server is started (tests). */
   people?: PeopleOptions | undefined;
+}
+
+/** A form that cannot be saved as it was filled in; thrown by its route, before anything is written. */
+class Refused extends Error {
+  nav: PageContext["nav"];
+  constructor(nav: PageContext["nav"], why: string) {
+    super(why);
+    this.nav = nav;
+  }
 }
 
 interface Ctx {
@@ -354,7 +363,10 @@ export function createApp(state: AppState): App {
     return seenAt;
   };
   /** Without titles or skills to score against, every job counts as a likely fit. */
-  const fitsUser = (j: JobRecord, anywhere = false) => likelyFit(j, anywhere) || !(state.profile.targetTitles.length || state.profile.skills.length);
+  const anyFits = () => !(state.profile.targetTitles.length || state.profile.skills.length);
+  const fitsUser = (j: JobRecord, anywhere = false) => likelyFit(j, anywhere) || anyFits();
+  /** The least score `fitsUser` can take. */
+  const leastFit = () => (anyFits() ? 0 : LIKELY_FIT);
   /** What a check that failed in large part, or never ended, left out. */
   const checkNote = () => (refreshing ? undefined : cutShortNote(readRunning(state.store.meta(REFRESH_RUNNING)), processRuns)) ?? missedNote(readState(state.store.meta(REFRESH_STATE)));
   const isUnseen = (seenAt: string) => (j: JobRecord) => j.firstSeen > seenAt && !j.stage && !j.score?.blocked;
@@ -369,7 +381,7 @@ export function createApp(state: AppState): App {
         at: Date.now(),
         counts: {
           today: queue.length,
-          jobs: onePerRole(withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config).filter(isUnseen(seenSince())).filter((j) => fitsUser(j))).length,
+          jobs: onePerRole(withoutMuted(state.store.listJobs({ stages: ["new"], minScore: leastFit() }), state.config).filter(isUnseen(seenSince())).filter((j) => fitsUser(j))).length,
           applications: needYou(applicationRows(state.store, state.config, state.profile, histories), !!currentDecision(histories)).length,
           people: peopleNow?.value.due.length ?? 0,
         },
@@ -486,7 +498,7 @@ export function createApp(state: AppState): App {
   };
   /** The untriaged postings of a job's role in other places. */
   const placesOf = (job: JobRecord): JobRecord[] =>
-    job.stage ? [] : otherPlaces(job, withoutMuted(state.store.listJobs({ stages: ["new"] }), state.config));
+    job.stage ? [] : otherPlaces(job, withoutMuted(state.store.listJobs({ stages: ["new"], company: job.company }), state.config));
   /** How many other roles at a job's employer (or its alias) are already tracked as applications. */
   const appliedFn = () => {
     const rows = state.store.appliedEmployers();
@@ -520,7 +532,7 @@ export function createApp(state: AppState): App {
   /** Open roles being gone for (saved, started or untriaged strong matches) against the master resume. */
   const wording = () =>
     wordingGaps(
-      withoutMuted(state.store.listJobs({ stages: ["new", "saved", "applying"] }), state.config)
+      withoutMuted(state.store.listJobs({ stages: ["new", "saved", "applying"], minScore: state.config.alertScore }), state.config)
         .filter((j) => !j.score?.blocked && (j.stage === "saved" || j.stage === "applying" || reaches(j, state.config.alertScore))),
       state.profile,
       resumeText(),
@@ -1046,12 +1058,12 @@ export function createApp(state: AppState): App {
       re: /^\/job\/(\d+)\/rejection$/,
       fn: ({ res, form }, m) => {
         const id = Number(m[1]);
-        if (state.store.application(id)?.stage !== "rejected") return send(res, 400, errorPage(page("job"), 400, "Set the stage to Rejected first."));
+        if (state.store.application(id)?.stage !== "rejected") throw new Refused("job", "Set the stage to Rejected first.");
         const chosen = form.get("reason") ?? "";
         const message = (form.get("message") ?? "").trim();
         const read = readRejection(message);
         if (chosen === "auto" ? !message : !isRejectionReason(chosen)) {
-          return send(res, 400, errorPage(page("job"), 400, "Pick a reason, or paste the message to read it from."));
+          throw new Refused("job", "Pick a reason, or paste the message to read it from.");
         }
         // With a chosen reason the sentence is kept only when it says the same thing.
         const rejection = isRejectionReason(chosen) ? { reason: chosen, quote: read.reason === chosen ? read.quote : "" } : read;
@@ -1172,8 +1184,8 @@ export function createApp(state: AppState): App {
         if (!state.store.getJob(id)) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
         const kind = form.get("kind") ?? "";
         const content = (form.get("content") ?? "").replace(/\r\n/g, "\n").trim();
-        if (!(SENT_KINDS as readonly string[]).includes(kind)) return send(res, 400, errorPage(page("job"), 400, "Unknown material type."));
-        if (!content || content.length > 100_000) return send(res, 400, errorPage(page("job"), 400, "Nothing to record, or it is over 100,000 characters."));
+        if (!(SENT_KINDS as readonly string[]).includes(kind)) throw new Refused("job", "Unknown material type.");
+        if (!content || content.length > 100_000) throw new Refused("job", "Nothing to record, or it is over 100,000 characters.");
         const versionName = form.get("version") ?? "";
         const version = state.store.resumeVersions().some((v) => v.name === versionName) ? versionName : null;
         state.store.recordSent(id, kind, content, undefined, version);
@@ -1273,7 +1285,7 @@ export function createApp(state: AppState): App {
       re: /^\/materials\/resume$/,
       fn: ({ res, form }) => {
         const text = (form.get("resume") ?? "").replace(/\r\n/g, "\n");
-        if (text.length > 200_000) return send(res, 400, errorPage(page("materials"), 400, "The resume is over 200,000 characters."));
+        if (text.length > 200_000) throw new Refused("materials", "The resume is over 200,000 characters.");
         state.resume = text;
         if (state.persist) saveResume(text);
         rescore();
@@ -1286,7 +1298,7 @@ export function createApp(state: AppState): App {
       re: /^\/materials\/letter$/,
       fn: ({ res, form }) => {
         const text = (form.get("letter") ?? "").replace(/\r\n/g, "\n");
-        if (text.length > LETTER_LIMIT) return send(res, 400, errorPage(page("materials"), 400, `The letter is over ${LETTER_LIMIT.toLocaleString("en-US")} characters.`));
+        if (text.length > LETTER_LIMIT) throw new Refused("materials", `The letter is over ${LETTER_LIMIT.toLocaleString("en-US")} characters.`);
         state.store.saveOwnLetter(text);
         flash = text.trim() ? "Letter saved; new cover notes follow it." : "No letter kept; cover notes are written from your resume and answers.";
         redirect(res, "/materials#letter");
@@ -1299,7 +1311,7 @@ export function createApp(state: AppState): App {
         if (form.get("source") === "file") {
           const file = (form.get("file") ?? "").trim().replace(/^"|"$/g, "");
           if (!isAbsolute(file) || !/\.(tex|md|txt)$/i.test(file) || !existsSync(file) || !statSync(file).isFile()) {
-            return send(res, 400, errorPage(page("materials"), 400, "Give the full path of an existing .tex, .md or .txt resume file."));
+            throw new Refused("materials", "Give the full path of an existing .tex, .md or .txt resume file.");
           }
           state.config.resume.file = file;
         } else state.config.resume.file = null;
@@ -1323,10 +1335,10 @@ export function createApp(state: AppState): App {
         const name = (form.get("name") ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
         let content = (form.get("content") ?? "").replace(/\r\n/g, "\n");
         if (!id && !content.trim()) content = resumeText();
-        if (!name) return send(res, 400, errorPage(page("materials"), 400, "A version name is required."));
-        if (content.length > 200_000) return send(res, 400, errorPage(page("materials"), 400, "The version is over 200,000 characters."));
+        if (!name) throw new Refused("materials", "A version name is required.");
+        if (content.length > 200_000) throw new Refused("materials", "The version is over 200,000 characters.");
         if (state.store.resumeVersions().some((v) => v.name === name && v.id !== id)) {
-          return send(res, 400, errorPage(page("materials"), 400, "Another version already has that name."));
+          throw new Refused("materials", "Another version already has that name.");
         }
         state.store.saveResumeVersion({ id, name, content });
         flash = `Saved resume version "${name}".`;
@@ -1345,7 +1357,7 @@ export function createApp(state: AppState): App {
         }
         const question = (form.get("question") ?? "").trim().slice(0, 500);
         const answer = (form.get("answer") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 5000);
-        if (!question) return send(res, 400, errorPage(page("materials"), 400, "A question is required."));
+        if (!question) throw new Refused("materials", "A question is required.");
         state.store.saveAnswer({ id, question, answer });
         flash = "Answer bank saved.";
         redirect(res, backFrom(form, "/materials#answers"));
@@ -1362,8 +1374,8 @@ export function createApp(state: AppState): App {
           return redirect(res, "/materials#stories");
         }
         const input = storyInput(form.get("title") ?? "", form.get("body") ?? "", form.getAll("theme"));
-        if (typeof input === "string") return send(res, 400, errorPage(page("materials"), 400, input));
-        if (!id && state.store.stories().length >= MAX_STORIES) return send(res, 400, errorPage(page("materials"), 400, `No more than ${MAX_STORIES} stories are kept.`));
+        if (typeof input === "string") throw new Refused("materials", input);
+        if (!id && state.store.stories().length >= MAX_STORIES) throw new Refused("materials", `No more than ${MAX_STORIES} stories are kept.`);
         flash = state.store.saveStory({ ...input, id }) ? "Story saved." : "That story is no longer there.";
         redirect(res, "/materials#stories");
       },
@@ -1385,7 +1397,7 @@ export function createApp(state: AppState): App {
         const stage = form.get("stage") ?? "";
         const job = state.store.getJob(id);
         if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
-        if (stage !== "new" && !(STAGES as readonly string[]).includes(stage)) return send(res, 400, errorPage(page("job"), 400, "Unknown stage."));
+        if (stage !== "new" && !(STAGES as readonly string[]).includes(stage)) throw new Refused("job", "Unknown stage.");
         const back = form.get("back") ?? `/job/${id}`;
         const why = form.get("why");
         const note = stage === "dismissed" && isPassReason(why) ? passNote(why) : form.get("note")?.trim() || undefined;
@@ -1453,7 +1465,13 @@ export function createApp(state: AppState): App {
         // The list of the other applications wins over the suggested ones when it was used.
         const id = Number(form.get("other") || form.get("job"));
         const app = mailCandidates().find((a) => a.jobId === id);
-        if (!app) return send(res, 400, errorPage(page("pipeline"), 400, "Pick the application the email is about."));
+        // The page with these choices came from a pasted message, so it is made again rather than gone back to.
+        const again = (why: string) => {
+          const message = (form.get("message") ?? "").trim();
+          refuse(why);
+          send(res, 400, mailPreviewPage(page("pipeline"), message, readMail(message), matchApplications(message, mailCandidates())));
+        };
+        if (!app) return again("Pick the application the email is about.");
         const record = form.get("record") ?? "";
         if (record === "rejected") {
           state.store.setStage(id, "rejected", "Read from their email.");
@@ -1469,7 +1487,7 @@ export function createApp(state: AppState): App {
         } else if (record === "assessment") {
           const fields = new URLSearchParams({ date: form.get("date") ?? "", time: form.get("time") ?? "", kind: "assessment", minutes: "60" });
           const parsed = parseInterview(fields);
-          if (typeof parsed === "string") return send(res, 400, errorPage(page("pipeline"), 400, "Enter the date and time the assessment is due."));
+          if (typeof parsed === "string") return again("Enter the date and time the assessment is due.");
           if (state.store.interviews(id).some((i) => i.kind === "assessment" && i.at === parsed.at)) {
             flash = "That assessment is already recorded.";
           } else {
@@ -1480,7 +1498,7 @@ export function createApp(state: AppState): App {
             flash = "Assessment added. It is on Today and in the calendar export on Applications.";
           }
         } else {
-          return send(res, 400, errorPage(page("pipeline"), 400, "Pick what to record."));
+          return again("Pick what to record.");
         }
         redirect(res, `/job/${id}`);
       },
@@ -1519,7 +1537,7 @@ export function createApp(state: AppState): App {
           flash = questions.length ? `Saved ${questions.length} question${questions.length === 1 ? "" : "s"}.` : "Questions cleared.";
         } else {
           const outcome = form.get("outcome") ?? "";
-          if (outcome !== "" && !(outcome in INTERVIEW_OUTCOMES)) return send(res, 400, errorPage(page("job"), 400, "Unknown outcome."));
+          if (outcome !== "" && !(outcome in INTERVIEW_OUTCOMES)) throw new Refused("job", "Unknown outcome.");
           if (!state.store.setInterviewOutcome(jobId, id, (outcome || null) as InterviewOutcome | null)) return send(res, 404, errorPage(page("job"), 404, "Interview not found."));
           flash = outcome ? `Marked ${INTERVIEW_OUTCOMES[outcome as InterviewOutcome].toLowerCase()}.` : "Outcome cleared.";
         }
@@ -1613,7 +1631,7 @@ export function createApp(state: AppState): App {
       re: /^\/job\/(\d+)\/snooze$/,
       fn: ({ res, form }, m) => {
         const days = Number(form.get("days"));
-        if (![3, 7, 14].includes(days)) return send(res, 400, errorPage(page("today"), 400, "Snooze for 3, 7 or 14 days."));
+        if (![3, 7, 14].includes(days)) throw new Refused("today", "Snooze for 3, 7 or 14 days.");
         const id = Number(m[1]);
         if (!undoable(id, "/today", `Snoozed for ${days} days`, () => !!state.store.snooze(id, days))) flash = "That job is not in your applications.";
         redirect(res, "/today");
@@ -1961,7 +1979,7 @@ export function createApp(state: AppState): App {
             board: url.searchParams.get("view") === "board",
             toSave: rows.some((r) => ["saved", "applying", "applied", "screening", "interviewing", "offer"].includes(r.job.stage!))
               ? []
-              : sortJobs(onePerRole(withoutMuted(state.store.listJobs({}), state.config).filter((j) => !j.stage && j.score && fitsUser(j))), "fit").slice(0, 5),
+              : sortJobs(onePerRole(withoutMuted(state.store.listJobs({ minScore: leastFit() }), state.config).filter((j) => !j.stage && j.score && fitsUser(j))), "fit").slice(0, 5),
             offers,
             closing: closeout(histories),
             decision: currentDecision(histories),
@@ -2048,11 +2066,11 @@ export function createApp(state: AppState): App {
         } else if (action === "exclude") {
           const id = Number(form.get("searchId"));
           const search = found.searches.some((s) => s.id === id) ? state.store.getSearch(id) : undefined;
-          if (!search) return send(res, 400, errorPage(page("searches"), 400, "Pick a saved search."));
+          if (!search) throw new Refused("searches", "Pick a saved search.");
           state.store.saveSearch({ ...search, spec: { ...search.spec, exclude: [...search.spec.exclude, found.term] } });
           flash = `"${found.term}" is now excluded from ${search.name}.`;
         } else {
-          return send(res, 400, errorPage(page("searches"), 400, "Unknown action."));
+          throw new Refused("searches", "Unknown action.");
         }
         redirect(res, back);
       },
@@ -2064,17 +2082,17 @@ export function createApp(state: AppState): App {
         const name = (form.get("name") ?? "").trim().slice(0, 80);
         const text = (form.get("q") ?? "").trim();
         const country = COUNTRY_NAMES.find((c) => c === form.get("country")) ?? "";
-        if (!name || (!text && !country)) return send(res, 400, errorPage(page("inbox"), 400, "Give the tab a name and at least one filter."));
+        if (!name || (!text && !country)) throw new Refused("inbox", "Give the tab a name and at least one filter.");
         // Made while another tab was open, it narrows that tab, as the list on screen did.
         const from = state.store.getSearch(Number(form.get("search")) || 0)?.spec ?? { ...DEFAULT_SPEC, hideBlocked: false };
         const plain = [from.plain, text].filter(Boolean).join(", ");
-        if (plain.length > 300) return send(res, 400, errorPage(page("inbox"), 400, "That filter is too long to keep. Shorten it and try again."));
+        if (plain.length > 300) throw new Refused("inbox", "That filter is too long to keep. Shorten it and try again.");
         try {
           const id = state.store.saveSearch({ name, enabled: true, spec: { ...from, plain, country: country || from.country } });
           flash = `Kept as the tab "${name}".`;
           redirect(res, `/?search=${id}`);
         } catch {
-          send(res, 400, errorPage(page("inbox"), 400, "You already have a tab with that name."));
+          throw new Refused("inbox", "You already have a tab with that name.");
         }
       },
     },
@@ -2083,7 +2101,7 @@ export function createApp(state: AppState): App {
       re: /^\/searches\/save$/,
       fn: ({ res, form }) => {
         const name = (form.get("name") ?? "").trim().slice(0, 80);
-        if (!name) return send(res, 400, errorPage(page("searches"), 400, "A search needs a name."));
+        if (!name) throw new Refused("searches", "A search needs a name.");
         const maxAge = Number(form.get("maxAgeDays"));
         const sources = form.getAll("sources").filter((s): s is SourceKind => [...ATS_KINDS, ...FEED_KINDS].includes(s as never));
         const spec: SearchSpec = {
@@ -2111,7 +2129,7 @@ export function createApp(state: AppState): App {
         try {
           state.store.saveSearch({ id, name, enabled: form.has("enabled"), spec });
         } catch {
-          return send(res, 400, errorPage(page("searches"), 400, "A search with that name already exists."));
+          throw new Refused("searches", "A search with that name already exists.");
         }
         redirect(res, "/searches");
       },
@@ -2153,7 +2171,7 @@ export function createApp(state: AppState): App {
         const ats = form.get("ats") ?? "";
         const token = (form.get("token") ?? "").trim();
         if (!ATS_KINDS.includes(ats as AtsKind) || !validToken(ats as AtsKind, token)) {
-          return send(res, 400, errorPage(page("sources"), 400, "Pick an ATS and a board token made of letters, digits, dots, dashes or underscores (Recruitee: lowercase letters, digits and dashes)."));
+          throw new Refused("sources", "Pick an ATS and a board token made of letters, digits, dots, dashes or underscores (Recruitee: lowercase letters, digits and dashes).");
         }
         const key = listingKey({ ats: ats as AtsKind, token });
         if (!state.config.boards.some((b) => listingKey(b) === key)) {
@@ -2179,7 +2197,7 @@ export function createApp(state: AppState): App {
       re: /^\/feeds\/switch$/,
       fn: ({ res, form }) => {
         const kind = FEED_KINDS.find((k) => k === form.get("kind"));
-        if (!kind) return send(res, 400, errorPage(page("sources"), 400, "No such feed."));
+        if (!kind) throw new Refused("sources", "No such feed.");
         const enabled = form.get("on") === "1";
         state.config = { ...state.config, feeds: { ...state.config.feeds, [kind]: { ...(state.config.feeds[kind] ?? feedDefaults(kind, state.profile.countries)), enabled } } };
         persistConfig();
@@ -2192,7 +2210,7 @@ export function createApp(state: AppState): App {
       re: /^\/company\/mute$/,
       fn: ({ res, form }) => {
         const name = (form.get("name") ?? "").replace(/\s+/g, " ").trim();
-        if (!name || name.length > 200) return send(res, 400, errorPage(page("companies"), 400, "Give a company name of up to 200 characters."));
+        if (!name || name.length > 200) throw new Refused("companies", "Give a company name of up to 200 characters.");
         state.config = { ...state.config, mutedCompanies: setMuted(state.config, name, form.get("hide") === "1") };
         persistConfig();
         redirect(res, form.get("back") ?? "/searches#hidden");
@@ -2205,7 +2223,7 @@ export function createApp(state: AppState): App {
         const job = state.store.getJob(Number(match[1]));
         if (!job) return send(res, 404, errorPage(page("job"), 404, "No such job."));
         const employer = (form.get("employer") ?? "").replace(/\s+/g, " ").trim();
-        if (employer.length > 200) return send(res, 400, errorPage(page("job"), 400, "Employer name is too long."));
+        if (employer.length > 200) throw new Refused("job", "Employer name is too long.");
         const aliases = { ...state.config.employerAliases };
         for (const k of Object.keys(aliases)) if (k.toLowerCase() === job.company.toLowerCase()) delete aliases[k];
         if (employer) aliases[job.company] = employer;
@@ -2484,7 +2502,7 @@ export function createApp(state: AppState): App {
         const contact = form.get("offer")
           ? state.store.referralOffer(job.id)
           : state.store.contactsAt(job.company, state.config.employerAliases).find((c) => c.id === Number(form.get("contact")));
-        if (!contact) return send(res, 400, errorPage(page("job"), 400, "That contact is not listed at this company."));
+        if (!contact) throw new Refused("job", "That contact is not listed at this company.");
         const app = state.store.application(job.id);
         state.store.setStage(job.id, app?.stage ?? "saved", referralAskNote(contact.name));
         const due = addDays(localDay(), 5);
@@ -2628,7 +2646,7 @@ export function createApp(state: AppState): App {
         if (what === "add") {
           const text = (form.get("question") ?? "").replace(/\s+/g, " ").trim().slice(0, QUESTION_LIMIT);
           const key = questionKey(text);
-          if (!key) return send(res, 400, errorPage(page("pipeline"), 400, "Write the question first."));
+          if (!key) throw new Refused("pipeline", "Write the question first.");
           state.store.savePractice({ ...(p.done.get(key) ?? newPractised(key, text)), own: true, hidden: false });
           return redirect(res, practiceLink({ q: key, job }));
         }
@@ -2648,7 +2666,7 @@ export function createApp(state: AppState): App {
           state.store.savePractice({ ...saved, rating: what, times: mine.times + 1, practisedAt: today, ...comesBack(what, mine.streak, today) });
           return redirect(res, practiceLink({ job }));
         }
-        if (what !== "check" && what !== "claude") return send(res, 400, errorPage(page("pipeline"), 400, "Unknown action."));
+        if (what !== "check" && what !== "claude") throw new Refused("pipeline", "Unknown action.");
         state.store.savePractice(saved);
         const back = `${practiceLink({ q: question.key, job, checked: true })}#question`;
         if (what === "claude" && answer) {
@@ -2908,6 +2926,12 @@ export function createApp(state: AppState): App {
   const hostOk = (host: string | undefined, port: number) =>
     !!host && [`127.0.0.1:${port}`, `localhost:${port}`].includes(host.toLowerCase());
 
+  /** The page of the app a form was sent from, to go back to it. */
+  const cameFrom = (req: IncomingMessage): string | undefined => {
+    const from = URL.canParse(req.headers.referer ?? "") ? new URL(req.headers.referer!) : undefined;
+    return from && from.host === req.headers.host && routes.some((r) => r.method === "GET" && r.re.test(from.pathname)) ? from.pathname + from.search : undefined;
+  };
+
   const readBody = (req: IncomingMessage, limit = 1_000_000): Promise<string> =>
     new Promise((resolve, reject) => {
       let size = 0;
@@ -3026,10 +3050,10 @@ export function createApp(state: AppState): App {
         form = new URLSearchParams(await readBody(req));
         if (form.get("csrf") !== csrf) {
           // Usually a tab left open while the app restarted: back to that page, with what was typed.
-          const from = URL.canParse(req.headers.referer ?? "") ? new URL(req.headers.referer!) : undefined;
-          if (origin && from && hostOk(from.host, port) && routes.some((r) => r.method === "GET" && r.re.test(from.pathname))) {
+          const from = origin ? cameFrom(req) : undefined;
+          if (from) {
             refuse("The app restarted after this page was opened, so nothing was saved. Press the button again.");
-            return req.headers["sec-fetch-mode"] === "navigate" ? redirect(res, from.pathname + from.search) : send(res, 403, "This form expired.", "text/plain");
+            return req.headers["sec-fetch-mode"] === "navigate" ? redirect(res, from) : send(res, 403, "This form expired.", "text/plain");
           }
           return send(res, 403, errorPage(page("inbox"), 403, "This form expired (the app restarted). Go back, reload and try again."));
         }
@@ -3048,6 +3072,12 @@ export function createApp(state: AppState): App {
       }
       send(res, 404, errorPage(page("inbox"), 404, "Page not found."));
     } catch (err) {
+      if (err instanceof Refused) {
+        const from = req.headers["sec-fetch-mode"] === "navigate" ? cameFrom(req) : undefined;
+        if (!from) return send(res, 400, errorPage(page(err.nav), 400, err.message));
+        refuse(err.message);
+        return redirect(res, from);
+      }
       console.error(err);
       if (!res.headersSent) send(res, 500, errorPage(page("inbox"), 500, "Something went wrong; details are in the terminal."));
       else res.end();

@@ -110,16 +110,21 @@ test("POST requires the CSRF token and a same-origin Origin", async () => {
   assert.equal((await post(`/job/${job!.id}/stage`, { stage: "saved" })).status, 403);
   assert.equal((await post(`/job/${job!.id}/stage`, { stage: "saved", csrf }, { origin: "https://evil.example" })).status, 403);
   // A tab open since before a restart goes back to its page, which says so; nothing is changed.
-  const old = (referer: string) =>
+  const from = (referer: string, path: string, body: string) =>
     new Promise<unknown[]>((done, fail) => {
       // fetch sets its own sec-fetch-mode.
       const headers = { origin: base, referer, "sec-fetch-mode": "navigate" };
-      request(`${base}/job/${job!.id}/stage`, { method: "POST", headers }, (r) => done([r.resume().statusCode, r.headers.location])).on("error", fail).end("stage=saved&csrf=old");
+      request(`${base}${path}`, { method: "POST", headers }, (r) => done([r.resume().statusCode, r.headers.location])).on("error", fail).end(body);
     });
+  const old = (referer: string) => from(referer, `/job/${job!.id}/stage`, "stage=saved&csrf=old");
   assert.deepEqual(await old(`${base}/job/${job!.id}?from=x`), [303, `/job/${job!.id}?from=x`]);
   assert.equal(store.application(job!.id), undefined);
   assert.match(await (await fetch(`${base}/today`)).text(), /data-refused>The app restarted after this page was opened/);
   assert.deepEqual(await old("https://evil.example/today"), [403, undefined]);
+  // So does a form that cannot be saved as it was filled in.
+  assert.deepEqual(await from(`${base}/searches?edit=1`, "/searches/save", `name=&csrf=${csrf}`), [303, "/searches?edit=1"]);
+  assert.match(await (await fetch(`${base}/searches`)).text(), /data-refused>A search needs a name/);
+  assert.deepEqual(await from("https://evil.example/today", "/searches/save", `name=&csrf=${csrf}`), [400, undefined]);
   const ok = await post(`/job/${job!.id}/stage`, { stage: "applied", csrf, back: "//evil.example/" }, { origin: base });
   assert.equal(ok.status, 303);
   assert.equal(ok.headers.get("location"), "/");
@@ -961,7 +966,11 @@ test("an employer's email is read, confirmed and recorded on the right applicati
   assert.equal((await post("/mail/apply", { ...record, record: "applied" }, origin)).status, 303);
   assert.equal(store.application(id)?.stage, "screening");
   assert.equal((await post("/mail/apply", { ...record, record: "" }, origin)).status, 400);
-  assert.equal((await post("/mail/apply", { ...record, date: "" }, origin)).status, 400);
+  const undated = await post("/mail/apply", { ...record, date: "" }, origin);
+  assert.equal(undated.status, 400);
+  const asked = await undated.text();
+  assert.match(asked, /data-refused>Enter the date and time the assessment is due/);
+  assert.ok(asked.includes('action="/mail/apply"') && asked.includes("CodeSignal"), "the choices are still there");
   const no = "Umbrella: unfortunately we will not be moving forward with your application.";
   assert.equal((await post("/mail/apply", { csrf, job: String(id), record: "rejected", message: no }, origin)).status, 303);
   assert.equal(store.application(id)?.stage, "rejected");

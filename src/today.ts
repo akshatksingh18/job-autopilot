@@ -31,7 +31,7 @@ export function digestFrom(store: Store, config: Config, since: string, now = Da
   midnight.setHours(0, 0, 0, 0);
   return buildDigest(
     {
-      open: withoutMuted(store.listJobs(), config),
+      open: withoutMuted(store.listJobs({ minScore: config.alertScore }), config),
       tracked: store.listJobs({ includeInactive: true, stages: ["saved", "applying"] }),
       followUps: store.followUps(),
       histories: store.applicationHistories(),

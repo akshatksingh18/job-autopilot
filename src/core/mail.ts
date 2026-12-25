@@ -50,7 +50,7 @@ const sentencesOf = (message: string): string[] =>
     .filter(Boolean);
 
 // "If we decide not to move forward" and "you may be asked to complete a test" report nothing yet.
-const IF_CLAUSE = /\bif (?:your|there is|we (?:decide|find|determine|choose)|selected|you(?:'re|’re| are)? (?:not )?(?:selected|shortlisted|a (?:good |strong )?(?:fit|match))|you (?:do not|don't|don’t) hear)\b/i;
+const IF_CLAUSE = /^(?:candidates|applicants|those|anyone|only)\b|\bif (?:unsuccessful|you(?: have|'ve|’ve| are|'re|’re| were)(?: not)?(?: been)? (?:selected|shortlisted|successful|unsuccessful)|your|there is|we (?:decide|find|determine|choose)|selected|you(?:'re|’re| are)? (?:not )?(?:selected|shortlisted|a (?:good |strong )?(?:fit|match))|you (?:do not|don't|don’t) hear)\b/i;
 const HEDGE_BEFORE = /\b(?:whether|in case|unless|may|might|should (?:we|your))\b/i;
 
 function firstSaying(sentences: string[], cue: RegExp, also?: RegExp): string | undefined {
@@ -61,7 +61,7 @@ function firstSaying(sentences: string[], cue: RegExp, also?: RegExp): string | 
 }
 
 const DECLINE =
-  /\b(?:not (?:to )?(?:be )?(?:mov(?:e|ing)|proceed(?:ing)?|progress(?:ing)?) (?:forward|further|ahead|with)|decided (?:to )?(?:move forward|moving forward|proceed|pursue)(?: with)? (?:other|another)|pursue other (?:candidates|applicants)|(?:were|was|have|has)(?: not|n't)(?: been)? selected|not (?:been )?selected (?:for|to)|unable to (?:offer you|move forward)|(?:position|role|requisition) has (?:now )?been (?:filled|cancell?ed|closed)|no longer (?:under consideration|being considered))\b/i;
+  /\b(?:(?:not|won't|won’t) (?:to )?(?:be )?(?:mov(?:e|ing)|proceed(?:ing)?|progress(?:ing)?|tak(?:e|ing)) (?:forward|further|ahead|with|your application|your candidacy)|(?:(?:decided|chosen|chose|elected|opted) to (?:move|go|proceed|continue)(?: forward| ahead)?|went|gone|going) with (?:(?:an? )?(?:other|another|internal|different|stronger) (?:candidate|applicant)|(?:an? )?(?:candidate|applicant)s? (?:whose|who|that|with)\b)|decided (?:to )?(?:move forward|moving forward|proceed|pursue)(?: with)? (?:other|another)|pursue other (?:candidates|applicants)|(?:were|was|have|has)(?: not|n't|n’t)(?: been)? (?:selected|shortlisted|successful)|(?:was|were|been) unsuccessful|not (?:been )?selected (?:for|to)|unable to (?:offer you|move forward)|(?:position|role|requisition) has (?:now )?been (?:filled|cancell?ed|closed)|no longer (?:under consideration|being considered))\b/i;
 const OFFER = /\b(?:(?:pleased|excited|happy|delighted|thrilled) to (?:offer you|extend (?:you )?(?:an?|our|the) (?:formal |verbal )?offer)|(?:attached|enclosed) (?:is |you(?:'|’)ll find )?your offer|your offer letter)\b/i;
 const ASSESSMENT = /\b(?:(?:online|technical|skills?|coding) (?:assessment|challenge|test|exercise)|take[- ]?home (?:assignment|assessment|challenge|exercise|test|project)|hacker ?rank|code ?signal|codility)\b/i;
 const ASKED_TO = /\b(?:complete|completing|invit\w*|take|finish|submit|link|start|next step)\b/i;

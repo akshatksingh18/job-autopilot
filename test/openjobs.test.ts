@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/db/store.ts";
+import type { JobQuery } from "../src/db/store.ts";
 import { PROFILE, raw } from "./helpers.ts";
 
 test("the kept list of open jobs follows every write, from this process or another", () => {
@@ -29,6 +30,25 @@ test("the kept list of open jobs follows every write, from this process or anoth
 
     add(theirs, ["2", "3"]);
     assert.deepEqual(titles(), ["Role 2", "Role 3"]);
+
+    // The list is not read again for a new stage, and a store without the list looks the same jobs up.
+    mine.upsertListing({ listingKey: "lever:globex", complete: true, jobs: ["4", "5"].map((id) => raw({ externalId: id, company: id === "4" ? "Globex" : "Globex, Inc.", title: `Role ${id}`, url: `https://example.com/jobs/${id}` })) });
+    mine.rescoreAll(PROFILE);
+    mine.listJobs();
+    const read = mine.db.prepare("select id from jobs where title = 'Role 4'").get() as { id: number };
+    mine.setStage(read.id, "saved");
+    const queries: [JobQuery, string[]][] = [
+      [{ minScore: 101 }, ["Role 4"]],
+      [{ minScore: 0 }, ["Role 2", "Role 3", "Role 4", "Role 5"]],
+      [{ company: "Globex" }, ["Role 4", "Role 5"]],
+      [{ company: "Globex", stages: ["new"] }, ["Role 5"]],
+      [{ stages: ["saved", "applying"] }, ["Role 4"]],
+    ];
+    for (const [q, want] of queries) {
+      const fresh = new Store(file);
+      for (const st of [mine, fresh]) assert.deepEqual(st.listJobs(q).map((j) => j.title).sort(), want, JSON.stringify(q));
+      fresh.close();
+    }
   } finally {
     mine.close();
     theirs.close();

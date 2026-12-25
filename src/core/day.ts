@@ -13,6 +13,13 @@ export function dayOf(value: string): string {
   return Number.isNaN(d.getTime()) ? value.slice(0, 10) : localDay(d);
 }
 
+/** A stored time on the user's clock: "Dec 25, 6:26 PM", with the year when it is not this one. */
+export function clockText(at: string, now = new Date()): string {
+  const d = new Date(at);
+  const year = d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" as const };
+  return d.toLocaleString("en-US", { ...year, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
 /** How long ago something was, in words: "yesterday", "12 days ago", "8 months ago", "over a year ago". */
 export function agoText(days: number): string {
   const d = Math.floor(days);

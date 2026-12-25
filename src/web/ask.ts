@@ -1,5 +1,6 @@
 // Ask Claude: questions about the job search, on a page of its own and in the drawer on every other page.
 
+import { clockText } from "../core/day.ts";
 import type { MadeChange } from "../ai/changes.ts";
 import { html, raw, type Raw } from "./html.ts";
 import { csrfField, layout, type PageContext } from "./layout.ts";
@@ -73,7 +74,7 @@ ${d.job ? html`<p class="s">About: ${d.job.name}</p>` : ""}
 <div class="acts"><button class="primary">Ask</button></div></form>
 <div class="row between foot"><p class="small muted">Runs on your Claude subscription. It asks before changing anything, and never sends or applies for you.</p>${d.turns.length ? act("/ask/new", html``, html`<button class="small ghost">New chat</button>`) : ""}</div>
 ${d.outside.length
-    ? html`<details><summary>Changed from Claude Code (${d.outside.length})</summary>${d.outside.map((c) => html`<div class="item"><div class="g"><a class="title" href="/job/${c.jobId}">${c.done}</a><div class="s">${new Date(c.at).toLocaleString()}</div></div>${act("/ask/undo", html`<input type="hidden" name="change" value="${c.id}">`, html`<button class="small">Undo</button>`)}</div>`)}</details>`
+    ? html`<details><summary>Changed from Claude Code (${d.outside.length})</summary>${d.outside.map((c) => html`<div class="item"><div class="g"><a class="title" href="/job/${c.jobId}">${c.done}</a><div class="s">${clockText(c.at)}</div></div>${act("/ask/undo", html`<input type="hidden" name="change" value="${c.id}">`, html`<button class="small">Undo</button>`)}</div>`)}</details>`
     : ""}
 </div>`;
   return layout(ctx, "Ask Claude", html`<section class="panel narrow">${raw(body.value)}</section>`);

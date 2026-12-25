@@ -33,7 +33,7 @@ const RULES: [RejectionReason, RegExp][] = [
   ["skills", /\b(?:do(?:es)? not|don't|don’t|doesn't|doesn’t) (?:meet|have) (?:the |all (?:of )?the )?(?:minimum |basic |required )+(?:qualifications|requirements|skills)\b/i],
   ["location", /\b(?:unable|not able|cannot) (?:to )?(?:offer|support|accommodate|consider) (?:\w+ ){0,2}(?:relocation|remote)\b/i],
   ["pay", /\b(?:salary|compensation|pay) expectations?\b[^.!?]{0,60}\b(?:above|exceed|outside|higher|not (?:align|match))/i],
-  ["others", /\b(?:other|another) (?:candidates?|applicants?)\b|\bnot (?:to )?(?:be )?(?:move|moving|proceed|proceeding|progress|progressing)(?: (?:forward|further))?\b|\bpursue other\b/i],
+  ["others", /\b(?:other|another|internal) (?:candidates?|applicants?)\b|\b(?:forward|ahead|proceed|proceeding|continue|continuing|go|going|went) with (?:an? )?(?:\w+ ){0,2}(?:candidates?|applicants?)\b|\bnot (?:to )?(?:be )?(?:move|moving|proceed|proceeding|progress|progressing)(?: (?:forward|further))?\b|\bpursue other\b/i],
 ];
 
 /** Reads the reason from a rejection message, keeping only the sentence that says it. */

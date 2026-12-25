@@ -27,7 +27,7 @@ import type {
   Workplace,
 } from "../core/types.ts";
 import { enrich, ENRICH_VERSION } from "../core/enrich.ts";
-import { dedupeKey, withDefaults } from "../core/search.ts";
+import { companyKey, dedupeKey, withDefaults } from "../core/search.ts";
 import { linkCopies } from "../core/duplicates.ts";
 import { scoreJob } from "../core/score.ts";
 import { filingHistory, filingSnapshot, placesStaff } from "../core/filings.ts";
@@ -501,6 +501,7 @@ const MIGRATIONS: string[] = [
   `
   insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
   `,
+  `create index if not exists jobs_reposts on jobs (repost_of) where repost_of is not null;`,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
@@ -565,6 +566,10 @@ export interface JobQuery {
   stages?: (Stage | "new")[];
   text?: string;
   limit?: number;
+  /** Only jobs with at least this score, and those without a score or with a stage. */
+  minScore?: number;
+  /** Only jobs at this company, however its name is written. */
+  company?: string;
 }
 
 export interface FetchRun {
@@ -754,6 +759,8 @@ export const OWN_LETTER = "own_letter";
 export class Store {
   readonly db: DatabaseSync;
   private open: { stamp: string; jobs: JobRecord[]; timer: NodeJS.Timeout } | undefined;
+  /** Rows of `jobs` this program wrote since it started. */
+  private jobWrites = 0;
   /** True after enrichment rules changed, until the next full re-score. */
   get scoresOutdated(): boolean {
     return this.meta("scores_outdated") === "1";
@@ -770,6 +777,8 @@ export class Store {
       if (this.reenrichAll()) this.setMeta("scores_outdated", "1");
       this.setMeta("enrich_version", String(ENRICH_VERSION));
     }
+    this.db.function("job_written", () => ++this.jobWrites);
+    for (const write of ["insert", "update", "delete"]) this.db.exec(`create temp trigger job_${write} after ${write} on main.jobs begin select job_written(); end`);
   }
 
   /**
@@ -2199,21 +2208,36 @@ export class Store {
 
   // ---------- Queries ----------
 
-  /** Every open job, best first. One page asks several times, so the list is kept for a moment, never past a write by anyone. */
+  /** Changes whenever a job does, here, or anything in the database from another program. */
+  private jobsStamp(): string {
+    return `${this.jobWrites}:${(this.db.prepare("select data_version as v from pragma_data_version").get() as Row).v}`;
+  }
+
+  /**
+   * Every open job, best first. Reading them all takes about a second, so the list is kept while pages
+   * use it, never past a change to a job; stages change far more often and are read again each time.
+   */
   private openJobs(): JobRecord[] {
-    const stamp = this.stamp();
+    const stamp = this.jobsStamp();
     if (this.open?.stamp !== stamp) {
-      const jobs = (this.db.prepare(`select j.*, a.stage as stage from jobs j left join applications a on a.job_id = j.id where ${OPEN_JOBS}`).all() as Row[]).sort(byFitThenDate).map(toRecord);
-      if (this.open) clearTimeout(this.open.timer);
+      const jobs = (this.db.prepare(`select j.* from jobs j where ${OPEN_JOBS}`).all() as Row[]).sort(byFitThenDate).map(toRecord);
+      clearTimeout(this.open?.timer);
       this.open = { stamp, jobs, timer: setTimeout(() => (this.open = undefined), OPEN_KEPT_MS).unref() };
     }
-    return this.open.jobs;
+    this.open.timer.refresh();
+    const stages = new Map((this.db.prepare("select job_id, stage from applications").all() as Row[]).map((r) => [Number(r.job_id), String(r.stage) as Stage]));
+    return this.open.jobs.map((j) => (stages.has(j.id) ? { ...j, stage: stages.get(j.id)! } : j));
   }
 
   listJobs(q: JobQuery = {}): JobRecord[] {
-    if (!q.includeInactive && !q.text?.trim() && q.limit === undefined) {
-      const stages = q.stages;
-      return stages?.length ? this.openJobs().filter((j) => stages.includes(j.stage ?? "new")) : this.openJobs().slice();
+    const { minScore: least, stages, company } = q;
+    // A few jobs are quicker to look up than the whole list is to read.
+    const few = least !== undefined || company !== undefined || (!!stages?.length && !stages.includes("new"));
+    if (!q.includeInactive && !q.text?.trim() && q.limit === undefined && (!few || this.open?.stamp === this.jobsStamp())) {
+      const key = company === undefined ? undefined : companyKey(company);
+      return this.openJobs().filter(
+        (j) => (!stages?.length || stages.includes(j.stage ?? "new")) && (least === undefined || !j.score || !!j.stage || j.score.total >= least) && (key === undefined || companyKey(j.company) === key),
+      );
     }
     const where: string[] = [];
     const params: SQLInputValue[] = [];
@@ -2227,6 +2251,15 @@ export class Store {
         params.push(...named);
       }
       where.push(`(${parts.join(" or ")})`);
+    }
+    if (company !== undefined) {
+      const names = (this.db.prepare("select distinct company from jobs").all() as Row[]).map((r) => String(r.company)).filter((c) => companyKey(c) === companyKey(company));
+      where.push("j.company in (select value from json_each(?))");
+      params.push(JSON.stringify(names));
+    }
+    if (least !== undefined) {
+      where.push("j.id in (select id from jobs where score >= ? union select id from jobs where score is null union select job_id from applications)");
+      params.push(least);
     }
     if (q.text?.trim()) {
       where.push("(j.title like ? or j.company like ? or j.location_text like ?)");

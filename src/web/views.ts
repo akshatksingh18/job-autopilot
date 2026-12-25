@@ -61,7 +61,7 @@ import { MAX_STORIES, missingThemes, STORY_BODY_LIMIT, STORY_TITLE_LIMIT, storie
 import type { OtherJobs } from "../core/similar.ts";
 import type { StillOpen } from "../core/stillopen.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
-import { dayOf, localDay } from "../core/day.ts";
+import { clockText, dayOf, localDay } from "../core/day.ts";
 import { rangeText, type PayAdvice, type StatedPay } from "../core/salary.ts";
 import type { EmployerSaid } from "../core/recruiter.ts";
 import { CALL_NOTE_LIMIT, CALL_NOTE_PREFIX, type CallCandidate, type CallQuestion } from "../core/callsheet.ts";
@@ -874,7 +874,7 @@ function sentForm(ctx: PageContext, jobId: number, kind: (typeof SENT_KINDS)[num
 }
 
 const madeWith = (o: StoredKit | undefined, stale: boolean, inputs = "your resume, answer bank or the posting") =>
-  o ? html`<span class="muted small">Drafted ${new Date(o.createdAt).toLocaleString()} with ${o.model}${stale ? html` · <b>${inputs} changed since</b>` : ""}</span>` : "";
+  o ? html`<span class="muted small">Drafted ${clockText(o.createdAt)} with ${o.model}${stale ? html` · <b>${inputs} changed since</b>` : ""}</span>` : "";
 
 /** On the job page: answer what this form asked once, and the filler and drafts have it. */
 const FIELD_STATES: Record<ReadField["state"], [title: string, cls: string]> = {
@@ -992,7 +992,7 @@ export function kitParts(ctx: PageContext, jobId: number, k: KitData, applied: b
     prep: prepSection(ctx, jobId, k, canDraft),
     sent: html`<h3>What was sent</h3>
   ${k.sent.length
-    ? html`<ul class="sent">${k.sent.map((s) => html`<li><details><summary><b>${s.kind}</b>${s.version ? html` · ${s.version}` : ""} <span class="muted small">${new Date(s.createdAt).toLocaleString()} · ${s.contentHash.slice(0, 10)}</span></summary><pre class="sentbody">${s.content}</pre></details></li>`)}</ul>`
+    ? html`<ul class="sent">${k.sent.map((s) => html`<li><details><summary><b>${s.kind}</b>${s.version ? html` · ${s.version}` : ""} <span class="muted small">${clockText(s.createdAt)} · ${s.contentHash.slice(0, 10)}</span></summary><pre class="sentbody">${s.content}</pre></details></li>`)}</ul>`
     : html`<p class="muted small">Nothing recorded yet. Records are permanent, so you can see later exactly what each company received.</p>`}
   <details><summary class="small">Record something else</summary>${sentForm(ctx, jobId, "other", "", applied, k.versions)}</details>`,
   };
@@ -1487,7 +1487,7 @@ export function callPage(ctx: PageContext, d: CallData): string {
       <form method="post" action="/call/${j.id}/note" class="stack">${csrfField(ctx)}
         <label>Who called and what was said <input name="note" maxlength="${CALL_NOTE_LIMIT}" required></label>
         <div><button>Add to timeline</button></div></form>
-      ${d.notes.length ? html`<ul class="related">${d.notes.map((n) => html`<li><span class="muted">${new Date(n.at).toLocaleString()}</span> ${n.note.slice(CALL_NOTE_PREFIX.length)}</li>`)}</ul>` : ""}` : ""}
+      ${d.notes.length ? html`<ul class="related">${d.notes.map((n) => html`<li><span class="muted">${clockText(n.at)}</span> ${n.note.slice(CALL_NOTE_PREFIX.length)}</li>`)}</ul>` : ""}` : ""}
     </section>
     <section class="panel">
       <h2>What the posting says</h2>
@@ -1768,7 +1768,7 @@ export interface SourcesData {
 
 function runCell(last: FetchRun | undefined): Raw {
   if (!last) return html`<span class="muted">never</span>`;
-  const when = new Date(last.startedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const when = clockText(last.startedAt);
   if (last.ok === false) return html`<span class="badge bad" title="${last.error ?? ""}">failed</span> <span class="muted small">${when}</span>`;
   return html`<span class="muted small nowrap">${when}${last.added ? ` · +${last.added}` : ""}</span>`;
 }
@@ -1790,7 +1790,7 @@ export function sourcesPage(ctx: PageContext, d: SourcesData): string {
     </table></div>`;
   const body = html`
 ${d.missed ? html`<p class="warn small">${d.missed}</p>` : ""}
-${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer requests, so it is left alone until ${new Date(p.until).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Its jobs are shown as last seen.</p>`)}
+${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer requests, so it is left alone until ${clockText(p.until)}. Its jobs are shown as last seen.</p>`)}
 <div class="cols">
   <div><section class="panel">
     <h2>Company boards <span class="count">${d.boardRuns.length}</span></h2>

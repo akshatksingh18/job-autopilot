@@ -20,6 +20,8 @@ test("a rejection message gives its reason and the sentence that says it", () =>
     quote: "We have decided to move forward with other candidates.",
   });
   assert.equal(read("We will not be moving forward with your application."), "others");
+  assert.equal(read("We decided to move forward with candidates whose experience more closely matches our needs."), "others");
+  assert.equal(read("The team chose to go with an internal candidate."), "others");
   // Boilerplate about experience is not a stated reason.
   assert.equal(read("We had many applicants whose experience was impressive."), "none");
   assert.deepEqual(readRejection("Thanks for your time."), { reason: "none", quote: "" });

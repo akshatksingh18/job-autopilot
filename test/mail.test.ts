@@ -14,6 +14,24 @@ test("a rejection is read even when it opens by thanking you for applying", () =
   assert.match(r.quote, /other candidates/);
 });
 
+test("rejections that never say \"other candidates\" are rejections", () => {
+  for (const text of [
+    "Thanks for applying. We have decided to move forward with candidates whose experience more closely matches our needs.",
+    "We went with an internal candidate for this role.",
+    "We won’t be progressing your application to the next stage.",
+    "Unfortunately you have not been shortlisted.",
+    "Unfortunately your application was unsuccessful on this occasion.",
+  ])
+    assert.equal(readMail(text, NOW).kind, "rejection", text);
+  for (const text of [
+    "Thanks for applying. Candidates who have not been selected will be told in May.",
+    "Thanks for applying. If you have not been selected we will write to you.",
+    "Thanks for applying. If unsuccessful, you may apply again in six months.",
+  ])
+    assert.equal(readMail(text, NOW).kind, "received", text);
+  assert.equal(readMail("We are moving forward with candidates in stages, and would like to invite you to a phone screen.", NOW).kind, "interview");
+});
+
 test("a confirmation that only describes what might happen is not a rejection or an assessment", () => {
   const r = readMail(
     "Thank you for applying! If we decide not to move forward, we will let you know. You may be asked to complete an online assessment. If your background is a match, we'd love to schedule a call.",

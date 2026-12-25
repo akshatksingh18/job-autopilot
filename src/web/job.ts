@@ -2,7 +2,7 @@
 // the script shows one at a time, and without it they follow each other.
 
 import { applicationAsks, coverTips } from "../core/asks.ts";
-import { dayOf } from "../core/day.ts";
+import { clockText, dayOf } from "../core/day.ts";
 import { countriesOf } from "../core/places.ts";
 import { fitWord, stretchNote } from "../core/fitwords.ts";
 import type { OtherJobs } from "../core/similar.ts";
@@ -168,7 +168,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
 </section><section class="panel">
   <h2>What happened</h2>
   ${d.application ? html`<p class="small"><a href="/call/${id}">Call sheet</a>, for when they ring.</p>` : ""}
-  ${d.events.length ? html`<ol class="timeline">${d.events.map((e) => html`<li><b>${STAGE_LABELS[e.stage as Stage] ?? e.stage}</b> <span class="muted">${new Date(e.at).toLocaleString()}</span>${e.note ? html`<div>${e.note}</div>` : ""}</li>`)}</ol>` : html`<p class="muted small">Nothing yet.</p>`}
+  ${d.events.length ? html`<ol class="timeline">${d.events.map((e) => html`<li><b>${STAGE_LABELS[e.stage as Stage] ?? e.stage}</b> <span class="muted">${clockText(e.at)}</span>${e.note ? html`<div>${e.note}</div>` : ""}</li>`)}</ol>` : html`<p class="muted small">Nothing yet.</p>`}
   ${endingSection(ctx, d)}
   ${historySection(d)}
 </section></div></div>
