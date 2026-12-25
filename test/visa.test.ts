@@ -114,9 +114,35 @@ test("sponsorship for one country only counts for a job there", () => {
   assert.equal(detectVisa(line).status, "unknown");
 });
 
+test("a public trust and other ways of asking for a clearance", () => {
+  each("clearance_required", [
+    "- Must be able to OBTAIN and MAINTAIN a Federal or DoD “PUBLIC TRUST”",
+    "- Ability to complete a federal Position of Public Trust Level 5 background investigation, and maintain the required clearance",
+    "- Clearance: Ability to obtain and hold a Public Trust; an active Secret or TS/SCI is a plus.",
+    "- Must be able to obtain and maintain the personnel suitability, credentials, system access, and training required per a Tier 4 public trust clearance.",
+    "At the time of application, you must have active Top Secret eligibility.",
+    "- An active Q or Top Secret security clearance",
+    "You will need to be eligible for UK Security Clearance (SC) and work on site.",
+  ]);
+  each("unknown", [
+    "You will be able to lead work that builds public trust.",
+    "Our mission is to maintain public trust in AI.",
+    "Preferred:\n- Ability to obtain a Public Trust",
+  ]);
+  each("citizenship_required", ["Eligibility: must hold citizenship in the target territory (France for now)."]);
+});
+
 test("an export-control list is quoted, a plain mention of export laws is not", () => {
-  assert.match(exportRule("ITAR:\n- To conform to the rules, applicant must be a (i) U.S. citizen or national, (ii) lawful permanent resident, or be eligible to obtain the required authorizations.")!, /^applicant must be a \(i\) U\.S\. citizen/);
+  assert.match(exportRule("ITAR:\n- To conform to the rules, applicant must be a (i) U.S. citizen or national, (ii) lawful permanent resident, or be eligible to obtain the required authorizations.")!.quote, /^applicant must be a \(i\) U\.S\. citizen/);
   assert.equal(exportRule("This position may require access to information protected under U.S. export control laws."), undefined);
+  for (const said of [
+    "This position requires access to technology and/or source code subject to U.S. export control laws.",
+    "If export-controlled technology is needed, it is within Employer’s discretion whether to apply for a U.S. government license for such positions.",
+    "Any offer may be conditioned on your authorization to receive controlled technology without sponsorship for an export license.",
+    "To conform to US export control regulations, candidates should be eligible for any required authorizations from the US government.",
+    "To comply with U.S. export control laws and regulations, candidates for this role may need to meet certain legal status requirements.",
+  ])
+    assert.deepEqual(exportRule(`About us. We build.\n- ${said} We are an equal opportunity employer.`), { quote: said, lists: false });
 });
 
 test("the evidence keeps the posting's own spelling", () => {

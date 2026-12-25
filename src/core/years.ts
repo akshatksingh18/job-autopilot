@@ -124,6 +124,8 @@ interface Figure {
 }
 
 function figures(line: string, patterns: RegExp[]): Figure[] {
+  // Every pattern needs the word, and most lines do not have it.
+  if (!/year|yr/i.test(line)) return [];
   const found = new Map<number, Figure>();
   for (const re of patterns) {
     for (const m of line.matchAll(re)) {

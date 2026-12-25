@@ -143,7 +143,8 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
   if (input.needsSponsorship && !input.refused && !input.promised && job.score?.flags.includes(NO_RECORD_FLAG))
     add("warn", `The posting does not say whether they sponsor, and no visa filings or approvals were found for ${job.company}. Ask early whether they do.`);
   const exportLine = input.needsSponsorship && !job.score?.blocked ? exportRule(job.description) : undefined;
-  if (exportLine) add("warn", `Export rules: anyone not on their list needs a U.S. government licence for this work, on top of a visa. Ask whether they apply for one: “${exportLine}”`);
+  if (exportLine?.lists) add("warn", `Export rules: anyone not on their list needs a U.S. government licence for this work, on top of a visa. Ask whether they apply for one: “${exportLine.quote}”`);
+  else if (exportLine) add("tip", `Export rules: some nationalities may need a U.S. government licence for this work, on top of a visa. Ask whether that covers you and whether they apply for one: “${exportLine.quote}”`);
   const cap = job.score?.parts.find((p) => p.key === "cap");
   // A pay or opening warning above already says why it is capped.
   const said = [...unwaged.map((w) => PAY_WARNING_NAMES[w.kind]), ...(opening ? [OPENING_NAMES[opening.kind]] : [])];

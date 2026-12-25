@@ -81,6 +81,11 @@ test("export rules that leave out a visa holder are a warning for someone who ne
   const [check, ...more] = preApplyChecks(listed, { needsSponsorship: true, now: NOW });
   assert.match(check!.text, /^Export rules: .*government licence.*“Applicant must be a \(i\) U\.S\. citizen/);
   assert.deepEqual(more, []);
+  const vague = job({ description: "This position requires access to source code subject to U.S. export control laws." });
+  assert.deepEqual(preApplyChecks(vague, { now: NOW }), []);
+  const [asked] = preApplyChecks(vague, { needsSponsorship: true, now: NOW });
+  assert.equal(asked!.level, "tip");
+  assert.match(asked!.text, /some nationalities may need/);
 });
 
 test("an employer that places people elsewhere is worth a question, for someone who needs a visa", () => {

@@ -809,6 +809,8 @@ export class Store {
   /** Re-derives enrichment for every stored job, e.g. after detection rules improve. */
   reenrichAll(): number {
     const rows = this.db.prepare("select * from jobs").all() as Row[];
+    // The app is not reachable until this is done; stderr, since the Claude Code connection owns stdout.
+    if (rows.length > 1000) console.error("Reading your saved postings again after an app update. This happens once and can take a minute.");
     const upd = this.db.prepare(
       "update jobs set remote = ?, workplace = ?, seniority = ?, min_years = ?, country = ?, visa = ?, salary = ?, dedupe_key = ? where id = ?",
     );

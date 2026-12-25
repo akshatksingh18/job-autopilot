@@ -486,7 +486,8 @@ export function createApp(state: AppState): App {
     };
   };
   const tailoredDir = (jobId: number) => join(state.tailoredDir ?? paths.tailored(), String(jobId));
-  let latexOk: Promise<boolean> | undefined;
+  // Asked at the start by the real app, since the first answer takes over a second and Resume and answers waits for it.
+  let latexOk = state.persist ? latexAvailable(state.config.resume.latexCommand) : undefined;
   const senderName = () => nameOf(state.profile);
   /** How many imported contacts work at a company, through its employer alias too. */
   const knowsFn = () => {

@@ -48,6 +48,7 @@ const NO_SPONSORSHIP: RegExp[] = [
 ];
 
 const CITIZENSHIP: RegExp[] = [
+  /\bmust\s+hold\s+citizenship\s+in\b/i,
   /\b(?:u\.?s\.?|united states)\s+citizen(?:s|ship)?\b[^.]{0,30}?\b(?:required|only|is a requirement|must)/i,
   /\bmust\s+(?:be|hold)\s+(?:a\s+)?(?:u\.?s\.?|united states)\s+citizen/i,
   /\b(?:u\.?s\.?|united states)\s+persons?\b[^.]{0,30}?\b(?:only|required)/i,
@@ -79,6 +80,13 @@ const CLEARANCE: RegExp[] = [
   /\b(?:must|required\s+to)\s+(?:be\s+able\s+to\s+)?obtain\s+(?:and\s+\w+\s+)?(?:an?\s+)?(?:security\s+)?clearance/i,
   /\b(?:secret|top secret|ts\/sci|security|public trust)\s+clearance\b[^.]{0,30}?\b(?:required|must|is a requirement)/i,
   /\bmust\s+(?:be\s+able\s+to\s+)?(?:obtain|hold|possess|have)\s+(?:and\s+maintain\s+)?(?:an?\s+)?(?:active\s+)?(?:secret|top secret|ts\/sci|security|dod)\s+(?:security\s+)?clearance/i,
+  // "Must be able to OBTAIN and MAINTAIN a Federal or DoD "PUBLIC TRUST"", "Ability to complete a federal Position of Public Trust Level 5 background investigation".
+  /\b(?:ability|able|eligib\w+|willing\w*|must|required)\b[^.\n]{0,60}?\b(?:obtain|undergo|pass|complete)\b[^.\n]{0,140}?\bpublic\s+trust\b/i,
+  /\bclearance(?:\s+required)?:\s+public\s+trust\b/i,
+  // "you must have active Top Secret eligibility", "An active Q or Top Secret security clearance".
+  /\bmust\s+have\s+(?:an?\s+)?(?:active|current)\s+(?:top\s+)?secret\s+eligibility\b/i,
+  /\bactive\s+q\s+or\s+(?:top\s+)?secret\s+(?:security\s+)?clearance\b/i,
+  /(?<!\bmay\s+)\bneed\s+to\s+be\s+eligible\s+for\b[^.\n]{0,50}?\bclearance\b/i,
 ];
 
 const SPONSORS: RegExp[] = [
@@ -139,7 +147,9 @@ function optional(text: string, m: RegExpExecArray): boolean {
   const said = sentenceAt(text, m.index, m[0].length);
   if (/\bno (?:\w+ )?(?:security )?clearance\b/i.test(said)) return true;
   if (NEEDED.test(said)) return false;
-  return OPTIONAL.test(said.replace(HIGHER_LEVEL, "")) || underPreferred(text, m.index);
+  // "Ability to obtain a Public Trust; an active Secret is a plus": only the part with the match counts.
+  const part = said.split(";").find((p) => p.includes(m[0].replace(/\s+/g, " ").trim())) ?? said;
+  return OPTIONAL.test(part.replace(HIGHER_LEVEL, "")) || underPreferred(text, m.index);
 }
 
 function negated(text: string, m: RegExpExecArray): boolean {
@@ -168,8 +178,9 @@ function firstHit(original: string, text: string, patterns: RegExp[], skip?: (te
   return undefined;
 }
 
-/** Words every clearance or citizenship rule needs; a posting without them skips those rules, which makes reading thousands quicker. */
-const CLEARANCE_WORDS = /clearance|ts\/sci|\bactive\s+ts\b/i;
+/** Words the rules of each kind need; a posting without them skips those rules, which makes reading thousands quicker. */
+const CLEARANCE_WORDS = /clearance|ts\/sci|\bactive\s+ts\b|public\s+trust|secret\s+eligibility/i;
+const SPONSOR_WORDS = /sponsor|visa|immigration|h-?1-?b|authori[sz]|\bright\s+to\s+work\b|\bwork\s+permit|\b(?:opt|cpt)\b|\bf-?1\b/i;
 const CITIZENSHIP_WORDS = /citizen|\b(?:u\.?s\.?|states)\s+person|green card|permanent resident/i;
 
 /** `country` is where the job is, when known: an offer to sponsor for one country abroad counts only there. */
@@ -184,20 +195,47 @@ export function detectVisa(text: string, country: Country = "unknown"): VisaSign
   };
   if (CLEARANCE_WORDS.test(read)) consider("clearance_required", firstHit(text, read, CLEARANCE, optional));
   if (CITIZENSHIP_WORDS.test(read)) consider("citizenship_required", firstHit(text, read, CITIZENSHIP, optional));
+  const everify = EVERIFY.test(text);
+  if (!SPONSOR_WORDS.test(read)) return { status, evidence, everify };
   consider("no_sponsorship", firstHit(text, read, country === "US" ? [...NO_SPONSORSHIP, RIGHT_TO_WORK_HERE] : NO_SPONSORSHIP));
   if (status === "unknown") consider("sponsors", firstHit(text, read, SPONSORS, (t, m) => negated(t, m) || (country !== "other" && elsewhere(t, m))));
-  return { status, evidence, everify: EVERIFY.test(text) };
+  return { status, evidence, everify };
 }
 
 /** "Applicant must be a (i) U.S. citizen or national, (ii) ..., or be eligible to obtain the required authorizations". */
 const EXPORT_LIST = /\bapplicants?\s+must\s+(?:either\s+)?be\s+(?:an?\s+)?\(\w+\)\s+(?:an?\s+)?(?:us|united\s+states)\s+(?:citizen|person)[^\n]*/i;
 
-/** The export-control sentence that leaves a visa holder needing a government licence, in the posting's words. */
-export function exportRule(text: string): string | undefined {
-  const m = EXPORT_LIST.exec(readable(text));
+/** Whole sentences that make the job or the offer depend on export rules, without listing who may do the work. */
+const EXPORT_MAYBE = new RegExp(
+  String.raw`[^.\n]*(?:${[
+    String.raw`\brequires\s+access\s+to\b[^.\n]{0,60}\bsubject\s+to\s+us\s+export\b`,
+    String.raw`\bwhether\s+to\s+apply\s+for\s+an?\s+(?:us\s+government|export)\s+licen[sc]e\b`,
+    String.raw`\bwithout\s+sponsorship\s+for\s+an\s+export\s+licen[sc]e\b`,
+    String.raw`\beligible\s+for\s+any\s+required\s+authorizations\s+from\s+the\s+us\s+government\b`,
+    String.raw`\bauthorized\s+to\s+receive\b[^.\n]{0,80}\bunder\s+us\s+export\b`,
+    String.raw`\bexport\s+control\s+laws\b[^.\n]{0,80}\blegal\s+status\s+requirements\b`,
+    String.raw`\beligible\s+to\s+access\s+us\s+export-controlled\b`,
+  ].join("|")})[^.\n]*\.?`,
+  "i",
+);
+
+export interface ExportRule {
+  /** The posting's own words. */
+  quote: string;
+  /** Whether it lists who may do the work, which leaves out anyone on a visa. */
+  lists: boolean;
+}
+
+/** The export-control sentence that can leave a visa holder needing a government licence. */
+export function exportRule(text: string): ExportRule | undefined {
+  if (!/export|authorizations/i.test(text)) return undefined;
+  const read = readable(text);
+  const list = EXPORT_LIST.exec(read);
+  const m = list ?? EXPORT_MAYBE.exec(read);
   if (!m) return undefined;
-  const said = text.slice(m.index, m.index + m[0].length);
-  return said.length > 150 ? `${said.slice(0, 150).replace(/\s+\S*$/, "")}…` : said;
+  const said = text.slice(m.index, m.index + m[0].length).replace(/^[\s•*–—-]+/, "").trim();
+  const most = list ? 150 : 280;
+  return { quote: said.length > most ? `${said.slice(0, most).replace(/\s+\S*$/, "")}…` : said, lists: !!list };
 }
 
 export const VISA_LABELS: Record<VisaStatus, string> = {

@@ -120,7 +120,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
   ${openPanel(d.stillOpen)}
   <section class="panel"><h2>Visa</h2>
     <p>${visaBadge(j)}</p>
-    ${j.visa.evidence.length ? html`<ul class="quotes">${j.visa.evidence.map((e) => html`<li>“${e}”</li>`)}</ul>` : html`<p class="muted small">The posting does not say clearly whether they sponsor.</p>${exportLine ? html`<p class="muted small">It does have export rules, and anyone not on the list needs a government licence:</p><ul class="quotes"><li>“${exportLine}”</li></ul>` : ""}`}
+    ${j.visa.evidence.length ? html`<ul class="quotes">${j.visa.evidence.map((e) => html`<li>“${e}”</li>`)}</ul>` : html`<p class="muted small">The posting does not say clearly whether they sponsor.</p>${exportLine ? html`<p class="muted small">It does have export rules, and ${exportLine.lists ? "anyone not on the list needs a government licence" : "some nationalities may need a government licence"}:</p><ul class="quotes"><li>“${exportLine.quote}”</li></ul>` : ""}`}
     ${d.needsSponsorship ? html`<dl class="facts">${capFact(j)}</dl>` : ""}
     ${d.prefersEVerify && j.country === "US" ? everifyNote(j) : ""}
     ${countriesOf(j.locationText).includes("United Kingdom") ? ukSection(d.uk) : ""}
