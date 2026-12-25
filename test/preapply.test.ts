@@ -19,6 +19,14 @@ test("an ordinary fresh posting has nothing to report", () => {
   assert.deepEqual(preApplyChecks(job(), { now: NOW }), []);
 });
 
+test("the same job under another company name is a warning, and a stop once applied to there", () => {
+  const copy = { company: "Globex Staffing", title: "AI Engineer" };
+  assert.deepEqual(preApplyChecks(job(), { copies: [copy], now: NOW }).map((c) => [c.level, /through one of them only/.test(c.text)]), [["warn", true]]);
+  const [sent] = preApplyChecks(job(), { copies: [{ ...copy, application: { stage: "applied", appliedAt: daysAgo(3) } }], now: NOW });
+  assert.equal(sent!.level, "stop");
+  assert.match(sent!.text, /same job at Globex Staffing on /);
+});
+
 test("a sent application is the only thing reported, whatever happened to it", () => {
   const closed = job({ closedAt: daysAgo(1), repostCount: 2 });
   const got = preApplyChecks(closed, { application: { stage: "rejected", appliedAt: daysAgo(9) }, people: 3, now: NOW });

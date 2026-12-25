@@ -12,7 +12,8 @@ import { practiceFeedback, readFeedback } from "../ai/practice.ts";
 import { decidePage } from "./decide.ts";
 import { practiceLink, practicePage } from "./practice.ts";
 import { isReferralAsk, parseContactsAny, readContacts, referralAskNote, type ContactRow } from "../core/contacts.ts";
-import { preApplyChecks, type Check } from "../core/preapply.ts";
+import { copiedElsewhere } from "../core/duplicates.ts";
+import { preApplyChecks, SENT, type Check } from "../core/preapply.ts";
 import { addDays, dayOf, localDay } from "../core/day.ts";
 import { jobDeadline } from "../core/deadline.ts";
 import { postingChanges } from "../core/snapshot.ts";
@@ -553,13 +554,20 @@ export function createApp(state: AppState): App {
     return { readable: publishesForm(job) && !job.closedAt, fields: kept && readForm(kept.form, fillFacts(job)), voluntary: kept?.form.voluntary ?? 0, readAt: kept?.readAt };
   };
 
-  const checksFor = (job: JobRecord): Check[] => {
+  /** The same job under another company name, open or already applied to. */
+  const copiesOf = (job: JobRecord): JobRecord[] => {
+    const sent = state.store.listJobs({ stages: SENT, includeInactive: true });
+    return copiedElsewhere(job, [...sent, ...state.store.listJobs({}).filter((j) => !sent.some((s) => s.id === j.id))]);
+  };
+
+  const checksFor = (job: JobRecord, copies = copiesOf(job)): Check[] => {
     const aliases = state.config.employerAliases;
     const earlier = state.store.relatedJobs(job).flatMap((r) => state.store.application(r.id) ?? []);
     const others = state.store.companyApplications(job, aliases);
     return preApplyChecks(job, {
       application: state.store.application(job.id),
       earlier,
+      copies: copies.map((c) => ({ company: c.company, title: c.title, application: state.store.application(c.id) })),
       sentAt: [...earlier, ...others].flatMap((a) => a.appliedAt ?? []),
       rejectedAt: others.flatMap((a) => a.rejectedAt ?? []),
       historyNotes: historyFor(job).notes,
@@ -1008,6 +1016,7 @@ export function createApp(state: AppState): App {
         void askPeople().catch(() => {}); // for the next page: this one doesn't wait
         const job = state.store.getJob(Number(m[1]));
         if (!job) return send(res, 404, errorPage(page("job"), 404, "Job not found."));
+        const copies = copiesOf(job);
         send(
           res,
           200,
@@ -1038,7 +1047,8 @@ export function createApp(state: AppState): App {
             statedPay: state.store.statedPay(job.id),
             history: historyFor(job),
             said: state.store.said(job.id),
-            checks: checksFor(job),
+            checks: checksFor(job, copies),
+            copies,
             changes: changesFor(job),
             keptDescription: state.store.postingSnapshot(job.id)?.description,
             contacts: state.store.contactsAt(job.company, state.config.employerAliases),

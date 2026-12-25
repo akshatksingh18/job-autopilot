@@ -2,6 +2,7 @@
 // postings of one board are copies only when they say the same thing about the same place, and copies
 // from other sources need the same title, brackets included, and a place in common.
 
+import { companyKey } from "./search.ts";
 import { normalizeText } from "./text.ts";
 
 export interface Posting {
@@ -53,6 +54,34 @@ export function sameOpening(a: Posting, b: Posting): boolean {
   if (a.role !== b.role) return false;
   if (a.listingKey !== null && a.listingKey === b.listingKey) return placeText(a.locationText) === placeText(b.locationText) && a.text() === b.text();
   return sharePlace(a, b);
+}
+
+/** Runs of eight words, which two texts share only when one was copied from the other. */
+function runs(text: string): Set<string> {
+  const words = normalizeText(text).split(/[^a-z0-9+#]+/).filter(Boolean);
+  return new Set(words.slice(7).map((_, i) => words.slice(i, i + 8).join(" ")));
+}
+
+const COPIED = 0.8;
+/** Shorter texts are too often the same boilerplate. */
+const ENOUGH_RUNS = 40;
+
+/**
+ * Postings under another company name with nearly the same text: two staffing agencies hiring for one
+ * client, or an employer with two names. Only one that repeats a whole line of this one is compared in full.
+ */
+export function copiedElsewhere<T extends { id: number; company: string; description: string }>(job: T, pool: readonly T[]): T[] {
+  const own = runs(job.description);
+  if (own.size < ENOUGH_RUNS) return [];
+  const lines = job.description.split("\n").map((l) => l.trim().slice(0, 120)).filter((l) => l.length >= 60);
+  const probes = lines.filter((_, i) => i % Math.ceil(lines.length / 6) === 0);
+  const key = companyKey(job.company);
+  return pool.filter((other) => {
+    if (other.id === job.id || !probes.some((p) => other.description.includes(p)) || companyKey(other.company) === key) return false;
+    const theirs = runs(other.description);
+    const shared = [...own].filter((r) => theirs.has(r)).length;
+    return theirs.size >= ENOUGH_RUNS && shared >= COPIED * Math.min(own.size, theirs.size);
+  });
 }
 
 /** For every posting, the copy that stands for it, or null when it is that copy itself. */

@@ -1421,3 +1421,13 @@ test("a cover note follows the user's own letter and names sentences sent before
   assert.equal((await post("/materials/letter", { csrf, letter: "" }, { origin: base })).status, 303);
   assert.match(await (await fetch(`${base}/job/${job!.id}`)).text(), /changed since/, "the draft followed a letter that is gone");
 });
+
+test("a job posted again under another company name says so, before and after applying there", async () => {
+  const text = Array.from({ length: 12 }, (_, i) => `- Task ${i}: own the ${i}th service from its design to its running in production, and report on it.`).join("\n");
+  const jobs = [["961", "Initech"], ["962", "Globex Staffing"]].map(([externalId, company]) => raw({ externalId: externalId!, company: company!, title: `Platform Engineer ${externalId}`, descriptionText: text }));
+  store.upsertListing({ listingKey: "greenhouse:initech", complete: false, jobs }, new Date().toISOString());
+  const [mine, copy] = ["961", "962"].map((id) => store.jobByExternal("greenhouse", id)!.id);
+  assert.match(await (await fetch(`${base}/job/${mine}`)).text(), new RegExp(`Probably the same job</h2>[\\s\\S]*href="/job/${copy}"[\\s\\S]*Apply through one of them only`));
+  store.setStage(copy!, "applied", "Applied");
+  assert.match(await (await fetch(`${base}/job/${mine}`)).text(), /already applied to what looks like the same job at Globex Staffing/);
+});

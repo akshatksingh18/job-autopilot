@@ -203,7 +203,7 @@ signing in to job sites for the user, and solving captchas.
   boards are still fetched. Legal endings and the configured USCIS alias count as the same
   company; a longer name ("Globex Health" for "Globex") does not.
 - **Before you apply:** until an application is sent, the job page and the form filler list what to
-  look at first, most serious first: already applied through another posting, posting closed, the employer's cap on applications reached,
+  look at first, most serious first: already applied through another posting, nearly the same text under another company name (two staffing agencies with one client, say), posting closed, the employer's cap on applications reached,
   work authorisation blocked (with the quote), no sign that they sponsor (for a profile that needs it), a posting that is not a live opening, what it asks
   you to send, dismissed earlier, pay warnings, contract,
   temporary or part-time work, a staffing agency's posting or an employer that mostly places people elsewhere, export rules that leave out a visa holder, hard mismatch and score cautions,

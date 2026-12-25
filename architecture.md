@@ -23,7 +23,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/enrich.ts` | Seniority, country, workplace, salary; `ENRICH_VERSION`. |
 | `core/workplace.ts` | Where the work happens in the posting's own words (hybrid, in the office, remote), precision first with the quote; `enrich.ts` stores it when the source and place say nothing. |
 | `core/score.ts` | Explainable 0–100 fit score with parts, flags, hard-mismatch caps and a blocked bit. |
-| `core/duplicates.ts` | Which stored postings are the same opening and which one stands for it; `Store.linkDuplicates` writes the answer to `duplicate_of`. |
+| `core/duplicates.ts` | Which stored postings are the same opening and which one stands for it; `Store.linkDuplicates` writes the answer to `duplicate_of`. Also finds nearly the same text under another company name, which is only warned about. |
 | `core/search.ts` | Saved-search matching with a reject reason, sort orders on Jobs and dedupe keys. |
 | `core/tuning.ts` | Exclusion suggestions from dismissed titles against kept ones, computed on each view of Searches; only the ignored terms are stored (meta `tuning_ignored`). |
 | `core/insights.ts` | Analytics over application histories: funnel, segments, response time, stale list. |

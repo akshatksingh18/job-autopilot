@@ -515,6 +515,8 @@ export interface JobData {
   unwatchedFeed: boolean;
   stillOpen: StillOpen | undefined;
   others: OtherJobs;
+  /** The same job under another company name. */
+  copies: JobRecord[];
 }
 
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;

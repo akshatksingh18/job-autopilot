@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { linkCopies, placesIn, sharePlace, type Posting } from "../src/core/duplicates.ts";
+import { copiedElsewhere, linkCopies, placesIn, sharePlace, type Posting } from "../src/core/duplicates.ts";
 import { dedupeKey } from "../src/core/search.ts";
 
 const posting = (id: number, over: Partial<Posting> = {}, text = "Build models."): Posting => ({
@@ -28,6 +28,20 @@ test("a posting from another source is a copy when the places can match, and the
   assert.deepEqual(links(posting(1, { ...feed, locationText: "NYC" }, "Short text."), posting(2)), [2, null]);
   assert.deepEqual(links(posting(1), posting(2, { ...feed, locationText: "London, UK" })), [null, null]);
   assert.deepEqual(links(posting(1), posting(2, { ...feed, locationText: "" })), [null, 1]);
+});
+
+test("nearly the same text under another company name is the same job, a shared paragraph is not", () => {
+  const line = (n: number) => `- Task ${n}: own the ${n}th service from its design to its running in production, and report on it each month.`;
+  const text = Array.from({ length: 12 }, (_, i) => line(i)).join("\n");
+  const job = { id: 1, company: "Initech", description: text };
+  const pool = [
+    job,
+    { id: 2, company: "Globex Staffing", description: `Our client is hiring.\n${text}\nCall us.` },
+    { id: 3, company: "Initech Inc.", description: text },
+    { id: 4, company: "Umbrella", description: `${line(0)}\n${Array.from({ length: 12 }, (_, i) => line(i).replace("own the", "sell and invoice our").replace("design to its running in production", "first call through to a signed order").replace("report on it", "phone the buyer")).join("\n")}` },
+  ];
+  assert.deepEqual(copiedElsewhere(job, pool).map((j) => j.id), [2]);
+  assert.deepEqual(copiedElsewhere({ ...job, description: "Build models." }, pool), []);
 });
 
 test("a tracked job keeps its own record", () => {

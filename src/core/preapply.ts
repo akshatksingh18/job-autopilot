@@ -38,6 +38,8 @@ export interface PreApplyInput {
   application?: Tracked | undefined;
   /** Applications recorded on other postings of this role (duplicates and earlier reposts). */
   earlier?: Tracked[] | undefined;
+  /** Postings under another company name with nearly the same text, and what was sent to each. */
+  copies?: { company: string; title: string; application?: Tracked | undefined }[] | undefined;
   /** They told you this role is not sponsored, and you need sponsorship. */
   refused?: boolean | undefined;
   /** Cautions from the history with this employer. */
@@ -63,7 +65,7 @@ export interface PreApplyInput {
   now?: number | undefined;
 }
 
-const SENT: Stage[] = ["applied", "screening", "interviewing", "offer", "accepted", "rejected", "withdrawn", "ghosted"];
+export const SENT: Stage[] = ["applied", "screening", "interviewing", "offer", "accepted", "rejected", "withdrawn", "ghosted"];
 
 /** True once an application has gone out, whatever happened to it afterwards. */
 export const wasSent = (a: Tracked | undefined): boolean => !!a && (a.appliedAt !== null || SENT.includes(a.stage));
@@ -108,6 +110,10 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
   const add = (level: CheckLevel, text: string) => out.push({ level, text });
   const before = (input.earlier ?? []).find(wasSent);
   if (before) add("stop", `You already applied to this role through another posting${on(before.appliedAt)}.`);
+  for (const c of input.copies ?? []) {
+    if (wasSent(c.application)) add("stop", `You already applied to what looks like the same job at ${c.company}${on(c.application!.appliedAt)}. Put forward twice, you can be dropped from both.`);
+    else add("warn", `${c.company} posts nearly the same text as “${c.title}”, so it is probably the same job. Apply through one of them only.`);
+  }
   if (job.closedAt !== null && job.source !== "import") add("stop", "The source no longer lists this posting, so it may not be taking applications.");
   if (job.score?.blocked) {
     const quote = job.visa.evidence[0];

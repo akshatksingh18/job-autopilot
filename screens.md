@@ -58,7 +58,7 @@ row above its heading (icons only on a phone).
 - **Paste a job:** a job found anywhere else, from its link and text, and who offered a [referral](companies.md) for it, if anyone. It is scored and saved like the
   rest; one already listed (same link, or same role, company and place) is saved, not added twice.
 - **Job page:** a line of stages, then Overview (reasons, posting, facts, visa evidence, filings and
-  H-1B history, the UK register for UK jobs, permits for Irish ones, pay on file, people you know, other postings of the role, whether it is still open, similar
+  H-1B history, the UK register for UK jobs, permits for Irish ones, pay on file, people you know, other postings of the role, whether it is still open, the same job under another company name, similar
   jobs), Apply, Interviews, and Notes
   and history. **Apply** is four steps: check it, fit your resume, prepare your answers, send it
   yourself. **Is it still open?** gathers the signs already stored: when the company's own board last

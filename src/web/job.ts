@@ -53,9 +53,11 @@ const jobLine = (j: JobRecord, company: boolean) =>
   html`<div class="item">${fitRing(j.score)}<div class="g"><a class="title" href="/job/${j.id}">${j.title}</a><div class="s">${[company ? j.company : "", j.locationText, j.salary ? payText(j) : "", ageText(j)].filter(Boolean).join(" · ")}</div></div></div>`;
 
 /** Where to look next: the same work elsewhere, and the best of what else this company has. */
-function othersPanel(j: JobRecord, others: OtherJobs): Raw | string {
-  if (!others.similar.length && !others.sameCompany.length) return "";
+function othersPanel(j: JobRecord, all: OtherJobs, copies: JobRecord[]): Raw | string {
+  const others = { ...all, similar: all.similar.filter((x) => !copies.some((c) => c.id === x.id)) };
+  if (!copies.length && !others.similar.length && !others.sameCompany.length) return "";
   return html`<section class="panel" id="similar">
+    ${copies.length ? html`<h2>Probably the same job</h2><p class="muted small">Nearly the same text under another company name. Apply through one only.</p>${copies.map((x) => jobLine(x, true))}` : ""}
     ${others.similar.length ? html`<h2>${j.closedAt ? "This one closed. Similar jobs still open" : "Similar jobs"}</h2>${others.similar.map((x) => jobLine(x, true))}` : ""}
     ${others.sameCompany.length ? html`<details ${raw(others.similar.length ? "" : "open")}><summary>Also open at ${j.company}</summary>${others.sameCompany.map((x) => jobLine(x, false))}</details>` : ""}
   </section>`;
@@ -115,7 +117,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     ${d.unwatchedFeed ? html`<p class="muted small">Found through a feed, and you don't watch ${j.company}'s own job board. ${findBoard(j.company)}</p>` : ""}
   </section>
   ${changesPanel(ctx, id, d.changes, d.keptDescription)}
-  ${othersPanel(j, d.others)}
+  ${othersPanel(j, d.others, d.copies)}
 </div><div>
   ${openPanel(d.stillOpen)}
   <section class="panel"><h2>Visa</h2>
