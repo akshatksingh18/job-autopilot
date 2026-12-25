@@ -26,7 +26,7 @@ row above its heading (icons only on a phone).
 - **Jobs:** tabs For you (untriaged jobs that score 50 or more and are not ruled out, with a line that
   counts the weaker ones and links to them in All open), I know someone, Likely sponsors, one per saved search, All open
   and Not for me; a country and a sort choice; a filter box that reads plain words, with one-tap filters below and a way to keep the filter as a tab. The list sits beside a reading pane
-  with the fit in reasons (what counts most first, anything against it always shown), the start of
+  with the fit in reasons (what counts most first; your skills and anything against it always shown), the start of
   the posting, the full posting and the score table; on a phone a job opens its own page. Rows show
   the fit, other places the role is open in, sponsorship, E-Verify, contacts, "Applied here", office days or hybrid / in the office, deadlines and warnings. Keys:
   `j` / `k` move, `o` opens, `s` saves, `d` passes, `u` undoes, and the place in the list is kept. The list starts with the first 100 and

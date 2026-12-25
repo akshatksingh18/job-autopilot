@@ -39,6 +39,28 @@ test("a heading that says you are a fit is about you, and smaller headings stay 
   assert.deepEqual(g.work, ["Watch the alerts", "Answer their questions"]);
 });
 
+test("conditions of work are not what they ask for, and a preferred list stands in when nothing else is said", () => {
+  const k = keyPoints(`Position Purpose:
+The engineer joins a product team and helps design its software.
+Travel Requirements:
+- Overnight travel 5% of the time
+Physical Requirements:
+- Most of the time is spent at a desk
+Minimum Qualifications:
+- Must be eighteen years of age or older.
+- Must be legally permitted to work in the country.
+Preferred Qualifications:
+- Two years of Python
+Minimum Years of Work Experience:
+- 1`)!;
+  assert.deepEqual([k.work, k.asks], [["The engineer joins a product team and helps design its software."], ["Two years of Python"]]);
+});
+
+test("stated requirements come before who would suit, and a question can be a heading", () => {
+  const k = keyPoints("What will I be doing?\n- Build the maps\n\nYou may be a fit if:\n- You like maps\n\nMinimum qualifications\n- Two years of Go\n\nWhy not try us today?\n- Free fruit")!;
+  assert.deepEqual([k.work, k.asks], [["Build the maps"], ["Two years of Go", "You like maps"]]);
+});
+
 test("long lines are cut at a word, and a posting without lists gives nothing", () => {
   const long = keyPoints(`Requirements\n- ${"word ".repeat(80)}`)!.asks[0]!;
   assert.ok(long.length <= 221 && long.endsWith("word…"));

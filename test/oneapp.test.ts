@@ -70,6 +70,8 @@ test("a fit reads as a word and reasons, with what speaks against it kept", () =
   assert.deepEqual(r.filter((x) => x.ok).map((x) => x.text), ["Title: matches data scientist", "You know someone there"]);
   assert.equal(r.filter((x) => !x.ok).length, 3);
   assert.ok(!r.some((x) => x.text.startsWith("Location")));
+  const half = (points: number) => fitReasons(job({ score: { total: 60, blocked: false, parts: [{ ...parts[1]!, points }], flags: [] } as never }), { needsSponsorship: false });
+  assert.deepEqual([half(20), half(16)].map((x) => x.map((y) => y.ok)), [[true], [false]], "a middling skills match is still said");
   const level = { key: "seniority", label: "Level", points: 2, max: 10, detail: "Level not stated in title; asks 5+ years" };
   const once = fitReasons(job({ score: { total: 60, blocked: false, parts: [level], flags: ["Asks 5+ years", "Contract"] } as never }), { needsSponsorship: false });
   assert.deepEqual(once.map((x) => x.text), ["Contract", "Level not stated in title; asks 5+ years"], "the years are said once");

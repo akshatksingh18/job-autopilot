@@ -7,7 +7,9 @@ import { fitWord, stretchNote } from "../core/fitwords.ts";
 import type { OtherJobs } from "../core/similar.ts";
 import type { StillOpen } from "../core/stillopen.ts";
 import { wasSent } from "../core/preapply.ts";
-import { FEED_NAMES, STAGES, type FeedKind, type JobRecord, type Stage } from "../core/types.ts";
+import { atEnd } from "../core/text.ts";
+import { STAGES, type JobRecord, type Stage } from "../core/types.ts";
+import { sourceName } from "../sources/ats.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { aiNote, hiringFacts, ieSection, inIreland, successPanel, teamFacts } from "./postingextras.ts";
 import { aboutJob, ageText, breakdown, payText, placesLine, reasonList } from "./jobs.ts";
@@ -104,9 +106,9 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
       ${workplaceFact(j)}
       ${deadlineFact(j)}${startFact(j, d.startBy)}${applyingFacts(j)}${typeFacts(j)}${requirementFacts(j)}${teamFacts(j)}${benefitFacts(j)}${hiringFacts(j)}
       <dt>Reposts</dt><dd>${j.repostCount ? `Reposted ${j.repostCount} time(s) after closing` : "None seen"}</dd>
-      <dt>Found through</dt><dd>${j.source}${j.source in FEED_NAMES ? ` (via ${FEED_NAMES[j.source as FeedKind]})` : ""}, first seen ${new Date(j.firstSeen).toLocaleDateString()}${j.closedAt ? html` · <b>closed ${new Date(j.closedAt).toLocaleDateString()}</b>` : ""}</dd>
+      <dt>Found through</dt><dd>${sourceName(j.source)}, first seen ${new Date(j.firstSeen).toLocaleDateString()}${j.closedAt ? html` · <b>closed ${new Date(j.closedAt).toLocaleDateString()}</b>` : ""}</dd>
     </dl></details>
-    ${d.related.length ? html`<details><summary>Same role elsewhere (${d.related.length})</summary><ul class="related">${d.related.map((r) => html`<li><a href="/job/${r.id}">${r.source}</a> <span class="muted">${r.closedAt ? `closed ${new Date(r.closedAt).toLocaleDateString()}` : r.duplicateOf ? "duplicate" : "open"} · first seen ${new Date(r.firstSeen).toLocaleDateString()}</span></li>`)}</ul></details>` : ""}
+    ${d.related.length ? html`<details><summary>Same role elsewhere (${d.related.length})</summary><ul class="related">${d.related.map((r) => html`<li><a href="/job/${r.id}">${sourceName(r.source)}</a> <span class="muted">${r.closedAt ? `closed ${new Date(r.closedAt).toLocaleDateString()}` : r.duplicateOf ? "duplicate" : "open"} · first seen ${new Date(r.firstSeen).toLocaleDateString()}</span></li>`)}</ul></details>` : ""}
     ${d.unwatchedFeed ? html`<p class="muted small">Found through a feed, and you don't watch ${j.company}'s own job board. ${findBoard(j.company)}</p>` : ""}
   </section>
   ${changesPanel(ctx, id, d.changes, d.keptDescription)}
@@ -128,7 +130,7 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
     ${commissionNote(j)}
     <div class="scroll">${paySection(d.pay, d.needsSponsorship)}</div>
   </section>
-  <section class="panel" id="people">${referrerPart(ctx, d)}${peopleSection(ctx, d) || html`<h3>People you know here</h3><p class="muted small">Nobody in your contacts works at ${j.company}.</p>`}</section>
+  <section class="panel" id="people">${referrerPart(ctx, d)}${peopleSection(ctx, d) || html`<h3>People you know here</h3><p class="muted small">Nobody in your contacts works at ${atEnd(j.company)}.</p>`}</section>
 </div></div></div>
 
 <div class="part" id="apply"><section class="panel" id="kit">

@@ -152,3 +152,6 @@ export function splitList(input: string | null | undefined): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
 }
+
+/** A name at the end of a sentence, so "Globex, Inc." does not end in two full stops. */
+export const atEnd = (name: string): string => name.replace(/\.$/, "");

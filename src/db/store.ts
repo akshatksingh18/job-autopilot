@@ -762,6 +762,8 @@ export class Store {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec("pragma journal_mode = wal; pragma foreign_keys = on; pragma busy_timeout = 5000;");
+    // A big refresh grows the write-ahead log; without a limit the file keeps that size for good.
+    this.db.exec("pragma journal_size_limit = 16777216;");
     this.migrate();
     if (this.meta("enrich_version") !== String(ENRICH_VERSION)) {
       if (this.reenrichAll()) this.setMeta("scores_outdated", "1");

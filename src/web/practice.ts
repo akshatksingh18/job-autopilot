@@ -5,6 +5,7 @@ import type { PracticeFeedback } from "../ai/practice.ts";
 import { ANSWER_LIMIT, QUESTION_LIMIT, RATINGS, type AnswerNote, type Practised, type PracticeQuestion, type Rating } from "../core/practice.ts";
 import { interviewWhen, type UpcomingInterview } from "../core/interviews.ts";
 import { STORY_BODY_LIMIT, STORY_TITLE_LIMIT, type Story } from "../core/stories.ts";
+import { atEnd } from "../core/text.ts";
 import { html, raw, type Raw } from "./html.ts";
 import { csrfField, icon, layout, type PageContext } from "./layout.ts";
 
@@ -90,6 +91,6 @@ ${d.ahead.length ? html`<section class="panel"><h2>Coming up</h2>${d.ahead.map((
   <p class="s">Questions you write down after an interview come here on their own.</p></section>
 </div></div>`;
   return layout(ctx, "Practise questions", body, {
-    sub: d.job ? html`For <a href="/job/${d.job.id}#talks">${d.job.title}</a> at ${d.job.company}. <a href="/practice">All questions</a>` : "One at a time; the shaky ones come back sooner",
+    sub: d.job ? html`For <a href="/job/${d.job.id}#talks">${d.job.title}</a> at ${atEnd(d.job.company)}. <a href="/practice">All questions</a>` : "One at a time; the shaky ones come back sooner",
   });
 }

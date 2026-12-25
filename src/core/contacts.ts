@@ -1,6 +1,7 @@
 // People the user knows, imported from a CSV they export themselves (a LinkedIn "Connections.csv"
 // or any sheet with name and company columns), matched to job companies for referral asks.
 import { employerKey } from "../sources/h1b.ts";
+import { atEnd } from "./text.ts";
 
 export interface ContactRow {
   name: string;
@@ -198,7 +199,7 @@ export function offerReply(offer: Pick<ReferralOffer, "name">, job: { title: str
   return [
     `Hi ${offer.name.split(/\s+/)[0] ?? offer.name},`,
     "",
-    `I saw your post offering a referral at ${job.company}. I'd like to be considered for the ${job.title} role${job.url ? ` (${job.url})` : ""}.`,
+    `I saw your post offering a referral at ${atEnd(job.company)}. I'd like to be considered for the ${job.title} role${job.url ? ` (${job.url})` : ""}.`,
     "Why I fit: [one or two lines, with one result].",
     "I can send my resume and anything else the form needs. Thanks for offering.",
     "",

@@ -60,7 +60,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/similar.ts` | Similar open jobs elsewhere (weighted title words, level, place, recency) and the best others at the same company; computed per job page. |
 | `core/stillopen.ts` | Whether a posting still looks open, from its last sighting, age, the company's posting pattern, reposts and `core/opening.ts`; computed per view. |
 | `core/market.ts` | What open jobs that fit ask for, who is hiring now and titles worth adding; computed per view of Progress, only the titles turned down are stored (meta `titles_ignored`). |
-| `core/keypoints.ts` | What a posting says you would do and what it asks for, from its own lists; the posting's text from "About the role" on when it has none. |
+| `core/keypoints.ts` | What a posting says you would do and what it asks for, from its own lists: stated requirements first, then who would suit, or what is preferred when neither is given; travel, desk-work and age lines are left out. The posting's text from "About the role" on when it has no lists. |
 | `core/aimedatai.ts` | Finds a line written for AI tools and strips invisible characters before Claude reads a posting. |
 | `core/marketpay.ts` | Stated yearly pay of open jobs that fit, by country and currency, with a minimum sample; computed per view of Progress. |
 | `core/countries.ts` | Every country a posting's location names (each place in a list read by itself), and a common visa route per country with its official page; computed per request. |

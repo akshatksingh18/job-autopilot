@@ -33,7 +33,7 @@ import { coverage, KIT_KINDS, kitInputHash, LETTER_LIMIT, nextInterview, ONE_OFF
 import type { AtsKind, JobRecord, Profile, SearchSpec, SourceKind, Stage } from "../core/types.ts";
 import { ATS_KINDS, CONTACT_FIELDS, FEED_KINDS, FEED_NAMES, LEVELS, STAGES } from "../core/types.ts";
 import { DEFAULT_SPEC, inboxSort, matches, blockedLast, sortJobs } from "../core/search.ts";
-import { splitList } from "../core/text.ts";
+import { atEnd, splitList } from "../core/text.ts";
 import { suggestExclusions } from "../core/tuning.ts";
 import { FEED_SOURCES, watchChecker, WATCH_LIMIT } from "../core/watch.ts";
 import { muteChecker, setMuted, withoutMuted } from "../core/muted.ts";
@@ -41,7 +41,7 @@ import { skillGaps } from "../core/skillgaps.ts";
 import type { Store, TopFiler } from "../db/store.ts";
 import { REFRESH_RUNNING, REFRESH_STATE, refresh, type RefreshSummary } from "../refresh.ts";
 import { boardsWanted, FIND_LIMIT, findBoards, followedNames, followFind, lookUpCompany, openFinds, turnedDown, unfollowedFilers, withClues, worthFollowing } from "../boardfinder.ts";
-import { ATS_NAMES, listingKey, refusedText, validToken } from "../sources/ats.ts";
+import { listingKey, refusedText, sourceName, validToken } from "../sources/ats.ts";
 import { employerKey } from "../sources/h1b.ts";
 import { companyHistory } from "../core/history.ts";
 import { parseSaid } from "../core/recruiter.ts";
@@ -418,7 +418,7 @@ export function createApp(state: AppState): App {
     const before = state.store.moveCheckpoint(jobId);
     if (change() === false) return false;
     const job = state.store.getJob(jobId);
-    flash = job ? `${message}: ${job.title} at ${job.company}${also.length ? `, in ${also.length + 1} places` : ""}.` : `${message}.`;
+    flash = job ? `${message}: ${job.title} at ${also.length ? `${job.company}, in ${also.length + 1} places` : atEnd(job.company)}.` : `${message}.`;
     const after = state.store.moveCheckpoint(jobId);
     const undo = [{ id: jobId, before, after }, ...others.map((o) => ({ ...o, after: state.store.moveCheckpoint(o.id) }))];
     lastMove = { id: ++moves, back, message: flash, restore: () => undo.map((u) => state.store.restoreCheckpoint(u.id, u.before, u.after)).some(Boolean) };
@@ -2101,7 +2101,7 @@ export function createApp(state: AppState): App {
         });
         const feedRuns = FEED_KINDS.map((kind) => ({ kind, name: FEED_NAMES[kind], hours: FEED_MIN_INTERVAL_HOURS[kind], enabled: !!state.config.feeds[kind]?.enabled, last: state.store.lastRun(kind) }));
         const pauses = state.store.pauses();
-        const paused = Object.keys(pauses).filter((s) => pausedNow(pauses, s)).map((s) => ({ service: ATS_NAMES[s as AtsKind] ?? (FEED_NAMES as Record<string, string>)[s] ?? s, until: pauses[s]!.until }));
+        const paused = Object.keys(pauses).filter((s) => pausedNow(pauses, s)).map((s) => ({ service: sourceName(s), until: pauses[s]!.until }));
         const q = (url.searchParams.get("discover") ?? "").trim().slice(0, 80);
         let discovered: SourcesData["discovered"];
         if (q) discovered = { query: q, ...(await lookUpCompany(state.store, q, { userAgent: state.config.fetch.userAgent })) };
@@ -2528,7 +2528,7 @@ export function createApp(state: AppState): App {
         const before = state.store.meta("decide_later") ?? "{}";
         const after = JSON.stringify(putOffOn(putOffNow(), job.id, localDay()));
         state.store.setMeta("decide_later", after);
-        flash = `Back in ${DECIDE_DAYS} days: ${job.title} at ${job.company}.`;
+        flash = `Back in ${DECIDE_DAYS} days: ${job.title} at ${atEnd(job.company)}.`;
         lastMove = {
           id: ++moves,
           back: "/decide",

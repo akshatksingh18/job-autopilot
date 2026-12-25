@@ -7,6 +7,7 @@ import type { AppHistory } from "./insights.ts";
 import type { UpcomingInterview } from "./interviews.ts";
 import { daysUntil, type OfferRow } from "./offers.ts";
 import { firstName } from "./recruiter.ts";
+import { atEnd } from "./text.ts";
 
 /** Timeline notes, each ending with the deadline they were about, so a new date asks again. */
 export const TOLD_NOTE = "Told them your offer decision date";
@@ -126,7 +127,7 @@ export function extensionDraft(o: Pick<OfferRow, "title" | "company" | "deadline
     `Decision date for the ${o.title} offer`,
     contactName,
     [
-      `Thank you again for offering me the ${o.title} role at ${o.company}. I'm glad to have it, and I want to give it the consideration it deserves.`,
+      `Thank you again for offering me the ${o.title} role at ${atEnd(o.company)}. I'm glad to have it, and I want to give it the consideration it deserves.`,
       `Would it be possible to have until ${until} to give you my answer? I currently have until ${o.deadline}. If that date cannot move, please tell me and I will answer by it.`,
     ],
     senderName,
@@ -140,7 +141,7 @@ export function speedUpDraft(h: Pick<AppHistory, "title" | "company" | "contactN
     h.contactName,
     [
       `I want to keep you informed: I have received another offer and have been asked to answer by ${deadline}.`,
-      `I'm still very interested in the ${h.title} role at ${h.company}. Is it possible to reach a decision, or for me to hear about the next steps, before then? I understand if the timing does not allow it.`,
+      `I'm still very interested in the ${h.title} role at ${atEnd(h.company)}. Is it possible to reach a decision, or for me to hear about the next steps, before then? I understand if the timing does not allow it.`,
     ],
     senderName,
   );

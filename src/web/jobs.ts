@@ -95,7 +95,7 @@ export const hasPay = (job: JobRecord): boolean => job.salary != null && (job.sa
 export function payText(job: JobRecord): string {
   const s = job.salary;
   if (!s || !hasPay(job)) return "Pay not stated";
-  const n = (v: number | null | undefined) => (v == null ? "" : `${s.currency === "USD" || !s.currency ? "$" : `${s.currency} `}${NUMBER.format(v)}`);
+  const n = (v: number | null | undefined) => (v == null ? "" : `${s.currency === "USD" || !s.currency ? "$" : `${s.currency} `}${NUMBER.format(v >= 1000 ? Math.round(v) : v)}`);
   const range = s.min != null && s.max != null && s.min !== s.max ? `${n(s.min)} to ${n(s.max)}` : n(s.min ?? s.max);
   return `${range}${s.interval && !/^year/i.test(s.interval) ? ` per ${s.interval}` : ""}`;
 }

@@ -1,5 +1,6 @@
 // The changes Claude may make or suggest: few, small, and each kept so it can be taken back.
 
+import { atEnd } from "../core/text.ts";
 import { STAGES, type Stage } from "../core/types.ts";
 import type { Config } from "../config.ts";
 import type { Store } from "../db/store.ts";
@@ -53,7 +54,7 @@ export function planChange(store: Store, tool: ChangeTool, input: Record<string,
   const now = store.application(job.id)?.stage;
   const note = (typeof input.note === "string" ? input.note : "").replace(/\s+/g, " ").trim();
   if (note.length > NOTE_LIMIT) return `Keep the note under ${NOTE_LIMIT} characters.`;
-  if (tool === "save_job") return now && now !== "dismissed" ? `${name} is already in Applications, at ${STAGE_LABELS[now]}.` : { jobId: job.id, stage: "saved", ask: `Save ${name}?`, done: `Saved ${name}.` };
+  if (tool === "save_job") return now && now !== "dismissed" ? `${name} is already in Applications, at ${STAGE_LABELS[now]}.` : { jobId: job.id, stage: "saved", ask: `Save ${name}?`, done: `Saved ${atEnd(name)}.` };
   if (tool === "add_note") {
     if (!note) return "Say what the note is.";
     if (!now) return `${name} is not in Applications yet. Save it first.`;

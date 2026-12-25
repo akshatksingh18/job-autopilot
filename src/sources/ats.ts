@@ -11,7 +11,7 @@
 //   Workable:   https://apply.workable.com/api/v1/widget/accounts/{account}?details=true (careers widget)
 
 import type { AtsKind, ListingResult, RawJob, Salary, Workplace } from "../core/types.ts";
-import { ATS_KINDS } from "../core/types.ts";
+import { ATS_KINDS, FEED_NAMES } from "../core/types.ts";
 import { inferWorkplace } from "../core/enrich.ts";
 import { htmlToText } from "../core/text.ts";
 import { tagText } from "./feeds.ts";
@@ -494,6 +494,9 @@ export const ATS_NAMES: Record<AtsKind, string> = {
   workable: "Workable",
   personio: "Personio",
 };
+
+/** What a job's source is called: a company's job board service, a feed, or an import. */
+export const sourceName = (source: string): string => ({ ...ATS_NAMES, ...FEED_NAMES, import: "Imported list" } as Record<string, string>)[source] ?? source;
 
 export interface BoardProbe {
   /** Boards that answered under one of the names, most jobs first, each with its postings. */

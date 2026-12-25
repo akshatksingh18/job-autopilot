@@ -54,7 +54,8 @@ export function fitReasons(job: Pick<JobRecord, "score" | "visa">, opts: { needs
   if (opts.needsSponsorship && job.visa.status !== "unknown") out.push({ ok: job.visa.status === "sponsors", text: VISA_LABELS[job.visa.status], weight: 40 });
   for (const p of sc?.parts ?? []) {
     if (p.key === "visa" && opts.needsSponsorship && job.visa.status !== "unknown") continue;
-    const ok = verdict(p.points, p.max);
+    // Skills count most, so they are said even when they fall in between.
+    const ok = verdict(p.points, p.max) ?? (p.key === "skills" ? p.points / p.max >= 0.5 : undefined);
     if (ok === undefined || !p.detail) continue;
     out.push({ ok, text: p.detail.toLowerCase().includes(p.label.toLowerCase()) ? p.detail : `${p.label}: ${p.detail}`, weight: p.max || 30 });
   }
