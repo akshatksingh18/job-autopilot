@@ -79,10 +79,12 @@ export function parseGreenhouse(json: unknown, board: Board): RawJob[] {
 
 function leverSalary(v: unknown): Salary | undefined {
   const s = obj(v);
-  const min = num(s.min);
-  const max = num(s.max);
-  if (min === undefined && max === undefined) return undefined;
   const interval = str(s.interval);
+  // Pay switched on but left empty is sent as 0, and a yearly "140" means 140,000.
+  const sum = (n: number | undefined) => (n && n < 1000 && interval.includes("year") ? n * 1000 : n || undefined);
+  const min = sum(num(s.min));
+  const max = sum(num(s.max));
+  if (min === undefined && max === undefined) return undefined;
   return {
     min,
     max,

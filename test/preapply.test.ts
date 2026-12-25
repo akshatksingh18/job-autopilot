@@ -25,6 +25,8 @@ test("the same job under another company name is a warning, and a stop once appl
   const [sent] = preApplyChecks(job(), { copies: [{ ...copy, application: { stage: "applied", appliedAt: daysAgo(3) } }], now: NOW });
   assert.equal(sent!.level, "stop");
   assert.match(sent!.text, /same job at Globex Staffing on /);
+  const [own] = preApplyChecks(job(), { copies: [{ company: job().company, title: "Engineer, AI" }], now: NOW });
+  assert.match(own!.text, /^Another site lists nearly the same text as “Engineer, AI”/);
 });
 
 test("a sent application is the only thing reported, whatever happened to it", () => {

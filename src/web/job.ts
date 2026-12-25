@@ -54,10 +54,11 @@ const jobLine = (j: JobRecord, company: boolean) =>
 
 /** Where to look next: the same work elsewhere, and the best of what else this company has. */
 function othersPanel(j: JobRecord, all: OtherJobs, copies: JobRecord[]): Raw | string {
-  const others = { ...all, similar: all.similar.filter((x) => !copies.some((c) => c.id === x.id)) };
+  const isNew = (x: JobRecord) => !copies.some((c) => c.id === x.id);
+  const others = { ...all, similar: all.similar.filter(isNew), sameCompany: all.sameCompany.filter(isNew) };
   if (!copies.length && !others.similar.length && !others.sameCompany.length) return "";
   return html`<section class="panel" id="similar">
-    ${copies.length ? html`<h2>Probably the same job</h2><p class="muted small">Nearly the same text under another company name. Apply through one only.</p>${copies.map((x) => jobLine(x, true))}` : ""}
+    ${copies.length ? html`<h2>Probably the same job</h2><p class="muted small">Nearly the same text under another company name or title. Apply through one only.</p>${copies.map((x) => jobLine(x, true))}` : ""}
     ${others.similar.length ? html`<h2>${j.closedAt ? "This one closed. Similar jobs still open" : "Similar jobs"}</h2>${others.similar.map((x) => jobLine(x, true))}` : ""}
     ${others.sameCompany.length ? html`<details ${raw(others.similar.length ? "" : "open")}><summary>Also open at ${j.company}</summary>${others.sameCompany.map((x) => jobLine(x, false))}</details>` : ""}
   </section>`;

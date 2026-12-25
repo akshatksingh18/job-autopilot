@@ -67,17 +67,19 @@ const COPIED = 0.8;
 const ENOUGH_RUNS = 40;
 
 /**
- * Postings under another company name with nearly the same text: two staffing agencies hiring for one
- * client, or an employer with two names. Only one that repeats a whole line of this one is compared in full.
+ * Postings with nearly the same text under another company name (two staffing agencies hiring for one
+ * client, or an employer with two names), or from another source under another title for the same place.
+ * Only one that repeats a whole line of this one is compared in full.
  */
-export function copiedElsewhere<T extends { id: number; company: string; description: string }>(job: T, pool: readonly T[]): T[] {
+export function copiedElsewhere<T extends { id: number; source: string; company: string; locationText: string; remote: boolean; description: string }>(job: T, pool: readonly T[]): T[] {
   const own = runs(job.description);
   if (own.size < ENOUGH_RUNS) return [];
   const lines = job.description.split("\n").map((l) => l.trim().slice(0, 120)).filter((l) => l.length >= 60);
   const probes = lines.filter((_, i) => i % Math.ceil(lines.length / 6) === 0);
   const key = companyKey(job.company);
   return pool.filter((other) => {
-    if (other.id === job.id || !probes.some((p) => other.description.includes(p)) || companyKey(other.company) === key) return false;
+    if (other.id === job.id || !probes.some((p) => other.description.includes(p))) return false;
+    if (companyKey(other.company) === key && (other.source === job.source || !sharePlace(job, other))) return false;
     const theirs = runs(other.description);
     const shared = [...own].filter((r) => theirs.has(r)).length;
     return theirs.size >= ENOUGH_RUNS && shared >= COPIED * Math.min(own.size, theirs.size);

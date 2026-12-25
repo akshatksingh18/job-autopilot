@@ -69,7 +69,7 @@ signing in to job sites for the user, and solving captchas.
 - **Enrichment:** seniority from the title (intern to director, including L3–L7 codes), minimum
   years asked, remote / hybrid / in the office (the source's own field, then the place, then the
   posting's words; see [posting-facts.md](posting-facts.md)), US or other country, and salary from structured fields
-  or from the text (ranges, a single base salary, k-suffixes, hourly rates, monthly, other currencies; the US
+  or from the text (ranges, a single base salary, k-suffixes, hourly rates, monthly, Indian lakhs a year, other currencies; the US
   dollar range wins when several are given, and a US opening on Ashby takes its US tiers). A number after the job noun ("Engineer 2",
   "SDE 3") reads like I, II and III, and years are read from "N+ years of software development" as
   well as "years of experience"; number words and looser wording ("10+ years selling software", "Python: 3 years (Required)", "typically 5+ years", "engineers (8+ years)", "Exp: 3-5yrs", "4.5+ years", rounded down) count only when no plain figure is given.
@@ -203,7 +203,7 @@ signing in to job sites for the user, and solving captchas.
   boards are still fetched. Legal endings and the configured USCIS alias count as the same
   company; a longer name ("Globex Health" for "Globex") does not.
 - **Before you apply:** until an application is sent, the job page and the form filler list what to
-  look at first, most serious first: already applied through another posting, nearly the same text under another company name (two staffing agencies with one client, say), posting closed, the employer's cap on applications reached,
+  look at first, most serious first: already applied through another posting, nearly the same text under another company name or title (two staffing agencies with one client, say), posting closed, the employer's cap on applications reached,
   work authorisation blocked (with the quote), no sign that they sponsor (for a profile that needs it), a posting that is not a live opening, what it asks
   you to send, dismissed earlier, pay warnings, contract,
   temporary or part-time work, a staffing agency's posting or an employer that mostly places people elsewhere, export rules that leave out a visa holder, hard mismatch and score cautions,

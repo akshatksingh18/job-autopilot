@@ -554,10 +554,12 @@ export function createApp(state: AppState): App {
     return { readable: publishesForm(job) && !job.closedAt, fields: kept && readForm(kept.form, fillFacts(job)), voluntary: kept?.form.voluntary ?? 0, readAt: kept?.readAt };
   };
 
-  /** The same job under another company name, open or already applied to. */
+  /** The same job under another company name or title, open or already applied to. */
   const copiesOf = (job: JobRecord): JobRecord[] => {
     const sent = state.store.listJobs({ stages: SENT, includeInactive: true });
-    return copiedElsewhere(job, [...sent, ...state.store.listJobs({}).filter((j) => !sent.some((s) => s.id === j.id))]);
+    // Other postings of the role are shown and warned about on their own.
+    const known = new Set([...sent, ...state.store.relatedJobs(job)].map((j) => j.id));
+    return copiedElsewhere(job, [...sent, ...state.store.listJobs({}).filter((j) => !known.has(j.id))]);
   };
 
   const checksFor = (job: JobRecord, copies = copiesOf(job)): Check[] => {

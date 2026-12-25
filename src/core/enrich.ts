@@ -77,6 +77,9 @@ const PAY_RANGE = new RegExp(String.raw`(?<![\w.,])${side(1)}\s*(?:-|–|—|to|
 const PAY_SINGLE = new RegExp(String.raw`\b(?:base salary|base pay|salary|starting salary)\b(?!\s+range)[^.\n$€£\d]{0,40}?${side(1)}`, "gi");
 const PAY_HOURLY = new RegExp(String.raw`\b(?:compensation|salary|wage|pay|paid|rate)\b[^.\n$€£\d]{0,40}?${side(1)}`, "gi");
 
+/** Indian pay in lakhs (100,000 rupees) a year: "12-18 LPA", "50 LPA". */
+const PAY_LAKHS = /(?<![\w.,])(?:(\d{1,3}(?:\.\d+)?)\s*(?:-|–|—|to)\s*)?(\d{1,3}(?:\.\d+)?)\s*LPA\b/i;
+
 /** "120,000", "46.000" and "$120k" as plain numbers. */
 function parseMoney(raw: string): number | undefined {
   const s = raw.replace(/\s/g, "").toLowerCase();
@@ -134,6 +137,11 @@ export function parseSalaryText(text: string): Salary | undefined {
     if (!currency || !rate || rate < 10 || rate >= 500 || !/h(?:ou)?r/i.test(g.per1 ?? "")) continue;
     return { [/\bup to\b/i.test(m[0]) ? "max" : "min"]: rate, currency, interval: "hour", origin: "text" };
   }
+  const lakhs = PAY_LAKHS.exec(text);
+  if (lakhs) {
+    const [min, max] = [Number(lakhs[1] ?? lakhs[2]) * 100_000, Number(lakhs[2]) * 100_000];
+    if (min && min <= max) return { min, max, currency: "INR", interval: "year", origin: "text" };
+  }
   return undefined;
 }
 
@@ -160,7 +168,7 @@ export function annualTop(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 27;
+export const ENRICH_VERSION = 28;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;

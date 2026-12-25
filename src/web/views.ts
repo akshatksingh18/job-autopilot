@@ -515,7 +515,7 @@ export interface JobData {
   unwatchedFeed: boolean;
   stillOpen: StillOpen | undefined;
   others: OtherJobs;
-  /** The same job under another company name. */
+  /** The same job under another company name or title. */
   copies: JobRecord[];
 }
 

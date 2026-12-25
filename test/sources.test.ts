@@ -58,6 +58,9 @@ test("parseLever reads lists, salary range and workplace", () => {
   assert.equal(j.workplace, "hybrid");
   assert.match(j.descriptionText, /Requirements\n- Go\n- Postgres/);
   assert.deepEqual(j.salary, { min: 140000, max: 170000, currency: "USD", interval: "year", origin: "structured" });
+  const pay = (min: number, max: number) => parseLever([{ id: "x", text: "Engineer", salaryRange: { min, max, currency: "USD", interval: "per-year-salary" } }], { ats: "lever", token: "acme", company: "Acme Co" })[0]?.salary;
+  assert.equal(pay(0, 0), undefined, "pay left empty");
+  assert.deepEqual([pay(140, 150)?.min, pay(140, 150)?.max], [140_000, 150_000], "pay in thousands");
 });
 
 test("parseAshby skips unlisted jobs and reads compensation", () => {

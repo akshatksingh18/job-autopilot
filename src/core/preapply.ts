@@ -8,6 +8,7 @@ import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "./deadline.ts";
 import { agoText, dayOf, localDay } from "./day.ts";
 import { daysUntil } from "./offers.ts";
 import { OLD_POSTING_DAYS } from "./queue.ts";
+import { companyKey } from "./search.ts";
 import { findRelocation } from "./requirements.ts";
 import { readAsTheyArrive } from "./reviewing.ts";
 import { disputedRemote } from "./workplace.ts";
@@ -38,7 +39,7 @@ export interface PreApplyInput {
   application?: Tracked | undefined;
   /** Applications recorded on other postings of this role (duplicates and earlier reposts). */
   earlier?: Tracked[] | undefined;
-  /** Postings under another company name with nearly the same text, and what was sent to each. */
+  /** Postings under another company name or title with nearly the same text, and what was sent to each. */
   copies?: { company: string; title: string; application?: Tracked | undefined }[] | undefined;
   /** They told you this role is not sponsored, and you need sponsorship. */
   refused?: boolean | undefined;
@@ -111,7 +112,10 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
   const before = (input.earlier ?? []).find(wasSent);
   if (before) add("stop", `You already applied to this role through another posting${on(before.appliedAt)}.`);
   for (const c of input.copies ?? []) {
-    if (wasSent(c.application)) add("stop", `You already applied to what looks like the same job at ${c.company}${on(c.application!.appliedAt)}. Put forward twice, you can be dropped from both.`);
+    const own = companyKey(c.company) === companyKey(job.company);
+    if (own && wasSent(c.application)) add("stop", `You already applied to what looks like the same job, listed as “${c.title}”${on(c.application!.appliedAt)}.`);
+    else if (own) add("warn", `Another site lists nearly the same text as “${c.title}”, so it is probably the same job. Apply through one of them only.`);
+    else if (wasSent(c.application)) add("stop", `You already applied to what looks like the same job at ${c.company}${on(c.application!.appliedAt)}. Put forward twice, you can be dropped from both.`);
     else add("warn", `${c.company} posts nearly the same text as “${c.title}”, so it is probably the same job. Apply through one of them only.`);
   }
   if (job.closedAt !== null && job.source !== "import") add("stop", "The source no longer lists this posting, so it may not be taking applications.");

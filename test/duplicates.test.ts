@@ -30,17 +30,20 @@ test("a posting from another source is a copy when the places can match, and the
   assert.deepEqual(links(posting(1), posting(2, { ...feed, locationText: "" })), [null, 1]);
 });
 
-test("nearly the same text under another company name is the same job, a shared paragraph is not", () => {
+test("nearly the same text under another company name or title is the same job, a shared paragraph is not", () => {
   const line = (n: number) => `- Task ${n}: own the ${n}th service from its design to its running in production, and report on it each month.`;
   const text = Array.from({ length: 12 }, (_, i) => line(i)).join("\n");
-  const job = { id: 1, company: "Initech", description: text };
+  const from = { source: "greenhouse", locationText: "Austin, TX", remote: false };
+  const job = { ...from, id: 1, company: "Initech", description: text };
   const pool = [
     job,
-    { id: 2, company: "Globex Staffing", description: `Our client is hiring.\n${text}\nCall us.` },
-    { id: 3, company: "Initech Inc.", description: text },
-    { id: 4, company: "Umbrella", description: `${line(0)}\n${Array.from({ length: 12 }, (_, i) => line(i).replace("own the", "sell and invoice our").replace("design to its running in production", "first call through to a signed order").replace("report on it", "phone the buyer")).join("\n")}` },
+    { ...from, id: 2, company: "Globex Staffing", description: `Our client is hiring.\n${text}\nCall us.` },
+    { ...from, id: 3, company: "Initech Inc.", description: text },
+    { ...from, id: 5, source: "jobfound", company: "Initech Inc.", description: text },
+    { ...from, id: 6, source: "jobfound", locationText: "Tokyo", company: "Initech", description: text },
+    { ...from, id: 4, company: "Umbrella", description: `${line(0)}\n${Array.from({ length: 12 }, (_, i) => line(i).replace("own the", "sell and invoice our").replace("design to its running in production", "first call through to a signed order").replace("report on it", "phone the buyer")).join("\n")}` },
   ];
-  assert.deepEqual(copiedElsewhere(job, pool).map((j) => j.id), [2]);
+  assert.deepEqual(copiedElsewhere(job, pool).map((j) => j.id), [2, 5]);
   assert.deepEqual(copiedElsewhere({ ...job, description: "Build models." }, pool), []);
 });
 
