@@ -34,6 +34,8 @@ export interface ApplyRunData {
   open: string[];
   /** Tailored resumes on disk for the job shown. */
   files: { pdf: boolean; source: boolean };
+  /** The PDF beside the master resume: made after the resume's last change, or before it. */
+  usual: "current" | "old" | undefined;
   /** The posting or the resume changed since it was tailored. */
   stale: boolean;
   /** Jobs that have a tailored resume. */
@@ -68,9 +70,9 @@ function resumeStep(ctx: PageContext, d: ApplyRunData, j: JobRecord): Raw {
     ? html`<p>${q!.state === "running" ? "Claude is tailoring your resume to this job. It takes a minute or two." : "Your resume for this job is waiting its turn."} You can carry on meanwhile.</p>`
     : has
       ? html`<p class="s">Your resume, tailored to this job. Read it once before you send it: <a href="/job/${j.id}#kit">see what changed</a>.${d.stale ? " Your resume or the posting changed since." : ""}</p>`
-      : html`<p class="s">Not tailored to this job. Your usual resume works too.</p>`}
+      : html`<p class="s">Not tailored to this job. Your usual resume works too.${d.usual === "old" ? " Its PDF is older than your last change to it, so make it again first." : ""}</p>`}
     ${q?.state === "failed" ? html`<p class="warn small">The last try failed: ${q.why || "no reason given"}</p>` : ""}
-    <div class="acts">${d.files.pdf ? html`<a class="button" href="/job/${j.id}/tailored/pdf">Download PDF</a>` : d.files.source ? html`<a class="button" href="/job/${j.id}/tailored/source">Download it</a>` : ""}
+    <div class="acts">${d.files.pdf ? html`<a class="button" href="/job/${j.id}/tailored/pdf">Download PDF</a>` : d.files.source ? html`<a class="button" href="/job/${j.id}/tailored/source">Download it</a>` : d.usual && !busy ? html`<a class="button" href="/resume/pdf">Download your usual PDF</a>` : ""}
     ${busy || (has && !d.stale) || d.cannotTailor ? "" : html`<form method="post" action="/apply/tailor" class="inline">${csrfField(ctx)}<input type="hidden" name="job" value="${j.id}"><button>${has ? "Tailor it again" : "Tailor it with Claude"}</button></form>`}</div></div>`;
 }
 

@@ -742,7 +742,7 @@ export function interviewsSection(ctx: PageContext, d: JobData): Raw {
     ${askedBlock(d)}
     ${storiesBlock(d)}
     <p><a class="button" href="/practice?job=${j.id}">Practise questions for it</a></p>
-    <details ${raw(d.schedule.zone ? "open" : "")}><summary class="small">Add an interview</summary>
+    <details id="add-interview" ${raw(d.schedule.zone || (j.stage === "interviewing" && !d.interviews.length) ? "open" : "")}><summary class="small">Add an interview</summary>
       <form method="post" action="/job/${j.id}/interviews" class="stack">${csrfField(ctx)}
         <div class="row"><label>Date <input type="date" name="date" required></label><label>Time <input type="time" name="time" required></label><label>Minutes <input type="number" name="minutes" value="45" min="5" max="600" class="narrow"></label><label>Time zone ${zoneSelect("zone", d.schedule.zone)}</label></div>
         <label>Kind <select name="kind">${Object.entries(INTERVIEW_KINDS).map(([v, l]) => html`<option value="${v}" ${raw(v === "screen" ? "selected" : "")}>${l}</option>`)}</select></label>

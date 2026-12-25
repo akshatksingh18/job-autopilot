@@ -12,6 +12,7 @@ import { filingText, newerQuarterLikely, placesStaff } from "../src/core/filings
 import { fitReasons } from "../src/core/fitwords.ts";
 import { hasSponsorEvidence, NO_RECORD_FLAG, scoreJob } from "../src/core/score.ts";
 import { payBenchmark, type LcaGroup } from "../src/core/pay.ts";
+import { preApplyChecks } from "../src/core/preapply.ts";
 import { downloadLca, importLcaFiles, pickLcaFiles } from "../src/employers.ts";
 import { matchNotice, notifyCommand } from "../src/notify.ts";
 import { Store } from "../src/db/store.ts";
@@ -279,6 +280,15 @@ test("filings speak for employers the H-1B files do not know", () => {
   assert.equal(reasons.filter((r) => /record|found under this name/.test(r)).length, 1, "said once");
   assert.equal(filingText({ n: 1, hires: 0, year: 2026 }), "1 visa filing in FY2026, none to hire someone new");
   assert.ok(placesStaff({ n: 10, placed: 6 }) && !placesStaff({ n: 10, placed: 5 }) && !placesStaff({ n: 2, placed: 2 }));
+});
+
+test("applying where nothing shows they sponsor comes with a word first", () => {
+  const r = record({ descriptionText: "Python." });
+  const bare = { ...r, score: scoreJob(r, PROFILE, Date.now(), undefined, undefined, undefined, null) };
+  const says = (o: Parameters<typeof preApplyChecks>[1]) => preApplyChecks(bare, o).some((c) => c.level === "warn" && /no visa filings or approvals were found/.test(c.text));
+  assert.ok(says({ needsSponsorship: true }));
+  assert.ok(!says({ needsSponsorship: false }));
+  assert.ok(!says({ needsSponsorship: true, promised: true }), "they said they sponsor");
 });
 
 test("one visa label a job: the posting's words, else the US record, and none for a job abroad", () => {

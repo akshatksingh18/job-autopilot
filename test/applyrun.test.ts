@@ -1,7 +1,7 @@
 // Synthetic data only. Apply one by one: the order, the tailoring queue and the page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { applyOrder } from "../src/core/applylist.ts";
@@ -84,7 +84,7 @@ async function running(ai: () => Promise<unknown>, over: Record<string, unknown>
   });
   const profile = { ...PROFILE, contact: { firstName: "Robin" } };
   store.rescoreAll(profile);
-  const app = createApp({ store, config: normalizeConfig({ ai: { enabled: true } }), profile, resume: "# Robin Vale\nrobin@example.com\n+1 555 010 0199\n\n## Work\n- Shipped PyTorch models used by 3 teams\n- Ran Python services", persist: false, ai, notifier: async () => {}, tailoredDir: dir, ...over });
+  const app = createApp({ store, config: normalizeConfig({ ai: { enabled: true }, resume: over.resumeFile ? { file: over.resumeFile } : undefined }), profile, resume: "# Robin Vale\nrobin@example.com\n+1 555 010 0199\n\n## Work\n- Shipped PyTorch models used by 3 teams\n- Ran Python services", persist: false, ai, notifier: async () => {}, tailoredDir: dir, ...over });
   await new Promise<void>((r) => app.server.listen(0, "127.0.0.1", r));
   const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   return {
@@ -135,6 +135,28 @@ test("the page walks through the saved jobs and moves on when one is sent", asyn
     assert.match(await t.get(`/apply?job=${a}`), /1 of 1 saved job</);
   } finally {
     t.end();
+  }
+});
+
+test("the PDF beside the resume file can be downloaded, and says when it is out of date", async () => {
+  const dir = mkdtempSync(`${tmpdir()}/jap-usual-`);
+  const file = `${dir}/resume.md`;
+  writeFileSync(file, "# Robin Vale\n- Shipped PyTorch models");
+  const t = await running(async () => DRAFT, { resumeFile: file });
+  try {
+    t.store.setStage(t.store.listJobs({})[0]!.id, "saved");
+    assert.doesNotMatch(await t.get("/apply"), /usual PDF/);
+    assert.match(await t.get("/resume/pdf"), /no PDF beside your resume/);
+    writeFileSync(`${dir}/resume.pdf`, "%PDF-1.4 made up");
+    const page = await t.get("/apply");
+    assert.match(page, /href="\/resume\/pdf">Download your usual PDF/);
+    assert.doesNotMatch(page, /older than your last change/);
+    assert.equal(await t.get("/resume/pdf"), "%PDF-1.4 made up");
+    utimesSync(`${dir}/resume.pdf`, new Date(0), new Date(0));
+    assert.match(await t.get("/apply"), /older than your last change/);
+  } finally {
+    t.end();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

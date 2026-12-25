@@ -157,5 +157,7 @@ test("each application says where it stands and whose turn it is", () => {
   assert.equal(needYou([row("applied"), row("applied", { silent: true }), row("rejected", { silent: true })], false, "2026-03-10").length, 1);
   const interview = { at: "2026-03-11T10:00", kind: "screen", jobId: 9 } as never;
   assert.equal(step(row("interviewing", { interview })).go?.label, "Prepare");
+  assert.equal(step(row("interviewing", { undated: true })).go?.label, "Add the date");
+  assert.equal(step(row("interviewing")).go, undefined, "the last round was recorded, so it is their turn");
   assert.equal(step(row("interviewing", { interview: { at: "2026-03-08T10:00", kind: "screen", jobId: 9 } as never })).go?.label, "Record how it went");
 });

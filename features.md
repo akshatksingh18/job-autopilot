@@ -201,7 +201,7 @@ signing in to job sites for the user, and solving captchas.
   company; a longer name ("Globex Health" for "Globex") does not.
 - **Before you apply:** until an application is sent, the job page and the form filler list what to
   look at first, most serious first: already applied through another posting, posting closed, the employer's cap on applications reached,
-  work authorisation blocked (with the quote), a posting that is not a live opening, what it asks
+  work authorisation blocked (with the quote), no sign that they sponsor (for a profile that needs it), a posting that is not a live opening, what it asks
   you to send, dismissed earlier, pay warnings, contract,
   temporary or part-time work, a staffing agency's posting or an employer that mostly places people elsewhere, export rules that leave out a visa holder, hard mismatch and score cautions,
   the company-history cautions, reposts, a posting 30+ days old, travel of 25% or more, night, weekend or shift work, profile skills the posting names

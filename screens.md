@@ -66,7 +66,7 @@ row above its heading (icons only on a phone).
   **Similar jobs** names the same work at other companies (two each at most, recent ones first) and
   the best others at this one. Without JavaScript the parts follow each other on the page.
 - **Applications:** everything under way grouped by stage, closest to an offer first, each with its
-  next step (compare an offer, prepare, write a check-in, apply), the ones waiting on you first within a stage and the silent ones after them.
+  next step (compare an offer, prepare, add a missing interview date, write a check-in, apply), the ones waiting on you first within a stage and the silent ones after them.
   An application quiet long enough for Today to mention offers the check-in here too, and one with no answer
   likely (or two check-ins sent) offers **Mark no response**. **Board** shows the same in a column per
   stage: drag a card to another column or use its Move to; either can be undone. With nothing under way it offers
@@ -74,7 +74,7 @@ row above its heading (icons only on a phone).
   comparison, references, import and exports. **Update from an email** opens the pasted-email reader.
 - **Apply one by one:** the saved and started jobs in turn: started ones first, then those closing within a week, then best
   fit, with ones that rule you out last. Each shows what to check, the resume tailored to it (or a button for Claude to do
-  it), the form's link with your contact details and saved answers to copy beside it, and **I sent it**, **Later** or
+  it, and your usual PDF when one sits beside the resume file), the form's link with your contact details and saved answers to copy beside it, and **I sent it**, **Later** or
   **Not for me**, which go on to the next one. One button tailors the resumes of up to ten in the background; the page
   follows along. After **I sent it**, the next page says when it comes back on Today and whom you could still ask for a
   referral. Opened from "To apply", Today or Find. See [applying.md](applying.md).

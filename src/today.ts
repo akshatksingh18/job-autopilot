@@ -79,8 +79,10 @@ export function applicationRows(store: Store, config: Config, profile: Profile, 
   const quiet = new Map(silence.quiet.map((n) => [n.history.jobId, n]));
   const silent = new Set(silence.stale.map((h) => h.jobId));
   const interviews = new Map<number, Interview>();
+  const met = new Set<number>();
   // The round still to come, else the last one with nothing recorded about it.
   for (const iv of store.allInterviews().sort((a, b) => a.at.localeCompare(b.at))) {
+    met.add(iv.jobId);
     const have = interviews.get(iv.jobId);
     if (!iv.outcome && (!have || have.at.slice(0, 10) < today)) interviews.set(iv.jobId, iv);
   }
@@ -89,6 +91,6 @@ export function applicationRows(store: Store, config: Config, profile: Profile, 
     const app = store.application(job.id);
     const h = byJob.get(job.id);
     if (!app) return [];
-    return [{ job, ...app, interview: interviews.get(job.id), deadline: deadlines.get(job.id), quiet: quiet.get(job.id), silent: silent.has(job.id), draft: h && canFollowUp(h.stage) ? followUpDraft(h, senderName(profile)) : undefined }];
+    return [{ job, ...app, interview: interviews.get(job.id), undated: !met.has(job.id), deadline: deadlines.get(job.id), quiet: quiet.get(job.id), silent: silent.has(job.id), draft: h && canFollowUp(h.stage) ? followUpDraft(h, senderName(profile)) : undefined }];
   });
 }

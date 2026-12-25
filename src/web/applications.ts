@@ -18,6 +18,8 @@ export interface AppRow {
   updatedAt: string;
   nextActionAt: string | null;
   interview?: Interview | undefined;
+  /** No interview was ever recorded for it. */
+  undated?: boolean | undefined;
   deadline?: string | null | undefined;
   /** A check-in note ready to copy, once a follow-up is due. */
   draft?: string | undefined;
@@ -81,6 +83,7 @@ export function nextStep(r: AppRow, today: string, racing: boolean): Step {
     const past = daysUntil(r.interview.at.slice(0, 10), today) < 0;
     return { line: `${INTERVIEW_KINDS[r.interview.kind]}, ${interviewWhen(r.interview.at)}`, go: past ? { label: "Record how it went", href: `${at}#interviews` } : { label: "Prepare", href: `${at}#prep` } };
   }
+  if (r.job.stage === "interviewing" && r.undated && !r.silent && !r.quiet) return { line: "No interview date saved yet", go: { label: "Add the date", href: `${at}#add-interview` } };
   if (r.job.stage === "applying") return { line: r.job.closedAt ? "The posting closed" : "Started, not sent yet", go: { label: "Finish applying", href: `${at}#apply` } };
   if (r.job.stage === "saved") return { line: r.job.closedAt ? "The posting closed" : "Saved, not applied yet", go: { label: "Apply", href: `${at}#apply` } };
   if (r.silent) return { line: `${applied || "Under way"}, likely no answer`, end: true };

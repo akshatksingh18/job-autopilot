@@ -22,7 +22,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { backupData, backupName } from "../backup.ts";
 import { personalCopies } from "../personalcopy.ts";
-import { extname, isAbsolute, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import type { Config } from "../config.ts";
 import { reusedSentences } from "../ai/wording.ts";
 import { dataDir, PROJECT_ROOT, normalizeProfile, paths, saveConfig, saveProfile, saveResume } from "../config.ts";
@@ -445,6 +445,12 @@ export function createApp(state: AppState): App {
     }
   };
   const resumeText = () => resumeDoc().text;
+  /** The PDF kept beside the master resume's file, such as resume.pdf next to resume.tex. */
+  const usualPdf = () => {
+    const file = state.config.resume.file;
+    const pdf = file && join(dirname(file), `${basename(file, extname(file))}.pdf`);
+    return pdf && existsSync(pdf) ? { pdf, old: existsSync(file) && statSync(file).mtimeMs - statSync(pdf).mtimeMs > 60_000 } : undefined;
+  };
   /** Contact details the resume has and the profile lacks, by name. */
   const inResume = () => Object.keys(missingFromProfile(state.profile.contact, resumeText())).map((k) => FOUND_NAMES[k as keyof typeof FOUND_NAMES]);
   const resumeSourceInfo = (latex: boolean) => {
@@ -540,6 +546,7 @@ export function createApp(state: AppState): App {
       rejectedAt: others.flatMap((a) => a.rejectedAt ?? []),
       historyNotes: historyFor(job).notes,
       refused: state.profile.needsSponsorship && state.store.said(job.id)?.sponsorship === "no",
+      promised: state.store.said(job.id)?.sponsorship === "yes",
       people: state.store.contactsAt(job.company, aliases).length,
       offeredBy: state.store.referralOffer(job.id)?.name,
       asked: state.store.stageEvents(job.id).some((e) => isReferralAsk(e.note)),
@@ -658,6 +665,7 @@ export function createApp(state: AppState): App {
     const job = list.find((j) => j.id === Number(asked)) ?? list[0];
     const kit = job && kitData(job);
     const facts = fillFacts(job);
+    const usual = usualPdf();
     return {
       sent: justSent(sent),
       list,
@@ -668,6 +676,7 @@ export function createApp(state: AppState): App {
       answers: facts.answers,
       open: job ? (formView(job).fields ?? []).filter((f) => f.state === "answer").map((f) => f.label) : [],
       files: kit?.tailorFiles ?? { pdf: false, source: false },
+      usual: usual && (usual.old ? "old" : "current"),
       stale: !!kit?.stale.includes("tailor"),
       tailored: new Set(list.flatMap((j) => (hasTailored(j.id) ? [j.id] : []))),
       queue: tailorQueue(),
@@ -1121,6 +1130,17 @@ export function createApp(state: AppState): App {
         const type = ext === ".pdf" ? "application/pdf" : ext === ".tex" ? "application/x-tex; charset=utf-8" : "text/markdown; charset=utf-8";
         res.writeHead(200, { ...SECURITY_HEADERS, "content-type": type, "content-disposition": `attachment; filename="${name}${ext}"` });
         res.end(readFileSync(file));
+      },
+    },
+    {
+      method: "GET",
+      re: /^\/resume\/pdf$/,
+      fn: ({ res }) => {
+        const usual = usualPdf();
+        if (!usual) return send(res, 404, errorPage(page("pipeline"), 404, "There is no PDF beside your resume file."));
+        const name = `Resume ${senderName() ?? ""}`.replace(/[^\w .-]+/g, " ").trim();
+        res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "application/pdf", "content-disposition": `attachment; filename="${name}.pdf"` });
+        res.end(readFileSync(usual.pdf));
       },
     },
     {
