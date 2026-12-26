@@ -1278,7 +1278,7 @@ ${storiesPanel(ctx, d)}
   return layout(ctx, "Resume and answers", body);
 }
 
-const MATCH_LABELS = { alias: "by your alias", exact: "by exact name", legal: "the company's legal name", prefix: "by name prefix; check it is the right employer" } as const;
+const MATCH_LABELS = { alias: "by your alias", exact: "by exact name", legal: "the company's legal name", prefix: "by a similar name; check it is the right employer" } as const;
 
 function aliasForm(ctx: PageContext, jobId: number, alias: string | undefined): Raw {
   return html`<form method="post" action="/job/${jobId}/alias" class="row">${csrfField(ctx)}

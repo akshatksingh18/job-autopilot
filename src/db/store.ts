@@ -1106,7 +1106,7 @@ export class Store {
         } else if (existing.closed_at !== null) touchRole(id);
         touch.run(now, result.listingKey, id);
       }
-      const gone = result.complete ? this.closeMissing(result.listingKey, seenIds, now) : result.expireDays ? this.closeMissing(result.listingKey, seenIds, now, result.expireDays) : [];
+      const gone = result.complete ? this.closeMissing(result.listingKey, seenIds, now) : result.expireDays ? this.closeMissing(result.listingKey, seenIds, now, result.expireDays, result.wholeSince) : [];
       stats.closed = gone.length;
       gone.forEach(touchRole);
       this.linkDuplicates(roles);
@@ -1365,14 +1365,14 @@ export class Store {
       );
   }
 
-  /** With `olderThanDays` only jobs of that age that the user isn't tracking are closed. */
-  private closeMissing(listingKey: string, seenIds: number[], now: string, olderThanDays?: number): number[] {
+  /** With `olderThanDays` only jobs of that age, or posted from `wholeSince` on, that the user isn't tracking are closed. */
+  private closeMissing(listingKey: string, seenIds: number[], now: string, olderThanDays?: number, wholeSince = "9999"): number[] {
     const open = (
       olderThanDays === undefined
         ? this.db.prepare("select id from jobs where listing_key = ? and closed_at is null").all(listingKey)
         : this.db
-            .prepare("select id from jobs where (listing_key = ? or listing_key like ? || ':%') and closed_at is null and coalesce(posted_at, first_seen) < ? and id not in (select job_id from applications)")
-            .all(listingKey, listingKey, new Date(Date.parse(now) - olderThanDays * 86_400_000).toISOString())
+            .prepare("select id from jobs where (listing_key = ? or listing_key like ? || ':%') and closed_at is null and (coalesce(posted_at, first_seen) < ? or posted_at >= ?) and id not in (select job_id from applications)")
+            .all(listingKey, listingKey, new Date(Date.parse(now) - olderThanDays * 86_400_000).toISOString(), wholeSince)
     ) as Row[];
     const seen = new Set(seenIds);
     const gone = open.map((r) => Number(r.id)).filter((id) => !seen.has(id));
@@ -1605,7 +1605,7 @@ export class Store {
    * The employer a job's company is in one of the government files: an alias from config, then the
    * legal name a known brand files under, then the exact normalised name, then the busiest employer
    * whose name is it plus corporate words ("Palantir" -> "Palantir Technologies", never "Cohere" ->
-   * "Cohere Health").
+   * "Cohere Health"), then the same name written as two words.
    */
   private employerIn(table: "h1b" | "lca", company: string, aliases?: Record<string, string>): { key: string; match: NonNullable<SponsorHistory["match"]> } | undefined {
     const alias = aliasFor(company, aliases);
@@ -1632,7 +1632,13 @@ export class Store {
         .prepare(`select employer_key from ${table} where employer_key >= ? and employer_key < ? group by employer_key order by ${size} desc limit 200`)
         .all(`${key} `, `${key}!`) as Row[]
     ).find((r) => sameBusiness(key, String(r.employer_key)));
-    return best && { key: String(best.employer_key), match: "prefix" };
+    if (best) return { key: String(best.employer_key), match: "prefix" };
+    // A one-word brand can be two words in law: "HexaGrid" is "Hexa Grid Inc". Short ones ("Hand", "H & Co") are not.
+    if (alias || key.includes(" ") || key.length < 7) return undefined;
+    const split = this.db
+      .prepare(`select employer_key from ${table} where employer_key >= ? and employer_key < ? and replace(employer_key, ' ', '') = ? group by employer_key order by ${size} desc limit 1`)
+      .get(key.slice(0, 3), `${key.slice(0, 3)}{`, key) as Row | undefined;
+    return split && { key: String(split.employer_key), match: "prefix" };
   }
 
   /** The company's LCA groups, or none when no employer in the files is it. */

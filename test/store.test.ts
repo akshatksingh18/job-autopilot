@@ -55,6 +55,18 @@ test("last month's Hacker News posts close when a new thread takes over", () => 
   st.close();
 });
 
+test("a post taken down from this month's Hacker News thread closes, and an older or tracked one does not", () => {
+  const st = new Store(":memory:");
+  const post = (id: string, postedAt: string) => raw({ source: "hn", externalId: id, title: `Engineer ${id}`, company: `Co ${id}`, postedAt });
+  const kept = post("kept", "2026-06-02T00:00:00.000Z");
+  const read = (jobs: ReturnType<typeof raw>[]) => st.upsertListing({ listingKey: "hn", complete: false, expireDays: 30, wholeSince: "2026-06-01T15:00:00.000Z", jobs }, T3);
+  const { addedIds } = read([kept, post("removed", "2026-06-02T00:00:00.000Z"), post("tracked", "2026-06-02T00:00:00.000Z"), post("may", "2026-05-20T00:00:00.000Z")]);
+  st.setStage(addedIds[2]!, "saved");
+  assert.equal(read([kept]).closed, 1);
+  assert.deepEqual(st.listJobs().map((j) => j.externalId).sort(), ["kept", "may", "tracked"]);
+  st.close();
+});
+
 test("a transaction holds the write lock from its start, so another command cannot make its writes fail", () => {
   const dir = mkdtempSync(join(tmpdir(), "jap-lock-"));
   const st = new Store(join(dir, "jobs.db"));

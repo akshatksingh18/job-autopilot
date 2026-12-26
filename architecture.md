@@ -163,7 +163,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 - **Complete versus partial listings.** A `ListingResult` says whether it is a company's full
   list. Only complete listings close missing jobs. One read partially closes, through `expireDays`,
   untracked jobs that left it and are older than that. Every month's Hacker News thread shares the
-  `hn` key, so a new thread retires the last one's posts.
+  `hn` key, so a new thread retires the last one's posts. The current thread is read whole, so `wholeSince`
+  (when it opened) also closes its untracked posts that were taken down.
 - **Dedupe is precision first,** since a wrong match hides a real job. The key is normalised company
   (suffixes and a trailing "AI" dropped) + normalised title (sr→senior, ml→machine learning and similar; what
   brackets say stays unless it is a gender, place or work mode) + location bucket (remote, or the
@@ -206,7 +207,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   a job's company matches its alias, then its checked legal name, then the exact key with its initials joined or spaced ("usa", "u s a";
   the spelling with the newest year is used), then the petitioner with the most
   approvals whose key starts with the company key plus a space (keys of three or more
-  characters). Each fiscal year a file contains replaces that year, so re-imports are safe. H-1B keys
+  characters), then, for a one-word name of seven or more letters, the key that is the same without its
+  spaces ("hexagrid", "hexa grid"). Each fiscal year a file contains replaces that year, so re-imports are safe. H-1B keys
   leave out "and", because newer files write it for "&". Approvals under the business's other names (a
   checked legal name, a trade name on the same record, or corporate words added in the same state) are
   added up, except a record with the same name and year, which is one employer stored under two keys. Other
@@ -255,7 +257,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   state) with sorted wage lists for exact percentiles. Matching needs two shared title words and a
   Jaccard of 0.6, and the score uses it only with three or more filings: up to 4 of 5 salary
   points for unstated pay, never more than stated pay can earn. Employers match like H-1B history
-  (alias, exact key, then the busiest prefix key that adds only corporate words, `sameBusiness`),
+  (`employerIn`),
   including trade names.
 - **Notifications are opt-in and local.** `notify` defaults to off. Windows uses a toast under
   Windows PowerShell's registered app id; the script is fixed and encoded, and the title, body and

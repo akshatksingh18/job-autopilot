@@ -59,6 +59,8 @@ export interface ListingResult {
   complete: boolean;
   /** For partial listings: untracked jobs that left the feed are closed once they are this many days old. */
   expireDays?: number | undefined;
+  /** For partial listings that hold everything posted since this moment: newer untracked jobs that left are closed too. */
+  wholeSince?: string | undefined;
   jobs: RawJob[];
   /** The server's tag for this version of the list, to ask next time whether anything changed. */
   etag?: string | undefined;

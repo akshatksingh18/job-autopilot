@@ -145,6 +145,13 @@ const PAPERS = /^\W*(?:(?:US|U\.S\.?|EU|UK)\s+)?(?:citizen|visa|work authori[sz]
 
 const isPlace = (part: string): boolean => !PAPERS.test(part) && (WORK_MODE.test(part) || PLACE_WORDS.test(part) || inferCountry(part) !== "unknown");
 
+/** The name alone, without what some write around it: "Acme YC'25", "Acme is hiring: ...", "Backed by X, Acme is the ...". */
+const nameAlone = (company: string): string =>
+  company
+    .replace(/\s+is hiring\b.*$/i, "")
+    .replace(/[\s,-]+YC\s?['’]?[WSXF]?\s?\d{2,4}$/i, "")
+    .replace(/^backed by [^,]+, (.+?) is (?:an?|the|building)\b.*$/i, "$1");
+
 /** Splits the conventional "Company | Role | Location | ..." header of a hiring comment. */
 export function parseHnHeader(firstLine: string): { company: string; title: string; location: string } {
   const parts = firstLine
@@ -156,11 +163,12 @@ export function parseHnHeader(firstLine: string): { company: string; title: stri
   // Some write "Role | Company | ...".
   const swapped = ROLE_WORDS.test(parts[0] ?? "") && !rest.some((p) => ROLE_WORDS.test(p)) && NAME.test(rest[0] ?? "") && !isPlace(rest[0]!) && !NOT_A_NAME.test(rest[0]!);
   if (swapped) [parts[0], rest[0]] = [rest[0]!, parts[0]!];
-  const company = (parts[0] ?? "").split("|")[0]!.replace(/\s*\(.*?\)\s*$/, "").replace(/[\s:,–-]*https?:\/\/\S+/g, "").replace(/^\*+|\*+$/g, "").trim().slice(0, 80);
+  const company = (parts[0] ?? "").split("|")[0]!.replace(/\s*\(.*?\)\s*$/, "").replace(/[\s:,–-]*https?:\/\/\S+/g, "").replace(/^\*+|\*+$/g, "").trim();
   const roles = rest.filter((p) => ROLE_WORDS.test(p) && !/^(?:full|part)[- ]?time\b/i.test(p));
   const title = roles.find((p) => !isPlace(p) && !PAY.test(p)) ?? roles.find((p) => !isPlace(p)) ?? roles[0] ?? (rest.some((p) => ROLES_IN_GENERAL.test(p)) ? "Multiple roles" : "");
   const location = rest.filter((p) => p !== title && !roles.includes(p) && p.length <= 120 && !PAY.test(p) && isPlace(p)).join("; ");
-  return { company, title: title.slice(0, 140), location };
+  // "Two roles: ..." and "4 roles - ..." only announce the roles.
+  return { company: nameAlone(company).slice(0, 80), title: title.replace(/^(?:\w+\s+)?(?:open\s+)?roles\s*(?::|\s[-–])\s*/i, "").slice(0, 140), location };
 }
 
 const BULLET = /^\s*(?:\*?\d+[.)]|->|[-•*–—]|>+)\s*/;
@@ -193,6 +201,10 @@ export function rolesInBody(lines: string[]): string {
   return plain ? plain[0]!.toUpperCase() + plain.slice(1) : "";
 }
 
+/** Someone who posted here by mistake to look for work: a "seeking work" header, or the lines that thread asks for. */
+const looksForWork = (company: string, text: string): boolean =>
+  /^seeking (?:work|freelanc)/i.test(company) || (/^\s*willing to relocate\s*:/im.test(text) && /^\s*(?:r[eé]sum[eé]|cv)[^:\n]{0,10}:/im.test(text));
+
 export function parseHnThread(json: unknown): RawJob[] {
   const out: RawJob[] = [];
   for (const c0 of arr(obj(json).children)) {
@@ -203,8 +215,7 @@ export function parseHnThread(json: unknown): RawJob[] {
     const firstLine = text.split("\n")[0] ?? "";
     if (!firstLine.includes("|")) continue;
     const head = parseHnHeader(firstLine);
-    // Some post here by mistake to look for work themselves.
-    if (!head.company || /^seeking (?:work|freelanc)/i.test(head.company)) continue;
+    if (!head.company || looksForWork(head.company, text)) continue;
     out.push({
       source: "hn",
       externalId: str(c.id),
@@ -232,7 +243,9 @@ async function fetchHn(opts: HttpOptions): Promise<ListingResult> {
     timeoutMs: Math.max(opts.timeoutMs ?? 0, 45_000),
   });
   // One key for every month's thread, so last month's posts close when a new one takes over.
-  return { listingKey: "hn", complete: false, expireDays: 30, jobs: parseHnThread(thread) };
+  // The whole thread is read each time, so a post of this month's that is no longer in it was taken down.
+  const jobs = parseHnThread(thread);
+  return { listingKey: "hn", complete: false, expireDays: 30, wholeSince: jobs.length ? iso(obj(thread).created_at) : undefined, jobs };
 }
 
 // ---------- RSS and Atom feeds ----------

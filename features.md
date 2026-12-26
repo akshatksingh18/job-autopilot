@@ -54,11 +54,12 @@ signing in to job sites for the user, and solving captchas.
 - **Legal names:** well-known brands that file under another name (ElevenLabs as Eleven Labs,
   Together AI as Together Computer) are matched to it from a small checked list, which also stops a
   namesake being taken for the brand. When nothing matches, the job page offers names on file that
-  start the same or differ only in spacing; **This is them** saves the choice.
+  start the same; **This is them** saves the choice.
 - **Feeds:** Remotive (remote jobs; fetched at most every 6 hours per its terms, with a link back
   to Remotive), Arbeitnow (first pages only), and the current Hacker News "Who is hiring?" thread
   through the Algolia HN API. The pipe-separated headers of HN comments are parsed into company,
-  role and location, and a role missing there is read from the text. Jobs that left a partly read
+  role and location, and a role missing there is read from the text. People looking for work there are left
+  out, and a post taken down from the thread closes. Jobs that left another partly read
   feed close after 30 days. Five more are off until switched on under Job sources: We Work Remotely,
   MoAIJobs, Himalayas (with its own search words and levels), Jobfound and Jobicy (remote jobs of the
   last seven days, by industry and place). They carry every profession, so only titles that
@@ -94,7 +95,8 @@ signing in to job sites for the user, and solving captchas.
   warn about a list and suggest asking about the rest.
 - **Sponsorship history:** each company is matched to a USCIS petitioner (alias from config, then
   the exact normalised name, then the busiest petitioner whose name is it plus corporate words
-  such as Labs or Technologies, so "Cohere" never matches "Cohere Health", and "DBA" trade names). When a posting says nothing about sponsorship, recent new-employment approvals
+  such as Labs or Technologies, so "Cohere" never matches "Cohere Health", then a brand of seven or more letters
+  written as two words, and "DBA" trade names). When a posting says nothing about sponsorship, recent new-employment approvals
   raise the work-authorisation part and no match lowers it, with the numbers in its detail line. These are US
   files, so they count only for jobs that are not clearly in another country. Lists show one visa label a job:
   the posting's words, else the company's record or **No H-1B record**.

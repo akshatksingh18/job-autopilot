@@ -81,6 +81,9 @@ test("Hacker News headers give the role, place and way of working", () => {
   assert.deepEqual(read("Full Stack Engineer | Initech | NYC Onsite | $200k"), ["Initech", "Full Stack Engineer", "NYC Onsite"]);
   assert.deepEqual(read("Initech | REMOTE (Canada) | U.S. citizens | Full-time"), ["Initech", "", "REMOTE (Canada)"]);
   assert.deepEqual(read("Initech | https://example.ai | Remote"), ["Initech", "", "Remote"]);
+  for (const name of ["Initech YC'25", "Initech, YC W24", "*Initech Is Hiring: AI Engineers & Designers*", "Backed by Umbrella Capital, Initech is the operations platform"]) assert.equal(read(`${name} | Remote`)[0], "Initech", name);
+  assert.equal(read("Initech | Two roles: Data Engineer + ML Engineer | Remote")[1], "Data Engineer + ML Engineer");
+  assert.equal(read("Initech | 4 roles - Cloud, Backend Engineer | Remote")[1], "Cloud, Backend Engineer");
 });
 
 test("a Hacker News post that names no role in its header takes the ones it lists", () => {
@@ -92,6 +95,7 @@ test("a Hacker News post that names no role in its header takes the ones it list
       { id: 1, text: "Initech | Remote<p>- Data Scientist<p>- ML Engineer" },
       { id: 2, text: "SEEKING WORK | Remote | Python" },
       { id: 3, text: "Globex | Berlin<p>Mail us." },
+      { id: 4, text: "Forward Deployed Engineer | Agents<p>Remote: Yes<p>Willing to relocate: No<p>Résumé/CV: Ask" },
     ],
   });
   assert.deepEqual(jobs.map((j) => j.title), ["Data Scientist, ML Engineer", "Role not named"]);

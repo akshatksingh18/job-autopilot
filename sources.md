@@ -24,7 +24,7 @@ but guessed board names, never repeats a request, and stops asking a service tha
 | LaTeX (`pdflatex`) | Local command, `resume.latexCommand` | Optional; compiles tailored `.tex` resumes offline, shell escape off. |
 | Remotive | `remotive.com/api/remote-jobs` | At most a few calls a day (6-hour minimum here); credit and link back to Remotive. |
 | Arbeitnow | `arbeitnow.com/api/job-board-api?page=n` | Free and keyless; first pages only. |
-| Hacker News | `hn.algolia.com/api/v1` (search the `whoishiring` story, then read the item) | Public API; hourly minimum here. A post is read as company, role, place and way of working from its header line; with no role there, from the roles it lists. "Seeking work" posts are skipped. |
+| Hacker News | `hn.algolia.com/api/v1` (search the `whoishiring` story, then read the item) | Public API; hourly minimum here. A post is read as company, role, place and way of working from its header line; with no role there, from the roles it lists. Posts by people looking for work are skipped, and a post taken down from the thread closes. |
 | We Work Remotely | `weworkremotely.com/remote-jobs.rss` | Public RSS feed, free to use when links go back to We Work Remotely; its links are kept as given. Hourly minimum here. |
 | MoAIJobs | `www.moaijobs.com/ai-jobs.rss` | RSS feed offered without a key, covering the last 30 days; site scraping is not allowed, so only the feed is read. Cached for a day by the provider; 12-hour minimum here. |
 | Himalayas | `himalayas.app/jobs/api/search?q=…` | Public API: name Himalayas with a link, keep its `applicationLink`, never pass jobs on to other boards. Cached for up to 4 hours; 4-hour minimum here, one request per search word, five at most. Only the configured search words are sent. |

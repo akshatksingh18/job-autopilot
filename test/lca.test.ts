@@ -331,6 +331,14 @@ test("a brand is found under its legal name, and one with a namesake is not mist
   store.close();
 });
 
+test("a one-word brand is found under the same name written as two words, unless it is short", () => {
+  const store = filed([["Quill Works Inc", "Engineer", "NY", 6, 2], ["H and Co LLP", "Engineer", "NY", 3, 1]]);
+  assert.deepEqual([store.filingHistory("QuillWorks")?.name, store.filingHistory("QuillWorks")?.match], ["Quill Works Inc", "prefix"]);
+  assert.equal(store.filingHistory("Quill")?.name, undefined);
+  assert.equal(store.filingHistory("Hand"), null);
+  store.close();
+});
+
 test("an unmatched company is offered longer and differently spaced names", () => {
   const store = filed([["Globex Insights Inc", "Engineer", "CA", 14, 9], ["Globex Foods", "Buyer", "OH", 2, 0], ["Initech", "Engineer", "CA", 3, 0], ["Quill Works Inc", "Engineer", "NY", 6, 2]]);
   assert.equal(store.filingHistory("Globex"), null);
