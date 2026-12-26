@@ -61,6 +61,27 @@ test("interview invitations, offers and unrelated mail", () => {
   assert.equal(readMail("Our quarterly newsletter is out.", NOW).kind, "unknown");
 });
 
+test("an invitation's day, time, length, kind and link are read when it states one of each", () => {
+  const round = (text: string) => readMail(`We would like to set up a call. ${text}`, NOW).round!;
+  const at = (text: string) => [round(text).date, round(text).time, round(text).minutes];
+  assert.deepEqual(readMail("Hi, we'd love to set up a 45 minute video call with the hiring manager on Tuesday, March 10 at 2:00 PM PT. Join: https://zoom.us/j/123?pwd=a.", NOW), {
+    kind: "interview",
+    quote: "Hi, we'd love to set up a 45 minute video call with the hiring manager on Tuesday, March 10 at 2:00 PM PT.",
+    zone: "America/Los_Angeles",
+    round: { date: "2026-03-10", time: "14:00", minutes: 45, kind: "hiring_manager", location: "https://zoom.us/j/123?pwd=a" },
+  });
+  assert.deepEqual(at("When: Tuesday Mar 10, 2026 2pm – 2:45pm (CST)"), ["2026-03-10", "14:00", 45]);
+  assert.deepEqual(at("It is on 10 March from 11:30 - 12:15 PM."), ["2026-03-10", "11:30", 45]);
+  assert.deepEqual(at("Date: March 10, 2026\nTime: 14:30 GMT\nLength: one hour"), ["2026-03-10", "14:30", 60]);
+  assert.deepEqual(at("Does 9:30 a.m. ET on 3/10/2026 work?"), ["2026-03-10", "09:30", undefined]);
+  assert.deepEqual(at("Sent: Wednesday, March 4, 2026 9:12 AM\n\nPlease confirm by Friday, March 6. The call is on March 10 at noon."), ["2026-03-10", undefined, undefined], "the sent date and the reply date are not the day");
+  assert.deepEqual(at("We can do March 10 at 2pm or March 11 at 3pm."), [undefined, undefined, undefined], "a choice of days is left to the user");
+  assert.deepEqual(at("Are you free on March 10 at 2pm or 4pm?"), ["2026-03-10", undefined, undefined], "a choice of times too");
+  assert.equal(round("It is a technical interview.").kind, "technical");
+  assert.equal(round("It is about the Member of Technical Staff role.").kind, undefined);
+  assert.equal(readMail("Thank you for applying to Globex.", NOW).round, undefined);
+});
+
 test("the employer is matched by name or sender domain, the named title first", () => {
   const app = (jobId: number, company: string, title: string): MailCandidate => ({ jobId, company, title, stage: "applied" });
   const apps = [app(1, "Globex Inc.", "Data Scientist"), app(2, "Globex Inc.", "Platform Engineer"), app(3, "Initech Labs", "Analyst"), app(4, "Hooli", "Engineer")];

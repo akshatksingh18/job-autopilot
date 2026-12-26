@@ -53,7 +53,7 @@ import { racingText, digestEmpty, type Digest } from "../core/digest.ts";
 import { problemText, type BoardProblem } from "../core/boardhealth.ts";
 import { BUFFER_MINUTES, clockValue, type AvailabilityOptions } from "../core/availability.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, theirTime, whenLabel, type Interview, type UpcomingInterview } from "../core/interviews.ts";
-import { localZone, ZONES, type Zone } from "../core/zones.ts";
+import { isZone, localZone, ZONES, type Zone } from "../core/zones.ts";
 import { MAIL_KINDS, type MailCandidate, type MailKind, type MailMatches, type MailReading } from "../core/mail.ts";
 import { SCAM_SIGNS, scamWarnings } from "../core/scam.ts";
 import type { AskedBefore, AskedQuestion } from "../core/debrief.ts";
@@ -385,6 +385,8 @@ function quietActions(ctx: PageContext, jobId: number, stage: string): Raw {
 export const companyLink = (name: string) => html`<a href="/company?${new URLSearchParams({ name }).toString()}">${name}</a>`;
 export const findBoard = (name: string) => html`<a class="small" href="/sources?${new URLSearchParams({ discover: name }).toString()}">Find board</a>`;
 
+const tile = (n: number, one: string, many: string): Raw => html`<div><b>${n}</b><span>${n === 1 ? one : many}</span></div>`;
+
 /** Every list behind Today, in full. */
 export function todayLists(ctx: PageContext, d: Digest, days: number, senderName?: string, toTell: Map<number, Story[]> = new Map()): Raw {
   const choices: [number, string][] = [
@@ -396,15 +398,15 @@ export function todayLists(ctx: PageContext, d: Digest, days: number, senderName
   const w = d.week;
   const body = html`
 <section class="stats">
-  ${d.offerDeadlines.length ? html`<div><b>${d.offerDeadlines.length}</b><span>offer deadlines</span></div>` : ""}
+  ${d.offerDeadlines.length ? tile(d.offerDeadlines.length, "offer deadline", "offer deadlines") : ""}
   ${w.goal ? html`<div><b>${w.applied}/${w.goal}</b><span>applied this week</span></div>` : ""}
-  <div><b>${d.interviewsSoon.length}</b><span>interviews this week</span></div>
-  <div><b>${d.followUpsDue.length}</b><span>follow-ups due</span></div>
-  <div><b>${d.newMatches.length}</b><span>new matches</span></div>
+  ${tile(d.interviewsSoon.length, "interview this week", "interviews this week")}
+  ${tile(d.followUpsDue.length, "follow-up due", "follow-ups due")}
+  ${tile(d.newMatches.length, "new match", "new matches")}
   ${d.closing.length ? html`<div><b>${d.closing.length}</b><span>closing soon</span></div>` : ""}
-  <div><b>${d.toApply.length}</b><span>saved, to apply</span></div>
-  <div><b>${d.closedTracked.length}</b><span>saved jobs closed</span></div>
-  <div><b>${d.quiet.length}</b><span>quiet applications</span></div>
+  <div><b>${d.toApply.length}</b><span>saved, time to apply</span></div>
+  ${tile(d.closedTracked.length, "saved job closed", "saved jobs closed")}
+  ${tile(d.quiet.length, "quiet application", "quiet applications")}
   <div><b>${d.stale.length}</b><span>likely ghosted</span></div>
   ${d.closeout ? html`<div><b>${d.closeout.others.length}</b><span>to withdraw</span></div>` : ""}
 </section>
@@ -436,7 +438,7 @@ ${d.newMatches.length ? html`<section class="panel"><h2>New matches <span class=
   ${d.newMatches.length > 25 ? html`<p class="muted small">${d.newMatches.length - 25} more in <a href="/">Jobs</a>.</p>` : ""}</section>` : ""}
 ${d.closing.length ? html`<section class="panel"><h2>Closing soon, not saved <span class="count">${d.closing.length}</span></h2>
   <table class="list compact">${d.closing.slice(0, 25).map((c) => html`<tr><td>${scoreBar(c.job.score)}</td><td class="full">${jobLink(c.job.id, c.job.title, c.job.company)}</td><td class="muted nowrap">${deadlineLabel(c.days)} · ${c.date}</td><td class="nowrap">${stageButtons(ctx, c.job, "/today")}</td></tr>`)}</table></section>` : ""}
-${d.toApply.length ? html`<section class="panel"><h2>Saved, not applied yet <span class="count">${d.toApply.length}</span></h2>
+${d.toApply.length ? html`<section class="panel"><h2>Saved, time to apply <span class="count">${d.toApply.length}</span></h2>
   <table class="list compact">${d.toApply.slice(0, 25).map((w) => html`<tr><td>${scoreBar(w.job.score)}</td><td>${jobLink(w.job.id, w.job.title, w.job.company)}<div class="muted small">${STAGE_LABELS[w.job.stage ?? "saved"]} ${w.days} day${w.days === 1 ? "" : "s"}${w.listedDays === null ? "" : ` · posted ${w.listedDays === 0 ? "today" : `${w.listedDays} day${w.listedDays === 1 ? "" : "s"} ago`}`}${w.remindedFor ? ` · reminder ${w.remindedFor}` : ""}</div></td><td class="muted small">${w.advice}</td>
     <td class="nowrap"><a href="${safeUrl(w.job.applyUrl ?? w.job.url)}" target="_blank" rel="noopener noreferrer" class="small">Apply page</a>
     <form method="post" action="/job/${w.job.id}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="/today"><button name="stage" value="applied" class="small">Mark applied</button> <button name="stage" value="dismissed" class="small ghost">Dismiss</button></form><br>${quietActions(ctx, w.job.id, w.job.stage ?? "saved")}</td></tr>`)}</table>
@@ -712,6 +714,9 @@ function zoneSelect(name: string, selected: Zone | undefined): Raw {
   return html`<select name="${name}" aria-label="Time zone"><option value="">This computer's</option>${Object.entries(ZONES).filter(([id]) => id !== own).map(([id, l]) => html`<option value="${id}" ${raw(id === selected ? "selected" : "")}>${l}</option>`)}</select>`;
 }
 
+const kindSelect = (selected: string, assessment = true): Raw =>
+  html`<select name="kind" aria-label="Kind">${Object.entries(INTERVIEW_KINDS).filter(([v]) => assessment || v !== "assessment").map(([v, l]) => html`<option value="${v}" ${raw(v === selected ? "selected" : "")}>${l}</option>`)}</select>`;
+
 function availabilityBlock(jobId: number, s: Schedule): Raw {
   const o = s.options;
   return html`<details id="availability" ${raw(s.asked ? "open" : "")}><summary class="small">Times you can offer</summary>
@@ -747,7 +752,7 @@ export function interviewsSection(ctx: PageContext, d: JobData): Raw {
     <details id="add-interview" ${raw(d.schedule.zone || (j.stage === "interviewing" && !d.interviews.length) ? "open" : "")}><summary class="small">Add an interview</summary>
       <form method="post" action="/job/${j.id}/interviews" class="stack">${csrfField(ctx)}
         <div class="row"><label>Date <input type="date" name="date" required></label><label>Time <input type="time" name="time" required></label><label>Minutes <input type="number" name="minutes" value="45" min="5" max="600" class="narrow"></label><label>Time zone ${zoneSelect("zone", d.schedule.zone)}</label></div>
-        <label>Kind <select name="kind">${Object.entries(INTERVIEW_KINDS).map(([v, l]) => html`<option value="${v}" ${raw(v === "screen" ? "selected" : "")}>${l}</option>`)}</select></label>
+        <label>Kind ${kindSelect("screen")}</label>
         <label>With <input name="with" maxlength="200" placeholder="Names and roles"></label>
         <label>Where <input name="location" maxlength="500" placeholder="Video link, phone or address"></label>
         <label>Prep notes <textarea name="notes" rows="3"></textarea></label>
@@ -1590,10 +1595,14 @@ export function mailPanel(ctx: PageContext): Raw {
 const RECORDS: [value: string, label: string, from: MailKind | null][] = [
   ["rejected", "Mark it rejected, with the reason the email gives", "rejection"],
   ["assessment", "Add an online assessment with its due time", "assessment"],
+  ["interview", "Add the interview or call", "interview"],
   ["applied", "Mark it applied", "received"],
 ];
 
-export function mailPreviewPage(ctx: PageContext, message: string, r: MailReading, m: MailMatches<MailCandidate>): string {
+/** `typed` is what was in the form when something was missing from it. */
+export function mailPreviewPage(ctx: PageContext, message: string, r: MailReading, m: MailMatches<MailCandidate>, typed?: URLSearchParams): string {
+  const filled = (name: string, read: string | number | undefined) => typed?.get(name) ?? String(read ?? "");
+  const zone = filled("zone", r.kind === "assessment" ? undefined : r.zone);
   const label = (a: MailCandidate) => `${a.company}: ${a.title} (${STAGE_LABELS[a.stage]})`;
   const suggested = m.named[0];
   const job = (anchor: string) => (suggested ? html`<a href="/job/${suggested.jobId}#${anchor}">${suggested.company}: ${suggested.title}</a>` : "the job's page");
@@ -1605,19 +1614,22 @@ export function mailPreviewPage(ctx: PageContext, message: string, r: MailReadin
       <ul>${warnings.map((w) => html`<li>${SCAM_SIGNS[w.sign]} <span class="muted">“${w.quote}”</span></li>`)}</ul>
       <p class="muted small">Found by fixed phrases: no warning on an email does not mean it is genuine.</p></div>`
     : ""}
-  ${r.kind === "interview" ? html`<p>Add the round with its date and time on ${r.zone && suggested ? html`<a href="/job/${suggested.jobId}?zone=${r.zone}#interviews">${suggested.company}: ${suggested.title}</a>` : job("interviews")}. ${r.zone ? `The email uses ${ZONES[r.zone]} time: pick it as the time zone there.` : "Check the time zone the email uses."} If they ask when you are free, ${suggested ? html`the same page lists <a href="/job/${suggested.jobId}#availability">times you can offer</a>` : "the same section lists times you can offer"}.</p>` : ""}
+  ${r.kind === "interview" ? html`<p>${r.round?.date && r.round.time ? "The day and time below were read from the email. Check them" : "The email gives no single day and time, so enter the one you agreed"}${r.zone ? "" : ", and the time zone it uses"}. If they ask when you are free, ${suggested ? html`the job's page lists <a href="/job/${suggested.jobId}${r.zone ? `?zone=${r.zone}` : ""}#availability">times you can offer</a>` : "the job's page lists times you can offer"}.</p>` : ""}
   ${r.kind === "offer" ? html`<p>Record the offer on ${job("offer")}.</p>` : ""}
   ${r.kind === "assessment" ? html`<p class="muted small">${r.due ? html`Due time taken from: “${r.due.quote}”. Check it${r.due.zone ? `; it was converted from ${ZONES[r.due.zone]} time to yours` : ", and the time zone the email uses"}.` : "No due date was found; enter it from the email."}</p>` : ""}
   ${m.named.length || m.others.length
-    ? html`<form method="post" action="/mail/apply" class="stack">${csrfField(ctx)}
+    ? html`<form method="post" action="/mail/apply" class="stack mail">${csrfField(ctx)}
       <textarea name="message" hidden>${"\n" + message}</textarea>
       ${m.named.map((a, i) => html`<label class="check"><input type="radio" name="job" value="${a.jobId}" ${raw(i === 0 ? "checked" : "")}> ${label(a)}</label>`)}
       ${m.named.length ? "" : html`<p class="muted small">The email names none of the employers you are tracking. Pick the application yourself.</p>`}
       ${m.others.length
         ? html`<label>${m.named.length ? "Or another application" : "Application"} <select name="other" ${raw(m.named.length ? "" : "required")}><option value="">${m.named.length ? "None of these" : "Pick one"}</option>${m.others.map((a) => html`<option value="${a.jobId}">${label(a)}</option>`)}</select></label>`
         : ""}
-      <label>Record <select name="record" required><option value="">Pick what to record</option>${RECORDS.map(([v, l, from]) => html`<option value="${v}" ${raw(r.kind === from ? "selected" : "")}>${l}</option>`)}</select></label>
-      <div class="row"><label>Assessment due <input type="date" name="date" value="${r.due?.date ?? ""}"></label><label>Time <input type="time" name="time" value="${r.due?.time ?? "23:59"}"></label></div>
+      <label>Record <select name="record" required><option value="">Pick what to record</option>${RECORDS.map(([v, l, from]) => html`<option value="${v}" ${raw((typed ? typed.get("record") === v : r.kind === from) ? "selected" : "")}>${l}</option>`)}</select></label>
+      <div class="row when"><label>Date <input type="date" name="date" value="${filled("date", r.due?.date ?? r.round?.date)}"></label><label>Time <input type="time" name="time" value="${filled("time", r.due?.time ?? r.round?.time ?? (r.kind === "assessment" ? "23:59" : ""))}"></label><label>Time zone ${zoneSelect("zone", isZone(zone) ? zone : undefined)}</label></div>
+      <div class="row round"><label>Minutes <input type="number" name="minutes" value="${filled("minutes", r.round?.minutes ?? 45)}" min="5" max="600" class="narrow"></label><label>Kind ${kindSelect(filled("kind", r.round?.kind ?? "screen"), false)}</label></div>
+      <label class="round">With <input name="with" maxlength="200" placeholder="Names and roles" value="${filled("with", undefined)}"></label>
+      <label class="round">Where <input name="location" maxlength="500" placeholder="Video link, phone or address" value="${filled("location", r.round?.location)}"></label>
       <button>Record</button> <a href="/pipeline">Cancel</a>
     </form>`
     : html`<p>There is no application here to update. <a href="/pipeline">Back to Applications</a></p>`}

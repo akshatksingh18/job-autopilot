@@ -27,10 +27,12 @@ What the app does once an application gets a reply. The rest of the feature set 
   or confirmation of receipt, and matched to tracked applications by the employer's name or
   sender domain (a named job title first). Nothing is saved until the user picks the application
   and what to record: rejected (with the [reason](#why-it-ended) it gives), applied (from saved or
-  applying) or an assessment with its due time. Interviews and offers link to the job page. The
+  applying), an assessment with its due time, or an interview. For an interview the form comes filled with the
+  day and time when the email names one of each (a choice of days or times, the reply-by date and the sent date are left alone),
+  its time zone, length, kind and video link, all editable. A new round brings a ghosted application back. An offer links to the job page. The
   due time comes from a stated date or from "within N days or hours" counted from now, and is
-  editable; a stated date in a named zone is converted to the computer's time, and an invitation
-  that names a zone preselects it in the add form. Sentences about what may happen ("if we decide
+  editable; a stated date in a named zone is converted to the computer's time, and a missing
+  day or time sends the form back as it was typed. Sentences about what may happen ("if we decide
   not to move forward") are passed over. The message itself is not kept.
 - **Fake-job warnings (no Claude):** the same preview flags, with the words that raised each: a fee,
   gift cards or other payment; money or a cheque around equipment; hiring moved to a chat app; identity

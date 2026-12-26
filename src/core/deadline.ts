@@ -65,6 +65,14 @@ export function findDatedCue(text: string, cue: string, reference = Date.now()):
   return undefined;
 }
 
+/** Every date in the text with where it stands, for text other than postings. */
+export function findDates(text: string, reference = Date.now()): { date: string; start: number; end: number }[] {
+  return [...text.matchAll(new RegExp(`(?<![\\w/-])${DATE}`, "gi"))].flatMap((m) => {
+    const date = toDate(m.groups!, reference);
+    return date ? [{ date, start: m.index, end: m.index + m[0].length }] : [];
+  });
+}
+
 /** The latest deadline the text states (an extended date follows the original), if any. */
 export function findDeadline(text: string, reference = Date.now()): Deadline | undefined {
   let best: Deadline | undefined;

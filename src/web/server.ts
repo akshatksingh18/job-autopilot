@@ -662,6 +662,15 @@ export function createApp(state: AppState): App {
       : !resumeDoc().groups.length
         ? { text: "There is no resume with bullet points to tailor yet.", href: "/materials#resume", label: "Add your resume" }
         : undefined;
+  /** Adds an interview or assessment and moves the job along, bringing a ghosted application back; what to tell the user. */
+  const addRound = (id: number, round: InterviewInput): string => {
+    const added = state.store.addInterview(id, round);
+    const over = clashes(state.store.allInterviews(), localStamp(new Date())).get(added) ?? [];
+    const stage = state.store.application(id)?.stage;
+    const next = stageAfterScheduling(round.kind, stage === "ghosted" ? "applied" : stage);
+    if (next) state.store.setStage(id, next, scheduledNote(round));
+    return `${round.kind === "assessment" ? "Assessment" : "Interview"} added${next ? ` and the job moved to ${next === "screening" ? "Screening" : "Interviewing"}` : ""}. It is in the calendar export on Applications.${over.length ? ` Check the time: it overlaps with ${over.map((i) => `${i.company} (${interviewWhen(i.at)})`).join(", ")}.` : ""}`;
+  };
   const applyList = () => applyOrder(state.store.listJobs({ stages: ["saved", "applying"] }));
   /** Undecided likely fits, best first, one line for a role posted in several places. */
   const undecided = () => {
@@ -1491,7 +1500,7 @@ export function createApp(state: AppState): App {
         const again = (why: string) => {
           const message = (form.get("message") ?? "").trim();
           refuse(why);
-          send(res, 400, mailPreviewPage(page("pipeline"), message, readMail(message), matchApplications(message, mailCandidates())));
+          send(res, 400, mailPreviewPage(page("pipeline"), message, readMail(message), matchApplications(message, mailCandidates()), form));
         };
         if (!app) return again("Pick the application the email is about.");
         const record = form.get("record") ?? "";
@@ -1506,19 +1515,11 @@ export function createApp(state: AppState): App {
             state.store.setStage(id, "applied", "They confirmed receiving it.", undefined, { followUpDays: state.config.followUpDays });
             flash = "Marked applied.";
           }
-        } else if (record === "assessment") {
-          const fields = new URLSearchParams({ date: form.get("date") ?? "", time: form.get("time") ?? "", kind: "assessment", minutes: "60" });
-          const parsed = parseInterview(fields);
-          if (typeof parsed === "string") return again("Enter the date and time the assessment is due.");
-          if (state.store.interviews(id).some((i) => i.kind === "assessment" && i.at === parsed.at)) {
-            flash = "That assessment is already recorded.";
-          } else {
-            state.store.addInterview(id, parsed);
-            // A late invitation brings a ghosted application back.
-            const next = app.stage === "ghosted" ? "screening" : stageAfterScheduling("assessment", app.stage);
-            if (next) state.store.setStage(id, next, scheduledNote(parsed));
-            flash = "Assessment added. It is on Today and in the calendar export on Applications.";
-          }
+        } else if (record === "assessment" || record === "interview") {
+          const test = record === "assessment";
+          const parsed = parseInterview(test ? new URLSearchParams({ date: form.get("date") ?? "", time: form.get("time") ?? "", zone: form.get("zone") ?? "", kind: record, minutes: "60" }) : form);
+          if (typeof parsed === "string") return again(test ? "Enter the date and time the assessment is due." : parsed);
+          flash = state.store.interviews(id).some((i) => (i.kind === "assessment") === test && i.at === parsed.at) ? `That ${record} is already recorded.` : addRound(id, parsed);
         } else {
           return again("Pick what to record.");
         }
@@ -1536,11 +1537,7 @@ export function createApp(state: AppState): App {
           refuse(parsed);
           return redirect(res, `/job/${job.id}#interviews`);
         }
-        const added = state.store.addInterview(job.id, parsed);
-        const over = clashes(state.store.allInterviews(), localStamp(new Date())).get(added) ?? [];
-        const next = stageAfterScheduling(parsed.kind, state.store.application(job.id)?.stage);
-        if (next) state.store.setStage(job.id, next, scheduledNote(parsed));
-        flash = `${parsed.kind === "assessment" ? "Assessment" : "Interview"} added${next ? ` and the job moved to ${next === "screening" ? "Screening" : "Interviewing"}` : ""}. It is in the calendar export on Applications.${over.length ? ` Check the time: it overlaps with ${over.map((i) => `${i.company} (${interviewWhen(i.at)})`).join(", ")}.` : ""}`;
+        flash = addRound(job.id, parsed);
         redirect(res, `/job/${job.id}#interviews`);
       },
     },

@@ -216,7 +216,7 @@ export function digestText(d: Digest): string {
   section("Follow-ups due", d.followUpsDue.map((f) => `${f.date}  ${f.title} — ${f.company}  #${f.jobId}`));
   section("New matches", d.newMatches.map((j) => `${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company}${d.newAlsoIn.has(j.id) ? ` (${d.newAlsoIn.get(j.id)})` : ""}  #${j.id}`));
   section("Closing soon, not saved", d.closing.map((c) => `${c.date}  ${c.job.title} — ${c.job.company}  #${c.job.id}`));
-  section("Saved, not applied yet", d.toApply.map((w) => `${w.days}d waiting  ${w.job.title} — ${w.job.company}  #${w.job.id}`));
+  section("Saved, time to apply", d.toApply.map((w) => `${w.days}d waiting  ${w.job.title} — ${w.job.company}  #${w.job.id}`));
   section("Quiet applications", d.quiet.map((n) => `${n.quietDays}d quiet  ${n.history.title} — ${n.history.company}  #${n.history.jobId}`));
   section("Saved jobs that closed", d.closedTracked.map((j) => `${j.title} — ${j.company}  #${j.id}`));
   section("Likely ghosted", d.stale.map((h) => `since ${dayOf(h.updatedAt)}  ${h.title} — ${h.company}  #${h.jobId}`));

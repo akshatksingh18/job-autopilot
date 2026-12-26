@@ -3,7 +3,8 @@
 // sent, and nothing changes until the user confirms what was read.
 
 import { addDays, localDay } from "./day.ts";
-import { findDatedCue } from "./deadline.ts";
+import { findDatedCue, findDates } from "./deadline.ts";
+import type { InterviewKind } from "./interviews.ts";
 import { readRejection } from "./outcomes.ts";
 import { normalizeText } from "./text.ts";
 import type { Stage } from "./types.ts";
@@ -31,6 +32,18 @@ export interface AssessmentDue {
   zone?: Zone;
 }
 
+/** What the message says about an interview; only what it states plainly, each to be checked. */
+export interface InvitedRound {
+  /** YYYY-MM-DD, when the message names one day ahead and no other. */
+  date?: string | undefined;
+  /** HH:MM in the zone the message uses, when one time stands beside that day. */
+  time?: string | undefined;
+  minutes?: number | undefined;
+  kind?: InterviewKind | undefined;
+  /** The video call's link. */
+  location?: string | undefined;
+}
+
 export interface MailReading {
   kind: MailKind;
   /** The sentence that says what the message is; empty when unknown. */
@@ -38,6 +51,8 @@ export interface MailReading {
   due?: AssessmentDue | undefined;
   /** The first time zone the message states. */
   zone?: Zone | undefined;
+  /** Read for an invitation, and for a message of no known kind in case it is one. */
+  round?: InvitedRound | undefined;
 }
 
 const MAX_MESSAGE = 20_000;
@@ -116,6 +131,54 @@ export function assessmentDue(sentences: string[], now: Date): AssessmentDue | u
   return undefined;
 }
 
+const TIME = String.raw`(\d{1,2})(?::([0-5]\d))?`;
+const HALF = String.raw`\s*([ap])\.?\s?m\b\.?`;
+/** "2:00 - 2:45 PM", "2 PM to 3 PM", "2:00 PM" or "14:00". */
+const TIMES = new RegExp(String.raw`(?<![\d:/$-])${TIME}(?:${HALF})?\s*(?:-|–|—|to|until)\s*${TIME}${HALF}|(?<![\d:/$-])${TIME}${HALF}|(?<![\d:/$-])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])`, "gi");
+const NOT_THE_DAY = /\b(?:by|before|no later than|until)\s+(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s*)?$/i;
+const LENGTH = /\b(?:(\d{2,3})[\s-]*min(?:ute)?s?|(an|one|1)[\s-]*(?:hour|hr))\b/i;
+const VIDEO_LINK = /https:\/\/(?:[\w-]+\.)*(?:zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|whereby\.com)\/[^\s<>"')\]]+/i;
+const ROUND_KINDS: [InterviewKind, RegExp][] = [
+  ["final", /\bfinal[\s-](?:round|stage|interview)/i],
+  ["onsite", /\bon-?site (?:interview|round|loop|visit)|\binterview (?:loop|panel)|\bpanel interview/i],
+  ["hiring_manager", /\b(?:with|meet|speak to) (?:the |our |your )?hiring manager|\bhiring manager (?:interview|call|round|screen|chat)/i],
+  ["technical", /\b(?:technical|coding|system design)[\s-](?:phone |video )?(?:interview|screen|round|call|session|discussion)/i],
+  ["screen", /\b(?:phone|recruiter|initial|introductory|intro)[\s-](?:screen|call|chat|interview|conversation)/i],
+];
+
+const minutesOf = (hour: string, minute: string | undefined, half: string) => ((Number(hour) % 12) + (half.toLowerCase() === "p" ? 12 : 0)) * 60 + Number(minute ?? 0);
+
+/** The times in a stretch of text, in minutes after midnight, with the length when an end is given. */
+function timesIn(text: string): { at: number; minutes?: number }[] {
+  return [...text.matchAll(TIMES)].flatMap((m) => {
+    if (m[10] !== undefined) return [{ at: Number(m[10]) * 60 + Number(m[11]) }];
+    if (Number(m[1] ?? m[7]) > 12 || Number(m[4] ?? 0) > 12) return [];
+    if (m[7] !== undefined) return [{ at: minutesOf(m[7], m[8], m[9]!) }];
+    const end = minutesOf(m[4]!, m[5], m[6]!);
+    let at = minutesOf(m[1]!, m[2], m[3] ?? m[6]!);
+    // "11:30 - 12:15 PM" starts in the morning.
+    if (at >= end && !m[3]) at -= 720;
+    return at >= 0 && end > at ? [{ at, minutes: end - at }] : [];
+  });
+}
+
+/** One day ahead with one time beside it; several days or times are choices offered, so they are left to the user. */
+export function invitedRound(message: string, now: Date): InvitedRound {
+  const today = localDay(now);
+  const ahead = findDates(message, now.getTime()).filter((d) => d.date > today && !NOT_THE_DAY.test(message.slice(0, d.start)));
+  const day = new Set(ahead.map((d) => d.date)).size === 1 ? ahead[0]! : undefined;
+  const beside = day ? timesIn(`${message.slice(Math.max(0, day.start - 45), day.start).split("\n").at(-1)!}\n${message.slice(day.end, day.end + 80)}`) : [];
+  const time = beside.length === 1 ? beside[0]! : undefined;
+  const long = LENGTH.exec(message);
+  return {
+    date: day?.date,
+    time: time && `${two(Math.floor(time.at / 60))}:${two(time.at % 60)}`,
+    minutes: time?.minutes ?? (long ? Number(long[1] ?? 60) : undefined),
+    kind: ROUND_KINDS.find(([, re]) => re.test(message))?.[0],
+    location: VIDEO_LINK.exec(message)?.[0].replace(/[.,;]+$/, ""),
+  };
+}
+
 /** What the message is, most consequential first: a rejection often also thanks you for applying. */
 export function readMail(message: string, now = new Date()): MailReading {
   const sentences = sentencesOf(message);
@@ -126,10 +189,12 @@ export function readMail(message: string, now = new Date()): MailReading {
   const assessment = firstSaying(sentences, ASSESSMENT, ASKED_TO);
   if (assessment) return { kind: "assessment", quote: assessment.slice(0, 300), due: assessmentDue(sentences, now) };
   const interview = firstSaying(sentences, INTERVIEW);
-  if (interview) return { kind: "interview", quote: interview.slice(0, 300), zone: findZone(message.slice(0, MAX_MESSAGE)) };
+  const text = message.slice(0, MAX_MESSAGE);
+  const invited = () => ({ zone: findZone(text), round: invitedRound(text, now) });
+  if (interview) return { kind: "interview", quote: interview.slice(0, 300), ...invited() };
   const received = firstSaying(sentences, RECEIVED);
   if (received) return { kind: "received", quote: received.slice(0, 300) };
-  return { kind: "unknown", quote: "" };
+  return { kind: "unknown", quote: "", ...invited() };
 }
 
 /** Stages an employer's email can still change. */

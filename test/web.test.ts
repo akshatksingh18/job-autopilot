@@ -440,7 +440,7 @@ test("a job saved a while ago is listed on Today until it is applied to or snooz
   store.setStage(job.id, "saved", undefined, new Date(Date.now() - 4 * 86_400_000).toISOString());
   store.db.prepare("update applications set next_action_at = null where job_id = ?").run(job.id);
   const body = await (await fetch(`${base}/today`)).text();
-  assert.match(body, /Saved, not applied yet <span class="count">/);
+  assert.match(body, /Saved, time to apply <span class="count">/);
   assert.match(body, new RegExp(`action="/job/${job.id}/stage"[\\s\\S]*Mark applied`));
   assert.equal((await post(`/job/${job.id}/snooze`, { csrf, days: "7" }, { origin: base })).status, 303);
   assert.doesNotMatch(await (await fetch(`${base}/today`)).text(), new RegExp(`action="/job/${job.id}/snooze"`));
@@ -981,7 +981,18 @@ test("an employer's email is read, confirmed and recorded on the right applicati
   store.setStage(id, "applied");
   const call = await (await post("/mail/read", { csrf, message: "Umbrella here. We would like to schedule a call; we are on Pacific Time." }, origin)).text();
   if (new Intl.DateTimeFormat("en-US").resolvedOptions().timeZone !== "America/Los_Angeles")
-    assert.ok(call.includes(`/job/${id}?zone=America/Los_Angeles#interviews`));
+    assert.ok(call.includes(`/job/${id}?zone=America/Los_Angeles#availability`) && call.includes('value="America/Los_Angeles" selected'));
+  const booked = "Umbrella here. We would like to set up a 30 minute technical interview on March 10, 2099 at 2:00 PM: https://zoom.us/j/1";
+  const read = await (await post("/mail/read", { csrf, message: booked }, origin)).text();
+  for (const part of ['value="interview" selected', 'value="2099-03-10"', 'value="14:00"', 'value="30"', 'value="technical" selected', 'value="https://zoom.us/j/1"']) assert.ok(read.includes(part), part);
+  const round = { csrf, job: String(id), record: "interview", date: "2099-03-10", time: "14:00", zone: "", minutes: "30", kind: "technical", with: "Sam <Lee>", location: "https://zoom.us/j/1", message: booked };
+  const untimed = await (await post("/mail/apply", { ...round, time: "" }, origin)).text();
+  assert.ok(untimed.includes("Pick a time for the interview.") && untimed.includes('value="Sam &lt;Lee&gt;"'), "what was typed is kept");
+  store.setStage(id, "ghosted");
+  assert.equal((await post("/mail/apply", round, origin)).status, 303);
+  assert.equal((await post("/mail/apply", round, origin)).status, 303);
+  assert.deepEqual(store.interviews(id).filter((i) => i.kind !== "assessment").map((i) => [i.at, i.minutes, i.kind, i.withWhom, i.location]), [["2099-03-10T14:00", 30, "technical", "Sam <Lee>", "https://zoom.us/j/1"]]);
+  assert.equal(store.application(id)?.stage, "interviewing");
 });
 
 test("the job page suggests a pay figure, keeps what you said, and the fill pack repeats it", async () => {

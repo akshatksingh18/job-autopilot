@@ -171,7 +171,7 @@ signing in to job sites for the user, and solving captchas.
   comes as one desktop notification a day after `digestHour` while `serve` runs (a Job sources
   setting; needs `notify`), or from `digest --notify`, which an OS scheduler can run; it covers
   the time since the last digest, at most a week.
-- **Saved, not applied yet (on Today):** best score first, blocked ones last, each with the days
+- **Saved, time to apply (on Today):** best score first, blocked ones last, each with the days
   waiting, the posting's age and one next step: finish a started application, ask a known contact
   for a referral, apply after having asked, apply or let go a posting up 30+ days, or apply while
   it is recent (a repost is called out). Buttons open the apply page, mark it applied, dismiss it

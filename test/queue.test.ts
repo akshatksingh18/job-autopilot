@@ -63,7 +63,7 @@ test("the digest lists the queue once and not again under follow-ups", () => {
   assert.equal(d.followUpsDue.length, 0);
   assert.equal(digestNotice(d)?.title, "Today: 1 saved job to apply to");
   assert.equal(digestNotice(d)?.body, "Apply: Role 1 — Globex");
-  assert.match(digestText(d), /Saved, not applied yet \(1\)\n {2}5d waiting {2}Role 1 — Globex {2}#1/);
+  assert.match(digestText(d), /Saved, time to apply \(1\)\n {2}5d waiting {2}Role 1 — Globex {2}#1/);
 });
 
 test("timing bands compare the applied date with the posting date", () => {

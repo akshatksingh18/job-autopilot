@@ -43,6 +43,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .hits a:hover, .hits a.on { background: var(--soft); text-decoration: none; }
 /* The message stays in sight: most forms come back to their own part of a long page. */
 .flash { position: sticky; top: 8px; z-index: 7; border-left: 4px solid var(--c, var(--accent)); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; padding: 10px 14px; background: var(--asoft); border-radius: 8px; }
+.mail:not(:has(option:is([value=assessment], [value=interview]):checked)) .when, .mail:not(:has(option[value=interview]:checked)) .round { display: none; }
 html:has(.flash) { scroll-padding-top: 76px; }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); background: var(--surface); border-left: 1px solid var(--line2); padding: 16px 22px 30px; overflow: auto; z-index: 20; }
 .drawer > .close { display: flex; justify-content: flex-end; }
