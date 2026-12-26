@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 import { normalizeConfig } from "../src/config.ts";
 import { heldBack, likelyFit, reaches, stretchNote } from "../src/core/fitwords.ts";
 import { plainMatcher, readPlain, withoutFilter } from "../src/core/plainsearch.ts";
-import { cutShortNote, readRunning } from "../src/core/refreshstate.ts";
+import { checkDue, cutShortNote, readRunning } from "../src/core/refreshstate.ts";
 import { scoreJob } from "../src/core/score.ts";
 import { rejectReason, withDefaults } from "../src/core/search.ts";
 import { Store } from "../src/db/store.ts";
@@ -87,6 +87,20 @@ test("Jobicy: fields, places and pay, page after page until the last", async () 
   setFetcher(null);
   assert.equal(feedDefaults("jobicy", ["US", "other"]).geo, undefined);
   assert.equal(normalizeConfig({ feeds: { jobicy: { enabled: true, geo: "usa" } } }).feeds.jobicy!.geo, "usa");
+});
+
+test("the app checks by itself when the last check is old, and sooner after one without internet", () => {
+  const at = Date.parse("2026-06-15T12:00:00Z");
+  const min = 60_000;
+  const good = { at: new Date(at).toISOString(), sources: 70, failed: 2, network: 2, fullAt: null };
+  const offline = { ...good, failed: 70, network: 70 };
+  const due = (state: typeof good | undefined, hours: number, after: number, pid?: number) =>
+    checkDue(state, pid ? { at: new Date(at + after - min).toISOString(), pid } : undefined, (p) => p === 7, hours, at + after);
+  assert.deepEqual([due(good, 6, 359 * min), due(good, 6, 360 * min)], [false, true]);
+  assert.deepEqual([due(offline, 6, 29 * min), due(offline, 6, 30 * min)], [false, true]);
+  assert.equal(due({ ...good, failed: 40, network: 5 }, 6, 60 * min), false, "the sources' own trouble waits its turn");
+  assert.deepEqual([due(good, 6, 400 * min, 7), due(good, 6, 400 * min, 8)], [false, true], "not while another command checks");
+  assert.deepEqual([due(good, 0, 9000 * min), due(undefined, 6, 0)], [false, false], "never when switched off, or before the first check");
 });
 
 test("a check that was cut short is said, and its jobs are scored and announced by the next one", async () => {
@@ -210,4 +224,41 @@ test("a feed is switched on and off on Job sources, with settings to start from"
   store.setMeta(REFRESH_RUNNING, JSON.stringify({ at: "2026-06-15T12:00:00.000Z", pid: 1 }));
   assert.match(await page("/"), /The last check was cut short/);
   store.setMeta(REFRESH_RUNNING, "");
+});
+
+test("a check without internet is not called a check, and one due is made with the profile as it is by then", async () => {
+  // It leaves other jobs behind, so it runs on its own.
+  const st = new Store(":memory:");
+  const now = Date.now();
+  const hour = 3_600_000;
+  st.finishRun(st.startRun("greenhouse:globex", new Date(now - 26 * hour).toISOString()), { ok: true });
+  const mine = createApp({ store: st, config: normalizeConfig({ boards: [{ ats: "greenhouse", token: "globex" }] }), profile: PROFILE, resume: "", persist: false, notifier: async () => {} });
+  await new Promise<void>((r) => mine.server.listen(0, "127.0.0.1", r));
+  const at = `http://127.0.0.1:${(mine.server.address() as AddressInfo).port}`;
+  const read = async (path: string) => (await fetch(at + path)).text();
+
+  assert.equal(await mine.refreshIfDue(6), undefined, "the first check is the user's to start");
+  setFetcher(async () => {
+    throw new Error("getaddrinfo ENOTFOUND");
+  });
+  assert.equal((await mine.refreshNow())!.network, 1);
+  assert.match(await read("/"), /checked 26 hours ago/);
+  assert.match(await read("/today"), /done for today.*The internet connection was slow or down at the last check/s);
+
+  assert.equal(await mine.refreshIfDue(6), undefined, "only just tried");
+  let asked = 0;
+  setFetcher(async () => {
+    asked++;
+    // Saved while the check runs.
+    const saved = await fetch(`${at}/profile`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ csrf: mine.csrf, targetTitles: "Payroll Clerk" }) });
+    assert.equal(saved.status, 303);
+    return Response.json({ jobs: [{ id: 1, title: "Payroll Clerk", absolute_url: "https://boards.greenhouse.io/globex/jobs/1", location: { name: "Boston, MA" }, content: "Payroll.", updated_at: new Date(now).toISOString() }] });
+  });
+  assert.equal((await mine.refreshIfDue(6, now + hour))!.added, 1);
+  assert.equal(asked, 1);
+  const title = () => st.listJobs({})[0]!.score!.parts.find((p) => p.key === "title")!;
+  assert.equal(title().points, title().max, "scored by the titles saved meanwhile");
+  assert.doesNotMatch(await read("/"), /did not answer/);
+  mine.server.close();
+  st.close();
 });

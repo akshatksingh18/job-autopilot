@@ -259,8 +259,12 @@ signing in to job sites for the user, and solving captchas.
   over the record and its history.
 - **Boards and feeds:** what each has led to, board health and the Job sources page; see
   [companies.md](companies.md).
-- **Missed sources:** when a fifth or more of the job sources did not answer the last refresh, Jobs and
-  Job sources say so, and say when the internet connection was the cause.
+- **Checks by itself:** with `server.refreshHours` above 0, the app checks the sources when it opens, or
+  while it runs, once the last check (from the app or the command line) is that many hours old. A check
+  that failed for want of internet is tried again after half an hour. The first check is the user's.
+- **Missed sources:** when a fifth or more of the job sources did not answer the last refresh, Jobs,
+  Job sources and an empty Today say so, and say when the internet connection was the cause. "Checked"
+  on Jobs is the last time a source answered.
 - **New-match alerts:** each refresh reports new jobs scoring at least `alertScore` (default 70)
   in its CLI output and the UI's refresh message. With `notify` on, it also shows a desktop
   notification (Windows toast, macOS Notification Center, Linux `notify-send`) listing the top

@@ -544,12 +544,15 @@ export interface UpsertStats {
   addedIds: number[];
 }
 
+/** Open jobs with something to score: an imported record without its posting has nothing. */
+const SCORABLE = "closed_at is null and (source != 'import' or description != '')";
+/** Few enough that a page asked for meanwhile hardly waits. */
+const SCORED_AT_ONCE = 50;
+
 export interface RescoreOptions {
   now?: number | undefined;
   /** The master resume, used with requirement reads to decide skill coverage. */
   resume?: string | undefined;
-  /** Re-score only these jobs. */
-  ids?: number[] | undefined;
   /** Job company name -> USCIS employer name, for companies whose names differ. */
   employerAliases?: Record<string, string> | undefined;
 }
@@ -1388,49 +1391,73 @@ export class Store {
 
   // ---------- Scoring ----------
 
-  rescoreAll(profile: Profile, opts: RescoreOptions = {}): number {
+  /** Scores the open jobs, or those in `ids`, in one go. */
+  rescoreAll(profile: Profile, opts: RescoreOptions & { ids?: number[] | undefined } = {}): number {
+    const n = this.scorer(profile, opts)(opts.ids ?? this.scorableIds());
+    if (!opts.ids) this.setMeta("scores_outdated", "0");
+    return n;
+  }
+
+  /** The same for all open jobs, a few at a time, so the app answers in between. */
+  async rescoreInTurns(profile: Profile, opts: RescoreOptions = {}): Promise<number> {
+    const score = this.scorer(profile, opts);
+    const ids = this.scorableIds();
+    let n = 0;
+    for (let i = 0; i < ids.length; i += SCORED_AT_ONCE) {
+      n += score(ids.slice(i, i + SCORED_AT_ONCE));
+      await new Promise((r) => setImmediate(r));
+    }
+    this.setMeta("scores_outdated", "0");
+    return n;
+  }
+
+  private scorableIds(): number[] {
+    return (this.db.prepare(`select id from jobs where ${SCORABLE}`).all() as Row[]).map((r) => Number(r.id));
+  }
+
+  /** Scores the jobs it is given, remembering what it looked up about their employers. */
+  private scorer(profile: Profile, opts: RescoreOptions): (ids: number[]) => number {
     const now = opts.now ?? Date.now();
-    const ids = opts.ids ? new Set(opts.ids) : undefined;
-    const open = "select * from jobs where closed_at is null and (source != 'import' or description != '')";
-    const rows = (ids ? this.db.prepare(`${open} and id in (select value from json_each(?))`).all(JSON.stringify([...ids])) : this.db.prepare(open).all()) as Row[];
+    const jobs = this.db.prepare(`select * from jobs where ${SCORABLE} and id in (select value from json_each(?))`);
+    const read = this.db.prepare("select job_id, output from ai_outputs where kind = 'requirements' and job_id in (select value from json_each(?))");
     const upd = this.db.prepare("update jobs set score = ?, score_detail = ? where id = ?");
     const loaded = this.h1bLoaded();
-    const reads = new Map<number, RequirementRead | undefined>();
-    for (const r of this.db.prepare("select job_id, output from ai_outputs where kind = 'requirements'").all() as Row[]) {
-      if (ids && !ids.has(Number(r.job_id))) continue;
-      reads.set(Number(r.job_id), requirementRead(readRequirements(JSON.parse(String(r.output))), profile, opts.resume ?? ""));
-    }
     const cache = new Map<string, SponsorHistory | null>();
     const lcaLoaded = this.lcaLoaded();
     const lcaCache = new Map<string, { groups: LcaGroup[]; filings: FilingSnapshot | null }>();
-    // Worked out before the write, which other commands have to wait for.
-    const scored: [number, string, number][] = [];
-    for (const r of rows) {
-      const job = toRecord(r);
-      let sponsor: SponsorHistory | null | undefined;
-      if (loaded) {
-        if (!cache.has(job.company)) cache.set(job.company, this.sponsorHistory(job.company, opts.employerAliases));
-        sponsor = cache.get(job.company);
-      }
-      let pay: PayBenchmark | undefined;
-      let filings: FilingSnapshot | null | undefined;
-      if (lcaLoaded) {
-        let filed = lcaCache.get(job.company);
-        if (!filed) {
-          const groups = this.lcaGroups(job.company, opts.employerAliases);
-          lcaCache.set(job.company, (filed = { groups, filings: filingSnapshot(filingHistory(groups)) }));
+    return (ids) => {
+      const asked = JSON.stringify(ids);
+      const rows = jobs.all(asked) as Row[];
+      const reads = new Map<number, RequirementRead | undefined>();
+      for (const r of read.all(asked) as Row[]) reads.set(Number(r.job_id), requirementRead(readRequirements(JSON.parse(String(r.output))), profile, opts.resume ?? ""));
+      // Worked out before the write, which other commands have to wait for.
+      const scored: [number, string, number][] = [];
+      for (const r of rows) {
+        const job = toRecord(r);
+        let sponsor: SponsorHistory | null | undefined;
+        if (loaded) {
+          if (!cache.has(job.company)) cache.set(job.company, this.sponsorHistory(job.company, opts.employerAliases));
+          sponsor = cache.get(job.company);
         }
-        pay = payBenchmark(job, filed.groups);
-        filings = filed.filings;
+        let pay: PayBenchmark | undefined;
+        let filings: FilingSnapshot | null | undefined;
+        if (lcaLoaded) {
+          let filed = lcaCache.get(job.company);
+          if (!filed) {
+            const groups = this.lcaGroups(job.company, opts.employerAliases);
+            lcaCache.set(job.company, (filed = { groups, filings: filingSnapshot(filingHistory(groups)) }));
+          }
+          pay = payBenchmark(job, filed.groups);
+          filings = filed.filings;
+        }
+        const result = scoreJob(job, profile, now, sponsor, reads.get(job.id), pay, filings);
+        scored.push([result.total, JSON.stringify(result), job.id]);
       }
-      const result = scoreJob(job, profile, now, sponsor, reads.get(job.id), pay, filings);
-      scored.push([result.total, JSON.stringify(result), job.id]);
-    }
-    this.tx(() => {
-      for (const s of scored) upd.run(...s);
-    });
-    if (!ids) this.setMeta("scores_outdated", "0");
-    return rows.length;
+      this.tx(() => {
+        for (const s of scored) upd.run(...s);
+      });
+      return rows.length;
+    };
   }
 
   // ---------- Employer H-1B history ----------

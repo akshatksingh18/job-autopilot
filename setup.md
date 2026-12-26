@@ -27,7 +27,7 @@ node src/cli.ts init
 - `config.json`: list the company boards to watch (`ats` is `greenhouse`, `lever`, `ashby`,
   `smartrecruiters`, `recruitee`, `workable` or `personio`, and `token` is the board name from the company's
   careers URL), set what each feed asks for (Job sources switches them on and off), seed saved searches, and set `server.port` (default 4517),
-  `server.refreshHours` (0 = manual), `alertScore` (default 70), `followUpDays` (default 7; 0
+  `server.refreshHours` (0 = only when you press Refresh now), `alertScore` (default 70), `followUpDays` (default 7; 0
   turns automatic follow-up dates off), `staleDays` (default 21), `weeklyGoal` (default 10 applications from Monday; 0 hides it) and `employerAliases` (job
   company name → USCIS employer name; the job page edits it) and `mutedCompanies` (hidden
   company names; the app edits it).
@@ -102,7 +102,7 @@ node src/cli.ts serve
 Then open http://127.0.0.1:4517. On Windows, double-clicking `start.cmd` does both in one step (it runs
 `serve --open`), and opens the page again when the app is already running. The window it opens is the
 app: close it to stop. For a desktop shortcut, point one at `start.cmd` with `start.ico` as its icon. **Refresh now** fetches every board and feed; with
-`server.refreshHours` above 0 the server also refreshes on that interval while it runs. Other
+`server.refreshHours` above 0 the app also refreshes by itself once the last check is that old. Other
 commands: `fetch [--only greenhouse:acme] [--force]` (`--force` skips the feeds' waiting times and reads unchanged boards in full; prints new matches at or above
 `alertScore`), `list [--search name] [--all]`, `stats`, `find-boards [--limit n]`, `add-board <ats> <token> [company]`,
 `h1b-download [year...]`, `h1b-import [file...]`, `uk-sponsors`, `ie-permits`, `lca-download`, `lca-import [file...]`, `contacts-import

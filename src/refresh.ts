@@ -193,7 +193,7 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
   store.linkDuplicates();
   // Jobs without a score include those of a check that was cut short, which nobody was told about.
   const added = new Set([...store.unscoredIds(), ...results.flatMap((r) => r.stats?.addedIds ?? [])]);
-  const rescored = store.rescoreAll(profile, { employerAliases: config.employerAliases, resume: opts.resume });
+  const rescored = await store.rescoreInTurns(profile, { employerAliases: config.employerAliases, resume: opts.resume });
   if (whole) store.setMeta(REFRESH_RUNNING, "");
   const newMatches = added.size
     ? onePerRole(withoutMuted(store.listJobs({ stages: ["new"] }), config).filter((j) => added.has(j.id) && reaches(j, config.alertScore)))

@@ -120,7 +120,7 @@ import { countryCounts, visaRoute } from "../core/countries.ts";
 import { LIKELY_FIT, heldBack, likelyFit, reaches } from "../core/fitwords.ts";
 import { FEED_MIN_INTERVAL_HOURS, feedDefaults } from "../sources/feeds.ts";
 import { pausedNow } from "../core/pauses.ts";
-import { cutShortNote, missedNote, readRunning, readState } from "../core/refreshstate.ts";
+import { checkDue, cutShortNote, missedNote, readRunning, readState } from "../core/refreshstate.ts";
 import { countriesOf, COUNTRY_NAMES } from "../core/places.ts";
 import { isPassReason, passNote, passReasonOf, passTallies } from "../core/passreasons.ts";
 import { applicationsPage, needYou } from "./applications.ts";
@@ -229,6 +229,8 @@ export interface App {
   server: Server;
   csrf: string;
   refreshNow: () => Promise<RefreshSummary | undefined>;
+  /** Checks the sources when the last check is `hours` old, or sooner after one without internet. */
+  refreshIfDue: (hours: number, now?: number) => Promise<RefreshSummary | undefined>;
   /** Shows the daily digest notification when it is due; returns whether one was shown. */
   digestTick: (now?: Date) => Promise<boolean>;
   /** Carries on with resumes that were waiting to be tailored when the app last stopped. */
@@ -285,9 +287,12 @@ export function createApp(state: AppState): App {
 
   const refreshNow = async (): Promise<RefreshSummary | undefined> => {
     if (refreshing) return refreshing;
-    refreshing = refresh(state.store, state.config, state.profile, { log: (l) => console.log(`[refresh] ${l}`), resume: resumeText() });
+    const { profile } = state;
+    refreshing = refresh(state.store, state.config, profile, { log: (l) => console.log(`[refresh] ${l}`), resume: resumeText() });
     try {
       const summary = await refreshing;
+      // The profile was changed meanwhile, and the check scored by the one it started with.
+      if (state.profile !== profile) await state.store.rescoreInTurns(state.profile, { employerAliases: state.config.employerAliases, resume: resumeText() });
       flash = `Refresh done: ${summary.added} new (${summary.newMatches.length} scoring ${state.config.alertScore}+), ${summary.closed} closed${summary.failed ? `, ${summary.failed} failed${summary.network * 2 > summary.failed ? " because the internet connection was slow" : ""} (see Job sources)` : ""}.`;
       const notice = state.config.notify ? matchNotice(summary.newMatches, state.baseUrl) : undefined;
       if (notice) await (state.notifier ?? desktopNotifier)(notice).catch((err: Error) => console.log(`[notify] ${err.message}`));
@@ -981,7 +986,7 @@ export function createApp(state: AppState): App {
             heldBack: heldBack(weaker),
             wider,
             abroad,
-            lastRefresh: state.store.lastRun("")?.startedAt,
+            lastRefresh: state.store.lastRun("", true)?.startedAt,
             missed: checkNote(),
             seenAt,
             newSinceSeen: unseen.filter((j) => fitsUser(j)).length,
@@ -3148,6 +3153,9 @@ export function createApp(state: AppState): App {
     }
   });
 
+  const refreshIfDue = async (hours: number, now = Date.now()) =>
+    !refreshing && checkDue(readState(state.store.meta(REFRESH_STATE)), readRunning(state.store.meta(REFRESH_RUNNING)), processRuns, hours, now) ? refreshNow() : undefined;
+
   const digestTick = async (now = new Date()): Promise<boolean> => {
     if (!digestDue({ hour: state.config.digestHour, notify: state.config.notify, lastDay: state.store.meta("digest_last_day"), now })) return false;
     const d = digestFrom(state.store, state.config, digestSince(state.store.meta("digest_last_at"), now.getTime()), now.getTime(), state.profile.startBy);
@@ -3161,5 +3169,5 @@ export function createApp(state: AppState): App {
 
   server.on("close", () => (closed = true));
 
-  return { server, csrf, refreshNow, digestTick, resumeTailoring };
+  return { server, csrf, refreshNow, refreshIfDue, digestTick, resumeTailoring };
 }

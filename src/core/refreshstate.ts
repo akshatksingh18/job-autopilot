@@ -49,10 +49,26 @@ export function readRunning(value: string | undefined): RefreshRunning | undefin
 /** No check takes this long; a process still using that number is another one. */
 const LONGEST_MS = 60 * 60_000;
 
-/** One line when the last check never reached its end. `alive` says whether a process still runs. */
+/** `alive` says whether a process still runs. */
+const underWay = (running: RefreshRunning, alive: (pid: number) => boolean, now: number) => now - Date.parse(running.at) < LONGEST_MS && alive(running.pid);
+
+/** One line when the last check never reached its end. */
 export function cutShortNote(running: RefreshRunning | undefined, alive: (pid: number) => boolean, now = Date.now()): string | undefined {
-  if (!running || (now - Date.parse(running.at) < LONGEST_MS && alive(running.pid))) return undefined;
+  if (!running || underWay(running, alive, now)) return undefined;
   return "The last check was cut short, most likely because the computer slept or restarted. What it had fetched is kept, and the next check starts with the sources it did not reach.";
+}
+
+/** After a check the connection failed, the app tries again this soon. */
+const RETRY_MS = 30 * 60_000;
+
+/**
+ * Whether the app should check by itself, asked when it opens and every few minutes after: the last check
+ * is `hours` old, or the connection failed it a while ago. The very first check is the user's to start.
+ */
+export function checkDue(state: RefreshState | undefined, running: RefreshRunning | undefined, alive: (pid: number) => boolean, hours: number, now = Date.now()): boolean {
+  if (!(hours > 0) || !state || (running && underWay(running, alive, now))) return false;
+  const offline = missedNote(state) !== undefined && state.network * 2 > state.failed;
+  return now - Date.parse(state.at) >= (offline ? Math.min(RETRY_MS, hours * 3_600_000) : hours * 3_600_000);
 }
 
 /** One line when a large part of the sources did not answer. */

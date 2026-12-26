@@ -8,7 +8,7 @@ One Node process and one SQLite file. Data flows in one direction:
 
 ```
 sources/ (ATS boards, feeds) --RawJob--> db/store.ts upsertListing --enrich--> jobs table
-refresh.ts: fetch all listings (bounded concurrency) -> upsert -> close missing -> rescoreAll(profile, H-1B history, visa filings)
+refresh.ts: fetch all listings (bounded concurrency) -> upsert -> close missing -> rescoreInTurns(profile, H-1B history, visa filings)
 employers.ts: USCIS H-1B files (hub CSV or data/h1b/) -> sources/h1b.ts read row by row -> h1b table
 employers.ts: DOL LCA workbooks (download or data/lca/) -> sources/xlsx.ts stream -> sources/lca.ts rows -> LcaAggregate -> lca table
 web/server.ts and cli.ts: read the store, change pipeline / searches / profile / config
@@ -74,7 +74,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/peopletoday.ts` | Checks what the people pages offer for Today and turns it into queue entries under hashed keys; nothing stored. |
 | `core/export.ts` | iCalendar (RFC 5545 escaping and folding) and CSV (formula-safe) exports. |
 | `core/pauses.ts` | How long a job service that answered "too many requests" is left alone: 50 minutes, doubled each time it refuses again up to a day, or as long as it asks. Kept in meta `pauses`. |
-| `core/refreshstate.ts` | How the last full refresh went, and the line shown when many sources did not answer or the check never finished. |
+| `core/refreshstate.ts` | How the last full refresh went, and the line shown when many sources did not answer or the check never finished; whether the app should check by itself. |
 | `sources/http.ts` | `fetch` with a limit on each wait and on the whole download, retry on 429/5xx (sitting out a Retry-After of up to 30 s; a longer one is reported at once, not cut short), network errors and stalled bodies, version tags (`fetchTextIfChanged`), a swappable fetcher for tests, and `mapLimit`. |
 | `sources/ats.ts` | Parsers for seven ATSs, per-ATS token rules, board URLs, listing keys, SmartRecruiters paging and detail calls (`BoardContext`), unchanged boards (`BOARD_READING` goes up when a parser reads differently), slug discovery. |
 | `sources/h1b.ts` | Format-tolerant H-1B Employer Data Hub reader (delimiter, encoding and column-name detection; a column or a row per count), employer-name keys, download URLs. |
@@ -180,8 +180,10 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   so that bumping `ENRICH_VERSION` re-derives every row on the next open. A rules fix therefore
   reaches old jobs without refetching. Dedupe keys are recomputed with it, so a new title spelling
   rule also matches old rows, and duplicate links are worked out again; repost links stay.
-- **Scores are stored, not computed per view.** `rescoreAll` runs after each refresh and profile
-  save, and the JSON breakdown is kept for the job page.
+- **Scores are stored, not computed per view.** `rescoreAll` runs after each profile save, and
+  the JSON breakdown is kept for the job page. A refresh scores a few jobs at a time (`rescoreInTurns`):
+  all of them in one go took over ten seconds, in which the app answered nobody. A profile saved during
+  a refresh is scored again at its end.
 - **Visa detection favours precision.** A false "blocked" would hide real options, so patterns
   need explicit phrasing. Ranking: clearance > citizenship > no sponsorship > sponsors > unknown.
   "Sponsors" is ignored when a negation appears just before it or the line is about another

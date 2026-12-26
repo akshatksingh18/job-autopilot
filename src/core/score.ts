@@ -300,12 +300,14 @@ function visaPart(job: Scorable, profile: Profile, flags: string[], sponsor: Spo
 function avoidPart(job: Scorable, profile: Profile, flags: string[]): ScorePart | undefined {
   let penalty = 0;
   const hits: string[] = [];
+  // The same text the skills are looked for in, so its words are split once.
+  const text = `${job.title}\n${job.description}`;
   for (const k of profile.avoidKeywords) {
     if (!k.trim()) continue;
     if (containsTerm(job.title, k)) {
       penalty += 10;
       hits.push(`${k} (title)`);
-    } else if (containsTerm(job.description, k)) {
+    } else if (containsTerm(text, k)) {
       penalty += 4;
       hits.push(k);
     }

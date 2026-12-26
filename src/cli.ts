@@ -13,7 +13,8 @@ import { ATS_KINDS, type AtsKind } from "./core/types.ts";
 import { VISA_LABELS } from "./core/visa.ts";
 import { DEFAULT_SPEC, matches } from "./core/search.ts";
 import { Store } from "./db/store.ts";
-import { refresh, seedSearches } from "./refresh.ts";
+import { REFRESH_STATE, refresh, seedSearches } from "./refresh.ts";
+import { missedNote, readState } from "./core/refreshstate.ts";
 import { boardsWanted, FIND_LIMIT, findBoards, lookUpCompany, unfollowedFilers, withClues, worthFollowing } from "./boardfinder.ts";
 import { PROOF_TEXT } from "./core/boardmatch.ts";
 import { listingKey, refusedText, validToken } from "./sources/ats.ts";
@@ -136,6 +137,8 @@ async function main(argv: string[]): Promise<number> {
       const sum = await refresh(store, config, loadProfile(), { only: values.only, force: values.force, log: (l) => console.log(l), resume: loadResume(config) });
       for (const o of sum.outcomes) if (o.skipped) console.log(`${o.key}: skipped (${o.skipped})`);
       console.log(`Done: ${sum.added} new, ${sum.closed} closed, ${sum.failed} failed, ${sum.rescored} scored.`);
+      const missed = values.only ? undefined : missedNote(readState(store.meta(REFRESH_STATE)));
+      if (missed) console.log(missed);
       if (sum.newMatches.length) {
         console.log(`\nNew matches scoring ${config.alertScore}+:`);
         for (const j of sum.newMatches.slice(0, 15)) console.log(`  ${String(j.score?.total ?? "-").padStart(3)}  ${j.title} — ${j.company} [${j.locationText || "?"}]  #${j.id}`);
@@ -191,9 +194,8 @@ async function main(argv: string[]): Promise<number> {
       await new Promise<void>((resolve) => app.server.listen(port, "127.0.0.1", resolve));
       console.log(`Job Autopilot on http://127.0.0.1:${port}  (Ctrl+C to stop)`);
       if (values.open) openBrowser(url + "today");
-      let timer: NodeJS.Timeout | undefined;
-      // The daily digest is checked every ten minutes; it shows once a day after config.digestHour.
-      const digestTimer = setInterval(() => {
+      // Every ten minutes: the daily digest, shown once a day after config.digestHour, and the job sources when due.
+      const timer = setInterval(() => {
         try {
           backupToday();
         } catch (err) {
@@ -201,17 +203,17 @@ async function main(argv: string[]): Promise<number> {
           console.log((err as Error).message);
         }
         void app.digestTick();
+        void app.refreshIfDue(hours);
       }, 600_000);
       void app.digestTick();
       void app.resumeTailoring();
       if (config.notify && config.digestHour !== null) console.log(`Daily digest after ${String(config.digestHour).padStart(2, "0")}:00.`);
       if (hours > 0) {
-        timer = setInterval(() => void app.refreshNow(), hours * 3_600_000);
-        console.log(`Refreshing every ${hours}h while running.`);
+        void app.refreshIfDue(hours);
+        console.log(`Refreshing when the last check is ${hours}h old, while running.`);
       }
       const stop = () => {
-        if (timer) clearInterval(timer);
-        clearInterval(digestTimer);
+        clearInterval(timer);
         app.server.close();
         store.close();
         process.exit(0);
