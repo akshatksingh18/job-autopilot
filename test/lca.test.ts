@@ -321,12 +321,13 @@ test("one visa label a job: the posting's words, else the US record, and none fo
 });
 
 test("a brand is found under its legal name, and one with a namesake is not mistaken for it", () => {
-  const store = filed([["Eleven Labs Inc", "Engineer", "NY", 8, 5], ["Harvey", "Consultant", "TX", 3, 3], ["Together Computer Inc", "Engineer", "CA", 4, 4], ["Google LLC", "Engineer", "CA", 9, 9], ["1X Technologies Inc", "Engineer", "CA", 6, 4]]);
+  const store = filed([["Eleven Labs Inc", "Engineer", "NY", 8, 5], ["Harvey", "Consultant", "TX", 3, 3], ["Together Computer Inc", "Engineer", "CA", 4, 4], ["Google LLC", "Engineer", "CA", 9, 9], ["1X Technologies Inc", "Engineer", "CA", 6, 4], ["Mellis Inc", "Engineer", "CA", 2, 2], ["Pika International Inc", "Engineer", "TX", 5, 1]]);
   assert.equal(store.filingHistory("1X")?.name, "1X Technologies Inc", "a two-letter brand on the list is looked up");
   assert.deepEqual([store.filingHistory("ElevenLabs")?.name, store.filingHistory("ElevenLabs")?.match], ["Eleven Labs Inc", "legal"]);
   assert.equal(store.filingHistory("Together AI")?.years[0]?.n, 4);
   assert.equal(store.filingHistory("Google DeepMind")?.name, "Google LLC");
   assert.equal(store.filingHistory("Harvey"), null, "the namesake is another business");
+  assert.equal(store.filingHistory("Pika")?.name, "Mellis Inc", "not the bigger business whose name starts the same");
   assert.equal(store.filingHistory("Harvey", { Harvey: "Google LLC" })?.match, "alias", "the user's own name wins");
   store.close();
 });

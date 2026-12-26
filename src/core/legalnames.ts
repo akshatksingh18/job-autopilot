@@ -9,6 +9,7 @@ const LEGAL: Record<string, string[]> = {
   "1x": ["1x technologies"],
   "6sense": ["6sense insights"],
   adyen: ["adyen", "adyen n v"],
+  "ae studio": ["agency enterprise"],
   aecom: ["aecom technical services", "aecom"],
   ancestry: ["ancestry com operations"],
   anduril: ["anduril industries"],
@@ -36,6 +37,8 @@ const LEGAL: Record<string, string[]> = {
   imc: ["imc americas"],
   "imc trading": ["imc americas"],
   imeg: ["imeg consultants", "imeg"],
+  // The university's lab in Sunnyvale.
+  "institute of foundation models": ["mbzuai labs usa"],
   "jane street": ["jane street group"],
   liftoff: ["liftoff mobile"],
   "lucid motors": ["lucid usa", "lucid group usa"],
@@ -56,6 +59,8 @@ const LEGAL: Record<string, string[]> = {
   "oscilar com": ["oscilar"],
   oura: ["ouraring"],
   peloton: ["peloton interactive"],
+  // The AI video app; other businesses use the name too.
+  pika: ["mellis"],
   point72: ["point72 l p", "point72", "point72 asset management l p", "point72 asset management"],
   // The stablecoin payments company.
   rain: ["signify holdings"],
@@ -68,6 +73,8 @@ const LEGAL: Record<string, string[]> = {
   turing: ["turing enterprises"],
   upstart: ["upstart network"],
   valtech: ["valtech solutions"],
+  // The security analytics company.
+  vega: ["vega security"],
   via: ["via transportation"],
   "vsp vision": ["vision service plan"],
   writer: ["writer", "writer f k a qordoba"],
