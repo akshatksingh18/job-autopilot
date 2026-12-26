@@ -26,7 +26,7 @@ const PLAIN = [
   new RegExp(String.raw`(?<![\w.])${years(String.raw`\d{1,2}`)}${ASIDE}[^.\n]{0,40}?(?:experience|exp\b|industry|professional|working)`, "gi"),
   // "4+ years of software development", "3-5 years building ..." say it without "experience".
   // "For 10+ years, building ..." is the employer talking about itself.
-  /(?<!\b(?:for|past|last)\s(?:over\s)?)\b(\d{1,2})\s*(?:\+|(?:-|–|to)\s*\d{1,2}\s*\+?)\s*(?:years?|yrs?)\s+(?:of\s+)?(?:(?:hands-on|relevant|professional)\s+)?(?:software|engineering|development|programming|coding|building|developing|designing|shipping)\b/gi,
+  /(?<!\b(?:for|past|last)\s(?:over\s)?)\b(\d{1,2})\s*(?:\+|(?:-|–|to)\s*\d{1,2}\s*\+?)\s*(?:years?|yrs?)\s+(?:(?:of|in)\s+)?(?:(?:hands-on|relevant|professional)\s+)?(?:software|engineering|development|programming|coding|building|developing|designing|shipping)\b/gi,
 ];
 /** Other ways to say it, read only when the plain ones find nothing. */
 const LOOSER = [
@@ -46,8 +46,10 @@ const LOOSER = [
   new RegExp(String.raw`^[^:\n]{2,60}:\s+${YEARS}\s*\((?:required|preferred)\)`, "gi"),
   // "Years of Experience: 12+ years", "Experience: 0-2 years", "Exp: 3-5yrs".
   new RegExp(String.raw`\b(?:experience|exp)(?:\s+(?:required|level|needed))?\s*[:–-]\s*(?:at least\s+|minimum\s+)?${YEARS}`, "gi"),
-  // "... and a minimum of 6+ years in electrical engineering".
-  new RegExp(String.raw`\b(?:with|and)\s+an?\s+minimum of\s+${YEARS}${NOT_THESE}${ASIDE}${AFTER}`, "gi"),
+  // "10+ YoE (post-BS/MS) in a product-focused role", "Software Engineer (~3 YOE)".
+  /(?<![\w.-])(\d{1,2})\s*\+?\s*(?:(?:-|–|to)\s*\d{1,2}\s*\+?\s*)?yoe\b/gi,
+  // "... and a minimum of 6+ years in electrical engineering", "including at least 2 years leading a team".
+  new RegExp(String.raw`\b(?:(?:with|and)\s+an?\s+minimum of|at least)\s+${YEARS}${NOT_THESE}${ASIDE}${AFTER}`, "gi"),
   // "Strong backend skills with Python, typically 5+ years", "senior experience, often around 8+ years of relevant work".
   new RegExp(String.raw`,\s+(?:typically|usually|often|ideally|preferably)\s+(?:(?:around|about|at least|more than|over)\s+)?${YEARS}${NOT_THESE}`, "gi"),
   // "Senior engineers (8+ years) who ...", "Ruby (5+ years, expert-level)", "Python or Go [3yrs]".
@@ -125,7 +127,7 @@ interface Figure {
 
 function figures(line: string, patterns: RegExp[]): Figure[] {
   // Every pattern needs the word, and most lines do not have it.
-  if (!/year|yr/i.test(line)) return [];
+  if (!/year|yr|yoe/i.test(line)) return [];
   const found = new Map<number, Figure>();
   for (const re of patterns) {
     for (const m of line.matchAll(re)) {

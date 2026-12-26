@@ -18,6 +18,7 @@ test("talent pools, evergreen listings and closed applications are read from tit
   assert.equal(opening("Evergreen Solutions Architect"), "evergreen");
   assert.equal(opening("Engineer", "Please note that this is not a live role. Submit your resume."), "pool");
   assert.equal(opening("Engineer", "This is a talent pool for Globex engineers."), "pool");
+  assert.equal(opening("Engineer", "Globex is building a talent pipeline of ML professionals for upcoming client engagements."), "pool");
   assert.equal(opening("Engineer", 'Note: This is an "evergreen" role that we keep open.'), "evergreen");
   assert.equal(opening("Engineer", "APPLICATIONS CLOSED\nThe general application portal has closed for 2026."), "closed");
   assert.equal(opening("General Application", "We are no longer accepting applications."), "closed");
@@ -29,6 +30,7 @@ test("jobs about talent pools and later closing dates are not flagged", () => {
     ["Manager, Talent Community", "Build talent pools for future hiring."],
     ["Evergreen Content Marketing Manager", "Own evergreen campaigns."],
     ["Recruiter", "Build evergreen pipelines and a talent network for future opportunities."],
+    ["Recruiter", "You will build a pipeline of engineers for future roles. We are building a pipeline of great tools."],
     ["Engineer", "Once applications are closed, we review them."],
     ["Engineer", "If you don't see a fit, send your resume for future opportunities."],
   ] as const) {

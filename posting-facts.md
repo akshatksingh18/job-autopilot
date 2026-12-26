@@ -64,7 +64,8 @@ unusual phrasing is missed rather than guessed.
   commission-only, equity-only and candidate-pays-a-fee wording is flagged, quoted on the job page
   and before applying, and caps the score when the profile names a minimum salary.
 - **Not a live opening:** closed applications, a talent pool or expression of interest, and an
-  evergreen listing, from the title or the posting's own sentence, shown as a badge on Jobs and a job
+  evergreen listing, from the title or the posting's own sentence ("building a talent pipeline of
+  engineers for upcoming projects" counts as a pool), shown as a badge on Jobs and a job
   page fact. Closed applications cap the score and are a before-you-apply stop; a talent pool caps
   it and is a caution; an evergreen listing does hire, so it is only a tip. Jobs about talent pools
   or evergreen content, and "once applications are closed" wording, are ignored.

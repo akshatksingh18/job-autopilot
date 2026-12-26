@@ -33,6 +33,8 @@ const TEXT_PATTERNS: [OpeningKind, RegExp][] = [
   ["pool", new RegExp(`\\bthis ${NOUN} is not (?:an? )?(?:live|current|specific|active|immediate) ${NOUN}\\b`, "gi")],
   ["pool", /\bthis is (?:an? )?(?:general )?talent (?:pool|community|network|pipeline)\b(?!\s+(?:manager|lead|sourcer|specialist|partner|coordinator))/gi],
   ["pool", /\bthis (?:posting|listing|requisition|application|opportunity) is (?:for|to build) (?:our|an?) (?:general )?(?:talent (?:pool|community|network|pipeline)|pipeline of)\b/gi],
+  // "Globex is building a talent pipeline of engineers for upcoming client engagements"; a recruiter's own duties name no date.
+  ["pool", /(?:\b(?:is|are)|['’]re) (?:\w+ly )?building (?:an?|our) (?:\w+ )?pipeline of [^.\n]{0,80}?\bfor (?:\w+ )?(?:upcoming|future|potential)\b/gi],
   ["pool", /\bwe(?: are|['’]re) not (?:currently|actively) hiring for this (?:role|position)\b/gi],
   ["evergreen", new RegExp(`\\bthis is an? ["“'‘]?evergreen["”'’]? ${NOUN}\\b`, "gi")],
   ["evergreen", new RegExp(`\\bthis ${NOUN} is (?:an? )?["“'‘]?evergreen\\b`, "gi")],
