@@ -113,6 +113,14 @@ const SPONSORS_ELSEWHERE = /^[^.\n]{0,40}?(?:\bfor\s+\w+\s+only\b|\bany\s+other\
 const RIGHT_TO_WORK_HERE = /\bsponsor\s+visas\s+(?:to|for|in)\s+(?!the\s+(?:us|united\s+states)\b)[^.\n]{0,30}?\bany\s+other\s+country\b[^.\n]{0,40}?\bright\s+to\s+work\b/i;
 /** A sponsor line that the next words take back. */
 const TAKEN_BACK = /^\W*(?:is\s+)?(?:not|no|un)\w*\b/i;
+/** A refusal for other lines of work only: "unable to sponsor a visa for roles outside of engineering and product". */
+const REFUSED_ELSEWHERE = /^[^.\n]{0,60}?\bfor\s+(?:any\s+)?(?:(?:roles?|positions?|jobs?)\s+outside\s+(?:of\s+)?|non[- ])(?:engineering|product|tech)/i;
+/** Sponsorship left open: nothing promised, nothing refused, so the words are quoted and the job stays "Not stated". */
+const LEFT_OPEN: RegExp[] = [
+  /\bsponsorship\b[^.\n]{0,60}?(?:\bnot\s+guaranteed\b|\bcase[- ]by[- ]case\b)/i,
+  /\bsponsorship\s+may\s+be\s+(?:available|considered|offered|possible)\b/i,
+  /\bremote\s+roles\s+are\s+not\s+eligible\s+for\b[^.\n]{0,20}?\bsponsorship\b/i,
+];
 /** Said to be welcome or not needed, as against required. */
 const OPTIONAL = /\bprefer(?:red|ably|ence)\b|\ba (?:strong |big |huge )?plus\b|\bbonus\b|\bnice[- ]to[- ]have\b|\bencouraged\b|\bdesir(?:ed|able)\b|\bnot (?:be )?(?:required|necessary|needed)\b|\bno (?:\w+ )?(?:security )?clearance\b/i;
 const NEEDED = /(?<!\bnot (?:be )?)\brequired\b|\brequires\b|\bmust\b|\bminimum\b/i;
@@ -197,8 +205,11 @@ export function detectVisa(text: string, country: Country = "unknown"): VisaSign
   if (CITIZENSHIP_WORDS.test(read)) consider("citizenship_required", firstHit(text, read, CITIZENSHIP, optional));
   const everify = EVERIFY.test(text);
   if (!SPONSOR_WORDS.test(read)) return { status, evidence, everify };
-  consider("no_sponsorship", firstHit(text, read, country === "US" ? [...NO_SPONSORSHIP, RIGHT_TO_WORK_HERE] : NO_SPONSORSHIP));
-  if (status === "unknown") consider("sponsors", firstHit(text, read, SPONSORS, (t, m) => negated(t, m) || (country !== "other" && elsewhere(t, m))));
+  consider("no_sponsorship", firstHit(text, read, country === "US" ? [...NO_SPONSORSHIP, RIGHT_TO_WORK_HERE] : NO_SPONSORSHIP, (t, m) => REFUSED_ELSEWHERE.test(t.slice(m.index + m[0].length))));
+  // Read before the offers, since a heading "Visa sponsorship" above such a sentence reads like one.
+  const open = status === "unknown" ? firstHit(text, read, LEFT_OPEN) : undefined;
+  consider("unknown", open);
+  if (status === "unknown" && !open) consider("sponsors", firstHit(text, read, SPONSORS, (t, m) => negated(t, m) || (country !== "other" && elsewhere(t, m))));
   return { status, evidence, everify };
 }
 

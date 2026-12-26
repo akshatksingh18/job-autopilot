@@ -64,6 +64,20 @@ test("US persons and citizens only", () => {
   ]);
 });
 
+test("sponsorship left open is quoted, and a refusal for other lines of work is not one for this job", () => {
+  for (const said of [
+    "Visa Sponsorship\n\nWe are unable to sponsor or take over sponsorship of an employment visa for roles outside of engineering and product at this time. Sponsorship for engineering roles is not guaranteed.",
+    "Sponsorship\n\nSponsorship for this role is not guaranteed.",
+    "We can consider sponsorship and will assess this on a case-by-case basis.",
+    "Company sponsorship may be available for eligible candidates.",
+    "- Remote roles are not eligible for U.S. visa sponsorship",
+  ]) {
+    const v = detectVisa(said, "US");
+    assert.deepEqual([v.status, v.evidence.length], ["unknown", 1], said);
+  }
+  assert.equal(detectVisa("We cannot sponsor visas for roles based in engineering hubs.", "US").status, "no_sponsorship");
+});
+
 test("clearances, past the dots in U.S. and a higher level that is only preferred", () => {
   each("clearance_required", [
     "- Eligible to obtain and maintain a U.S. Secret security clearance",

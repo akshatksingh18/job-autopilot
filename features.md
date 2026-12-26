@@ -89,7 +89,8 @@ signing in to job sites for the user, and solving captchas.
   that needs sponsorship, each US job also has the official facts on the $100,000 H-1B payment, with
   the page they come from and when it was read. The bare word "sponsorship" is ignored, to avoid false
   hits, and so are refusals that cover only some jobs or visa types. A clearance or citizenship that is only preferred is
-  left out. "We sponsor for Germany; elsewhere you need the right to work" counts as a refusal for a US job. Export-licence
+  left out. "We sponsor for Germany; elsewhere you need the right to work" counts as a refusal for a US job. "Not guaranteed",
+  "case by case" and a refusal only for roles outside engineering are quoted on the job page and block nothing. Export-licence
   sentences do not change the status. The job page quotes one that lists who may do the work (citizens, green card holders, refugees)
   or makes the job or offer depend on a licence. For a profile that needs sponsorship, the checks before applying
   warn about a list and suggest asking about the rest.
