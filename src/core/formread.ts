@@ -46,8 +46,8 @@ export function readForm(form: JobForm, pack: Parameters<typeof F.answerFor>[2])
     const { skip, value } = F.answerFor(f.label, "", pack, "text");
     if (skip || isPersonal(f.label)) return onForm;
     if (value) return { ...f, value, state: known && !pack.answers.some((a) => a.answer === value) ? "ready" : "saved" };
-    // Left open on purpose in the profile, or depending on how this job was found.
-    if (known === "authorized" || known === "howHeard") return onForm;
+    // Left open on purpose in the profile, about another country, or depending on how this job was found.
+    if (known === "authorized" || known === "sponsorship" || known === "unsponsored" || known === "howHeard") return onForm;
     if (known) return { ...f, state: "detail" };
     return !FOLLOWS.test(f.label) && cleanQuestions([f.label]).length ? { ...f, state: "answer" } : onForm;
   });

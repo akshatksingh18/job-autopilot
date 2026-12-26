@@ -175,7 +175,7 @@ function seniorityPart(job: Scorable, profile: Profile, flags: string[]): ScoreP
 }
 
 /** Somewhere the user did not name. A place that can't be read counts as home. */
-const isAbroad = (job: Scorable, profile: Profile): boolean => job.country === "other" && profile.countries.length > 0 && !profile.countries.includes("other");
+export const isAbroad = (job: Pick<Scorable, "country">, profile: Profile): boolean => job.country === "other" && profile.countries.length > 0 && !profile.countries.includes("other");
 
 function locationPart(job: Scorable, profile: Profile): ScorePart {
   const max = 10;

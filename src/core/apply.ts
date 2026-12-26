@@ -3,7 +3,8 @@
 
 import type { DraftAnswer } from "../ai/kit.ts";
 import type { Check } from "./preapply.ts";
-import type { Contact, Profile, SourceKind } from "./types.ts";
+import { isAbroad } from "./score.ts";
+import type { Contact, JobRecord, Profile, SourceKind } from "./types.ts";
 
 export interface JobRef {
   source: SourceKind;
@@ -58,7 +59,8 @@ export interface FillAnswer {
 export interface FillPack {
   job: { id: number; title: string; company: string; link: string } | null;
   contact: Contact;
-  workAuth: { needsSponsorship: boolean; authorizedToWork: boolean | null };
+  /** Null leaves both questions to the user. */
+  workAuth: { needsSponsorship: boolean; authorizedToWork: boolean | null } | null;
   answers: FillAnswer[];
   yearsExperience: number | null;
   /** The answer to "how did you hear about us"; null leaves it to the user. */
@@ -90,6 +92,8 @@ export function fillAnswers(bank: { question: string; answer: string }[], drafts
   return [...job, ...bank.filter((b) => b.answer.trim()).map((b): FillAnswer => ({ question: b.question, answer: b.answer, from: "bank" }))];
 }
 
-export function workAuth(profile: Profile): FillPack["workAuth"] {
+/** The profile answers for the user's own countries, so a job anywhere else leaves both questions open. */
+export function workAuth(profile: Profile, job?: Pick<JobRecord, "country">): FillPack["workAuth"] {
+  if (job && isAbroad(job, profile)) return null;
   return { needsSponsorship: profile.needsSponsorship, authorizedToWork: profile.authorizedToWork ?? null };
 }

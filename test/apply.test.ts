@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../extension/classify.js";
-import { fillAnswers, fillContact, heardFrom, jobRefFromUrl } from "../src/core/apply.ts";
+import { fillAnswers, fillContact, heardFrom, jobRefFromUrl, workAuth } from "../src/core/apply.ts";
 import { cleanQuestions, openQuestions, pageKey } from "../src/core/formquestions.ts";
 import { normalizeProfile } from "../src/config.ts";
 
@@ -61,6 +61,51 @@ test("fields are classified from labels and hints, and sensitive ones are skippe
   for (const label of ["Gender", "Are you Hispanic/Latino?", "Veteran Status", "Disability Status", "Race", "I certify that the information is true", "Upload resume file"])
     assert.equal(F.classifyField(label), "skip", label);
   assert.equal(F.classifyField("Why do you want to work here?"), null);
+});
+
+test("a permission question is answered by what it asks, or left alone", () => {
+  const asks = (label: string, workAuth: object = PACK.workAuth, country = "United States") => F.answerFor(label, "", { ...PACK, contact: { country }, workAuth }).value;
+  const without = ["Can you work for any US employer without sponsorship?", "Are you legally authorized to work in the U.S. without visa sponsorship, now or in the future?", "I am authorized to work in the US and do not require sponsorship",
+    "We are unable to sponsor visas for this role. Are you authorized to work in the US without sponsorship?"];
+  for (const label of without) {
+    assert.equal(asks(label), "No", label);
+    assert.equal(asks(label, { needsSponsorship: false, authorizedToWork: true }), "Yes", label);
+    assert.equal(asks(label, { needsSponsorship: false, authorizedToWork: null }), undefined, label);
+  }
+  for (const label of ["Do you now or will you in the future require sponsorship to work here?", "If hired, will you need sponsorship?", "Do you require sponsorship to work without restriction?", 'Will you require Initech to commence ("sponsor") an immigration case in order to employ you?',
+    "Are you legally eligible for employment in the United States?", "Are you authorised to work in the country in which this role is located? (Initech sponsors some roles, so apply if you require sponsorship.)"])
+    assert.equal(asks(label), "Yes", label);
+  for (const label of ["What is the basis of your current work authorization and when does it expire?", "If you require sponsorship, please explain", "Do you understand that we do not sponsor visas?", "Have you ever been sponsored for an H-1B?",
+    "Are you authorized to work in the US? If yes, will you need sponsorship?", "Are you eligible to work in a government facility?"])
+    assert.equal(asks(label), undefined, label);
+  // Another country than the user's own, and a saved answer to the opposite question.
+  assert.equal(asks("Are you authorized to work in Canada?"), undefined);
+  assert.equal(asks("Are you authorized to work in Canada?", PACK.workAuth, "Canada"), "Yes");
+  const saved = { contact: {}, workAuth: null, answers: [{ question: "Are you authorized to work in the United States?", answer: "Yes" }] };
+  assert.equal(F.answerFor("Are you authorized to work in the United States without sponsorship?", "", saved).value, undefined);
+  assert.equal(F.answerFor("Are you authorized to work in the United States", "", saved).value, "Yes");
+  // An option that says more than the profile knows is not picked.
+  assert.equal(F.pickerFor("authorized")(["Yes, I am a US citizen", "No"], "Yes"), -1);
+  assert.equal(F.pickerFor("authorized")(["Yes, without sponsorship", "No"], "Yes"), -1);
+  assert.equal(F.pickerFor("unsponsored")(["Yes", "No, I am not authorized to work"], "No"), -1);
+  assert.equal(F.pickerFor("sponsorship")(["No, I do not", "Yes, I will need sponsorship"], "Yes"), 1);
+});
+
+test("a job outside the user's countries leaves both permission questions open", () => {
+  const p = normalizeProfile({ needsSponsorship: true, authorizedToWork: true, countries: ["US"] });
+  assert.deepEqual(workAuth(p, { country: "other" }), null);
+  assert.equal(F.answerFor("Do you require sponsorship?", "", { contact: {}, workAuth: null, answers: [] }).value, undefined);
+  for (const job of [undefined, { country: "US" as const }]) assert.deepEqual(workAuth(p, job), { needsSponsorship: true, authorizedToWork: true });
+});
+
+test("your own details go only where they are asked for", () => {
+  for (const label of ["Emergency contact phone", "Name of your current manager", "Reference email", "Previous legal name", "Do you follow us on LinkedIn?", "Describe a project on your GitHub", "Are you willing to relocate to New York City?",
+    "Preferred work location", "Street address", "Phone country code", "Please email me about future openings", "Legal name (if different than above)",
+    "This role involves speaking with customers over the phone about their orders. Are you comfortable doing this? Please share an example."])
+    assert.equal(F.classifyField(label), null, label);
+  for (const [label, kind] of [["Would you like to share your LinkedIn profile?", "linkedin"], ["Phone number with country code", "phone"], ["Where do you currently reside? (City, State)", "location"], ["Legal name as it appears on your ID", "fullName"],
+    ["Who is your current or most recent employer?", "currentCompany"], ["Where did you hear about Initech?", "howHeard"], ["When is the earliest you would want to start working with us?", "startDate"]] as const)
+    assert.equal(F.classifyField(label), kind, label);
 });
 
 test("values come from the profile and answers match loosely but not wildly", () => {

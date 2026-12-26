@@ -557,7 +557,7 @@ export function createApp(state: AppState): App {
     contact: fillContact(state.profile.contact, localDay()),
     yearsExperience: state.profile.yearsExperience ?? null,
     heard: heardFrom(!!job, !!job && [job, ...state.store.relatedJobs(job)].some((j) => state.store.stageEvents(j.id).some((e) => isReferralAsk(e.note)))),
-    workAuth: workAuth(state.profile),
+    workAuth: workAuth(state.profile, job),
     answers: fillAnswers(state.store.answerBank(), job ? (state.store.kitOutputs(job.id).answers?.output as AnswersDraft | undefined)?.answers : undefined),
   });
 

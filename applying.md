@@ -80,7 +80,13 @@ form filler. Everything else it does is in [features.md](features.md).
   work-authorisation questions, and questions that match the answer bank or this job's checked
   Claude answers. Country, education and current-role fields are filled only under a plain label
   ("Country", "School", "Current company"), so "country of citizenship" is not; country lists accept
-  other spellings of the US and names followed by a dialling code.
+  other spellings of the US and names followed by a dialling code. Name, email, phone, links and city go only
+  into a short label asking for your own: not a manager's or emergency contact's, not a yes or no question
+  ("Do you follow us on LinkedIn?"), not a street address or a preferred office.
+  Permission to work is answered by what the question asks: whether you need sponsorship, whether you can work
+  *without* it (the opposite answer), or whether you may work today. Anything else is left to you: two of these in one
+  question, "what is the basis of", another named country, a job outside your countries, or an option that says
+  more than the profile knows ("Yes, I am a citizen"). A saved answer counts there only for the same wording.
   Start date is filled only under qualified wording ("earliest start date", "when can you start"),
   never a bare "Start date" from a school or job row; a date already past is left out, and a date
   box gets only a YYYY-MM-DD value. Graduation is filled only under graduation wording (date,
