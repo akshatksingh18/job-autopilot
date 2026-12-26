@@ -53,6 +53,12 @@ test("less usual wordings count when no plain figure is given", () => {
     ["Looking for 5–8 yrs of web work", 5],
     ["- Experienced in 6+ years of direct sales", 6],
     ["- 4.5+ years of experience in web development", 4],
+    // A side wish does not make the figure one.
+    ["- At least 5 years of experience building large applications, preferably distributed systems\n- 3+ years of experience with Python", 5],
+    ["- 5+ years of experience with AWS (Azure is a plus)\n- 3+ years of experience with Python", 5],
+    ["- 5+ years of experience (preferred)\n- 3+ years of experience with Python", 3],
+    ["- Ideally 8+ years of experience in sales\n- 3+ years of experience with Python", 3],
+    ["- Experience with Go (5+ years of experience preferred)\n- 3+ years of experience with Python", 3],
     ["Minimum 7.5 Year(s) Of Experience Is Required", 7],
     ["- Frontend development experience (ideally 1+year)", 1],
     ["- 5+ years of recruiting work or related experience\n- 1.5+ years of experience leading recruiters", 5],

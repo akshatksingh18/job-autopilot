@@ -76,7 +76,7 @@ signing in to job sites for the user, and solving captchas.
   well as "years of experience"; number words and looser wording ("10+ years selling software", "Python: 3 years (Required)", "typically 5+ years", "engineers (8+ years)", "Exp: 3-5yrs", "10+ YoE", "at least 2 years leading a team", "4.5+ years", rounded down) count only when no plain figure is given.
   When a posting names several figures, the highest one that applies to everybody counts; between choices
   (a degree or more years, one level or another) the lowest does. Preferred years count only when none
-  are required, and the employer's own years in business never do.
+  are required, a wish beside the figure ("5+ years with AWS (Azure is a plus)", ", preferably at a startup") does not make it one, and the employer's own years in business never do.
 - **Stated conditions:** application deadlines, degree, graduation window, spoken languages, office days, relocation, where you may or
   may not live, travel, on-call and shift work, job type (contract, temporary, part-time,
   internship), unpaid or commission-only wording, whether it is a live opening, how often you may apply and what it asks you

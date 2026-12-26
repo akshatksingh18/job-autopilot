@@ -31,13 +31,13 @@ export const DEGREE_RANK: Record<DegreeLevel, number> = { bachelor: 1, master: 2
 
 const PHD = [/\bph\.?\s?d\b|\bphds\b|\bdoctorate\b|\bdoctoral degree\b/i];
 const MASTER = [
-  /\bmaster['’]s\b|\bmasters?\s+(?:degree|of (?:science|engineering|arts))\b|\bmasters\b(?=\s*(?:\/|,|or\b|in\b|degree\b))/i,
+  /\bmaster['’]s\b|\bmasters?\s+(?:degree|of (?:science|engineering|arts))\b|\bmasters\b(?=\s*(?:\/|,|or\b|in\b|degree\b|level\b))|\badvanced degree in\b|\bmaster\b(?=\s*(?:\/|,|or)\s*(?:an? )?ph\.?\s?d)|(?<=\bph\.?\s?d\.?\s*(?:\/|,|or)\s*(?:an? )?)master\b/i,
   // Case-sensitive: "MS" counts only next to words a degree sits beside, so "MS Office" does not.
-  /\bM\.S\.|\bM\.?Sc\b|\bM\.?Eng\b|\bMS\b(?=\s*(?:\/|,\s*(?:or\s+)?Ph|(?:or|and)\s|degree\b|in\s))/,
+  /\bM\.S\.|\bM\.?Sc\b|\bM\.?Eng\b|\bMS\b(?=\s*(?:\/|,\s*(?:or\s+)?Ph|(?:or|and)\s|degree\b|in\s))|\bMs\b(?=\s*(?:\/|or)\s*Ph)/,
 ];
 const BACHELOR = [
-  /\bbachelor(?:['’]?s)?\b|\b(?:undergraduate|university|college|4[- ]year|four[- ]year) degree\b|\bundergraduate\b(?=\s*(?:\/|or\b|and\b))/i,
-  /\bB\.S\b|\bB\.A\.|\bB\.?Sc\b|\bB\.?Tech\b|\bBS\b(?=\s*(?:\/|\(or higher\)|,\s*(?:or\s+)?MS|(?:or|and)\s|degrees?\b|in\s))|\bBA\b(?=\s*(?:\/|degree\b|in\s|or B\.?S))/,
+  /\bbachelor(?:['’]?s)?\b|\b(?:undergraduate|university|college|4[- ]year|four[- ]year) degree\b|\bundergraduate\b(?=\s*(?:\/|or\b|and\b|,\s*(?:post|ph)))/i,
+  /\bB\.[SE]\b|\bB\.A\.|\bB\.?Sc\b|\bB\.?Tech\b|\bBS\b(?=\s*(?:\/|\(or higher\)|,\s*(?:or\s+)?(?:MS|Master)|(?:or|and)\s|degrees?\b|in\s))|\bBA\b(?=\s*(?:\/|degree\b|in\s|or B\.?S))/,
 ];
 const LEVEL_PATTERNS: [DegreeLevel, RegExp[]][] = [["bachelor", BACHELOR], ["master", MASTER], ["phd", PHD]];
 
@@ -51,13 +51,18 @@ const REQUIREMENT_CUE =
   /\bdegree\b|\brequir|\bmust\b|\bholds?\b|\b(?:have|has) an?\b|\bpursuing\b|\benrolled\b|\bequivalent\b|\bor (?:higher|above)\b|(?:ph\.?d|\bMS\b|\bBS\b|\bM\.S\.|\bB\.S\.|master['’]?s|bachelor['’]?s)[^\n]{0,30}?\bin\b|^[\s•*–—-]*(?:an? )?(?:ph\.?d|MS|BS|M\.S|B\.S|MSc|BSc|master['’]?s|bachelor['’]?s|(?:master|bachelor) of)\b/i;
 /** Sentences about the people already there, or about not needing a degree. */
 const NOT_A_REQUIREMENT =
-  /\bour (?:team|founders|researchers|engineers|staff)\b|\bteam (?:of|includes|comprises)\b|\bfounded by\b|\b(?:work|collaborat|partner)(?:e|es|ing)? (?:closely )?(?:with|alongside)\b|\bno (?:\w+ )?degree\b|\bdegree (?:is )?not (?:required|necessary)\b|\b(?:don['’]t|do not) (?:need|require) (?:a |an )?(?:\w+ )?degree\b|\bwe welcome\b|\bplans? to attend\b|\b(?:source|sourcing|attract|attracting|recruiters)\b|https?:\/\//i;
+  /\bour (?:team|founders|researchers|engineers|staff)\b|\bteam (?:of|includes|comprises)\b|\bfounded by\b|\b(?:work|collaborat|partner)(?:e|es|ing)? (?:closely )?(?:with|alongside)\b|\bno (?:\w+ )?degree\b|\bdegree (?:is )?not (?:required|necessary)\b|\b(?:don['’]t|do not) (?:need|require) (?:a |an )?(?:\w+ )?degree\b|\bwe welcome\b|\bplans? to attend\b|\b(?:source|sourcing|attract|attracting|recruiters)\b|\bfocus on ph\.?d\b|https?:\/\//i;
 export const PREFERRED = /\bprefer(?:red|ably|ence)?\b|\ba plus\b|\bbonus\b|\bnice[- ]to[- ]have\b|\bideal(?:ly)?\b|\badvantage(?:ous)?\b|\bdesired\b|\boptional\b|\bhelpful\b|\bnot required\b/i;
 const OR_EXPERIENCE =
-  /\bor (?:equivalent|comparable)\b|\bequivalen(?:cy|ce) of (?:education|experience)\b|\bequivalent (?:combination|mix) of\b|\b(?:combination|mix) of education and\b|\bor (?:similar |related |relevant )?(?:practical |professional |work |industry )(?:experience)\b|\bequivalent (?:practical |professional |work |industry |relevant )?experience\b|\bin lieu of\b|\bor (?:have )?(?:an? )?(?:equivalent|comparable|(?:\w+ )?(?:research|faculty|industry) experience)\b|\bequivalent track record\b|\bor \d+(?:\s*[–-]\s*\d+)?\+?\s*(?:years?|yrs?)\b|\bin industry or\b/i;
+  /\bor (?:equivalent|comparable)\b|\bequivalen(?:cy|ce) of (?:education|experience)\b|\bequivalent (?:combination|mix) of\b|\b(?:combination|mix) of education and\b|\bor (?:similar |related |relevant )?(?:practical |professional |work |industry )(?:experience)\b|\bequivalent (?:practical |professional |work |industry |relevant )?experience\b|\bin lieu of\b|\bor (?:have )?(?:an? )?(?:equivalent|comparable|(?:\w+ )?(?:research|faculty|industry) experience)\b|\bequivalent track record\b|\bor (?:you(?:['’]re| are) )?self-(?:made|taught)\b|\bexceptional candidates? from (?:an? )?(?:other|different) backgrounds?\b|\bor \d+(?:\s*[–-]\s*\d+)?\+?\s*(?:years?|yrs?)\b|\bin industry or\b/i;
 const EXPERIENCE_ACCEPTED = /\bequivalent (?:\w+ )?experience (?:will be |is |may be )?(?:also )?(?:considered|accepted|welcome)/i;
 export const PREFERRED_HEADING = /prefer|nice[- ]to[- ]have|bonus|plus points|extra credit|stand out/i;
 export const REQUIRED_HEADING = /requirements?|qualifications?|what you(?:['’]?ll)? (?:need|bring)|must[- ]haves?|you have|about you|who you are|minimum|basic/i;
+
+const WISH_ASIDE = new RegExp(String.raw`\s*\((?!preferred\))(?:(?!\d)[^()])*?(?:${PREFERRED.source})(?:(?!\d)[^()])*\)`, "gi");
+const WISH_TAIL = /[,;]\s*(?:preferably|ideally)\b[^\d]*$/i;
+/** A sentence without its side wishes: "5+ years with AWS (GCP is a plus)", "a degree, preferably in maths". */
+export const withoutSideWishes = (text: string): string => text.replace(WISH_ASIDE, "").replace(WISH_TAIL, "");
 
 const tidy = (s: string): string => s.replace(/\s+/g, " ").replace(/^[\s•*–—-]+/, "").trim().slice(0, 220);
 
@@ -81,9 +86,11 @@ export function findDegree(text: string): DegreeAsked | undefined {
       else if (heading.endsWith(":")) section = undefined;
     }
     for (const clause of clauses(line)) {
-      const level = lowestLevel(clause);
+      const main = withoutSideWishes(clause);
+      const asked = lowestLevel(main) ? main : clause;
+      const level = lowestLevel(asked);
       if (!level || NOT_A_REQUIREMENT.test(clause) || (!section && !REQUIREMENT_CUE.test(clause) && !PREFERRED.test(clause))) continue;
-      const required = /\bnot required\b/i.test(clause) ? false : /\brequired\b/i.test(clause) && !PREFERRED.test(clause) ? true : !PREFERRED.test(clause) && section !== "preferred";
+      const required = /\bnot required\b/i.test(asked) ? false : /\brequired\b/i.test(asked) && !PREFERRED.test(asked) ? true : !PREFERRED.test(asked) && section !== "preferred";
       found.push({ level, required, orExperience: OR_EXPERIENCE.test(clause), quote: tidy(clause) });
     }
   }

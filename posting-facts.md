@@ -25,7 +25,8 @@ unusual phrasing is missed rather than guessed.
   so with the words and it is a before-you-apply warning; a company's general way of working does not count.
 - **Degree, office days and relocation:** shown on the job page with the posting's words. The degree
   is the lowest one named where a requirement is stated, marked preferred when the posting only
-  prefers it (by its wording or heading) and noted when experience is accepted instead. Office days
+  prefers it (by its wording or heading) and noted when experience is accepted instead. A wish beside it
+  ("Master's (PhD preferred)", "a degree, preferably in maths") leaves it required. An "advanced degree" counts as a Master's. Office days
   are the fewest days a week the posting states at the workplace; visits, interviews and perks such
   as an office lunch are not counted. Relocation is offered or not
   offered; a refusal is a before-you-apply tip for a job that is not remote and not in a preferred

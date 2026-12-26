@@ -2,7 +2,7 @@
 // apply ("5+ years of engineering", "1+ years of one tool") count as the highest, choices between
 // them ("Bachelor's and 5 years, or Master's and 2") as the lowest, and wishes only when nothing is required.
 
-import { PREFERRED, PREFERRED_HEADING, REQUIRED_HEADING } from "./requirements.ts";
+import { PREFERRED, PREFERRED_HEADING, REQUIRED_HEADING, withoutSideWishes } from "./requirements.ts";
 
 const NUMBER_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 /** "5+", "4.5+", "3-5", "5 to 8", "3 and 5", "two (2)", "[7+]", "five or more", "15+ total", then the word years. */
@@ -110,7 +110,7 @@ function asks(text: string, patterns: RegExp[]): Ask[] {
     for (const sentence of sentences(line, found)) {
       out.push({
         n: sentence.n,
-        required: !wishes && !PREFERRED.test(sentence.text),
+        required: !wishes && !PREFERRED.test(withoutSideWishes(sentence.text)),
         option: choice || ANY_DEGREE.test(sentence.text) || /\bor\W*$/i.test(words),
       });
     }

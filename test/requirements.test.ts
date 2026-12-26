@@ -36,6 +36,19 @@ test("preferred degrees are not requirements, by their words or their heading", 
   assert.equal(degree("Preferred qualifications:\nMaster's degree\nMinimum qualifications:\nBachelor's degree"), "bachelor required");
 });
 
+test("a side wish leaves the degree required, and a master named beside a PhD is seen", () => {
+  assert.equal(degree("Master's degree (PhD preferred) in statistics."), "master required");
+  assert.equal(degree("Bachelor's degree, preferably in mathematics."), "bachelor required");
+  assert.equal(degree("Degree in Computer Science (Preferred)."), "bachelor preferred");
+  assert.equal(degree("An advanced degree (Ph.D. preferred) in Computer Science."), "master required");
+  assert.equal(degree("You hold a PhD / master in data science."), "master required");
+  assert.equal(degree("You hold a PhD / master in data science or you're self-made."), "master required or experience");
+  assert.equal(degree("PhD, Master or similar degree in physics."), "master required");
+  assert.equal(degree("BS, Master's, or PhD in Computer Science."), "bachelor required");
+  assert.equal(degree("An undergraduate, PhD student or postdoc is required."), "bachelor required");
+  assert.equal(degree("8+ years of recruiting with a focus on PhD-level research roles, ideally at a startup."), "none");
+});
+
 test("degree words that ask nothing of the applicant are ignored", () => {
   for (const text of [
     "Our team includes PhDs from leading labs.",
