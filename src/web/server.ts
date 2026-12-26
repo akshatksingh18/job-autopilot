@@ -696,6 +696,12 @@ export function createApp(state: AppState): App {
     kept.set(name, { key, value });
     return value;
   };
+  /** The undecided likely fits that nothing rules out and that were not put off. */
+  const undecidedIds = () =>
+    keep("undecided", () => {
+      const later = putOffNow();
+      return undecided().jobs.filter((j) => !j.score?.blocked && !(j.id in later)).map((j) => j.id);
+    });
   /** The application just sent, for the page that follows it. */
   const justSent = (asked: string | null): ApplyRunData["sent"] => {
     const job = asked && /^\d+$/.test(asked) ? state.store.getJob(Number(asked)) : undefined;
@@ -1739,7 +1745,7 @@ export function createApp(state: AppState): App {
             senderName: senderName(),
             toTell: storiesAhead(digest),
             streak: goalStreak(weeksOf(), state.config.weeklyGoal),
-            newJobs: ctx.counts?.jobs ?? 0,
+            waiting: undecidedIds().filter((id) => !queue.some((i) => i.jobId === id)).length,
             checked: !!state.store.lastRun("", true),
             missed: checkNote(),
             peopleWeek: peopleWeekText(peopleNow?.value),

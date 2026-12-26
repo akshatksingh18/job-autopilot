@@ -16,7 +16,8 @@ row above its heading (icons only on a phone).
   strong new jobs and five saved ones still to apply to. Each entry says why it is there and has one
   main button; an interview also links to its practice questions. A job not decided on yet also shows its place, pay, age, fit and reasons, with **Save**,
   **Not for me** (and why) and **Leave it in Jobs** beside it. **Done** records what it stands for (a follow-up, an application sent, no response) or
-  takes it off the list; **Later** brings it back in three days. **Everything on Today, as full
+  takes it off the list; **Later** brings it back in three days. After the last entry it says how many jobs
+  that may fit are still undecided, new or not, and links to going through them one by one. **Everything on Today, as full
   lists** holds the whole digest for the past day, three days or week. Until a source has answered for the first
   time it offers **Look for jobs now** instead, and while a check runs with nothing new yet it says so. Beside it: applications this
   week against the weekly goal (`weeklyGoal`, default 10, 0 hides it), the weeks in a row that

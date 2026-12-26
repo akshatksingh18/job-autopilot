@@ -120,6 +120,24 @@ test("jobs come one at a time; save, pass, later and undo each move the round", 
   }
 });
 
+test("Today leads on to the jobs still undecided, new or not", async () => {
+  const t = await running(["ML Engineer", "Machine Learning Engineer", "Senior Machine Learning Engineer"]);
+  try {
+    // Seen in Jobs already, so none of them counts as new any more.
+    t.store.db.exec("update jobs set first_seen = '2026-01-01T00:00:00Z'");
+    await t.get("/");
+    assert.match(await t.get("/today"), /3 jobs that may fit wait for your decision[\s\S]*href="\/decide">Go through them one by one/);
+    const [first, second, third] = t.store.listJobs({}).map((j) => j.id);
+    await t.post("/decide/later", { job: String(first) });
+    await t.post(`/job/${second}/stage`, { stage: "dismissed", back: "/today" });
+    assert.match(await t.get("/today"), /1 job that may fit waits for your decision/);
+    await t.post(`/job/${third}/stage`, { stage: "dismissed", back: "/today" });
+    assert.match(await t.get("/today"), /Nothing needs you/);
+  } finally {
+    t.end();
+  }
+});
+
 test("the page is reached from Jobs, Applications and Find", async () => {
   const t = await running(["ML Engineer"]);
   try {
