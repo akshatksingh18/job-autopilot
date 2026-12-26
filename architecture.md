@@ -57,7 +57,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/plainsearch.ts` | The Jobs filter box: plain words read as filters by rules, what was understood in words, and taking one filter out again; runs in memory over the open list, nothing stored. |
 | `core/places.ts` | One table of countries, states and cities behind both the US-or-elsewhere split and the country filter. |
 | `core/roles.ts` | Groups one role posted once per city: same employer, title and visa status with matching text; computed per request, stored nowhere. |
-| `core/similar.ts` | Similar open jobs elsewhere (weighted title words, level, place, recency) and the best others at the same company; computed per job page. |
+| `core/similar.ts` | Similar open jobs elsewhere (likely fits first, then weighted title words, level, place, recency) and the best others at the same company; computed per job page. |
 | `core/stillopen.ts` | Whether a posting still looks open, from its last sighting, age, the company's posting pattern, reposts and `core/opening.ts`; computed per view. |
 | `core/market.ts` | What open jobs that fit ask for, who is hiring now and titles worth adding; computed per view of Progress, only the titles turned down are stored (meta `titles_ignored`). |
 | `core/keypoints.ts` | What a posting says you would do and what it asks for, from its own lists: stated requirements first, then who would suit, or what is preferred when neither is given; travel, desk-work and age lines are left out. The posting's text from "About the role" on when it has no lists. |

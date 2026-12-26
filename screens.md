@@ -63,7 +63,7 @@ row above its heading (icons only on a phone).
   and history. **Apply** is four steps: check it, fit your resume, prepare your answers, send it
   yourself. **Is it still open?** gathers the signs already stored: when the company's own board last
   listed it, its age against how long roles there stay up, reposts and the posting's own words.
-  **Similar jobs** names the same work at other companies (two each at most, recent ones first) and
+  **Similar jobs** names the same work at other companies (two each at most, the ones that fit you first, then the recent ones) and
   the best others at this one. Without JavaScript the parts follow each other on the page.
 - **Applications:** everything under way grouped by stage, closest to an offer first, each with its
   next step (compare an offer, prepare, add a missing interview date, write a check-in, apply), the ones waiting on you first within a stage and the silent ones after them.

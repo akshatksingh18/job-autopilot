@@ -30,6 +30,10 @@ test("similar jobs come from other companies, two each at most, and never one pa
   assert.deepEqual(o.sameCompany.map((j) => j.id), [8, 9]);
   const stale = job(10, { company: "Umbrella", score: score(95), postedAt: daysAgo(300) });
   assert.deepEqual(otherJobs(me, [stale, ...open], NOW).similar.map((j) => j.id), [3, 4, 10], "a recent posting comes before an old one");
+  const weak = job(11, { company: "Vandelay", score: score(45) });
+  const abroad = job(12, { company: "Hooli", score: { ...score(90), abroad: true } });
+  assert.deepEqual(otherJobs(me, [weak, abroad, stale, ...open], NOW).similar.map((j) => j.id), [3, 4, 10, 12, 11], "weak fits and jobs abroad come after the ones that fit");
+  assert.equal(otherJobs(job(1, { score: { ...score(60), abroad: true } }), [abroad, stale], NOW).similar[0]!.id, 12, "from a job abroad, others abroad count as fitting");
 });
 
 test("whether a posting is still open is read from its own signs", () => {

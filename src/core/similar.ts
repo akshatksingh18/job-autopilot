@@ -1,6 +1,7 @@
 // Other open jobs worth a look from a job's page: like it at other companies, and the best at the same
 // one. Titles only, with abbreviations written one way; computed on each view, nothing stored.
 
+import { likelyFit } from "./fitwords.ts";
 import { countriesOf } from "./places.ts";
 import { onePerRole, otherPlaces } from "./roles.ts";
 import { companyKey } from "./search.ts";
@@ -64,9 +65,9 @@ export function otherJobs(job: JobRecord, open: readonly JobRecord[], now = Date
       const like = titleLikeness(job.title, j.title);
       if (like < ENOUGH) return [];
       const place = (job.remote && j.remote) || countriesOf(j.locationText).some((c) => at.includes(c));
-      return [{ j, like: like + (j.seniority === job.seniority ? 0.15 : 0) + (place ? 0.15 : 0) + (ageDays(j, now) <= OLD_DAYS ? 0.2 : 0) }];
+      return [{ j, fits: likelyFit(j, job.score?.abroad), like: like + (j.seniority === job.seniority ? 0.15 : 0) + (place ? 0.15 : 0) + (ageDays(j, now) <= OLD_DAYS ? 0.2 : 0) }];
     })
-    .sort((a, b) => b.like - a.like || byFit(a.j, b.j));
+    .sort((a, b) => Number(b.fits) - Number(a.fits) || b.like - a.like || byFit(a.j, b.j));
   const perCompany = new Map<string, number>();
   const similar: JobRecord[] = [];
   for (const j of onePerRole(near.slice(0, limit * 20).map((n) => n.j))) {
