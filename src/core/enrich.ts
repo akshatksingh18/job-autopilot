@@ -72,10 +72,13 @@ const SIGN_CODES: Record<string, string> = { "€": "EUR", "£": "GBP", CA$: "CA
 const PER = String.raw`(?:per|/|an?)\s*(?:hour|hr|year|yr|annum|month|mo)\b|annually|monthly|hourly`;
 /** One side of a range: an optional code and sign, the figure, then an optional code and period. */
 const side = (n: number): string =>
-  String.raw`(?:(?<code${n}>${CODES})\s*)?(?<sign${n}>${SIGN})?\s?(?<sum${n}>\d{1,3}(?:[,.]\d{3})+(?:\.\d{1,2})?(?!\d)|\d{5,6}(?![\d,.]*\d)|\d+(?:\.\d+)?\s?[kK]\b|\d{2,3}(?:\.\d{1,2})?(?![\d,.]*\d))(?!\s?(?:[mMbB]\b|mm\b|million|billion|%))\s*\+?\s*(?:\(?(?<after${n}>${CODES})\b\)?)?\s*(?<per${n}>${PER})?`;
+  String.raw`(?:(?<code${n}>${CODES})\s*)?(?<sign${n}>${SIGN})?\s?(?<sum${n}>\d{1,3}(?:[,.]\d{3})+(?:\.\d{1,2})?(?!\d)|\d{2,3},00(?!\d)|\d{5,6}(?![\d,.]*\d)|\d+(?:\.\d+)?\s?[kK]\b|\d{2,3}(?:\.\d{1,2})?(?![\d,.]*\d))(?!\s?(?:[mMbB]\b|mm\b|million|billion|%))\s*\+?\s*(?:\(?(?<after${n}>${CODES})\b\)?)?\s*(?<per${n}>${PER})?`;
 const PAY_RANGE = new RegExp(String.raw`(?<![\w.,])${side(1)}\s*(?:-|–|—|to|and)\s*${side(2)}`, "gi");
 const PAY_SINGLE = new RegExp(String.raw`\b(?:base salary|base pay|salary|starting salary)\b(?!\s+range)[^.\n$€£\d]{0,40}?${side(1)}`, "gi");
 const PAY_HOURLY = new RegExp(String.raw`\b(?:compensation|salary|wage|pay|paid|rate)\b[^.\n$€£\d]{0,40}?${side(1)}`, "gi");
+
+/** A lowest figure with no top: "Compensation: USD 250K+", "base salary range for this role is $220,000+". */
+const PAY_FROM = new RegExp(String.raw`\b(?:base salary|base pay|salary|compensation)\b[^.$€£\d]{0,40}?${side(1)}(?<=\+\s*)`, "gi");
 
 /** Indian pay in lakhs (100,000 rupees) a year: "12-18 LPA", "50 LPA". */
 const PAY_LAKHS = /(?<![\w.,])(?:(\d{1,3}(?:\.\d+)?)\s*(?:-|–|—|to)\s*)?(\d{1,3}(?:\.\d+)?)\s*LPA\b/i;
@@ -99,10 +102,13 @@ const currencyOf = (g: Side): string | undefined => {
 const intervalOf = (per: string | undefined, top: number): Salary["interval"] =>
   !per ? (top < 500 ? "hour" : top < 20_000 ? "month" : "year") : /h(?:ou)?r/i.test(per) ? "hour" : /mo/i.test(per) ? "month" : "year";
 
+/** "$143,00 to $210,000" lost a zero: a side cut short is read in thousands when the other side is whole. */
+const wholeSum = (sum: string, other: string): string => (/^\d{2,3},00$/.test(sum) && /^\d{2,3},\d{3}/.test(other) ? `${sum}0` : sum);
+
 function rangeFrom(g: Side): Salary | undefined {
   const currency = currencyOf(g);
-  let min = parseMoney(g.sum1 ?? "");
-  let max = parseMoney(g.sum2 ?? "");
+  let min = parseMoney(wholeSum(g.sum1!, g.sum2!));
+  let max = parseMoney(wholeSum(g.sum2!, g.sum1!));
   if (!currency || min === undefined || max === undefined) return undefined;
   // "$120-150k" and "$120k-150" write the thousands once.
   if (/k$/i.test(g.sum1!) && max < 1000) max *= 1000;
@@ -124,7 +130,7 @@ export function parseSalaryText(text: string): Salary | undefined {
     other ??= s;
   }
   if (other) return other;
-  for (const m of text.matchAll(PAY_SINGLE)) {
+  for (const m of [...text.matchAll(PAY_SINGLE), ...text.matchAll(PAY_FROM)]) {
     const g = m.groups as Side;
     const min = parseMoney(g.sum1!);
     const currency = currencyOf(g);
@@ -168,7 +174,7 @@ export function annualTop(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 28;
+export const ENRICH_VERSION = 29;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;

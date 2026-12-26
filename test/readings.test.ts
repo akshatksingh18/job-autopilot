@@ -83,6 +83,12 @@ test("pay is read in the currency and period the posting uses", () => {
   assert.deepEqual(pay("US: $174000 - $252000 (USD) + 15% bonus"), [174_000, 252_000, "USD", "year"]);
   assert.deepEqual(pay("Salary Range - $120,000 - $140,000 (CAD)"), [120_000, 140_000, "CAD", "year"]);
   assert.deepEqual(pay("- Compensation will be $45/hour"), [45, undefined, "USD", "hour"]);
+  assert.deepEqual(pay("The base salary range is $143,00 to $210,000."), [143_000, 210_000, "USD", "year"], "a dropped zero");
+  assert.deepEqual(pay("$188,000 to $275,00"), [188_000, 275_000, "USD", "year"]);
+  assert.equal(pay("Lunch is 15,00 - 20,00 EUR"), undefined, "two short figures are not thousands");
+  assert.deepEqual(pay("The base salary range for this role is $220,000+"), [220_000, undefined, "USD", "year"]);
+  assert.deepEqual(pay("Compensation\n\nUSD 250K+ (+ equity)"), [250_000, undefined, "USD", "year"]);
+  assert.equal(pay("The base salary range starts at $220,000 for some"), undefined, "no plus sign, no figure");
   assert.deepEqual(pay("Compensation will be paid in the range of up to $46.25/HR + Bonus."), [undefined, 46.25, "USD", "hour"]);
   assert.equal(pay("Paid interviews. A $500 stipend, and rates of $5 per hour of compute"), undefined);
   assert.equal(pay("We raised $100 million to $200 million"), undefined);
