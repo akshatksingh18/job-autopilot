@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { practiceFeedback, practicePrompt, readFeedback } from "../src/ai/practice.ts";
 import { addDays, localDay } from "../src/core/day.ts";
 import { questionBank, questionKey } from "../src/core/debrief.ts";
-import { BASICS, briefQuestions, comesBack, newPractised, practiceOrder, practiceQuestions, readAnswer, spokenTime, type Practised } from "../src/core/practice.ts";
+import { BASICS, briefQuestions, BY_WORK, comesBack, likelyFor, newPractised, practiceOrder, practiceQuestions, readAnswer, spokenTime, type Practised } from "../src/core/practice.ts";
 import { normalizeConfig } from "../src/config.ts";
 import { Store } from "../src/db/store.ts";
 import { createApp } from "../src/web/server.ts";
@@ -27,6 +27,24 @@ test("each question comes once, from its likeliest source, and practised ones ar
   assert.ok(list.some((q) => q.from === "Practised before"));
   assert.deepEqual(briefQuestions({ questions: [{ question: " Why? " }, { question: 3 }, null] }), [{ question: "Why?" }]);
   assert.deepEqual(briefQuestions(null), []);
+});
+
+test("a job brings the questions of its line of work and of the skills it names", () => {
+  const skills = [{ name: "Python" }, { name: "Kubernetes", aliases: ["K8s"], weight: 3 }, { name: "Rust" }, { name: "R" }];
+  const work = (title: string) => [...new Set(likelyFor({ title }).map((q) => q.from.replace(/^Likely in | interviews$/g, "")))];
+  assert.deepEqual(work("Forward Deployed Engineer"), ["customer-facing engineering"]);
+  assert.deepEqual(work("AI Platform Engineer, Inference"), ["AI engineering", "platform and reliability", "model serving"]);
+  assert.deepEqual(work("ML Engineer"), ["machine learning"]);
+  assert.deepEqual(work("Member of Technical Staff"), ["software engineering"]);
+  assert.deepEqual(work("Email Marketing Lead"), []);
+  assert.deepEqual(likelyFor({ title: "Recruiter", description: "K8s, Python and R&D." }, skills).map((q) => q.question), ["What experience do you have with Kubernetes?", "What experience do you have with Python?"]);
+
+  const job = { id: 7, title: "Data Engineer", description: "Python." };
+  const list = practiceQuestions({ asked: [], prep: [], own: [], job, profile: { skills, targetTitles: ["Data Engineer", "ML Engineer"] } });
+  assert.deepEqual(practiceOrder(list, new Map(), TODAY, 7).slice(0, 4).map((q) => [q.jobId, q.question.slice(0, 15)]), [[7, "A pipeline wrot"], [7, "Data arrives la"], [7, "What experience"], [undefined, "Tell me about y"]]);
+  assert.equal(list.filter((q) => q.from === "Likely in machine learning interviews").length, 4, "the user's other titles come after");
+  const all = BY_WORK.flatMap((w) => w.questions.map((q) => questionKey(q.question)));
+  assert.equal(new Set([...all, ...BASICS.map((b) => questionKey(b.question))]).size, all.length + BASICS.length, "no question twice");
 });
 
 test("due questions come first, shaky before okay; a job's own before all; solid ones wait longer each time", () => {

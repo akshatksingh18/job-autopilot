@@ -71,12 +71,14 @@ What the app does once an application gets a reply. The rest of the feature set 
   of them shows; Today lists up to three of those stories under each interview ahead. Beside each earlier question there and on Progress are up to two stories that
   answer it: a shared theme read from the question's words, or two telling words in common. A
   [prep brief](applying.md) may quote them.
-- **Practise questions:** one at a time, from the questions you recorded, those in your prep briefs, ones you add, and
-  fourteen asked in most interviews (each with what they want to hear). Say the answer aloud against a clock (nothing is
+- **Practise questions:** one at a time, from the questions you recorded, those in your prep briefs, ones you add,
+  fourteen asked in most interviews and a few for the lines of work your target titles name (customer-facing, AI,
+  machine learning, platform, model serving, data and software), each with what they want to hear. Say the answer aloud against a clock (nothing is
   recorded) or write it, with matching stories at hand. **Check my answer** (no Claude) reads the time it takes to say
   and, for a story, whether it has a figure, says what came of it, and says "I" more than "we". You rate it: shaky comes
   back tomorrow, okay in 3 days, solid after 7, 14, 30, then 60. Due ones come first, shaky before okay. **Practise for
-  it** puts a job's own questions first. **Ask Claude for feedback** (only when Claude is on) sends the question, the
+  it** puts a job's own questions first: those of its brief, then of its title's line of work, then "What experience do
+  you have with" for up to five of your skills its posting names, the heaviest in your profile first. **Ask Claude for feedback** (only when Claude is on) sends the question, the
   answer, resume, stories and, for that job's own question, its posting; it returns what works, what to fix, likely
   follow-ups and a tighter version, with any figure found in none of them pointed out. An answer can be kept as a story.
 - **What to say about pay (no Claude):** until there is an offer, the job page suggests a base to

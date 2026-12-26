@@ -106,7 +106,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/startby.ts` | A posting's stated start date and the plan against the latest day you can start; computed per request. |
 | `core/muted.ts` | Hidden companies (by employer key and alias), applied to untriaged jobs only. |
 | `core/decide.ts` | Rounds of new jobs to decide on. A round is a list of ids (meta `decide_round`, for the day); what became of each is read from the job, so Undo needs nothing more. Jobs put off are in meta `decide_later`. |
-| `core/practice.ts` | Interview practice: where questions come from, their order, when one comes back, and what can be told about an answer by fixed rules. |
+| `core/practice.ts` | Interview practice: the questions by line of work, where questions come from, their order, when one comes back, and what can be told about an answer by fixed rules. |
 | `core/applylist.ts` | The order of Apply one by one; computed per request. |
 | `core/tailorqueue.ts` | The list of resumes to tailor in the background as pure steps (add within the limit, stop, pick up after a restart); the server runs it one at a time and keeps it in meta `tailor_queue`. |
 | `core/staffing.ts` | Whether a posting is a staffing agency's, by precision-first phrases or the company name, with the quote; computed on request, nothing stored or scored. |

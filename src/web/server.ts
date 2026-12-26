@@ -722,7 +722,7 @@ export function createApp(state: AppState): App {
     const done = state.store.practised();
     const prep = state.store.prepBriefs().map((b) => ({ jobId: b.jobId, company: b.company, questions: briefQuestions(b.output) }));
     const mine = [...prep.filter((b) => b.jobId === job?.id), ...prep.filter((b) => b.jobId !== job?.id)];
-    const all = practiceQuestions({ asked: questionBank(state.store.allInterviews()), prep: mine, own: [...done.values()] });
+    const all = practiceQuestions({ asked: questionBank(state.store.allInterviews()), prep: mine, own: [...done.values()], job, profile: state.profile });
     return { job, done, all, list: practiceOrder(all, done, localDay(), job?.id) };
   };
   const watchedNames = (): string[] => followedNames(state.store, state.config);
