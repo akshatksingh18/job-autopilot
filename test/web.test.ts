@@ -1428,7 +1428,7 @@ test("the reading pane, Find and the settings pages answer", async () => {
   assert.equal((await fetch(`${base}/job/999999/pane`)).status, 404);
   const hits = (await (await fetch(`${base}/find?q=progress`, { headers: { accept: "application/json" } })).json()) as { href: string }[];
   assert.equal(hits[0]!.href, "/insights");
-  assert.match(await (await fetch(`${base}/find?q=%3Cnone%3E`)).text(), /Nothing is called (?:"|&#?\w+;)&lt;none&gt;/);
+  assert.match(await (await fetch(`${base}/find?q=%3Cnone%3E`)).text(), /Nothing is called (?:"|&#?\w+;)&lt;none&gt;.*href="\/\?view=all&amp;q=%3Cnone%3E">Look for it in Jobs/);
   assert.match(await (await fetch(`${base}/settings/people`)).text(), /Not connected/);
   assert.match(await (await fetch(`${base}/settings/backup`)).text(), /Back up now/);
   await post("/settings/backup", { csrf });

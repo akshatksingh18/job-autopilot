@@ -40,7 +40,9 @@ row above its heading (icons only on a phone).
   internship, contract, part time or full time, `company:"Name"` and quoted words the posting must contain. A place can be a
   country, a US state or a city ("nyc", "bay area", "texas", "dallas tx"); two joined by "or" take either, as do
   "remote or boston" and "backend or data". "Not", "no" or "-word" leaves out a title word, a company, a place
-  or a job type; a job in several places stays when one of them is fine. Every other word must be in the title,
+  or a job type; a job in several places stays when one of them is fine. A question asked the way people talk works too
+  ("what are the best jobs for me this week?", "latest jobs at Globex", "ML jobs that pay well"): the asking words
+  are left out, "new", "latest" and "recent" mean the last 7 days, and "best paying" means pay stated. Every other word must be in the title,
   company or place; when nothing is, the empty list says how many postings mention the word and links to them. The
   one-tap filters (Posted this week, Remote, Hybrid, Pay stated, Signs of sponsorship, Worth a stretch) write into the box and
   take their words out again. Worth a stretch lists good matches held back only because they ask for up
@@ -113,6 +115,7 @@ row above its heading (icons only on a phone).
   those that failed or were just added first, with the rest one click below.
 - **Find** (`Ctrl+K`): jobs, companies, contacts and pages by name, as you type. Parts of pages are also found by everyday words
   ("dark mode", "hide a company", "cover letter", "export"), and a job by its title and company together.
+  When nothing has that name, a link looks for the same words in Jobs.
 - **Employer calling:** the [call sheet](interviews-offers.md) in a drawer over the current page.
 - **Ages:** the days since something happened read as yesterday, 12 days ago, 8 months ago or over a year ago.
 - **Messages** after a button stay in sight at the top while the page scrolls.

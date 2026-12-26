@@ -60,8 +60,23 @@ export interface PlainSearch {
 }
 
 const FILLER = new Set(
-  "a an and any anything are as at by find for from give in is job jobs list looking me my near of on only open opening openings or please pay paying position positions posted posting postings role roles salary show some that the there to want which who with work".split(" "),
+  "a an and any anything are as at by find for from give in is job jobs list looking me my near of on only open opening openings or please pay paying position positions posted posting postings role roles salary show some that the there to want what what's whats which who with work".split(" "),
 );
+/** Ways of asking that say nothing about the job: "can you find", "should I apply to", "that match my resume". */
+const ASKING = new RegExp(
+  [
+    String.raw`\b(?:can|could|should|would|do|did)\s+(?:i|you|we)\b(?:\s+(?:have|do|get|see|apply))?`,
+    String.raw`\bi(?:['’]m|\s+(?:can|could|should|would|might|want|need|am|do|have))\b(?:\s+(?:do|get|apply))?`,
+    String.raw`\b(?:match(?:es|ing)?|fit(?:s|ting)?|suit(?:s|ed|able)?)\s+(?:(?:for|to|with)\s+)?(?:me|my\s+(?:resume|cv|profile|skills|background|experience))\b`,
+    String.raw`\b(?:best|top|good|great|strong|perfect)\s+(?:fit(?:s|ting)?|match(?:es|ing)?)\b`,
+    String.raw`\b(?:which|what)\s+(?:companies|employers)\b`,
+    String.raw`\b(?:hiring|open)\s+(?:right\s+)?now\b`,
+    String.raw`\btop\s+\d{1,2}\b`,
+  ].join("|"),
+  "gi",
+);
+/** The list is in order of fit already. "Best Buy" is a name, and a "top secret" clearance is not praise. */
+const PRAISE = /\b(?:best|top|good|great|strong|perfect)\b(?!\s+(?:buy|secret)\b)/gi;
 
 const COUNTRY = `(?:${COUNTRY_NAMES.join("|")}|U\\.?S\\.?A\\.?|U\\.?K\\.?)`;
 const COUNTRY_WORDS = new RegExp(String.raw`\b(?:in\s+)?(?:the\s+)?(${COUNTRY})\b\.?`, "gi");
@@ -149,6 +164,10 @@ export function readPlain(input: string): PlainSearch {
   take("age", /\b(?:posted\s+|new\s+)?(today|this week|this month)\b/gi, (m) => {
     out.maxAgeDays = /day/i.test(m[1]!) ? 1 : /week/i.test(m[1]!) ? 7 : 30;
   });
+  take("age", /\b(?:since\s+)?yesterday\b/gi, () => void (out.maxAgeDays = 2));
+  take("age", /\b(?:posted\s+|added\s+)?recently\b(?:\s+(?:posted|added))?|\b(?:the\s+)?(?:newest|latest|(?:most\s+)?recent)\b|\bnew(?=\s+(?:jobs?|roles?|openings?|positions?|postings?)\b)|(?<=\b(?:what['’]?s|anything|something)\s+)new\b/gi, () => {
+    out.maxAgeDays ??= 7;
+  });
   take("years", /(?:\b(under|below|less than|fewer than)\s+|\b(?:up to|at most|max(?:imum)?|no more than)\s+)?(?<![\w-])(\d{1,2})(?:\s*(?:-|–|to)\s*(\d{1,2}))?\s*\+?\s*(?:years?|yrs?|yoe)\b(?:\s+(?:of\s+)?(?:work\s+)?exp(?:erience)?\b)?(?:\s+or\s+(?:less|fewer)\b)?/gi, (m) => {
     if (/\b(?:last|past|within|over|at least|more than|min(?:imum)?)\s+$/i.test(text.slice(0, m.index))) return false;
     const n = Number(m[3] ?? m[2]);
@@ -160,10 +179,10 @@ export function readPlain(input: string): PlainSearch {
   take("kind", /\bfull[\s-]?time\b|\bpermanent\b/gi, () => void (out.permanent = true));
   take("kind", KIND_WORDS, (m) => void out.kinds.push(kindOf(m[0])));
   take("fit", /\b(?:fit|score)\s+(?:over\s+|above\s+|of\s+|at least\s+)?(\d{2,3})\b\+?/gi, (m) => void (out.minFit = Math.min(100, Number(m[1]))));
-  take("payStated", /\b(?:pay|salary)\s+(?:is\s+)?(?:stated|shown|listed|given)\b|\bwith\s+(?:a\s+)?(?:pay|salary)\b/gi, () => void (out.payStated = true));
+  take("payStated", /\b(?:pay|salary)\s+(?:is\s+)?(?:stated|shown|listed|given)\b|\bwith\s+(?:a\s+)?(?:pay|salary)\b|\b(?:best|highest|top|well)[\s-]pa(?:id|ying)\b|\bpay(?:s|ing)?\s+(?:well|the\s+(?:most|best))\b/gi, () => void (out.payStated = true));
   take("sponsor", /\b(?:visa\s+)?sponsor(?:s|ed|ing|ship)?\b|\b(?:h-?1-?b|visas?)(?:[\s-]friendly)?\b|\bopt[\s-]friendly\b/gi, () => void (out.sponsor = true));
   take("stretch", /\b(?:worth\s+)?a\s+stretch\b|\bstretch\s+(?:jobs?|roles?)\b/gi, () => void (out.stretch = true));
-  take("remote", /\b(?:fully\s+)?remote\b(?!\s+sensing)|\bwork(?:ing)?\s+from\s+home\b|\bwfh\b/gi, () => void (out.remote = true));
+  take("remote", /\b(?:fully\s+)?remote\b(?!\s+sensing)|\b(?:work(?:ing)?\s+)?from\s+home\b|\bwfh\b/gi, () => void (out.remote = true));
   take("onsite", /\b(?:on[\s-]?site|in[\s-]person|in[\s-]office)\b/gi, () => void (out.onsite = true));
   take("hybrid", /\bhybrid\b(?!\s+(?:cloud|search|quantum))/gi, () => void (out.hybrid = true));
   take("level", /\b(entry|mid)[\s-]level\b|\bnew[\s-]grad(?:uate)?s?\b/gi, (m) => void (out.level = /^mid$/i.test(m[1] ?? "") ? "mid" : "entry"));
@@ -183,7 +202,9 @@ export function readPlain(input: string): PlainSearch {
   const wheres = out.taken.filter((t) => t.key === "remote" || t.key === "country" || t.key === "place").sort((a, b) => a.from - b.from);
   if (wheres.some((w, i) => i > 0 && w.key !== wheres[i - 1]!.key && /^[\s,]*or\s+$/i.test(input.slice(wheres[i - 1]!.to, w.from)))) out.eitherPlace = true;
 
-  const rest = text.replace(/\b(front|back)[\s-]end\b/gi, "$1end").replace(/\bfull[\s-]stack\b/gi, "fullstack");
+  // "Good Data" in capitals can be a name.
+  const said = text.replace(/’/g, "'").replace(ASKING, " ").replace(PRAISE, (word, at: number, all: string) => (/^[A-Z][a-z]/.test(word) && /^\s+[A-Z][a-z]/.test(all.slice(at + word.length)) ? word : " "));
+  const rest = said.replace(/\b(front|back)[\s-]end\b/gi, "$1end").replace(/\bfull[\s-]stack\b/gi, "fullstack");
   const wordsIn = (s: string) => s.split(/\s+/).map((w) => w.replace(/^[^\w]+|[.:!?")]+$/g, "")).filter((w) => w && !FILLER.has(w.toLowerCase()));
   for (const part of rest.split(/[,;]+|\bat\b/i)) {
     const sides = part.split(/\bor\b/i).map(wordsIn).filter((s) => s.length);

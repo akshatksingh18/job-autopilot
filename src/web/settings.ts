@@ -10,7 +10,7 @@ import { csrfField, layout, type PageContext } from "./layout.ts";
 export function findPage(ctx: PageContext, query: string, hits: Hit[]): string {
   const body = hits.length
     ? html`<section class="panel">${hits.map((h) => html`<div class="item"><div class="g"><a class="title" href="${h.href}">${h.label}</a><div class="s">${h.note}</div></div><span class="badge">${h.kind}</span></div>`)}</section>`
-    : html`<p class="empty">${query ? `Nothing is called "${query}".` : "Type a job title, a company, a person or a page name in the Find box."}</p>`;
+    : html`<p class="empty">${query ? html`Nothing is called "${query}". <a href="/?${new URLSearchParams({ view: "all", q: query }).toString()}">Look for it in Jobs</a>` : "Type a job title, a company, a person or a page name in the Find box."}</p>`;
   return layout(ctx, "Find", body, { heading: query ? `Results for "${query}"` : "Find" });
 }
 

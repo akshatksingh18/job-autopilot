@@ -123,6 +123,30 @@ test("years, pay ceilings and ranges, and other everyday ways to ask", () => {
   assert.ok(readPlain("chicago or remote").eitherPlace, "\"or\" after a town is not Oregon");
 });
 
+test("a question asked the way people talk keeps only what it says about the job", () => {
+  const left = (t: string) => {
+    const q = readPlain(t);
+    return [q.words.join(" "), q.maxAgeDays, !!q.payStated];
+  };
+  for (const [text, ...want] of [
+    ["what are the best jobs for me this week?", "", 7, false],
+    ["show me the top 5 roles that match my resume", "", undefined, false],
+    ["which jobs should i apply to today", "", 1, false],
+    ["any good ML jobs?", "ML", undefined, false],
+    ["can you find backend jobs that pay well", "backend", undefined, true],
+    ["highest paying ML roles", "ML", undefined, true],
+    ["is there anything new at Globex?", "Globex", 7, false],
+    ["the most recent AI jobs", "AI", 7, false],
+    ["new jobs since yesterday", "", 2, false],
+    ["latest jobs posted in the last 3 days", "", 3, false],
+    ["do you have anything at Initech", "Initech", undefined, false],
+    ["strong matches", "", undefined, false],
+  ] as const) assert.deepEqual(left(text), want, text);
+  assert.ok(readPlain("jobs i can do from home").remote);
+  // Names and job words that look like them.
+  for (const text of ["Best Buy", "best buy", "Good Harbor", "top secret", "New Harbor", "Match Group", "CAN bus", "Software Engineer I", "fitness", "new business"]) assert.deepEqual(left(text), [text, undefined, false], text);
+});
+
 test("a filter that finds nothing can look in the postings instead", () => {
   assert.deepEqual(widerSearches("llm engineer, remote"), [
     { words: "llm", text: '"llm" engineer, remote' },

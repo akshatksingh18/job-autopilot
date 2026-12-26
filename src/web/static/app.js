@@ -215,7 +215,7 @@ async function look() {
       return a;
     }),
   );
-  if (!rows.length) hits.append(Object.assign(document.createElement("span"), { textContent: "Nothing found." }));
+  if (!rows.length) hits.append(Object.assign(document.createElement("a"), { href: `/?${new URLSearchParams({ view: "all", q })}`, textContent: "Look for it in Jobs" }));
   hits.hidden = false;
 }
 find?.addEventListener("input", () => {
