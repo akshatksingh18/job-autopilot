@@ -71,6 +71,8 @@ test("the resume's degree and graduation month count while the profile names non
   const resume = "Sam Rivera\n\n## Education\n\nExample University · Bachelor of Arts · May 2025";
   assert.deepEqual(withResumeEducation(PROFILE, resume).contact, { ...PROFILE.contact, degree: "Bachelor of Arts", graduationDate: "May 2025" });
   assert.equal(withResumeEducation({ ...PROFILE, contact: { degree: "PhD" } }, resume).contact!.graduationDate, undefined);
+  assert.equal(missingFromProfile({ degree: "PhD" }, resume).graduationDate, undefined, "nor offered to copy in beside another degree");
+  assert.equal(withResumeEducation({ ...PROFILE, contact: { degree: "bachelor of arts" } }, resume).contact!.graduationDate, "May 2025");
   const store = new Store(":memory:");
   const { addedIds } = store.upsertListing({ listingKey: "a", complete: true, jobs: [raw({ descriptionText: "Python.\nRequirements\n- PhD in Computer Science." })] }, "2026-06-01T00:00:00.000Z");
   const capped = (r: string) => {

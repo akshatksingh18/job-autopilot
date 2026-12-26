@@ -512,6 +512,10 @@ const MIGRATIONS: string[] = [
   `
   insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
   `,
+  // Titles naming engineering of another kind (security, test, support) earn few title points.
+  `
+  insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {

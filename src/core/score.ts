@@ -20,11 +20,13 @@ const AREA_WORDS = new Set(["artificial", "intelligence", "machine", "learning",
 /** Words saying the job builds or researches things. */
 const BUILDER_WORDS = ["engineer", "engineering", "developer", "programmer", "software", "scientist", "researcher", "architect", "technical staff"];
 const namesBuilder = (title: string): boolean => BUILDER_WORDS.some((w) => containsTerm(title, w));
-/** Functions other than building software; a title naming one earns few title points unless a target names it. */
+/** Other functions, and engineering of another kind; a title naming one earns few title points unless a target names it. */
 const OTHER_FUNCTIONS = [
   "sales", "account executive", "account manager", "marketing", "recruiter", "recruiting", "talent", "designer", "counsel", "attorney",
   "writer", "docs", "documentation", "accountant", "accounting", "customer success", "business development", "product manager",
   "program manager", "project manager", "communications",
+  "security engineer", "sdet", "engineer in test", "test engineer", "test development engineer", "qa engineer", "support engineer",
+  "support engineering", "frontend engineer", "mobile engineer", "firmware engineer", "hardware engineer", "network engineer",
 ];
 /** Rough career rank; managers and directors sit beside staff and principal ICs. */
 const LEVEL_RANK: Partial<Record<Level, number>> = { intern: 0, entry: 1, mid: 2, senior: 3, staff: 4, manager: 4, principal: 5, director: 5 };
@@ -80,7 +82,7 @@ function titlePart(job: Scorable, profile: Profile): ScorePart {
   }
   if (best < max) {
     const other = OTHER_FUNCTIONS.find((f) => containsTerm(title, f) && !profile.targetTitles.some((t) => containsTerm(expandTitle(t), f)));
-    if (other && best > 5) return { key: "title", label: "Title", points: 5, max, detail: `Title names a different function (${other})` };
+    if (other && best > 5) return { key: "title", label: "Title", points: 5, max, detail: `Title names a different kind of work (${other})` };
   }
   return { key: "title", label: "Title", points: best, max, detail: bestDetail };
 }

@@ -68,14 +68,15 @@ function educationFromResume(lines: readonly string[]): Education {
 /** The profile a job is judged by: the resume's degree and graduation month count while the profile names none. */
 export function withResumeEducation(profile: Profile, resume: string): Profile {
   const { degree, graduationDate } = missingFromProfile(profile.contact, resume);
-  // A degree typed in the profile may be another one than the resume's, so its month is not borrowed.
-  const add = degree ? { degree, ...(graduationDate && { graduationDate }) } : {};
-  return { ...profile, contact: { ...profile.contact, ...add } };
+  return { ...profile, contact: { ...profile.contact, ...(degree && { degree }), ...(graduationDate && { graduationDate }) } };
 }
 
 /** The details the resume has and the profile leaves empty. */
 export function missingFromProfile(contact: Contact | undefined, resume: string): Found {
   const found = contactFromResume(resume);
+  // A degree typed in the profile may be another one than the resume's, so its month is not borrowed.
+  const typed = contact?.degree?.trim().toLowerCase();
+  if (typed && typed !== found.degree?.toLowerCase()) delete found.graduationDate;
   return Object.fromEntries(Object.entries(found).filter(([k]) => !contact?.[k as keyof Found]?.trim()));
 }
 

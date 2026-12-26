@@ -118,6 +118,7 @@ signing in to job sites for the user, and solving captchas.
   title and not as staff level; "Architect" is read as staff only when no other level is named and the
   posting does not ask fewer than five years, and neither "Mid-Market" nor a research or programme
   "Fellow" is a level; and a title naming another function (sales, marketing, docs, recruiting and similar)
+  or engineering of another kind (security, test, support, front end, mobile, firmware, hardware, network)
   earns at most 5 unless a target title names it. A long skill list reaches full skill points at
   half its weight, since a posting names only a handful of tools. Freshness falls to nothing after a month, and
   a posting up for over 180 days loses 6 points: in stored data those come down at about half the usual weekly rate,
