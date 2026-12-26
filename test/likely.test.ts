@@ -262,3 +262,33 @@ test("a check without internet is not called a check, and one due is made with t
   mine.server.close();
   st.close();
 });
+
+test("saving the profile answers before every job is scored by it, and the last one saved counts", async () => {
+  const st = new Store(":memory:");
+  st.upsertListing({ listingKey: "greenhouse:globex", complete: true, jobs: Array.from({ length: 400 }, (_, i) => raw({ externalId: `g${i}`, company: "Globex", title: `Payroll Clerk ${i}` })) });
+  st.rescoreAll(PROFILE);
+  const mine = createApp({ store: st, config: normalizeConfig({}), profile: PROFILE, resume: "", persist: false, notifier: async () => {} });
+  await new Promise<void>((r) => mine.server.listen(0, "127.0.0.1", r));
+  const at = `http://127.0.0.1:${(mine.server.address() as AddressInfo).port}`;
+  const save = (targetTitles: string) => fetch(`${at}/profile`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ csrf: mine.csrf, targetTitles, skills: "Excel" }) });
+  // Holds the scoring until both are saved.
+  const later: (() => void)[] = [];
+  let held = true;
+  const inTurns = st.rescoreInTurns.bind(st);
+  st.rescoreInTurns = async (profile, opts) => {
+    if (held) await new Promise<void>((r) => later.push(r));
+    return inTurns(profile, opts);
+  };
+  assert.equal((await save("Zookeeper")).status, 303);
+  assert.equal((await save("Payroll Clerk")).status, 303);
+  assert.equal(st.scoresOutdated, true, "closed now, it goes on at the next start");
+  assert.match(await (await fetch(`${at}/?view=all`)).text(), /being scored again/);
+  held = false;
+  for (const go of later.reverse()) go();
+  while (st.scoresOutdated) await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.ok(st.listJobs({}).every((j) => { const t = j.score!.parts.find((p) => p.key === "title")!; return t.points === t.max; }));
+  assert.doesNotMatch(await (await fetch(`${at}/?view=all`)).text(), /being scored again/);
+  mine.server.close();
+  st.close();
+});

@@ -1398,16 +1398,17 @@ export class Store {
     return n;
   }
 
-  /** The same for all open jobs, a few at a time, so the app answers in between. */
-  async rescoreInTurns(profile: Profile, opts: RescoreOptions = {}): Promise<number> {
+  /** The same for all open jobs, a few at a time, so the app answers in between. `goOn` is asked before each turn. */
+  async rescoreInTurns(profile: Profile, opts: RescoreOptions & { goOn?: (() => boolean) | undefined } = {}): Promise<number> {
     const score = this.scorer(profile, opts);
     const ids = this.scorableIds();
     let n = 0;
     for (let i = 0; i < ids.length; i += SCORED_AT_ONCE) {
+      if (opts.goOn?.() === false) return n;
       n += score(ids.slice(i, i + SCORED_AT_ONCE));
       await new Promise((r) => setImmediate(r));
     }
-    this.setMeta("scores_outdated", "0");
+    if (opts.goOn?.() !== false) this.setMeta("scores_outdated", "0");
     return n;
   }
 

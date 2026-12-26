@@ -28,8 +28,8 @@ const ARCHITECT_YEARS = 5;
 
 /** `minYears` is what the posting asks for, where it says. */
 export function inferSeniority(title: string, minYears?: number): Level {
-  // "Member of Technical Staff" is a job family, not the staff level.
-  const t = normalizeText(title).replace(/\btechnical staff\b/g, " ");
+  // "Member of Technical Staff" is a job family, not the staff level, and an intern program's manager is no intern.
+  const t = normalizeText(title).replace(/\btechnical staff\b|\bintern(?:ship)?s?(?= program (?:manager|lead|coordinator|specialist)\b)/g, " ");
   for (const [re, level] of SENIORITY_RULES.slice(0, 2)) if (re.test(t)) return level;
   if (MANAGER.test(t) && !NON_PEOPLE_MANAGER.test(t)) return "manager";
   for (const [re, level] of SENIORITY_RULES.slice(2)) if (re.test(t)) return level;
@@ -56,11 +56,12 @@ export function inferWorkplace(job: Pick<RawJob, "workplace" | "locationText" | 
   workplace: Workplace | undefined;
 } {
   if (job.workplace) return { remote: job.workplace === "remote", workplace: job.workplace };
-  const hay = `${job.locationText} ${job.title}`.replace(/\b(?:not|non|no)[- ]remote\b/gi, "");
+  const hay = `${job.locationText} ${job.title}`.replace(/\b(?:not|non|no)[- ]remote\b|\bremote (?:sensing|access|monitoring|control)\b/gi, "");
   // "Remote or hybrid" leaves the choice to you.
   if (/\bremote\b[^;,.]{0,20}\bor\s+(?:hybrid|on-?site)\b|\b(?:hybrid|on-?site)\s+or\s+(?:fully\s+)?remote\b|\bremote,\s*(?:hybrid|on-?site),?\s*(?:and|or|&)\s*(?:hybrid|on-?site)\b/i.test(hay)) return { remote: true, workplace: "remote" };
   if (/\bhybrid\b/i.test(hay)) return { remote: false, workplace: "hybrid" };
-  if (/\b(?:remote|anywhere|distributed|work from home|wfh)\b/i.test(hay)) return { remote: true, workplace: "remote" };
+  // In a title, "distributed" is about systems: "Engineer, Distributed Storage".
+  if (/\b(?:remote|work from home|wfh)\b/i.test(hay) || /\b(?:anywhere|distributed)\b/i.test(job.locationText)) return { remote: true, workplace: "remote" };
   if (/\b(?:on-?site|in[- ]office)\b/i.test(hay)) return { remote: false, workplace: "onsite" };
   const stated = statedWorkplace(job.descriptionText ?? "")?.workplace;
   return { remote: stated === "remote", workplace: stated };
@@ -188,7 +189,7 @@ export function annualTop(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 30;
+export const ENRICH_VERSION = 31;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;

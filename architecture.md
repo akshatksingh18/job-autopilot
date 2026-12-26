@@ -180,10 +180,11 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   so that bumping `ENRICH_VERSION` re-derives every row on the next open. A rules fix therefore
   reaches old jobs without refetching. Dedupe keys are recomputed with it, so a new title spelling
   rule also matches old rows, and duplicate links are worked out again; repost links stay.
-- **Scores are stored, not computed per view.** `rescoreAll` runs after each profile save, and
-  the JSON breakdown is kept for the job page. A refresh scores a few jobs at a time (`rescoreInTurns`):
-  all of them in one go took over ten seconds, in which the app answered nobody. A profile saved during
-  a refresh is scored again at its end.
+- **Scores are stored, not computed per view.** Saving the profile or resume scores every job again, and
+  the JSON breakdown is kept for the job page. That, a refresh and the first start after new scoring rules
+  score a few jobs at a time (`rescoreInTurns`): all of them in one go took over ten seconds, in which
+  the app answered nobody. The latest save takes over from one still being scored, a profile saved during
+  a refresh is scored again at its end, and scoring cut short goes on at the next start.
 - **Visa detection favours precision.** A false "blocked" would hide real options, so patterns
   need explicit phrasing. Ranking: clearance > citizenship > no sponsorship > sponsors > unknown.
   "Sponsors" is ignored when a negation appears just before it or the line is about another

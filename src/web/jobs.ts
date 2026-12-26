@@ -55,6 +55,8 @@ export interface JobsData {
   lastRefresh: string | undefined;
   /** Said when much of the last check failed. */
   missed: string | undefined;
+  /** All jobs are being scored again right now. */
+  rescoring: boolean;
   /** Jobs first seen after this time are marked new until the user marks them seen. */
   seenAt: string;
   /** New jobs that are likely fits, and every new one. */
@@ -211,6 +213,7 @@ ${d.read.length ? html`<p class="s read-as">Read as: ${d.read.join("; ")}. <a hr
 ${(d.text.trim() || d.country) && d.view !== "dismissed" ? html`<details class="keep"><summary>Keep this filter as a tab</summary><form method="post" action="/searches/keep" class="row">${csrfField(ctx)}<input type="hidden" name="q" value="${d.text}"><input type="hidden" name="country" value="${d.country}">${d.activeSearch ? html`<input type="hidden" name="search" value="${d.activeSearch.id}">` : ""}<input name="name" required maxlength="80" aria-label="Name of the tab" placeholder="Name of the tab" value="${tabName(d.text, d.country)}"><button>Keep it</button><span class="s">It looks at every new job. Change or delete it on <a href="/searches">Searches</a>.</span></form></details>` : ""}
 <form method="post" action="/inbox/seen" id="seen">${csrfField(ctx)}<input type="hidden" name="back" value="${back}"></form>
 ${d.missed ? html`<p class="warn small">${d.missed} <a href="/sources">Job sources</a></p>` : ""}
+${d.rescoring ? html`<p class="muted small">Your jobs are being scored again, so this list can still change. Reload in a few seconds.</p>` : ""}
 ${d.route ? html`<section class="panel"><h2>Working in ${d.route.country}</h2><p>${d.route.text}</p><p class="s"><a href="${d.route.url}" target="_blank" rel="noopener noreferrer">${d.route.source}</a>. Rules change, so read the official page before you plan on it.</p></section>` : ""}
 ${d.view === "dismissed" && d.passed.length ? html`<section class="panel"><h2>What put you off</h2>${d.passed.map((p) => html`<div class="item"><div class="g"><b>${p.reason}</b> <span class="s">${p.count} job${p.count === 1 ? "" : "s"}</span>${p.advice ? html`<div class="s">${p.advice}</div>` : ""}</div>${p.advice ? html`<a class="button small" href="${p.href}">${p.label}</a>` : ""}</div>`)}</section>` : ""}
 ${d.hiddenByCompany ? html`<p class="muted small">${d.hiddenByCompany} job${d.hiddenByCompany === 1 ? "" : "s"} from <a href="/searches#hidden">hidden companies</a> not shown.</p>` : ""}

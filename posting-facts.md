@@ -18,7 +18,7 @@ unusual phrasing is missed rather than guessed.
   earliest counts, and "start by" or "no later than" wording is left alone. One after the Profile's
   latest start date is a badge on Jobs and a before-you-apply warning. It does not change the score.
 - **Remote, hybrid or in the office:** the source's own field counts first, then the place ("Remote
-  or hybrid" counts as remote), and only when neither says is it read from the posting's words: office
+  or hybrid" counts as remote) and title ("Distributed Systems" and "Remote Sensing" name the work, not the place), and only when neither says is it read from the posting's words: office
   days asked, `#LI-Hybrid` style tags, "this is a hybrid role", "Location: Austin (Hybrid)", "this role can be remote", "is hiring a full-time, in-office clerk". Wording
   that contradicts itself is left alone. Rows on Jobs, the job page, Compare and the call page show
   it. A job labelled remote whose own words ask for the office keeps its label, but the job page says

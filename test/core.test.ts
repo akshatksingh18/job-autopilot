@@ -21,6 +21,8 @@ test("architect, mid-market and fellow are read as the work, not a level", () =>
   assert.equal(inferSeniority("Postdoctoral Research Fellow"), "unknown");
   assert.equal(inferSeniority("Distinguished Fellow"), "principal");
   assert.equal(inferSeniority("Senior Technical Fellow"), "principal");
+  assert.equal(inferSeniority("Intern Program Manager"), "unknown");
+  assert.equal(inferSeniority("Program Management Intern"), "intern");
 });
 
 test("a title that lists several levels is open to each of them", () => {

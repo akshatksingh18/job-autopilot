@@ -66,7 +66,7 @@ form filler. Everything else it does is in [features.md](features.md).
   versions (a new one starts from the master), the user's own cover letter, the answer bank, interview stories, and the Claude
   switch and model (Sonnet, Opus or Haiku). Claude runs through the Claude Code CLI on the
   subscription login, never an API key.
-- **You (Settings):** edits the targeting profile and re-scores every open job on save. It also
+- **You (Settings):** edits the targeting profile and re-scores every open job on save, in the background. It also
   holds the contact details (name, email, phone, location, country, LinkedIn, GitHub, website),
   education (school, degree, field of study, graduation month), current company and title, earliest start date,
   notice period and the "authorised to work today" answer, all used only for form filling (years of

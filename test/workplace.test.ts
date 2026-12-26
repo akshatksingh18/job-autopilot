@@ -51,6 +51,10 @@ test("the source's field comes first, then the place, then the words; remote or 
   assert.equal(at(undefined, "REMOTE, HYBRID, and ONSITE (US)").workplace, "remote");
   assert.equal(at(undefined, "ONSITE (in person, not remote)").workplace, "onsite");
   assert.equal(at(undefined, "Austin; Hybrid").workplace, "hybrid");
+  assert.equal(at(undefined, "Distributed").workplace, "remote");
+  const titled = (title: string) => inferWorkplace({ workplace: undefined, locationText: "Austin, TX", title }).workplace;
+  assert.equal(titled("Engineer (Remote)"), "remote");
+  for (const t of ["Engineer, Distributed Systems", "Remote Sensing Scientist"]) assert.equal(titled(t), undefined, t);
 });
 
 test("more ways of stating office days are read, and visits, interviews and perks are not", () => {

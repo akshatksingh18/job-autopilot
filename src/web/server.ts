@@ -271,6 +271,9 @@ export function createApp(state: AppState): App {
   let chat: (AskTurn & { changes: Change[] })[] = [];
   let turns = 0;
   let h1bBusy = false;
+  /** How often scoring every job was asked for, and whether the last one is still going. */
+  let scoringAsked = 0;
+  let rescoring = false;
   const kitBusy = new Set<number>();
   const staticCache = new Map<string, string>();
 
@@ -287,12 +290,12 @@ export function createApp(state: AppState): App {
 
   const refreshNow = async (): Promise<RefreshSummary | undefined> => {
     if (refreshing) return refreshing;
-    const { profile } = state;
-    refreshing = refresh(state.store, state.config, profile, { log: (l) => console.log(`[refresh] ${l}`), resume: resumeText() });
+    const before = scoringAsked;
+    refreshing = refresh(state.store, state.config, state.profile, { log: (l) => console.log(`[refresh] ${l}`), resume: resumeText() });
     try {
       const summary = await refreshing;
-      // The profile was changed meanwhile, and the check scored by the one it started with.
-      if (state.profile !== profile) await state.store.rescoreInTurns(state.profile, { employerAliases: state.config.employerAliases, resume: resumeText() });
+      // The profile or resume was changed meanwhile, and the check scored by what it started with.
+      if (scoringAsked !== before) rescoreAll();
       flash = `Refresh done: ${summary.added} new (${summary.newMatches.length} scoring ${state.config.alertScore}+), ${summary.closed} closed${summary.failed ? `, ${summary.failed} failed${summary.network * 2 > summary.failed ? " because the internet connection was slow" : ""} (see Job sources)` : ""}.`;
       const notice = state.config.notify ? matchNotice(summary.newMatches, state.baseUrl) : undefined;
       if (notice) await (state.notifier ?? desktopNotifier)(notice).catch((err: Error) => console.log(`[notify] ${err.message}`));
@@ -742,9 +745,25 @@ export function createApp(state: AppState): App {
   const watchedNames = (): string[] => followedNames(state.store, state.config);
   const watchIgnored = (): string[] => turnedDown(state.store);
   const toWatch = () => worthFollowing(state.store, state.config);
-  const rescore = (ids?: number[]) => state.store.rescoreAll(state.profile, { employerAliases: state.config.employerAliases, resume: resumeText(), ids });
+  const scoring = () => ({ employerAliases: state.config.employerAliases, resume: resumeText() });
+  const rescore = (ids: number[]) => state.store.rescoreAll(state.profile, { ...scoring(), ids });
+  /** Scores every job by the profile and resume as they are now, which takes seconds: the app goes on answering. */
+  const rescoreAll = (): void => {
+    const mine = ++scoringAsked;
+    // Closed before it is done, the app picks it up at the next start.
+    state.store.setMeta("scores_outdated", "1");
+    rescoring = true;
+    void state.store
+      .rescoreInTurns(state.profile, { ...scoring(), goOn: () => mine === scoringAsked && !closed })
+      .catch((err: Error) => void (closed || console.log(`[scores] ${err.message}`)))
+      .finally(() => {
+        // One asked for later has taken over.
+        if (mine === scoringAsked) rescoring = false;
+        counted = undefined;
+      });
+  };
   // Scoring rules changed since the last run: stored scores would otherwise wait for a refresh.
-  if (state.store.scoresOutdated) rescore();
+  if (state.store.scoresOutdated) rescoreAll();
   const ignoredTerms = (): string[] => splitList(state.store.meta("tuning_ignored") ?? "");
   const titlesIgnored = (): string[] => splitList(state.store.meta("titles_ignored") ?? "");
   const exclusions = () =>
@@ -781,8 +800,8 @@ export function createApp(state: AppState): App {
       try {
         const r = await run();
         const errors = r.files.filter((f) => f.error);
-        if (r.years.length) rescore();
-        flash = `${label}: ${r.years.length ? `loaded FY${r.years.join(", FY")} (${r.employers} employers); jobs re-scored` : "nothing loaded"}${errors.length ? `. Problems: ${errors.map((f) => `${f.file}: ${f.error}`).join("; ")}` : ""}.`;
+        if (r.years.length) rescoreAll();
+        flash = `${label}: ${r.years.length ? `loaded FY${r.years.join(", FY")} (${r.employers} employers); jobs are being scored again` : "nothing loaded"}${errors.length ? `. Problems: ${errors.map((f) => `${f.file}: ${f.error}`).join("; ")}` : ""}.`;
       } catch (err) {
         flash = `${label} failed: ${(err as Error).message}`;
       } finally {
@@ -988,6 +1007,7 @@ export function createApp(state: AppState): App {
             abroad,
             lastRefresh: state.store.lastRun("", true)?.startedAt,
             missed: checkNote(),
+            rescoring,
             seenAt,
             newSinceSeen: unseen.filter((j) => fitsUser(j)).length,
             unseen: unseen.length,
@@ -1330,8 +1350,8 @@ export function createApp(state: AppState): App {
         if (text.length > 200_000) throw new Refused("materials", "The resume is over 200,000 characters.");
         state.resume = text;
         if (state.persist) saveResume(text);
-        rescore();
-        flash = "Resume saved; jobs re-scored.";
+        rescoreAll();
+        flash = "Resume saved. Your jobs are being scored by it.";
         redirect(res, "/materials");
       },
     },
@@ -1359,8 +1379,8 @@ export function createApp(state: AppState): App {
         } else state.config.resume.file = null;
         resumeCache = undefined;
         persistConfig();
-        rescore();
-        flash = state.config.resume.file ? "Reading your resume from its file now; jobs re-scored." : "Using the resume kept here; jobs re-scored.";
+        rescoreAll();
+        flash = `${state.config.resume.file ? "Reading your resume from its file now." : "Using the resume kept here."} Your jobs are being scored by it.`;
         redirect(res, "/materials");
       },
     },
@@ -2095,7 +2115,8 @@ export function createApp(state: AppState): App {
         } else if (action === "avoid") {
           state.profile = { ...state.profile, avoidKeywords: [...state.profile.avoidKeywords, found.term] };
           if (state.persist) saveProfile(state.profile);
-          flash = `Added "${found.term}" to avoid keywords; re-scored ${rescore()} jobs.`;
+          rescoreAll();
+          flash = `Added "${found.term}" to avoid keywords. Your jobs are being scored again.`;
         } else if (action === "exclude") {
           const id = Number(form.get("searchId"));
           const search = found.searches.some((s) => s.id === id) ? state.store.getSearch(id) : undefined;
@@ -2361,7 +2382,8 @@ export function createApp(state: AppState): App {
           else if (idea && action === "add") {
             state.profile = normalizeProfile({ ...state.profile, targetTitles: [...state.profile.targetTitles, idea.title] });
             if (state.persist) saveProfile(state.profile);
-            flash = `Now looking for "${idea.title}" too; ${rescore()} jobs re-scored. You can take it out in Settings.`;
+            rescoreAll();
+            flash = `Now looking for "${idea.title}" too. Your jobs are being scored again. You can take it out in Settings.`;
           }
         }
         redirect(res, "/insights#market");
@@ -2812,11 +2834,11 @@ export function createApp(state: AppState): App {
           void downloadLca(state.store, { userAgent: state.config.fetch.userAgent }, (l) => console.log(`[lca] ${l}`))
             .then(
               (r) => {
-                if (r?.years.length) rescore();
+                if (r?.years.length) rescoreAll();
                 const errors = r?.files.filter((f) => f.error) ?? [];
                 flash = !r
                   ? "You already have the newest visa filings."
-                  : `Visa filings: ${r.years.length ? `loaded FY${r.years.join(", FY")} (${r.employers.toLocaleString("en-US")} employers); jobs re-scored` : "nothing loaded"}${errors.length ? `. Problems: ${errors.map((f) => `${f.file}: ${f.error}`).join("; ")}` : ""}.`;
+                  : `Visa filings: ${r.years.length ? `loaded FY${r.years.join(", FY")} (${r.employers.toLocaleString("en-US")} employers); jobs are being scored again` : "nothing loaded"}${errors.length ? `. Problems: ${errors.map((f) => `${f.file}: ${f.error}`).join("; ")}` : ""}.`;
               },
               (err: Error) => void (flash = `The visa filings could not be loaded: ${err.message}.`),
             )
@@ -2835,9 +2857,9 @@ export function createApp(state: AppState): App {
           void (async () => {
             try {
               const r = await importLcaFiles(state.store, listLcaFiles(), (l) => console.log(`[lca] ${l}`));
-              if (r.years.length) rescore();
+              if (r.years.length) rescoreAll();
               const errors = r.files.filter((f) => f.error);
-              flash = `LCA import: ${r.years.length ? `loaded FY${r.years.join(", FY")} (${r.employers} employers); jobs re-scored` : "nothing loaded"}${errors.length ? `. Problems: ${errors.map((f) => `${f.file}: ${f.error}`).join("; ")}` : ""}.`;
+              flash = `LCA import: ${r.years.length ? `loaded FY${r.years.join(", FY")} (${r.employers} employers); jobs are being scored again` : "nothing loaded"}${errors.length ? `. Problems: ${errors.map((f) => `${f.file}: ${f.error}`).join("; ")}` : ""}.`;
             } catch (err) {
               flash = `LCA import failed: ${(err as Error).message}`;
             } finally {
@@ -2985,8 +3007,8 @@ export function createApp(state: AppState): App {
           contact: Object.fromEntries(CONTACT_FIELDS.map((k) => [k, form.get(`c_${k}`) ?? ""])),
         });
         if (state.persist) saveProfile(state.profile);
-        const n = rescore();
-        flash = `Profile saved; re-scored ${n} jobs.`;
+        rescoreAll();
+        flash = "Profile saved. Your jobs are being scored by it.";
         redirect(res, "/profile");
       },
     },
