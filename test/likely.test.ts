@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { normalizeConfig } from "../src/config.ts";
-import { likelyFit, reaches, stretchNote } from "../src/core/fitwords.ts";
+import { heldBack, likelyFit, reaches, stretchNote } from "../src/core/fitwords.ts";
 import { plainMatcher, readPlain, withoutFilter } from "../src/core/plainsearch.ts";
 import { cutShortNote, readRunning } from "../src/core/refreshstate.ts";
 import { scoreJob } from "../src/core/score.ts";
@@ -39,6 +39,15 @@ test("likely fits are the ones that are neither weak nor ruled out", () => {
   assert.deepEqual([likelyFit(with_(50)), likelyFit(with_(49)), likelyFit(with_(80, true)), likelyFit({ score: null })], [true, false, false, true]);
   const away = { score: { ...with_(80).score, abroad: true as const } };
   assert.deepEqual([likelyFit(away), likelyFit(away, true), reaches(away, 70), reaches(with_(80), 70)], [false, true, false, true]);
+});
+
+test("what keeps the weaker matches back is said, the most common first", () => {
+  const job = (mismatch?: string, blocked = false) => ({ score: { total: 40, blocked, parts: [], flags: [], mismatch } });
+  assert.equal(
+    heldBack([job("Asks 9+ years, well above yours"), job("Well above your level"), job("Asks 12+ years, well above yours"), job("Asks 9+ years, well above yours", true)]),
+    "2 asking for many more years than you have, 1 well above your level, 1 ruled out by visa, citizenship or clearance rules",
+  );
+  assert.equal(heldBack([job(), job(), job("Applications closed")]), "2 matching your titles and skills only in part, 1 held back by something else in the posting");
 });
 
 test("the filter box reads a stretch, and leaves the word alone elsewhere", () => {

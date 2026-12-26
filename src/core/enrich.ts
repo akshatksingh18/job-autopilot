@@ -121,6 +121,12 @@ function rangeFrom(g: Side): Salary | undefined {
   return { min, max, currency, interval, origin: "text" };
 }
 
+/** A single figure is the most, the least ("$250K+", "starts at $240,000") or exactly what the job pays ("$60 + bonus"). */
+function figure(stated: string, sum: number): Pick<Salary, "min" | "max"> {
+  if (/\bup to\b/i.test(stated)) return { max: sum };
+  return /\d\s?k?\+|\b(?:start(?:s|ing)?|from|minimum|at least)\b/i.test(stated) ? { min: sum } : { min: sum, max: sum };
+}
+
 /** The pay the text states: its first range, in US dollars when it gives one, else a single base salary or hourly rate. */
 export function parseSalaryText(text: string): Salary | undefined {
   let other: Salary | undefined;
@@ -134,14 +140,14 @@ export function parseSalaryText(text: string): Salary | undefined {
     const g = m.groups as Side;
     const min = parseMoney(g.sum1!);
     const currency = currencyOf(g);
-    if (currency && min !== undefined && min >= 20_000 && !/\bup to\b/i.test(m[0])) return { min, currency, interval: "year", origin: "text" };
+    if (currency && min !== undefined && min >= 20_000 && !/\bup to\b/i.test(m[0])) return { ...figure(m[0], min), currency, interval: "year", origin: "text" };
   }
   for (const m of text.matchAll(PAY_HOURLY)) {
     const g = m.groups as Side;
     const rate = parseMoney(g.sum1!);
     const currency = currencyOf(g);
     if (!currency || !rate || rate < 10 || rate >= 500 || !/h(?:ou)?r/i.test(g.per1 ?? "")) continue;
-    return { [/\bup to\b/i.test(m[0]) ? "max" : "min"]: rate, currency, interval: "hour", origin: "text" };
+    return { ...figure(m[0], rate), currency, interval: "hour", origin: "text" };
   }
   const lakhs = PAY_LAKHS.exec(text);
   if (lakhs) {
@@ -149,6 +155,14 @@ export function parseSalaryText(text: string): Salary | undefined {
     if (min && min <= max) return { min, max, currency: "INR", interval: "year", origin: "text" };
   }
   return undefined;
+}
+
+/** "$140,000 to $170,000", "from $250,000", "up to $46.25 per hour"; empty when the pay is not stated. */
+export function payWords(s: Salary | null | undefined): string {
+  if (!s || (s.min == null && s.max == null)) return "";
+  const n = (v: number) => `${!s.currency || s.currency === "USD" ? "$" : `${s.currency} `}${(v >= 1000 ? Math.round(v) : v).toLocaleString("en-US")}`;
+  const sum = s.max == null ? `from ${n(s.min!)}` : s.min == null ? `up to ${n(s.max)}` : s.min === s.max ? n(s.max) : `${n(s.min)} to ${n(s.max)}`;
+  return `${sum}${s.interval && !/^year/i.test(s.interval) ? ` per ${s.interval}` : ""}`;
 }
 
 /** Annualised midpoint in the salary's currency, or undefined when unknown. */
@@ -174,7 +188,7 @@ export function annualTop(salary: Salary | null | undefined): number | undefined
 }
 
 /** Bump when enrichment rules change; stores re-derive every job's fields on next open. */
-export const ENRICH_VERSION = 29;
+export const ENRICH_VERSION = 30;
 
 export function enrich(job: RawJob): Enrichment {
   const text = `${job.title}\n${job.descriptionText}`;

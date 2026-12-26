@@ -27,6 +27,25 @@ export const likelyFit = (job: Pick<JobRecord, "score">, anywhere = false): bool
 /** Reaches a score at home: what alerts, Today and the counts go by. */
 export const reaches = (job: Pick<JobRecord, "score">, least: number): boolean => !job.score?.blocked && !job.score?.abroad && (job.score?.total ?? 0) >= least;
 
+/** What keeps these jobs out of the likely fits, the most common first: "12 well above your level, 3 asking for many more years than you have". */
+export function heldBack(jobs: readonly Pick<JobRecord, "score">[]): string {
+  const counts = new Map<string, number>();
+  for (const { score } of jobs) {
+    const cap = score?.mismatch ?? "";
+    const why = score?.blocked
+      ? "ruled out by visa, citizenship or clearance rules"
+      : cap === "Well above your level" || cap === "Well below your level"
+        ? cap[0]!.toLowerCase() + cap.slice(1)
+        : /^Asks \d/.test(cap)
+          ? "asking for many more years than you have"
+          : cap
+            ? "held back by something else in the posting"
+            : "matching your titles and skills only in part";
+    counts.set(why, (counts.get(why) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([why, n]) => `${n.toLocaleString("en-US")} ${why}`).join(", ");
+}
+
 /** Said about a good match that only asks for a few more years. */
 export const stretchNote = (score: ScoreResult | null): string | undefined =>
   score?.stretch === undefined ? undefined : `Worth a stretch: it would score ${score.stretch} without the years it asks for`;

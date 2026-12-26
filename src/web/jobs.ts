@@ -4,6 +4,7 @@ import type { PlainKey } from "../core/plainsearch.ts";
 import { agoText } from "../core/day.ts";
 import { excerpt } from "../core/excerpt.ts";
 import { keyPoints, roleText } from "../core/keypoints.ts";
+import { payWords } from "../core/enrich.ts";
 import { fitReasons, fitWord, stretchNote } from "../core/fitwords.ts";
 import type { PassReason, PassTally } from "../core/passreasons.ts";
 import { PASS_REASONS } from "../core/passreasons.ts";
@@ -59,6 +60,8 @@ export interface JobsData {
   unseen: number;
   /** Jobs that match the filter but fit too weakly for this view. */
   weaker: number;
+  /** What holds the weaker matches back. */
+  heldBack: string;
   /** Likely fits outside the user's countries, left out until one is picked. */
   abroad: number;
   /** How many people the user knows at a company. */
@@ -94,13 +97,7 @@ const NUMBER = new Intl.NumberFormat("en-US");
 
 export const hasPay = (job: JobRecord): boolean => job.salary != null && (job.salary.min != null || job.salary.max != null);
 
-export function payText(job: JobRecord): string {
-  const s = job.salary;
-  if (!s || !hasPay(job)) return "Pay not stated";
-  const n = (v: number | null | undefined) => (v == null ? "" : `${s.currency === "USD" || !s.currency ? "$" : `${s.currency} `}${NUMBER.format(v >= 1000 ? Math.round(v) : v)}`);
-  const range = s.min != null && s.max != null && s.min !== s.max ? `${n(s.min)} to ${n(s.max)}` : s.min == null ? `up to ${n(s.max)}` : n(s.min);
-  return `${range}${s.interval && !/^year/i.test(s.interval) ? ` per ${s.interval}` : ""}`;
-}
+export const payText = (job: JobRecord): string => payWords(job.salary) || "Pay not stated";
 
 /** Newer or older, in words. */
 export function ageText(job: JobRecord): string {
@@ -227,7 +224,7 @@ ${!first
 </div>
 ${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${NUMBER.format(d.total)}. ${d.most < MOST_SHOWN ? html`<a href="${upTo(d.most + LIST_STEP)}#n${d.jobs.length}">Show ${Math.min(LIST_STEP, d.total - d.jobs.length)} more</a>` : "Narrow with a tab or the filter."}</p>` : ""}
 <p class="muted small keys">Keys: <kbd>J</kbd> and <kbd>K</kbd> move, <kbd>S</kbd> saves, <kbd>D</kbd> passes, <kbd>O</kbd> opens, <kbd>U</kbd> undoes.${d.duplicates ? ` ${d.duplicates} repeated posting${d.duplicates === 1 ? "" : "s"} merged.` : ""}</p>`}
-${d.weaker ? html`<p class="muted">${NUMBER.format(d.weaker)} weaker match${d.weaker === 1 ? " is" : "es are"} in <a href="${link({ view: "all", ...(d.text ? { q: d.text } : {}) })}">All open</a>.</p>` : ""}
+${d.weaker ? html`<p class="muted">${NUMBER.format(d.weaker)} weaker match${d.weaker === 1 ? " is" : "es are"} in <a href="${link({ view: "all", ...(d.text ? { q: d.text } : {}) })}">All open</a>: ${d.heldBack}. <a href="/profile">Change what you're looking for</a></p>` : ""}
 ${d.abroad ? html`<p class="muted">${NUMBER.format(d.abroad)} more ${d.view === "new" ? `likely fit${d.abroad === 1 ? "" : "s"} ` : ""}${d.abroad === 1 ? "is" : "are"} outside your countries. Pick a country above to see them.</p>` : ""}`;
   const actions = html`${d.views.new ? html`<a class="button" href="/decide">Go one by one</a>` : ""}<a class="button" href="/jobs/add">Paste a job</a><form method="post" action="/refresh" class="inline">${csrfField(ctx)}<button ${raw(ctx.refreshing ? "disabled" : "")}>${ctx.refreshing ? "Refreshing…" : "Refresh now"}</button></form>`;
   return layout(ctx, "Jobs", body, { sub: `${d.newSinceSeen ? `${NUMBER.format(d.newSinceSeen)} new likely fit${d.newSinceSeen === 1 ? "" : "s"} since you last marked them seen` : d.unseen ? "No new likely fits since you last looked" : "Nothing new since you last looked"}, ${checked}`, actions });

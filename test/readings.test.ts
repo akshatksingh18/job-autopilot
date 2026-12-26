@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildDigest } from "../src/core/digest.ts";
-import { parseSalaryText } from "../src/core/enrich.ts";
+import { parseSalaryText, payWords } from "../src/core/enrich.ts";
 import { inferMinYears } from "../src/core/years.ts";
 import { countriesOf, inferCountry } from "../src/core/places.ts";
 import { alsoIn, onePerRole, otherPlaces, sameRoles } from "../src/core/roles.ts";
@@ -79,10 +79,13 @@ test("pay is read in the currency and period the posting uses", () => {
   assert.deepEqual(pay("Canada: CAD 100,000 - CAD 120,000. United States: $150,000 - $180,000"), [150_000, 180_000, "USD", "year"], "US dollars first");
   assert.deepEqual(pay("Salary: 12-18 LPA"), [1_200_000, 1_800_000, "INR", "year"]);
   assert.deepEqual(pay("Compensation: Approximately ₹50 LPA CTC"), [5_000_000, 5_000_000, "INR", "year"]);
-  assert.deepEqual(pay("Base Salary: $300,000"), [300_000, undefined, "USD", "year"]);
+  assert.deepEqual(pay("Base Salary: $300,000"), [300_000, 300_000, "USD", "year"], "exactly that, not at least that");
+  assert.deepEqual(pay("The base salary for this role starts at $240,000."), [240_000, undefined, "USD", "year"]);
+  assert.deepEqual(pay("Salary: EUR 150K + equity"), [150_000, 150_000, "EUR", "year"], "equity on top is not more salary");
+  assert.deepEqual(pay("Compensation will be paid at $51.75/HR + Bonus."), [51.75, 51.75, "USD", "hour"]);
   assert.deepEqual(pay("US: $174000 - $252000 (USD) + 15% bonus"), [174_000, 252_000, "USD", "year"]);
   assert.deepEqual(pay("Salary Range - $120,000 - $140,000 (CAD)"), [120_000, 140_000, "CAD", "year"]);
-  assert.deepEqual(pay("- Compensation will be $45/hour"), [45, undefined, "USD", "hour"]);
+  assert.deepEqual(pay("- Compensation will be $45/hour"), [45, 45, "USD", "hour"]);
   assert.deepEqual(pay("The base salary range is $143,00 to $210,000."), [143_000, 210_000, "USD", "year"], "a dropped zero");
   assert.deepEqual(pay("$188,000 to $275,00"), [188_000, 275_000, "USD", "year"]);
   assert.equal(pay("Lunch is 15,00 - 20,00 EUR"), undefined, "two short figures are not thousands");
@@ -94,6 +97,15 @@ test("pay is read in the currency and period the posting uses", () => {
   assert.equal(pay("We raised $100 million to $200 million"), undefined);
   assert.equal(pay("We grew from 100 to 250 people in 2024"), undefined);
   assert.equal(pay("Revenue of $20-50M"), undefined);
+});
+
+test("pay is worded as a range, a lowest, a highest or an exact figure", () => {
+  const words = (text: string) => payWords(parseSalaryText(text));
+  assert.equal(words("$140,000 - $170,000"), "$140,000 to $170,000");
+  assert.equal(words("Compensation: USD 250K+"), "from $250,000");
+  assert.equal(words("Base Salary: £80,000"), "GBP 80,000");
+  assert.equal(words("Compensation will be up to $46.25/HR + Bonus."), "up to $46.25 per hour");
+  assert.equal(payWords(undefined), "");
 });
 
 test("years asked for are read in the ways postings write them", () => {

@@ -117,7 +117,7 @@ import { setupSteps } from "../core/setup.ts";
 import type { IePermitsFound } from "../sources/iepermits.ts";
 import type { UkSponsorFound } from "../sources/uksponsors.ts";
 import { countryCounts, visaRoute } from "../core/countries.ts";
-import { LIKELY_FIT, likelyFit, reaches } from "../core/fitwords.ts";
+import { LIKELY_FIT, heldBack, likelyFit, reaches } from "../core/fitwords.ts";
 import { FEED_MIN_INTERVAL_HOURS, feedDefaults } from "../sources/feeds.ts";
 import { pausedNow } from "../core/pauses.ts";
 import { cutShortNote, missedNote, readRunning, readState } from "../core/refreshstate.ts";
@@ -935,7 +935,7 @@ export function createApp(state: AppState): App {
         }));
         const size = (v: JobsView) => onePerRole(all.filter((j) => inView(v)(j) && (v === "new" ? fitsUser(j) : (v !== "know" && v !== "visa") || !j.score?.abroad)), roles).length;
         const places = view === "dismissed" ? listed : withoutMuted(found.filter((j) => shows(j, true)), state.config);
-        const weaker = likelyOnly ? onePerRole(withoutMuted(found.filter((j) => !shows(j) && inCountry(j) && (anywhere || !j.score?.abroad)), state.config), roles).length : 0;
+        const weaker = likelyOnly ? onePerRole(withoutMuted(found.filter((j) => !shows(j) && inCountry(j) && (anywhere || !j.score?.abroad)), state.config), roles) : [];
         const abroad = onePerRole(places.filter((j) => !shows(j)), roles).length;
         const unseen = onePerRole(all.filter(isUnseen(seenAt)), roles);
         send(
@@ -962,7 +962,8 @@ export function createApp(state: AppState): App {
               return { ...c, on, text: on ? withoutFilter(text, c.key) : [text.trim(), c.words].filter(Boolean).join(", ") };
             }),
             duplicates: state.store.duplicateCount(),
-            weaker,
+            weaker: weaker.length,
+            heldBack: heldBack(weaker),
             abroad,
             lastRefresh: state.store.lastRun("")?.startedAt,
             missed: checkNote(),

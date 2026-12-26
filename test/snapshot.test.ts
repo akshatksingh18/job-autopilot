@@ -26,7 +26,7 @@ test("edited sentences, pay and years asked are reported", () => {
   const c = postingChanges(snap(), now("We use Python to ship models. 5+ years of experience required.\n- Remote friendly team", { min: 120000, max: 150000, currency: "USD", interval: "year", origin: "structured" }))!;
   assert.deepEqual(c.added, ["5+ years of experience required."]);
   assert.deepEqual(c.removed, ["2+ years of experience required."]);
-  assert.deepEqual(c.facts, ["Pay: was USD 140,000 – 170,000 per year, now USD 120,000 – 150,000 per year.", "Experience asked: was 2+ years, now 5+ years."]);
+  assert.deepEqual(c.facts, ["Pay: was $140,000 to $170,000, now $120,000 to $150,000.", "Experience asked: was 2+ years, now 5+ years."]);
   assert.match(changeSummary(c), /1 sentence added, 1 sentence removed\.$/);
   assert.equal(postingChanges(snap({ seen: c.signature }), now("We use Python to ship models. 5+ years of experience required.\n- Remote friendly team", { min: 120000, max: 150000, currency: "USD", interval: "year", origin: "structured" }))!.seen, true);
 });

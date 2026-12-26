@@ -502,6 +502,11 @@ const MIGRATIONS: string[] = [
   insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
   `,
   `create index if not exists jobs_reposts on jobs (repost_of) where repost_of is not null;`,
+  // Progress counts what every listing brought in: read from the index alone, without the postings' text.
+  `
+  drop index jobs_listing_since;
+  create index jobs_listing_since on jobs (listing_key, first_seen, source, duplicate_of, score, instr(score_detail, '"abroad":true'));
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {

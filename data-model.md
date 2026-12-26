@@ -6,7 +6,8 @@ The SQLite tables; structure and the reasons for it are in [architecture.md](arc
   JSON), `dedupe_key`, `duplicate_of`, `repost_of`, `repost_count`, `content_hash` (SHA-1 of
   title, location, description and workplace, so updates are only written on change), first and
   last seen, closed, `score` and `score_detail`. A partial index on the company of unclosed rows
-  serves the Companies page, and one on `repost_of` finds what replaced a closed posting.
+  serves the Companies page, one on `repost_of` finds what replaced a closed posting, and
+  `jobs_listing_since` holds all that Progress reads per listing, so it never reads the postings' text.
 - `applications`: pipeline stage, applied and updated times, notes, next action date; one per job.
 - `stage_events`: the timeline of stage changes with notes. A follow-up is an event at the current
   stage with a fixed note, and a call note one starting "Call: ", so each leaves `applications.updated_at` (the quiet clock) alone.

@@ -3,7 +3,7 @@
 
 import { createHash } from "node:crypto";
 import { dayOf } from "./day.ts";
-import { enrich } from "./enrich.ts";
+import { enrich, payWords } from "./enrich.ts";
 import { VISA_LABELS } from "./visa.ts";
 import type { JobRecord, Salary, Stage, Workplace } from "./types.ts";
 
@@ -66,12 +66,6 @@ function missing(a: string[], b: string[]): string[] {
   });
 }
 
-function payText(s: Salary | null | undefined): string {
-  if (!s || (s.min === undefined && s.max === undefined)) return "not stated";
-  const n = (v: number | undefined) => (v === undefined ? "?" : v.toLocaleString("en-US"));
-  return `${s.currency ? `${s.currency} ` : ""}${n(s.min)} – ${n(s.max)} per ${s.interval ?? "year"}`;
-}
-
 /** Undefined when nothing that matters differs and the role has not been listed again. */
 export function postingChanges(snap: PostingSnapshot, job: JobRecord, repost?: Repost): PostingChanges | undefined {
   const then = enrich({
@@ -93,7 +87,7 @@ export function postingChanges(snap: PostingSnapshot, job: JobRecord, repost?: R
   fact("Location", snap.locationText, job.locationText);
   const place = (remote: boolean, workplace: Workplace | null | undefined) => (remote ? "remote" : (workplace ?? ""));
   fact("Workplace", place(then.remote, then.workplace), place(job.remote, job.workplace));
-  fact("Pay", payText(then.salary), payText(job.salary));
+  fact("Pay", payWords(then.salary), payWords(job.salary));
 
   const before = sentences(snap.description);
   const after = sentences(job.description);
