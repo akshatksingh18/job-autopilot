@@ -7,6 +7,7 @@ import { annualMid, titleLevels } from "./enrich.ts";
 import { containsTerm, expandTitle, normalizeText } from "./text.ts";
 import { DEGREE_NAMES, DEGREE_RANK, degreeLevel, findDegree } from "./requirements.ts";
 import { PAY_WARNING_NAMES, payWarnings } from "./jobtype.ts";
+import { pieceworkSign } from "./piecework.ts";
 import { residencyShortfall } from "./residency.ts";
 import { openingStatus, OPENING_NAMES } from "./opening.ts";
 import { hiringLevels } from "./reviewing.ts";
@@ -24,7 +25,7 @@ const namesBuilder = (title: string): boolean => BUILDER_WORDS.some((w) => conta
 const OTHER_FUNCTIONS = [
   "sales", "account executive", "account manager", "marketing", "recruiter", "recruiting", "talent", "designer", "counsel", "attorney",
   "writer", "docs", "documentation", "accountant", "accounting", "customer success", "business development", "product manager",
-  "program manager", "project manager", "communications",
+  "program manager", "project manager", "communications", "data entry", "typist",
   "security engineer", "sdet", "engineer in test", "test engineer", "test development engineer", "qa engineer", "support engineer",
   "support engineering", "frontend engineer", "mobile engineer", "firmware engineer", "hardware engineer", "network engineer",
 ];
@@ -34,7 +35,7 @@ const rank = (l: Level): number => LEVEL_RANK[l] ?? -1;
 
 type Scorable = Pick<
   JobRecord,
-  "title" | "description" | "locationText" | "remote" | "workplace" | "country" | "seniority" | "minYears" | "salary" | "visa" | "postedAt" | "firstSeen" | "repostCount"
+  "title" | "company" | "description" | "locationText" | "remote" | "workplace" | "country" | "seniority" | "minYears" | "salary" | "visa" | "postedAt" | "firstSeen" | "repostCount"
 >;
 
 function tokens(s: string): string[] {
@@ -79,6 +80,10 @@ function titlePart(job: Scorable, profile: Profile): ScorePart {
       best = pts;
       bestDetail = detail;
     }
+  }
+  if (best > 5) {
+    const paidTasks = profile.targetTitles.some((t) => pieceworkSign({ title: t, company: "", description: "" })) ? undefined : pieceworkSign(job);
+    if (paidTasks) return { key: "title", label: "Title", points: 5, max, detail: `The work is rating or writing samples to train AI, not engineering: “${paidTasks}”` };
   }
   if (best < max) {
     const other = OTHER_FUNCTIONS.find((f) => containsTerm(title, f) && !profile.targetTitles.some((t) => containsTerm(expandTitle(t), f)));

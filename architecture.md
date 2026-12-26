@@ -110,7 +110,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/practice.ts` | Interview practice: the questions by line of work, where questions come from, their order, when one comes back, and what can be told about an answer by fixed rules. |
 | `core/applylist.ts` | The order of Apply one by one; computed per request. |
 | `core/tailorqueue.ts` | The list of resumes to tailor in the background as pure steps (add within the limit, stop, pick up after a restart); the server runs it one at a time and keeps it in meta `tailor_queue`. |
-| `core/staffing.ts` | Whether a posting is a staffing agency's, by precision-first phrases or the company name, with the quote; computed on request, nothing stored or scored. |
+| `core/staffing.ts` | Whether a posting is a staffing agency's, by precision-first phrases or the company name, or a feed's posting names another employer, with the quote; computed on request, nothing stored or scored. |
+| `core/piecework.ts` | Whether the work is rating or writing samples to train AI, by firm, title or wording, with the quote; used by the feed filter, the title score and the checks before applying. |
 | `core/queue.ts` | Saved and started jobs still unapplied: waiting threshold, next step and order (a follow-up date ahead hides one). |
 | `core/snapshot.ts` | Compares the posting kept at applying with the job now (facts and added or removed sentences, ignoring case, punctuation and spacing; both sides enriched by the same rules) and signs each version so "Seen" holds until the next edit. |
 | `core/digest.ts` | The daily digest (edited postings, the unapplied queue, quiet applications, offer deadlines, interviews this week and outcomes to record, new matches, follow-ups due, closed saved jobs, likely ghosted, boards to check, weekly goal), its notice and text, its window and once-a-day rule. |

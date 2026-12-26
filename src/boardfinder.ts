@@ -130,7 +130,7 @@ export function boardFit(store: Store, config: Pick<Config, "employerAliases">, 
   for (const raw of jobs) {
     const e = enrich(raw);
     const job = {
-      title: raw.title, description: raw.descriptionText, locationText: raw.locationText, remote: e.remote, workplace: e.workplace ?? null, country: e.country, seniority: e.seniority,
+      title: raw.title, company: name, description: raw.descriptionText, locationText: raw.locationText, remote: e.remote, workplace: e.workplace ?? null, country: e.country, seniority: e.seniority,
       minYears: e.minYears ?? null, salary: e.salary ?? null, visa: e.visa, postedAt: raw.postedAt ?? null, firstSeen: new Date(now).toISOString(), repostCount: 0,
     };
     const score = scoreJob(job, profile, now, sponsor, undefined, undefined, filings);

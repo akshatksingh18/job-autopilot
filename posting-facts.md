@@ -78,6 +78,14 @@ unusual phrasing is missed rather than guessed.
   before-you-apply caution to ask who you would work for and who would employ you. Employers that serve clients, work with
   recruiters or refuse agencies' candidates are ignored. For someone who needs sponsorship, an employer most of
   whose newest yearly visa filings place people elsewhere gets the same caution. The score does not change.
+- **Listed under another company:** a feed's posting whose opening text says a company other than the listed one
+  is hiring or seeking. The job page names it under "Who is hiring" with the sentence, and it is a before-you-apply
+  caution to find the job on that company's own site. Jobs from an employer's own board are left out, since the
+  text there may name a team or product. The score does not change.
+- **Rating or writing samples to train AI:** read from the title, a few firms' names, or wording such as "evaluate
+  AI-generated responses, documents, and artifacts". It earns 5 title points at most and a before-you-apply caution, and
+  the feeds that carry every profession leave such jobs out. Reviewing AI-written code, or testing a product's
+  own answers, is ordinary work and does not count.
 - **What to send:** a cover letter (asked, optional or not wanted), work samples or links, a
   transcript, names of references (not ones asked for later or on request), particular wording (a
   subject line, a phrase or reference code to quote) and an email

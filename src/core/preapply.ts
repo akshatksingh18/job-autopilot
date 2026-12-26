@@ -18,7 +18,8 @@ import { openingStatus, OPENING_NAMES } from "./opening.ts";
 import { applicationAsks, type Ask } from "./asks.ts";
 import { NO_RECORD_FLAG } from "./score.ts";
 import { startsTooLate } from "./startby.ts";
-import { staffingSign } from "./staffing.ts";
+import { namedEmployer, staffingSign } from "./staffing.ts";
+import { pieceworkSign } from "./piecework.ts";
 import type { JobRecord, Stage } from "./types.ts";
 import { exportRule } from "./visa.ts";
 
@@ -148,7 +149,9 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     add("warn", `Not a permanent full-time job (${name}${type!.toHire ? ", to hire" : ""}): “${type!.quote}”`);
   }
   const agency = staffingSign(job);
-  if (agency) add("warn", `This may be a staffing agency hiring for another company: “${agency.quote}”. Ask who you would work for and who would employ you${input.needsSponsorship ? " and sign your visa papers" : ""}.`);
+  const named = namedEmployer(job);
+  if (named) add("warn", `Listed under ${job.company}, but the text says ${named.name} is hiring: “${named.quote}”. Find the job on that company's own site before you apply or send any details.`);
+  else if (agency) add("warn", `This may be a staffing agency hiring for another company: “${agency.quote}”. Ask who you would work for and who would employ you${input.needsSponsorship ? " and sign your visa papers" : ""}.`);
   else if (input.needsSponsorship && input.places) add("warn", `Most of this employer's visa filings in FY${input.places.year} (${input.places.placed} of ${input.places.n}) send people to work at another company. Ask where you would work and who would employ you.`);
   if (input.needsSponsorship && !input.refused && !input.promised && job.score?.flags.includes(NO_RECORD_FLAG))
     add("warn", `The posting does not say whether they sponsor, and no visa filings or approvals were found for ${job.company}. Ask early whether they do.`);
@@ -156,6 +159,8 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
   if (exportLine?.lists) add("warn", `Export rules: anyone not on their list needs a U.S. government licence for this work, on top of a visa. Ask whether they apply for one: “${exportLine.quote}”`);
   else if (exportLine) add("tip", `Export rules: some nationalities may need a U.S. government licence for this work, on top of a visa. Ask whether that covers you and whether they apply for one: “${exportLine.quote}”`);
   const cap = job.score?.parts.find((p) => p.key === "cap");
+  const samples = pieceworkSign(job);
+  if (samples) add("warn", `The work looks like rating or writing samples to train AI, often paid by the task: “${samples}”. Ask about steady hours, pay and who employs you.`);
   // A pay or opening warning above already says why it is capped.
   const said = [...unwaged.map((w) => PAY_WARNING_NAMES[w.kind]), ...(opening ? [OPENING_NAMES[opening.kind]] : [])];
   if (cap && !said.some((reason) => cap.detail.startsWith(reason))) add("warn", `Hard mismatch: ${cap.detail}.`);

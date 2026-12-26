@@ -133,7 +133,7 @@ export async function refresh(store: Store, config: Config, profile: Profile, op
       run: async () => {
         const listing = await fetchFeed(kind, cfg, http);
         // Feeds that carry every profession keep only titles near the targets.
-        return GENERAL_FEEDS.has(kind) ? { ...listing, jobs: listing.jobs.filter((j) => onTarget(j.title) && !isGig(j.title, j.company)) } : listing;
+        return GENERAL_FEEDS.has(kind) ? { ...listing, jobs: listing.jobs.filter((j) => onTarget(j.title) && !isGig(j)) } : listing;
       },
     });
   }

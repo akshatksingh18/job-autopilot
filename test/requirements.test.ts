@@ -115,6 +115,8 @@ test("a share of the time in the office becomes about so many days, the job's ow
 test("relocation statements are read either way", () => {
   assert.equal(findRelocation("Relocation assistance is available.")?.offered, true);
   assert.equal(findRelocation("We offer visa and relocation support.")?.offered, true);
+  assert.equal(findRelocation("Relocation expense coverage to Chicago (if needed)")?.offered, true);
+  assert.equal(findRelocation("We’ll help you relocate to Chicago")?.offered, true);
   assert.equal(findRelocation("No relocation is offered for this role.")?.offered, false);
   assert.equal(findRelocation("Relocation assistance is not available.")?.offered, false);
   assert.equal(findRelocation("We are unable to provide relocation.")?.offered, false);

@@ -2,6 +2,7 @@
 // the stated or cached refresh rate, the provider named beside its jobs, and its own links kept.
 
 import type { FeedKind, ListingResult, RawJob } from "../core/types.ts";
+import { pieceworkSign } from "../core/piecework.ts";
 import { inferCountry } from "../core/places.ts";
 import { decodeEntities, htmlToText } from "../core/text.ts";
 import { fetchJson, fetchText, type HttpOptions } from "./http.ts";
@@ -57,9 +58,9 @@ export const FEED_MIN_INTERVAL_HOURS: Record<FeedKind, number> = {
 /** Feeds that carry every profession, so refresh keeps only titles near the profile's targets. */
 export const GENERAL_FEEDS: ReadonlySet<FeedKind> = new Set<FeedKind>(["weworkremotely", "moaijobs", "himalayas", "jobfound", "jobicy"]);
 
-/** Piecework that trains AI models, often listed as "Software Engineer (AI Training)", and firms that offer little else; not an engineering job. */
-export const isGig = (title: string, company = ""): boolean =>
-  /^(?:alignerr|dataannotation(?:\.tech)?|outlier(?: ai)?|remotasks)$/i.test(company.trim()) || /\bai (?:model )?train(?:ing|er|ers)\b|\bai tutor\b|\bannotat(?:or|ors|ion)\b|\bdata label/i.test(title);
+/** Paid AI-training tasks, and typing jobs: "data" makes those look like data engineering, and many look like fake ads under borrowed company names. */
+export const isGig = (j: Pick<RawJob, "title" | "company" | "descriptionText">): boolean =>
+  /\bdata entry\b|\btypists?\b/i.test(j.title) || pieceworkSign({ title: j.title, company: j.company, description: j.descriptionText }) !== undefined;
 
 // ---------- Remotive ----------
 

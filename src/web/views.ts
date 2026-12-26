@@ -23,6 +23,7 @@ import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.
 import { referralAdvice, wasSent, type Check } from "../core/preapply.ts";
 import { DEGREE_NAMES, findDegree, findOfficeDays, findRelocation, officeDaysText } from "../core/requirements.ts";
 import { askedHours, hiringLevels, inPersonInterview, payWithCommission, readAsTheyArrive, replyPromise } from "../core/reviewing.ts";
+import { namedEmployer } from "../core/staffing.ts";
 import { disputedRemote, statedWorkplace } from "../core/workplace.ts";
 import { findExcludedStates, findResidency, residencyPlaces } from "../core/residency.ts";
 import { findGraduationWindow, findLanguages, languageLabel, windowLabel } from "../core/eligibility.ts";
@@ -234,7 +235,9 @@ export function typeFacts(job: JobRecord): Raw {
   const t = jobType(job);
   const quote = (text: string) => html`<div class="muted small">“${text}”</div>`;
   const kind = t && (t.kinds.length ? `${t.kinds.map((k) => KIND_NAMES[k]).join(", ")}${t.toHire ? " to hire" : ""}` : "Full-time");
-  return html`${t ? html`<dt>Job type</dt><dd>${kind}${quote(t.quote)}</dd>` : ""}
+  const named = namedEmployer(job);
+  return html`${named ? html`<dt>Who is hiring</dt><dd>${named.name}, by the text${quote(named.quote)}</dd>` : ""}
+    ${t ? html`<dt>Job type</dt><dd>${kind}${quote(t.quote)}</dd>` : ""}
     ${payWarnings(job).map((w) => html`<dt>Pay warning</dt><dd>${PAY_WARNING_NAMES[w.kind]}${quote(w.quote)}</dd>`)}`;
 }
 

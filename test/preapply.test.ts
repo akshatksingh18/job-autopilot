@@ -107,3 +107,11 @@ test("an employer that places people elsewhere is worth a question, for someone 
   assert.equal(agency.length, 1);
   assert.match(agency[0]!.text, /may be a staffing agency.*sign your visa papers/);
 });
+
+test("a feed's ad whose text names another employer is worth a check", () => {
+  const ad = (over: object) => preApplyChecks(job({ source: "jobfound", company: "Umbrella Fitness", ...over }), { now: NOW }).map((c) => c.text).join("\n");
+  assert.match(ad({ description: "Globex Advisors is hiring a Software Engineer to build services." }), /^Listed under Umbrella Fitness, but the text says Globex Advisors is hiring/);
+  // The employer itself, its initials, a plain sentence, and a team named on the employer's own board.
+  for (const description of ["Umbrella is hiring an engineer.", "UF is seeking an engineer.", "This role is looking for an owner. The team is hiring."]) assert.equal(ad({ description }), "", description);
+  assert.equal(ad({ source: "ashby", description: "Hive is hiring a backend engineer." }), "");
+});

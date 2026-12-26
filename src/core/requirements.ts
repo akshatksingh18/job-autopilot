@@ -188,8 +188,9 @@ const NO_RELOCATION = new RegExp(
   "i",
 );
 const YES_RELOCATION = new RegExp(
-  "\\brelocation\\s+(?:assistance|support|package|bonus|stipend|reimbursement)\\b|\\brelocation\\s+(?:is\\s+)?(?:available|offered|provided|covered)\\b" +
-    "|\\b(?:we\\s+(?:offer|provide|cover)|offers?|provides?)\\b[^.\\n]{0,30}?\\brelocation\\b",
+  "\\brelocation\\s+(?:assistance|support|package|bonus|stipend|reimbursement|expense coverage)\\b|\\brelocation\\s+(?:is\\s+)?(?:available|offered|provided|covered)\\b" +
+    "|\\b(?:we\\s+(?:offer|provide|cover)|offers?|provides?)\\b[^.\\n]{0,30}?\\brelocation\\b" +
+    "|\\b(?:we\\s+can|will|['’]ll)\\s+(?:help\\s+you\\s+relocate|sponsor\\s+you\\s+for\\s+relocation)\\b",
   "i",
 );
 

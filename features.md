@@ -63,7 +63,7 @@ signing in to job sites for the user, and solving captchas.
   feed close after 30 days. Five more are off until switched on under Job sources: We Work Remotely,
   MoAIJobs, Himalayas (with its own search words and levels), Jobfound and Jobicy (remote jobs of the
   last seven days, by industry and place). They carry every profession, so only titles that
-  share a word with a target title are kept, and AI-training piecework is dropped.
+  share a word with a target title are kept, and typing jobs and paid tasks that train AI are dropped.
 
 ## Understanding each job
 
@@ -211,7 +211,7 @@ signing in to job sites for the user, and solving captchas.
   look at first, most serious first: already applied through another posting, nearly the same text under another company name or title (two staffing agencies with one client, say), posting closed, the employer's cap on applications reached,
   work authorisation blocked (with the quote), no sign that they sponsor (for a profile that needs it), a posting that is not a live opening, what it asks
   you to send, dismissed earlier, pay warnings, contract,
-  temporary or part-time work, a staffing agency's posting or an employer that mostly places people elsewhere, export rules that leave out a visa holder, hard mismatch and score cautions,
+  temporary or part-time work, a staffing agency's posting, a posting listed under another company, work that rates samples to train AI, an employer that mostly places people elsewhere, export rules that leave out a visa holder, hard mismatch and score cautions,
   the company-history cautions, reposts, a posting 30+ days old, travel of 25% or more, night, weekend or shift work, profile skills the posting names
   that the resume never says, and contacts, or someone who offered one, not yet asked for a referral. Advice only; nothing is
   blocked.

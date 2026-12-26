@@ -147,9 +147,14 @@ test("RSS and Atom feeds: We Work Remotely, MoAIJobs and Jobfound", async () => 
   await assert.rejects(fetchFeed("moaijobs", { enabled: true }), /no jobs/);
   setFetcher(null);
 
-  assert.ok(isGig("Software Engineer (AI Training)"));
-  assert.ok(isGig("Machine Learning Engineer", "Alignerr"));
-  assert.ok(!isGig("ML Training Infrastructure Engineer"));
+  const gig = (title: string, company = "Initech", descriptionText = "") => isGig({ title, company, descriptionText });
+  assert.ok(gig("Software Engineer (AI Training)"));
+  assert.ok(gig("Software Engineer, Physics (AI Task Creation)"));
+  assert.ok(gig("Machine Learning Engineer", "Alignerr"));
+  assert.ok(gig("Virtual Data Entry Assistant") && gig("Home Based Typist"));
+  assert.ok(gig("Backend Engineer", "Initech", "- Evaluate AI-generated responses, documents, and artifacts for accuracy."));
+  assert.ok(!gig("ML Training Infrastructure Engineer") && !gig("Engineer, AI Training Infrastructure") && !gig("Field Engineer - AI Training and HPC") && !gig("Data Engineer"));
+  assert.ok(!gig("AI Engineer", "Initech", "You evaluate AI-generated outputs against test cases and review AI-generated code."));
 });
 
 test("Himalayas: one request per search, expired jobs dropped, places kept", async () => {

@@ -171,6 +171,9 @@ test("title credit comes from the words that name the work", () => {
   const sales = title("Sales Engineer, AI Solutions");
   assert.equal(sales.points, 5);
   assert.match(sales.detail, /different kind of work \(sales\)/);
+  const tasks = scoreJob(record({ title: "Backend Engineer", descriptionText: "Create coding tasks in your own field for a frontier AI research project." }), p, NOW).parts.find((x) => x.key === "title")!;
+  assert.equal(tasks.points, 5);
+  assert.match(tasks.detail, /^The work is rating.*“Create coding tasks/);
   for (const t of ["Security Engineer, AI Solutions", "AI Front-End Engineer", "AI Solutions, Senior SDET", "Software Engineer in Test, AI Solutions", "AI Support Engineer"]) assert.equal(title(t).points, 5, t);
   assert.equal(title("Security and AI Solutions Engineer").points, 25, "a target named in full still counts in full");
   assert.equal(title("Software Engineers (AI solutions, backend, security, QA)").points, 20, "a list of teams is not one kind of work");
