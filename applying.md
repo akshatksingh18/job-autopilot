@@ -82,7 +82,8 @@ form filler. Everything else it does is in [features.md](features.md).
   ("Country", "School", "Current company"), so "country of citizenship" is not; country lists accept
   other spellings of the US and names followed by a dialling code. Name, email, phone, links and city go only
   into a short label asking for your own: not a manager's or emergency contact's, not a yes or no question
-  ("Do you follow us on LinkedIn?"), not a street address or a preferred office.
+  ("Do you follow us on LinkedIn?"), not a street or zip code address or a preferred office. A box asking which
+  US state you live in gets the state from your city line, as a name or as the list writes it.
   Permission to work is answered by what the question asks: whether you need sponsorship, whether you can work
   *without* it (the opposite answer), or whether you may work today. Anything else is left to you: two of these in one
   question, "what is the basis of", another named country, a job outside your countries, or an option that says
@@ -99,16 +100,18 @@ form filler. Everything else it does is in [features.md](features.md).
   The filler handles text fields, native selects, yes/no radios, toggle-button yes/no
   questions (Ashby) and searchable dropdowns (React Select on Greenhouse's job boards), where it
   opens the menu, picks the one matching option and types the city to search location
-  suggestions, including Ashby's location and country autocomplete (typed text that was never
-  picked is cleared). A city is matched within the profile's US state: if it is offered only in
+  suggestions, including Ashby's location and country autocomplete and Lever's location box (typed text that was
+  never picked is cleared, since the page would not keep it). A city is matched within the profile's US state: if it is offered only in
   other states, the field is left empty. A dropdown whose options do not clearly match (for example
   several "Yes, <visa>" choices) is left for the user. Half a second after filling, every
   field is read back: one the page emptied, changed, cut short or marked as not valid is named in
   the panel with what went wrong, and so is an answer longer than its box takes, which is not typed
-  in. An emptied field is tried again by the next press. On multi-step forms the button stays, and each press fills the
+  in. The required fields left for you, tick boxes included, are listed in page order, and a click on one goes to it.
+  An emptied field is tried again by the next press. On multi-step forms the button stays, and each press fills the
   step on screen. It never presses submit and never touches
   file uploads, captchas, passwords, signatures, consent boxes or voluntary self-identification
-  questions (gender, race, veteran, disability and similar). Resume and answers shows the pairing
+  questions (gender, race, veteran, disability and similar, with everything else in those sections, such as the
+  name that signs a disability form). Text boxes placed off the page to catch bots stay empty. Resume and answers shows the pairing
   token it needs. After a fill on a job the app knows, a new or saved job moves to "Applying",
   with a timeline note saying the form was filled and not submitted by the app.
   The result panel also shows the job's

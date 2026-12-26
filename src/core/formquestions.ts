@@ -39,7 +39,7 @@ export function cleanQuestions(input: unknown): { key: string; question: string 
   const out = new Map<string, string>();
   for (const item of input.slice(0, REPORT_LIMIT)) {
     if (typeof item !== "string") continue;
-    const question = item.replace(/\s+/g, " ").replace(/\s*(\*|\(required\))\s*$/i, "").trim();
+    const question = item.replace(/\s+/g, " ").replace(/\s*(\*|\u2731|\(required\))\s*$/i, "").trim();
     if (question.length < 8 || question.length > 300) continue;
     if (F.classifyField(question, "") !== null || PERSONAL.test(question) || UPLOADS.test(question)) continue;
     const key = F.norm(question);

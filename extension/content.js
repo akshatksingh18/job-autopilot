@@ -12,6 +12,28 @@
   const visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
   const text = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
 
+  // Voluntary self-identification blocks: not filled, not listed and not reported, whatever they ask
+  // (a "Name" box there signs the disability form).
+  const SELF_ID = "[class*='eeo' i], [id*='eeo' i], [name*='eeo' i], [class*='demographic' i], [id*='demographic' i], [name^='surveysResponses'], .candidate-location";
+  const isSelfId = (el) => !!el.closest(SELF_ID);
+
+  /** A text box placed where nobody can see it: a trap for bots, which a real person leaves empty. */
+  function offPage(el) {
+    const r = el.getBoundingClientRect();
+    return r.width <= 1 || r.height <= 1 || r.right + window.scrollX <= 0 || r.bottom + window.scrollY <= 0;
+  }
+
+  const STAR = /\s*[*\u2731]\s*$/;
+
+  /** The words of a label wrapped around its field, without the field's own choices and messages. */
+  function wrapperText(wrap, el) {
+    const inner = wrap.querySelector("[class*='label']");
+    if (inner && !inner.contains(el) && text(inner)) return text(inner);
+    const copy = wrap.cloneNode(true);
+    for (const c of copy.querySelectorAll("select, textarea, script, style")) c.remove();
+    return text(copy);
+  }
+
   function labelOf(el) {
     const parts = [];
     // The same words often come from both a <label> and aria attributes; keep them once.
@@ -25,7 +47,7 @@
     add(el.getAttribute("aria-label"));
     if (!parts.length) {
       const wrap = el.closest("label");
-      if (wrap) parts.push(text(wrap));
+      if (wrap) parts.push(wrapperText(wrap, el));
     }
     if (!parts.length) {
       // Question blocks: the nearest ancestor that also holds a label or legend.
@@ -81,8 +103,10 @@
   const comboControl = (el) => el.closest("[class*='control']") || el.parentElement;
   // Ashby's location and country boxes keep the chosen suggestion as the input's own text.
   const isAutocomplete = (el) => el.classList.contains("ashby-application-form-input-autocomplete");
+  // Lever's location box keeps only a suggestion picked from its list; it empties text typed and left.
+  const isLeverLocation = (el) => el.matches("input.location-input") && !!document.getElementById("selected-location");
   const comboHasValue = (el) =>
-    isAutocomplete(el) ? !!el.value.trim() : !!comboControl(el).querySelector("[class*='single-value'], [class*='singleValue'], [class*='multi-value'], [class*='multiValue']");
+    isAutocomplete(el) || isLeverLocation(el) ? !!el.value.trim() : !!comboControl(el).querySelector("[class*='single-value'], [class*='singleValue'], [class*='multi-value'], [class*='multiValue']");
 
   function listboxOf(el) {
     const id = el.getAttribute("aria-controls") || el.getAttribute("aria-owns");
@@ -106,9 +130,9 @@
   }
 
   /** Waits up to `ms` for an option that `choose` accepts; returns the option or undefined. */
-  async function awaitOption(el, choose, ms) {
+  async function awaitOption(list, choose, ms) {
     for (let t = 0; ; t += 150) {
-      const opts = optionsOf(el);
+      const opts = list();
       const i = opts.length ? choose(opts.map(text)) : -1;
       if (i >= 0) return opts[i];
       if (t >= ms) return undefined;
@@ -123,12 +147,12 @@
     const choose = (texts) => (location ? F.chooseLocation(texts, value) : pick(texts, value));
     if (isAutocomplete(el)) el.focus();
     pointer(comboControl(el), ["mousedown", "mouseup", "click"]);
-    let opt = await awaitOption(el, choose, 600);
+    let opt = await awaitOption(() => optionsOf(el), choose, 600);
     let typed = false;
     if (!opt && (location || !optionsOf(el).length)) {
       typeInto(el, location ? F.locationQuery(value) : value);
       typed = true;
-      opt = await awaitOption(el, choose, 3000);
+      opt = await awaitOption(() => optionsOf(el), choose, 3000);
     }
     if (!opt) {
       if (typed) typeInto(el, "");
@@ -149,6 +173,27 @@
     return true;
   }
 
+  /** Searches Lever's location box and picks the matching suggestion; leaves the box empty without one. */
+  async function fillLeverLocation(el, value) {
+    el.focus();
+    for (const query of new Set([value, F.locationQuery(value)])) {
+      typeInto(el, query);
+      // The page searches when a key goes down, not when the text changes.
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+      const opt = await awaitOption(() => [...el.parentElement.querySelectorAll(".dropdown-location")], (texts) => F.chooseLocation(texts, value), 3000);
+      if (!opt) continue;
+      const chosen = text(opt);
+      pointer(opt, ["mousedown"]);
+      if (el.value.replace(/\s+/g, " ").trim() !== chosen) break;
+      el.blur();
+      mark(el);
+      return true;
+    }
+    typeInto(el, "");
+    el.blur();
+    return false;
+  }
+
   // Yes/no answered with toggle buttons (Ashby): buttons with aria-pressed in one question block.
   function buttonGroups() {
     const groups = new Map();
@@ -160,13 +205,20 @@
     return [...groups.values()].filter((g) => g.length >= 2 && g.length <= 6);
   }
 
-  function questionFor(el) {
-    let p = el.parentElement;
-    for (let i = 0; p && i < 4; i++, p = p.parentElement) {
-      const l = p.querySelector("label, legend");
-      if (l && !l.contains(el)) return text(l);
+  /**
+   * The question above a set of choices: the nearest label that is not one of the choices' own.
+   * The search ends where another field begins, so a set without a label never takes its neighbour's.
+   */
+  function questionFor(choices) {
+    const own = (l) => choices.some((c) => l.contains(c) || (c.id && l.htmlFor === c.id));
+    const another = (p) => [...p.querySelectorAll("input, textarea, select, button[aria-pressed]")].some((f) => !choices.includes(f) && f.type !== "hidden" && f.tabIndex >= 0 && visible(f));
+    for (let p = choices[0].parentElement; p && p !== document.body; p = p.parentElement) {
+      if (!choices.every((c) => p.contains(c))) continue;
+      if (another(p)) break;
+      const l = [...p.querySelectorAll("legend, label, [class*='label']")].find((x) => !own(x) && !x.closest("label:has(input)") && text(x));
+      if (l) return { question: text(l), required: STAR.test(text(l)) || /required/i.test(l.className) || choices.some((c) => c.required) };
     }
-    return "";
+    return { question: "", required: choices.some((c) => c.required) };
   }
 
   // Pages sometimes undo a filled field a moment later: a form that redraws itself, a box that rejects
@@ -187,7 +239,7 @@
     const filled = [];
     const trouble = [];
     const left = [];
-    const note = (label, required) => required && left.push(label || "Unlabelled field");
+    const note = (label, required, el) => required && left.push({ label: label.replace(STAR, "") || "Unlabelled field", el });
     // Questions nothing stored could answer; the app lists them so an answer can be saved once.
     const asked = new Set();
     const unanswered = (label, hints, got) => label && !got.skip && got.value === undefined && F.classifyField(label, hints) === null && asked.add(label);
@@ -199,18 +251,23 @@
       if (el.getAttribute("aria-hidden") === "true" || el.tabIndex < 0) continue;
       const type = (el.type || "").toLowerCase();
       if (["hidden", "submit", "button", "reset", "image", "file", "password", "checkbox", "radio", "search"].includes(type)) continue;
-      if (el.closest("[class*='captcha'], [id*='captcha'], .g-recaptcha, .h-captcha")) continue;
+      if (el.closest("[class*='captcha'], [id*='captcha'], .g-recaptcha, .h-captcha") || isSelfId(el)) continue;
+      if (isLeverLocation(el)) {
+        combos.push(el);
+        continue;
+      }
       if (el.getAttribute("role") === "combobox" && el instanceof HTMLInputElement) {
         if (isCombo(el)) combos.push(el);
         continue;
       }
+      if (!(el instanceof HTMLSelectElement) && offPage(el)) continue;
       const label = labelOf(el);
-      const required = el.required || el.getAttribute("aria-required") === "true" || /\*\s*$/.test(label);
+      const required = el.required || el.getAttribute("aria-required") === "true" || STAR.test(label);
       if (el instanceof HTMLSelectElement ? el.selectedIndex > 0 && el.value : el.value.trim()) continue;
       const got = F.answerFor(label, hintsOf(el), pack, type);
       unanswered(label, hintsOf(el), got);
       if (got.skip || got.value === undefined || !F.fitsInput(type, got.value)) {
-        note(label, required);
+        note(label, required, el);
         continue;
       }
       if (el instanceof HTMLSelectElement) {
@@ -218,7 +275,7 @@
         const pick = F.pickerFor(F.classifyField(label, hintsOf(el)));
         const i = pick(opts.map((o) => o.textContent), got.value);
         if (i < 0) {
-          note(label, required);
+          note(label, required, el);
           continue;
         }
         const value = opts[i].value;
@@ -226,7 +283,7 @@
         filled.push({ label, mark: el, read: () => textTrouble(el, value) });
       } else {
         if (el.maxLength > 0 && got.value.length > el.maxLength) {
-          trouble.push({ label, why: `your answer has ${got.value.length} characters and the box takes ${el.maxLength}` });
+          trouble.push({ label, el, why: `your answer has ${got.value.length} characters and the box takes ${el.maxLength}` });
           continue;
         }
         setValue(el, got.value);
@@ -237,25 +294,23 @@
     // Yes/no questions asked as radio buttons.
     const groups = new Map();
     for (const r of document.querySelectorAll("input[type=radio]")) {
-      if (!r.name || r.disabled || !visible(r)) continue;
+      if (!r.name || r.disabled || !visible(r) || isSelfId(r)) continue;
       if (!groups.has(r.name)) groups.set(r.name, []);
       groups.get(r.name).push(r);
     }
     for (const radios of groups.values()) {
       if (radios.some((r) => r.checked)) continue;
-      const box = radios[0].closest("fieldset") || radios[0].parentElement?.parentElement?.parentElement;
-      const question = text(box?.querySelector("legend, label, [class*='label']")) || "";
-      const required = radios.some((r) => r.required);
+      const { question, required } = questionFor(radios);
       const got = F.answerFor(question, "", pack);
       unanswered(question, "", got);
       if (got.skip || got.value === undefined) {
-        note(question, required);
+        note(question, required, radios[0]);
         continue;
       }
       const pick = F.pickerFor(F.classifyField(question, ""));
       const i = pick(radios.map((r) => text(r.closest("label")) || labelOf(r) || r.value), got.value);
       if (i < 0) {
-        note(question, required);
+        note(question, required, radios[0]);
         continue;
       }
       const radio = radios[i];
@@ -263,22 +318,34 @@
       filled.push({ label: question, mark: radio.closest("label") || radio, read: () => (current(radio)?.checked === false ? "the page cleared the choice" : undefined) });
     }
 
+    // Tick boxes are never ticked, only listed when the form insists on one.
+    const ticks = new Map();
+    for (const c of document.querySelectorAll("input[type=checkbox]")) {
+      if (c.disabled || !visible(c) || c.tabIndex < 0 || isSelfId(c)) continue;
+      const key = c.name || c;
+      ticks.set(key, [...(ticks.get(key) ?? []), c]);
+    }
+    for (const boxes of ticks.values()) {
+      if (boxes.some((c) => c.checked) || !boxes.some((c) => c.required || c.getAttribute("aria-required") === "true")) continue;
+      note(questionFor(boxes).question || labelOf(boxes[0]), true, boxes[0]);
+    }
+
     // Toggle-button questions. A button that could submit a form is never pressed.
     for (const buttons of buttonGroups()) {
       if (buttons.some((b) => b.getAttribute("aria-pressed") === "true")) continue;
-      const question = questionFor(buttons[0]);
+      if (isSelfId(buttons[0])) continue;
+      const { question, required } = questionFor(buttons);
       if (!question) continue;
-      const required = /\*\s*$/.test(question);
       const got = F.answerFor(question, "", pack);
       unanswered(question, "", got);
       if (got.skip || got.value === undefined) {
-        note(question, required);
+        note(question, required, buttons[0]);
         continue;
       }
       const i = F.pickerFor(F.classifyField(question, ""))(buttons.map(text), got.value);
       const b = buttons[i];
       if (!b || (b.form && b.type !== "button")) {
-        note(question, required);
+        note(question, required, buttons[0]);
         continue;
       }
       b.click();
@@ -290,22 +357,23 @@
     for (const el of combos) {
       if (!visible(el) || el.disabled || comboHasValue(el)) continue;
       const label = labelOf(el);
-      const required = el.getAttribute("aria-required") === "true" || /\*\s*$/.test(label);
+      const required = el.required || el.getAttribute("aria-required") === "true" || STAR.test(label);
       const kind = F.classifyField(label, "");
       const got = F.answerFor(label, "", pack);
       unanswered(label, "", got);
-      if (got.skip || got.value === undefined || !(await fillCombo(el, got.value, kind))) {
-        note(label, required);
+      const lever = isLeverLocation(el);
+      if (got.skip || got.value === undefined || !(await (lever ? fillLeverLocation(el, got.value) : fillCombo(el, got.value, kind)))) {
+        note(label, required, el);
         continue;
       }
-      filled.push({ label, mark: comboControl(el), also: el, read: () => (el.isConnected && !comboHasValue(el) ? "the page cleared the choice" : undefined) });
+      filled.push({ label, mark: lever ? el : comboControl(el), also: el, read: () => (el.isConnected && !comboHasValue(el) ? "the page cleared the choice" : undefined) });
     }
 
     if (filled.length) await wait(SETTLE_MS);
     const kept = filled.filter((f) => {
       const why = f.read();
       if (!why) return true;
-      trouble.push({ label: f.label, why });
+      trouble.push({ label: f.label, el: current(f.also ?? f.mark), why });
       // Without its mark an emptied field is tried again by the next press.
       unmark(f.mark);
       const now = current(f.mark);
@@ -313,6 +381,7 @@
       if (f.also) unmark(f.also);
       return false;
     });
+    left.sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
     return { filled: kept.length, trouble, left, asked: [...asked].slice(0, 40) };
   }
 
@@ -328,11 +397,32 @@
     ul { margin: 6px 0 0; padding-left: 18px; max-height: 180px; overflow: auto; }
     .muted { color: #59636e; }
     .stop { color: #b3372e; font-weight: 600; }
+    button.jump { padding: 0; border: none; background: none; color: ${ACCENT}; text-align: left; text-decoration: underline; }
     .msg:empty { display: none; }
     .msg { margin-top: 8px; }
   </style>
   <div class="box"><button class="close" title="Hide">&times;</button><button class="go">Fill from Job Autopilot</button><div class="msg"></div></div>`;
   const msg = root.querySelector(".msg");
+
+  /** A list entry whose words lead to the field on the page. */
+  function fieldLine({ label, el }, why) {
+    const li = document.createElement("li");
+    const words = (label.replace(STAR, "") || "Unlabelled field").slice(0, 120);
+    if (el) {
+      const jump = document.createElement("button");
+      jump.className = "jump";
+      jump.textContent = words;
+      jump.title = "Go to this question";
+      jump.addEventListener("click", () => {
+        (visible(el) ? el : el.parentElement)?.scrollIntoView({ block: "center" });
+        el.focus({ preventScroll: true });
+      });
+      li.append(jump);
+    } else li.append(words);
+    if (why) li.append(`: ${why}`);
+    return li;
+  }
+
   let hidden = false;
   root.querySelector(".close").addEventListener("click", () => {
     hidden = true;
@@ -380,11 +470,7 @@
         sub.className = "stop";
         sub.textContent = "These did not take the answer:";
         const ul = document.createElement("ul");
-        for (const t of trouble.slice(0, 30)) {
-          const li = document.createElement("li");
-          li.textContent = `${(t.label || "Unlabelled field").slice(0, 120)}: ${t.why}`;
-          ul.append(li);
-        }
+        for (const t of trouble.slice(0, 30)) ul.append(fieldLine(t, t.why));
         msg.append(sub, ul);
       }
       if (left.length) {
@@ -392,11 +478,7 @@
         sub.className = "muted";
         sub.textContent = "Required and left for you:";
         const ul = document.createElement("ul");
-        for (const l of left.slice(0, 30)) {
-          const li = document.createElement("li");
-          li.textContent = l.slice(0, 120);
-          ul.append(li);
-        }
+        for (const l of left.slice(0, 30)) ul.append(fieldLine(l));
         msg.append(sub, ul);
       }
       if ((job && filled) || asked.length) {

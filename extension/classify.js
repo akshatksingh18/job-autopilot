@@ -60,7 +60,7 @@
   const OWN = new Set(["preferredName", "firstName", "lastName", "fullName", "email", "phone", "linkedin", "github", "website", "location"]);
   const SOMEONE_ELSE = /\b(manager|supervisor|refer(rer|red|ral|ee|ence|ences)|emergency|recruiter|relative|spouse|colleague|employee|hiring|company|employer|school|university|college|project)\b/;
   const ANOTHER_DETAIL = /^(other|another|additional|secondary|alternat\w+)\b|\b(previous|former|maiden|pronunciation|pronounced?|phonetic|carrier|device|type|extension)\b|(?<!with |with the |including |include )\b(country|area|diall?ing) code\b/;
-  const NOT_HOME = /\b(relocat\w*|willing|commute|offices?|prefer\w*|apply\w*|applied|work\w*|interested|job|role|position|birth)\b/;
+  const NOT_HOME = /\b(street|zip|postal|postcode|relocat\w*|willing|commute|offices?|prefer\w*|apply\w*|applied|work\w*|interested|job|role|position|birth)\b/;
 
   function asksOwn(key, label) {
     const text = norm(label);
@@ -119,6 +119,7 @@
     ["website", [/\bwebsite\b/, /\bportfolio\b/, /\bpersonal (site|url|page)\b/, /\bblog\b/]],
     // Anchored, so "City and country" stays a location and "country of citizenship" is left alone.
     ["country", [/^(current )?country( of (current )?residence)?( required)?$/, /^(what|which) country (do|are) you (currently )?(live|reside|based|located)\b/, /^country (where|in which) you (currently )?(live|reside|are based)$/]],
+    ["state", [/^(current )?(us )?state( or (province|territory|region)| of residence)?( required)?$/, /^(what|which) (us )?state (do|are) you (currently )?(live|reside|based|located)( in)?$/, /^state (where|in which) you (currently )?(live|reside|are based)$/]],
     ["school", [/^(most recent )?(school|university|college)( or university)?( name)?( required)?$/]],
     ["degree", [/^(highest )?degree( obtained| earned| level)?( required)?$/, /^highest level of education( completed)?$/]],
     ["major", [/^(discipline|major|field of study)( required)?$/]],
@@ -224,6 +225,8 @@
       case "unsponsored":
       case "authorized":
         return namesElsewhere(label, c.country) ? undefined : permitValue(key, pack.workAuth ?? {});
+      case "state":
+        return stateOf(c.location);
       case "howHeard":
         return pack.heard || undefined;
       case "gradMonth":
@@ -293,7 +296,7 @@
 
   /** How to pick from a list for a classified field. */
   const pickerFor = (kind) =>
-    ({ country: chooseCountry, howHeard: chooseSource, yearsExperience: chooseYears, gradMonth: chooseMonth, gradDate: chooseGraduation, sponsorship: choosePermit(kind), unsponsored: choosePermit(kind), authorized: choosePermit(kind) })[kind] ?? chooseOption;
+    ({ country: chooseCountry, state: chooseState, howHeard: chooseSource, yearsExperience: chooseYears, gradMonth: chooseMonth, gradDate: chooseGraduation, sponsorship: choosePermit(kind), unsponsored: choosePermit(kind), authorized: choosePermit(kind) })[kind] ?? chooseOption;
 
   /** Whether a date or number input would keep this text rather than silently empty itself. */
   const fitsInput = (type, value) => (type === "date" ? /^\d{4}-\d{2}-\d{2}$/.test(value) : type === "number" ? /^-?\d+(\.\d+)?$/.test(value) : type === "month" ? /^\d{4}-\d{2}$/.test(value) : true);
@@ -342,6 +345,19 @@
 
   /** The full state name for "TX" or "Texas"; undefined for anything else. */
   const usState = (s) => US_STATES.find(([short, full]) => s === short || s === full)?.[1];
+
+  const titled = (name) => name.replace(/\b(?!of\b)[a-z]/g, (c) => c.toUpperCase());
+  /** "Texas" for "Austin, TX"; undefined when the place names no US state. */
+  function stateOf(location) {
+    const name = usState(norm(String(location ?? "").split(",")[1] ?? ""));
+    return name && titled(name);
+  }
+
+  /** The state in a list of names or two-letter codes. */
+  function chooseState(options, value) {
+    const want = usState(norm(value));
+    return want ? options.findIndex((o) => usState(norm(o)) === want) : -1;
+  }
 
   /**
    * Index of the suggestion for a location like "Austin, TX": the options whose first part is the

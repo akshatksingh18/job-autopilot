@@ -302,3 +302,19 @@ test("graduation is filled only under graduation wording, in the form the field 
   assert.equal(F.pickerFor("gradDate")(["2025", "2026"], "May 2026"), 1);
   assert.equal(F.pickerFor("gradDate")(["Spring 2026", "Fall 2026"], "May 2026"), -1);
 });
+
+test("the state comes from the city line, and an address with a zip code is left to the person", () => {
+  const pack = { contact: { location: "Austin, TX" }, answers: [] } as never;
+  for (const label of ["State*", "What state are you located in?\u2731", "US state", "State or province", "What state do you live in?"]) {
+    assert.equal(F.classifyField(label), "state", label);
+    assert.equal(F.answerFor(label, "", pack).value, "Texas", label);
+  }
+  for (const label of ["Street address, City, and Zip code", "City, state, zip", "If hired, from which US state or territory would you work?", "State your salary expectations", "State of incorporation"]) {
+    assert.equal(F.answerFor(label, "", pack).value, undefined, label);
+  }
+  assert.equal(F.answerFor("State", "", { contact: { location: "Dublin, Ireland" }, answers: [] } as never).value, undefined);
+  const pick = F.pickerFor("state");
+  assert.equal(pick(["Select", "TN", "TX"], "Texas"), 2);
+  assert.equal(pick(["Tennessee", "Texas"], "TX"), 1);
+  assert.equal(pick(["Ontario", "Quebec"], "Texas"), -1);
+});
