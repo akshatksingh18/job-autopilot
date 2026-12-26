@@ -129,8 +129,10 @@ unusual phrasing is missed rather than guessed.
   looks like", "In your first 90 days"), up to six, each with its period, on the Interviews tab and
   the call sheet.
 - **Team and funding:** who the role reports to, the size of the team you would join or lead, and
-  whether the employer says it is listed, has raised money or pays its own way, on the job page;
-  who you report to and funding are in Compare, and funding is on the company page. Company
-  headcounts, past experience and wanted startup backgrounds are ignored.
+  whether the employer says it is listed, has raised money, pays its own way or names its investors,
+  on the job page; who you report to and funding are in Compare. How many people the employer says it
+  has is beside them, unless the same sentence already gave the team. Funding and size are also on the
+  company page. A department's headcount is not the company's; past experience and wanted startup
+  backgrounds are ignored.
 - **Before you start:** background, drug, driving-record and credit checks an offer depends on.
   Running such checks as the job is ignored. These four do not change the score.

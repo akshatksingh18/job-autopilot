@@ -7,7 +7,7 @@ import { findFunding } from "../src/core/funding.ts";
 import { findHireChecks } from "../src/core/hirechecks.ts";
 import { preApplyChecks } from "../src/core/preapply.ts";
 import { findSuccess } from "../src/core/success.ts";
-import { findReportsTo, findTeamSize } from "../src/core/team.ts";
+import { findCompanySize, findReportsTo, findTeamSize } from "../src/core/team.ts";
 import { record } from "./helpers.ts";
 
 const use = (t: string) => findAiRules(t)?.use?.kind;
@@ -46,6 +46,13 @@ test("who the role reports to, not what is reported or who reports to them", () 
   assert.equal(who("You will report to the Director of Data Science and work with product."), "Director of Data Science");
   assert.equal(who("Reporting to our VP, People, this role owns payroll."), "VP, People");
   assert.equal(who("This role reports directly to the CTO."), "CTO");
+  assert.equal(who("About you\nReports to: Manager, Field Production\nLocation: Leeds"), "Manager, Field Production");
+  assert.equal(who("Reporting To: Sr. Manager – Pricing Experience: 2–4 years Education: any"), "Sr. Manager – Pricing");
+  assert.equal(who("Reports to: Head of Growth · New York, NY"), "Head of Growth");
+  assert.equal(who("You will report to Initech's Head of Data, in Leeds."), "Head of Data");
+  assert.equal(who("You'll report to the Senior Manager, Global Benefits and support the team."), "Senior Manager, Global Benefits");
+  assert.equal(who("A role with no direct reports, reporting to the Sr. Director of Finance."), "Sr. Director of Finance");
+  assert.equal(who("Build dashboards and reporting to Finance and Sales leaders."), undefined);
   assert.equal(who("Present reports to the customer every week."), undefined);
   assert.equal(who("Your direct reports report to the regional manager."), undefined);
 });
@@ -56,6 +63,15 @@ test("team size, told apart from the company's and from past experience", () => 
   for (const t of ["We are a team of 400+ people.", "A 1,500-strong team.", "Experience leading a team of 6 engineers.", "A team of 3 years standing."]) assert.equal(findTeamSize(t), undefined, t);
 });
 
+test("company size is the whole employer's, not a department's", () => {
+  const size = (t: string) => findCompanySize(t)?.size;
+  assert.equal(size("We're a team of 60+ and growing fast!"), "60+");
+  assert.equal(size("Today we are about 200 people, remote-first."), "About 200");
+  assert.equal(size("We're still a ~50-person team."), "About 50");
+  assert.equal(size("Our team of more than 2,500 employees works across Europe."), "Over 2,500");
+  for (const t of ["We're a team of 115+ Product Designers.", "Stand up a 20-person team.", "Our customers have 5,000 employees.", "We are a team of engineers.", "We're a 10 year old company."]) assert.equal(size(t), undefined, t);
+});
+
 test("funding is what the employer says about itself", () => {
   const label = (t: string) => findFunding(t)?.label;
   assert.equal(label("Globex (NASDAQ: GLBX) makes sensors."), "Listed on the stock market (GLBX)");
@@ -63,6 +79,10 @@ test("funding is what the employer says about itself", () => {
   assert.equal(label("We've raised over $250 million from investors."), "Says it raised $250M");
   assert.equal(label("Backed by a $40M Series C led by Example Ventures."), "Series C, $40M");
   assert.equal(label("We're profitable and bootstrapped."), "Pays its own way, no outside investors named");
+  assert.equal(label("We've raised $38.5MM so far."), "Says it raised $38.5M");
+  assert.equal(label("A scale-up with $96M raised from investors."), "Says it raised $96M");
+  assert.equal(label("Globex is backed by leading investors including Example Ventures and Sample Capital."), "Names its investors");
+  assert.equal(label("Python APIs backed by Postgres and Redis."), undefined);
   assert.equal(label("Experience at a Series B startup is a plus."), undefined);
   assert.equal(label("Knowledge of Nasdaq rules."), undefined);
 });

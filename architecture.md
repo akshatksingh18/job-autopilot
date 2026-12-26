@@ -36,8 +36,8 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/benefits.ts` | Benefits a posting offers, with stated amounts and its words; duties and refusals are left out; computed on each view, nothing stored. |
 | `core/airules.ts` | What an employer says about using AI to apply (no, limits, yes, guide) and about AI reading applications, precision first with the sentence; computed per job page, nothing stored. |
 | `core/success.ts` | The goals a posting lists under its own "what success looks like" or first-months heading; computed on each view, nothing stored. |
-| `core/team.ts` | Who the role reports to and the size of its team, told apart from the company's size and past experience; computed on each view, nothing stored. |
-| `core/funding.ts` | How the employer says it is funded (listed, raised, its own money), with the sentence; computed on each view, nothing stored. |
+| `core/team.ts` | Who the role reports to and the size of its team, told apart from the company's size (also read) and past experience; computed on each view, nothing stored. |
+| `core/funding.ts` | How the employer says it is funded (listed, raised, its own money, investors it names), with the sentence; computed on each view, nothing stored. |
 | `core/hirechecks.ts` | Background, drug, driving and credit checks an offer depends on; computed on each view, nothing stored. |
 | `core/residency.ts` | Places a posting says you must live (states, cities, time zones), states it will not hire in, and whether a remote job leaves yours out; a must-live list is judged only when every place is recognised, nothing stored. |
 | `core/conditions.ts` | Share of travel, on-call duty and night, weekend or shift work a posting states, with the sentence; computed on each view and search, nothing stored. |

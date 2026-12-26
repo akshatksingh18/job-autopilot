@@ -7,20 +7,22 @@ import { countriesOf } from "../core/places.ts";
 import { findFunding } from "../core/funding.ts";
 import { findHireChecks, HIRE_CHECK_NAMES } from "../core/hirechecks.ts";
 import { findSuccess } from "../core/success.ts";
-import { findReportsTo, findTeamSize } from "../core/team.ts";
+import { findCompanySize, findReportsTo, findTeamSize } from "../core/team.ts";
 import type { JobRecord } from "../core/types.ts";
 import { iePermitsPage, type IePermitsFound } from "../sources/iepermits.ts";
 import { html, type Raw } from "./html.ts";
 
 const quote = (text: string) => html`<div class="muted small">“${text}”</div>`;
 
-/** Who the role reports to, the team's size and how the employer is funded. */
+/** Who the role reports to, the team's size, the company's, and how the employer is funded. */
 export function teamFacts(job: JobRecord): Raw {
   const boss = findReportsTo(job.description);
   const team = findTeamSize(job.description);
+  const size = findCompanySize(job.description);
   const money = findFunding(job.description);
   return html`${boss ? html`<dt>Reports to</dt><dd>${boss.who}${quote(boss.quote)}</dd>` : ""}
     ${team ? html`<dt>${team.lead ? "Team to lead" : "Team"}</dt><dd>${team.size[0]!.toUpperCase()}${team.size.slice(1)} people${quote(team.quote)}</dd>` : ""}
+    ${size && size.quote !== team?.quote ? html`<dt>Company size</dt><dd>${size.size} people${quote(size.quote)}</dd>` : ""}
     ${money ? html`<dt>Company funding</dt><dd>${money.label}${quote(money.quote)}</dd>` : ""}`;
 }
 
@@ -53,13 +55,19 @@ export function successPanel(job: JobRecord): Raw | string {
     ${s.goals.length > 1 ? html`<ul>${s.goals.map((g) => html`<li>${g}</li>`)}</ul>` : html`<p>${s.goals[0]!}</p>`}</section>`;
 }
 
-/** The first funding line among a company's open postings, for its page. */
-export function companyFunding(jobs: readonly JobRecord[]): Raw | string {
-  for (const j of jobs) {
-    const money = findFunding(j.description);
-    if (money) return html`<p class="small"><b>${money.label}.</b> <span class="muted">“${money.quote}”</span></p>`;
-  }
-  return "";
+/** The first funding line and the first size among a company's open postings, for its page. */
+export function companyWords(jobs: readonly JobRecord[]): Raw {
+  const first = <T>(find: (description: string) => T | undefined): T | undefined => {
+    for (const j of jobs) {
+      const found = find(j.description);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const line = (label: string, words: string) => html`<p class="small"><b>${label}.</b> <span class="muted">“${words}”</span></p>`;
+  const money = first(findFunding);
+  const size = first(findCompanySize);
+  return html`${money ? line(money.label, money.quote) : ""}${size ? line(`${size.size} people`, size.quote) : ""}`;
 }
 
 export const inIreland = (locationText: string): boolean => countriesOf(locationText).includes("Ireland");

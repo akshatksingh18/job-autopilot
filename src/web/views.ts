@@ -71,7 +71,7 @@ import { daysUntil, firstYear, offerChecks, yearly, type Offer, type OfferRow, t
 import { findBenefits } from "../core/benefits.ts";
 import { findInterviewSteps } from "../core/interviewsteps.ts";
 import { iePermitsPage, type IePermitsFound } from "../sources/iepermits.ts";
-import { companyFunding, ieSection } from "./postingextras.ts";
+import { companyWords, ieSection } from "./postingextras.ts";
 import { findSuccess } from "../core/success.ts";
 import { findReportsTo } from "../core/team.ts";
 import { SKILLED_WORKER, UK_REGISTER_PAGE, type UkSponsorFound } from "../sources/uksponsors.ts";
@@ -2024,7 +2024,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
   const body = html`
 <div class="company-lines">
   <p class="muted">${v.open.length} open role${v.open.length === 1 ? "" : "s"} · ${v.tracked.length} in your applications${v.dismissed ? ` · ${v.dismissed} dismissed` : ""} · <a href="/?${new URLSearchParams({ view: "all", q: `company:"${d.name.replaceAll('"', "")}"` }).toString()}">See them in Jobs</a></p>
-  ${companyFunding(v.open)}
+  ${companyWords(v.open)}
   ${d.needsSponsorship ? companyCapLine(d.name, v) : ""}
   ${d.watched ? "" : html`<p class="muted small">You don't watch this company's own job board. ${findBoard(d.name)}</p>`}
   ${muteLine(ctx, d.name, d.muted ?? false, self)}
