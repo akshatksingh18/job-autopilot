@@ -3,7 +3,7 @@
 //   data/profile.json  your targeting profile (titles, skills, locations, work authorisation)
 //   data/jobs.db       the SQLite database
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AtsKind, FeedKind, Level, Profile, SearchSpec } from "./core/types.ts";
@@ -103,8 +103,36 @@ export const DEFAULT_PROFILE: Profile = {
   needsSponsorship: false,
 };
 
+/** A settings file that is not valid JSON, as after a slip while editing it by hand. */
+export class DataFileError extends Error {
+  readonly path: string;
+  constructor(path: string, detail: string) {
+    super(`${path} can't be read: ${detail}`);
+    this.path = path;
+  }
+}
+
 function readJson(path: string): unknown {
-  return JSON.parse(readFileSync(path, "utf8").replace(/^﻿/, ""));
+  try {
+    return JSON.parse(readFileSync(path, "utf8").replace(/^﻿/, ""));
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err;
+    throw new DataFileError(path, err.message);
+  }
+}
+
+/** Writes beside the file first and then takes its place, so a crash half way never leaves half a file. */
+function writeWhole(path: string, text: string): void {
+  mkdirSync(dataDir(), { recursive: true });
+  const partial = `${path}.part`;
+  writeFileSync(partial, text, { flush: true });
+  try {
+    renameSync(partial, path);
+  } catch {
+    // Windows refuses while another program has the file open; writing into it still works.
+    writeFileSync(path, text);
+    rmSync(partial, { force: true });
+  }
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -224,8 +252,7 @@ export function loadConfig(): Config {
 }
 
 export function saveConfig(cfg: Config): void {
-  mkdirSync(dataDir(), { recursive: true });
-  writeFileSync(paths.config(), `${JSON.stringify(cfg, null, 2)}\n`);
+  writeWhole(paths.config(), `${JSON.stringify(cfg, null, 2)}\n`);
 }
 
 export function loadProfile(): Profile {
@@ -234,8 +261,7 @@ export function loadProfile(): Profile {
 }
 
 export function saveProfile(profile: Profile): void {
-  mkdirSync(dataDir(), { recursive: true });
-  writeFileSync(paths.profile(), `${JSON.stringify(profile, null, 2)}\n`);
+  writeWhole(paths.profile(), `${JSON.stringify(profile, null, 2)}\n`);
 }
 
 /** Where the master resume is read from: the configured file, else data/resume.md. */
@@ -261,8 +287,7 @@ export function loadResume(config: Pick<Config, "resume">): string {
 }
 
 export function saveResume(text: string): void {
-  mkdirSync(dataDir(), { recursive: true });
-  writeFileSync(paths.resume(), text.replace(/\r\n/g, "\n"));
+  writeWhole(paths.resume(), text.replace(/\r\n/g, "\n"));
 }
 
 /** Creates data/ with the example config and profile when they do not exist yet. */

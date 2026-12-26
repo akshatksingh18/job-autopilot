@@ -20,8 +20,8 @@ import { postingChanges } from "../core/snapshot.ts";
 import { parseApplications } from "../core/applications.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { backupData, backupName } from "../backup.ts";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { backupData, backupName, fullCopies } from "../backup.ts";
 import { personalCopies } from "../personalcopy.ts";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import type { Config } from "../config.ts";
@@ -1708,6 +1708,8 @@ export function createApp(state: AppState): App {
             toTell: storiesAhead(digest),
             streak: goalStreak(weeksOf(), state.config.weeklyGoal),
             newJobs: ctx.counts?.jobs ?? 0,
+            checked: !!state.store.lastRun("", true),
+            missed: checkNote(),
             peopleWeek: peopleWeekText(peopleNow?.value),
             guide: guideNow(),
             onceOpen: url.searchParams.get("list") === "once",
@@ -2895,7 +2897,7 @@ export function createApp(state: AppState): App {
       fn: ({ res }) => {
         const folder = join(dataDir(), "backups");
         const second = state.config.backup.folder;
-        const copies = state.persist && existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).flatMap((e) => (e.isDirectory() && !e.name.endsWith(".part") ? [e.name] : [])).sort((a, b) => b.replace("daily-", "").localeCompare(a.replace("daily-", ""))) : [];
+        const copies = state.persist ? fullCopies(dataDir()) : [];
         send(res, 200, backupPage(page("backup"), { available: state.persist, folder, copies, resumeFile: state.config.resume.file, second: second ? { folder: second, copies: personalCopies(second) } : undefined }));
       },
     },

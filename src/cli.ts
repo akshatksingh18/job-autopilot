@@ -4,8 +4,8 @@
 import { reaches } from "./core/fitwords.ts";
 import { withoutMuted } from "./core/muted.ts";
 import { parseArgs } from "node:util";
-import { initDataDir, loadConfig, loadProfile, loadResume, loadStoredResume, paths, saveConfig, dataDir, PROJECT_ROOT } from "./config.ts";
-import { backupData, backupName, dailyBackup } from "./backup.ts";
+import { DataFileError, initDataDir, loadConfig, loadProfile, loadResume, loadStoredResume, paths, saveConfig, dataDir, PROJECT_ROOT } from "./config.ts";
+import { backupData, backupName, dailyBackup, fullCopies } from "./backup.ts";
 import { personalCopy } from "./personalcopy.ts";
 import { cliRunner } from "./ai/claude.ts";
 import { kitInputHash, runKit, type Requirements } from "./ai/kit.ts";
@@ -34,8 +34,8 @@ import { digestNotice, digestSince, digestText } from "./core/digest.ts";
 import { dayOf, localDay } from "./core/day.ts";
 import { parseContactsAny } from "./core/contacts.ts";
 import { parseApplications } from "./core/applications.ts";
-import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 
 const HELP = `Job Autopilot: a local job-search radar.
 
@@ -100,14 +100,16 @@ function openStore(): Store {
   return new Store(paths.db());
 }
 
-/** The day's automatic copy, before anything is changed. A failure is said and never stops the command. */
+/** The day's automatic copy, before anything is changed. A failed copy is said and never stops the command. */
 function backupToday(): void {
+  // Read first: settings that can't be read must not become the day's copy.
+  const { folder } = loadConfig().backup;
+  loadProfile();
   try {
     dailyBackup({ dataDir: dataDir(), projectRoot: PROJECT_ROOT });
   } catch (err) {
     console.log(`The daily backup failed: ${(err as Error).message}`);
   }
-  const folder = loadConfig().backup.folder;
   if (!folder) return;
   try {
     personalCopy({ dataDir: dataDir(), folder, projectRoot: PROJECT_ROOT });
@@ -192,7 +194,12 @@ async function main(argv: string[]): Promise<number> {
       let timer: NodeJS.Timeout | undefined;
       // The daily digest is checked every ten minutes; it shows once a day after config.digestHour.
       const digestTimer = setInterval(() => {
-        backupToday();
+        try {
+          backupToday();
+        } catch (err) {
+          // A settings file being edited at this moment: the app runs on with the settings it has.
+          console.log((err as Error).message);
+        }
         void app.digestTick();
       }, 600_000);
       void app.digestTick();
@@ -521,11 +528,23 @@ function numberOption(name: string, value: string | undefined, min: number, max 
   throw new OptionError(`--${name} needs a ${name === "refresh" ? "" : "whole "}number ${max === Infinity ? `of ${min} or more` : `from ${min} to ${max}`}, not "${value}"`);
 }
 
+/** What to do about a damaged file in data/, naming the newest copy that has it; undefined for any other error. */
+function damagedFile(err: unknown): string | undefined {
+  const inDatabase = [11, 26].includes((err as { errcode?: number }).errcode ?? 0); // SQLITE_CORRUPT, SQLITE_NOTADB
+  if (!inDatabase && !(err instanceof DataFileError)) return undefined;
+  const path = inDatabase ? paths.db() : (err as DataFileError).path;
+  const copy = fullCopies(dataDir()).map((name) => join(dataDir(), "backups", name, basename(path))).find((p) => existsSync(p));
+  const says = inDatabase ? `${path} is damaged and can't be opened.` : `${(err as Error).message}\nCorrect it in a text editor${copy ? ", or go back to the last copy:" : "."}`;
+  if (!copy) return inDatabase ? `${says}\nThere is no copy in data/backups. Move it out of the folder to start with an empty one.` : says;
+  return `${says}\n${inDatabase ? `To go back to the last copy, delete jobs.db-wal and jobs.db-shm beside it, if they exist, then copy\n` : ""}  ${copy}\nover\n  ${path}`;
+}
+
 main(process.argv.slice(2)).then(
   (code) => process.exit(code),
   (err) => {
     if (err instanceof OptionError || String(err?.code).startsWith("ERR_PARSE_ARGS")) process.exit(usage(err.message));
-    console.error(err);
+    const damaged = damagedFile(err);
+    console.error(damaged ? `error: ${damaged}` : err);
     process.exit(1);
   },
 );

@@ -125,7 +125,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `backup.ts` | `VACUUM INTO` copy of the database plus settings, profile and tailored resumes into a new or empty folder, never inside the repository outside `data/`. |
 | `personalcopy.ts` | The second copy: a small `jobs.db` with only what the user recorded and the jobs it belongs to, written to `backup.folder` when something changed, read back, newest seven kept. An empty list never replaces a copy that has applications. |
 | `refresh.ts` | One refresh cycle, version tags kept per board, the second turn for network failures, the detail-call prefilter, new-match alerts and saved-search seeding. |
-| `config.ts` | `data/` paths, config and profile loading with validation, `init`. |
+| `config.ts` | `data/` paths, config and profile loading with validation, saving without ever leaving half a file, `init`. |
 | `ai/practice.ts` | Claude's feedback on a practised answer: the prompt, reading the reply, and figures it cannot have read. |
 | `ai/claude.ts` | Runs `claude -p` (Claude Code print mode) with structured output for drafts and reads, no tools, no MCP, no settings, no saved session, and an environment without `ANTHROPIC_*` variables. |
 | `ai/jobtools.ts` | The tools Claude gets over the store, guide, resume and contacts, and what each answers. |

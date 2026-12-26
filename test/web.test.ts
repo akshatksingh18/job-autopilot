@@ -1487,3 +1487,24 @@ test("a job posted again under another company name says so, before and after ap
   store.setStage(copy!, "applied", "Applied");
   assert.match(await (await fetch(`${base}/job/${mine}`)).text(), /already applied to what looks like the same job at Globex Staffing/);
 });
+
+test("before the first check for jobs, Today and Jobs say how to start", async () => {
+  const own = new Store(":memory:");
+  const other = createApp({ store: own, config: normalizeConfig({}), profile: PROFILE, resume: "", persist: false });
+  await new Promise<void>((resolve) => other.server.listen(0, "127.0.0.1", resolve));
+  const at = `http://127.0.0.1:${(other.server.address() as AddressInfo).port}`;
+  try {
+    const today = await (await fetch(`${at}/today`)).text();
+    assert.match(today, /Look for your first jobs/);
+    assert.doesNotMatch(today, /done for today/);
+    assert.match(await (await fetch(`${at}/`)).text(), /No jobs yet\. Add/);
+    // A first check that no source answered leaves the same start, not "done for today".
+    own.finishRun(own.startRun("lever:globex"), { ok: false, error: "Network error" });
+    assert.match(await (await fetch(`${at}/today`)).text(), /Look for your first jobs/);
+    own.finishRun(own.startRun("lever:globex"), { ok: true });
+    assert.match(await (await fetch(`${at}/today`)).text(), /You(?:'|&#39;)re done for today/);
+  } finally {
+    other.server.close();
+    own.close();
+  }
+});

@@ -35,6 +35,15 @@ export function dailyBackup(opts: { dataDir: string; projectRoot: string; now?: 
   return name;
 }
 
+/** The full copies in data/backups, newest first; one cut short is left out. */
+export function fullCopies(dataDir: string): string[] {
+  const folder = join(dataDir, "backups");
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder, { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() && !e.name.endsWith(".part") ? [e.name] : []))
+    .sort((a, b) => b.replace("daily-", "").localeCompare(a.replace("daily-", "")));
+}
+
 export function inside(folder: string, path: string): boolean {
   const rel = relative(folder, path);
   return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);

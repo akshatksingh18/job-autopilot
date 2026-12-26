@@ -30,6 +30,10 @@ export interface TodayData {
   /** Contact details the resume has and the profile lacks, by name. */
   inResume?: string[] | undefined;
   newJobs: number;
+  /** Whether a job source ever answered. */
+  checked: boolean;
+  /** Said when many sources did not answer the last check. */
+  missed?: string | undefined;
   /** One line on messages and answers this week, when the people pages are connected. */
   peopleWeek?: string | undefined;
   needsSponsorship: boolean;
@@ -90,6 +94,10 @@ export function todayPage(ctx: PageContext, d: TodayData): string {
 ${first
     ? html`${current(ctx, first, d)}
 <section class="panel"><h2>After this</h2>${rest.length ? rest.map((i) => html`<div class="item"><div class="g"><a class="title" href="${i.jobId === undefined ? i.go.href : `/job/${i.jobId}`}">${i.title}</a> <span class="s">${i.look ? `${i.who} · ${facts(i.look)}` : i.who}</span></div><span class="badge hue" data-hue="${tagHue(i)}">${i.tag}</span></div>`) : html`<p class="s">Nothing else today.</p>`}</section>`
+    : ctx.refreshing && !d.newJobs
+      ? html`<section class="panel now"><h2 class="big">Looking for jobs</h2><p>The best matches show up here once every source has answered, usually in a minute or two. Reload the page then.</p></section>`
+    : !d.checked && !d.newJobs
+      ? html`<section class="panel now"><h2 class="big">Look for your first jobs</h2><p>Say <a href="/profile">what you're looking for</a>, pick <a href="/sources">where to look</a>, then press the button. It takes a minute or two, and the best matches show up here.</p>${d.missed ? html`<p class="warn small">${d.missed}</p>` : ""}<form method="post" action="/refresh" class="acts">${csrfField(ctx)}<button class="primary">Look for jobs now</button></form></section>`
     : html`<section class="panel now"><h2 class="big">You're done for today</h2><p>${d.newJobs ? `${d.newJobs} new job${d.newJobs === 1 ? "" : "s"} that may fit came in, if you want to keep going.` : "Nothing needs you. New matches show up here after a refresh."}</p><div class="acts"><a class="button primary" href="${d.newJobs ? "/decide" : "/"}">${d.newJobs ? "Go through them one by one" : "Look at jobs"}</a></div></section>`}
 <p class="muted small">Heard back from an employer? <a href="/pipeline#mail">Update from their email</a>.</p>
 <details class="panel lists" ${raw(d.listsOpen ? "open" : "")}><summary>Everything on Today, as full lists</summary>${todayLists(ctx, d.digest, d.days, d.senderName, d.toTell)}</details>
@@ -107,5 +115,5 @@ ${next ? html`<section class="panel"><h2>Finish setting up</h2><div class="meter
     ? html`<p class="s">Your resume already has your ${listed(copyIn)}.</p><form method="post" action="/profile/from-resume" class="acts">${csrfField(ctx)}<input type="hidden" name="back" value="/today"><button>Copy them in</button><a href="${next.href}">Type them instead</a></form>`
     : html`<div class="acts"><a class="button" href="${next.href}">Do this now</a></div>`}</section>` : ""}
 </div></div>`;
-  return layout(ctx, "Today", body, { sub: d.queue.length ? `${d.queue.length} thing${d.queue.length === 1 ? "" : "s"} to do, most urgent first` : "All done for today" });
+  return layout(ctx, "Today", body, { sub: d.queue.length ? `${d.queue.length} thing${d.queue.length === 1 ? "" : "s"} to do, most urgent first` : ctx.refreshing ? "Checking for new jobs" : d.checked || d.newJobs ? "All done for today" : "No jobs yet" });
 }

@@ -17,7 +17,8 @@ row above its heading (icons only on a phone).
   main button; an interview also links to its practice questions. A job not decided on yet also shows its place, pay, age, fit and reasons, with **Save**,
   **Not for me** (and why) and **Leave it in Jobs** beside it. **Done** records what it stands for (a follow-up, an application sent, no response) or
   takes it off the list; **Later** brings it back in three days. **Everything on Today, as full
-  lists** holds the whole digest for the past day, three days or week. Beside it: applications this
+  lists** holds the whole digest for the past day, three days or week. Until a source has answered for the first
+  time it offers **Look for jobs now** instead, and while a check runs with nothing new yet it says so. Beside it: applications this
   week against the weekly goal (`weeklyGoal`, default 10, 0 hides it), the weeks in a row that
   reached it and the best run, a button to apply to the saved jobs one by one, the people pages' own week, and what is left
   to set up (contact details the resume already has are copied in from there). With a guide set, the

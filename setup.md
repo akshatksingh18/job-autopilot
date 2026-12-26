@@ -187,5 +187,8 @@ Those copies share a disk with the original. For one that doesn't, set `"backup"
 changed, and keep the newest seven. To go back to one, stop the app, delete `data/jobs.db-wal` and
 `data/jobs.db-shm`, copy the file over `data/jobs.db` and start again; open jobs refill on the next fetch.
 
+When `config.json`, `profile.json` or the database is damaged, every command stops, names the file and
+gives the newest copy that has it. An app that is already running goes on with the settings it has.
+
 Without a backup, run `init` and re-enter the profile; jobs
 refill on the next fetch, but everything you recorded is lost.

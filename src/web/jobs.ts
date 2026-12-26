@@ -213,7 +213,7 @@ ${d.route ? html`<section class="panel"><h2>Working in ${d.route.country}</h2><p
 ${d.view === "dismissed" && d.passed.length ? html`<section class="panel"><h2>What put you off</h2>${d.passed.map((p) => html`<div class="item"><div class="g"><b>${p.reason}</b> <span class="s">${p.count} job${p.count === 1 ? "" : "s"}</span>${p.advice ? html`<div class="s">${p.advice}</div>` : ""}</div>${p.advice ? html`<a class="button small" href="${p.href}">${p.label}</a>` : ""}</div>`)}</section>` : ""}
 ${d.hiddenByCompany ? html`<p class="muted small">${d.hiddenByCompany} job${d.hiddenByCompany === 1 ? "" : "s"} from <a href="/searches#hidden">hidden companies</a> not shown.</p>` : ""}
 ${!first
-    ? html`<p class="empty">${d.view === "dismissed" ? "Nothing here. Jobs you pass on are kept here, so you can bring them back." : d.weaker ? "No likely fits here right now." : d.text || d.country || d.activeSearch || d.view !== "all" ? "No jobs match here. Try All open, or clear the filter." : html`No jobs yet. Add <a href="/sources">job sources</a>, say <a href="/profile">what you're looking for</a>, then press Refresh now.`}</p>`
+    ? html`<p class="empty">${d.view === "dismissed" ? "Nothing here. Jobs you pass on are kept here, so you can bring them back." : d.weaker ? "No likely fits here right now." : d.views.all && (d.text || d.country || d.activeSearch || d.view !== "all") ? "No jobs match here. Try All open, or clear the filter." : html`No jobs yet. Add <a href="/sources">job sources</a>, say <a href="/profile">what you're looking for</a>, then press Refresh now.`}</p>`
     : html`<div class="jobs-split">
 <div class="panel picks" data-picks data-back="${back}">${d.jobs.map((j, n) => {
         const known = d.knows(j.company);
@@ -227,7 +227,7 @@ ${d.total > d.jobs.length ? html`<p class="muted">Showing ${d.jobs.length} of ${
 ${d.weaker ? html`<p class="muted">${NUMBER.format(d.weaker)} weaker match${d.weaker === 1 ? " is" : "es are"} in <a href="${link({ view: "all", ...(d.text ? { q: d.text } : {}) })}">All open</a>: ${d.heldBack}. <a href="/profile">Change what you're looking for</a></p>` : ""}
 ${d.abroad ? html`<p class="muted">${NUMBER.format(d.abroad)} more ${d.view === "new" ? `likely fit${d.abroad === 1 ? "" : "s"} ` : ""}${d.abroad === 1 ? "is" : "are"} outside your countries. Pick a country above to see them.</p>` : ""}`;
   const actions = html`${d.views.new ? html`<a class="button" href="/decide">Go one by one</a>` : ""}<a class="button" href="/jobs/add">Paste a job</a><form method="post" action="/refresh" class="inline">${csrfField(ctx)}<button ${raw(ctx.refreshing ? "disabled" : "")}>${ctx.refreshing ? "Refreshing…" : "Refresh now"}</button></form>`;
-  return layout(ctx, "Jobs", body, { sub: `${d.newSinceSeen ? `${NUMBER.format(d.newSinceSeen)} new likely fit${d.newSinceSeen === 1 ? "" : "s"} since you last marked them seen` : d.unseen ? "No new likely fits since you last looked" : "Nothing new since you last looked"}, ${checked}`, actions });
+  return layout(ctx, "Jobs", body, { sub: `${d.newSinceSeen ? `${NUMBER.format(d.newSinceSeen)} new likely fit${d.newSinceSeen === 1 ? "" : "s"} since you last marked them seen` : d.unseen ? "No new likely fits since you last looked" : d.views.all ? "Nothing new since you last looked" : "No jobs yet"}, ${checked}`, actions });
 }
 
 export function sinceText(at: string, now = Date.now()): string {
