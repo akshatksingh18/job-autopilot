@@ -8,7 +8,7 @@ import { normalizeConfig } from "../src/config.ts";
 import { COMMON_QUESTIONS, unanswered } from "../src/core/commonquestions.ts";
 import { cleanQuestions } from "../src/core/formquestions.ts";
 import { readForm } from "../src/core/formread.ts";
-import { contactFromResume, contactReady, missingFromProfile } from "../src/core/resumecontact.ts";
+import { contactFromResume, contactReady, missingFromProfile, withResumeEducation } from "../src/core/resumecontact.ts";
 import { Store } from "../src/db/store.ts";
 import { setFetcher } from "../src/sources/http.ts";
 import { parseGreenhouseForm, publishesForm } from "../src/sources/jobform.ts";
@@ -53,6 +53,32 @@ test("contact details come from the top of the resume only, and only fill gaps",
   assert.deepEqual(contactFromResume(""), {});
   assert.deepEqual(Object.keys(missingFromProfile({ email: "other@example.com", phone: " " }, RESUME)), ["firstName", "lastName", "phone", "linkedin", "github"]);
   assert.deepEqual([contactReady(undefined), contactReady({ firstName: "Sam", lastName: "Rivera", email: "a@example.com" }), contactReady(contactFromResume(RESUME))], [false, false, true]);
+});
+
+test("the highest degree and its month are read from the education section", () => {
+  const read = (education: string) => {
+    const { degree, graduationDate } = contactFromResume(`Sam Rivera\n\n## Education\n\n${education}\n\n## Projects\n\nMaster of Puppets fan site, May 2030`);
+    return [degree, graduationDate];
+  };
+  assert.deepEqual(read("Example University · Aug 2021 – May 2025 · Bachelor of Arts, Economics\n\nChess club, 2026"), ["Bachelor of Arts", "May 2025"]);
+  assert.deepEqual(read("Example University, Boston, MA\nM.S. in Statistics\nSep 2023 - Dec 2024\n\nB.S. in Mathematics, 2022"), ["M.S.", "Dec 2024"]);
+  assert.deepEqual(read("PhD, Physics, Example University, 2022 – Present\nMSc Physics, 2021"), ["PhD", undefined]);
+  assert.deepEqual(read("Example High School, Salem, MA, 2019"), [undefined, undefined]);
+  assert.deepEqual(contactFromResume("Sam Rivera\nBachelor of Arts, 2024").degree, undefined);
+});
+
+test("the resume's degree and graduation month count while the profile names none", () => {
+  const resume = "Sam Rivera\n\n## Education\n\nExample University · Bachelor of Arts · May 2025";
+  assert.deepEqual(withResumeEducation(PROFILE, resume).contact, { ...PROFILE.contact, degree: "Bachelor of Arts", graduationDate: "May 2025" });
+  assert.equal(withResumeEducation({ ...PROFILE, contact: { degree: "PhD" } }, resume).contact!.graduationDate, undefined);
+  const store = new Store(":memory:");
+  const { addedIds } = store.upsertListing({ listingKey: "a", complete: true, jobs: [raw({ descriptionText: "Python.\nRequirements\n- PhD in Computer Science." })] }, "2026-06-01T00:00:00.000Z");
+  const capped = (r: string) => {
+    store.rescoreAll(PROFILE, { resume: r });
+    return store.getJob(addedIds[0]!)!.score!.mismatch;
+  };
+  assert.deepEqual([capped("Python"), capped(resume)], [undefined, "Requires a PhD"]);
+  store.close();
 });
 
 test("the common questions are ones a form's filler would look up, and drop out once answered", () => {

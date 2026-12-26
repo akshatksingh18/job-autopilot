@@ -70,8 +70,9 @@ form filler. Everything else it does is in [features.md](features.md).
   holds the contact details (name, email, phone, location, country, LinkedIn, GitHub, website),
   education (school, degree, field of study, graduation month), current company and title, earliest start date,
   notice period and the "authorised to work today" answer, all used only for form filling (years of
-  experience, degree and the location's US state also feed the score). When the top of the master resume
-  has a name, email, phone, LinkedIn or GitHub that is empty here, **Copy them in** fills only those.
+  experience, degree, graduation month and the location's US state also feed the score). When the master resume
+  has a name, email, phone, LinkedIn or GitHub at its top, or a degree and graduation month under Education, that
+  is empty here, **Copy them in** fills only those. The score uses the resume's degree and month even before that.
 - **Form filler (browser extension, review before submit):** an unpacked Chrome or Edge extension
   in `extension/` adds a **Fill from Job Autopilot** button to Greenhouse, Lever and Ashby
   application pages. Pressing it fills empty fields only, highlights each one, and lists the

@@ -21,6 +21,8 @@ test("the degree asked is the lowest one named where a requirement is stated", (
   assert.equal(degree("Hold a PhD in ML, or have equivalent research experience."), "phd required or experience");
   assert.equal(degree("Master's in CS with 1 year of experience, or 3+ years of industry experience."), "master required or experience");
   assert.equal(degree("- MS or Ph.D. in Computer Science or related fields"), "master required");
+  assert.equal(degree("PhD in statistics or a related field, or 2–3 years of applied research in industry."), "phd required or experience");
+  assert.equal(degree("MS/PhD degree in Computer Science (will also consider BS degrees)."), "bachelor required");
   assert.equal(degree("- Bachelors or M.S in Computer Science or Mathematics"), "bachelor required");
   assert.equal(degree("Currently enrolled in an undergraduate or master's degree program."), "bachelor required");
 });

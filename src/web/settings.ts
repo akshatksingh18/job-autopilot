@@ -65,7 +65,7 @@ export function profilePage(ctx: PageContext, p: Profile, inResume: string[] = [
 </section>
 <section class="panel narrow stack" id="contact">
   <h2>Contact details for forms</h2>
-  <p class="muted small">The browser extension fills application forms with these. Where you live, your degree, graduation month and languages also count towards which jobs fit.</p>
+  <p class="muted small">The browser extension fills application forms with these. Where you live, your degree, graduation month and languages also count towards which jobs fit. Without a degree here, your resume's counts.</p>
   ${inResume.length ? html`<p class="small">Your resume has details that are empty here: ${inResume.join(", ")}. <button class="small" form="from-resume">Copy them in</button></p>` : ""}
   <div class="row">${text("firstName", "First name")}${text("lastName", "Last name")}${text("preferredName", "Preferred name")}</div>
   <div class="row">${text("email", "Email", { type: "email" })}${text("phone", "Phone")}${text("location", "Where you live", { example: "City, State" })}</div>

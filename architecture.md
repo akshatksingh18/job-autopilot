@@ -142,7 +142,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/formquestions.ts` | Questions forms asked without a saved answer: which wordings are kept and which still lack one (matched by the extension's own classifier). |
 | `core/formread.ts` | A form's published questions sorted by what is saved, what is missing and what only the applicant should answer. |
 | `core/commonquestions.ts` | Common form questions offered as a start for the answer bank. |
-| `core/resumecontact.ts` | Contact details read from the top of the resume, for empty profile fields. |
+| `core/resumecontact.ts` | Contact details read from the top of the resume and the highest degree from its education section, for empty profile fields; scoring uses that degree and its month directly. |
 | `sources/jobform.ts` | A job's form questions from Greenhouse's public API, on request. |
 | `open.ts` | For `serve --open` (`start.cmd`): whether the app already runs at its address, and opening it in the browser. |
 | `people.ts` | Passes `/people/` through to the people folder's own local server: refuses other sites, finds or starts that server, forwards. The opening page can be changed on its way through, which is how it gets the menu. The app also reads that server's Today summary and contacts itself; `/people/stages` is answered by this app, never passed on. |

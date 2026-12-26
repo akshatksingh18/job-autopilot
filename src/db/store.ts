@@ -27,6 +27,7 @@ import type {
   Workplace,
 } from "../core/types.ts";
 import { enrich, ENRICH_VERSION } from "../core/enrich.ts";
+import { withResumeEducation } from "../core/resumecontact.ts";
 import { companyKey, dedupeKey, withDefaults } from "../core/search.ts";
 import { linkCopies } from "../core/duplicates.ts";
 import { scoreJob } from "../core/score.ts";
@@ -506,6 +507,10 @@ const MIGRATIONS: string[] = [
   `
   drop index jobs_listing_since;
   create index jobs_listing_since on jobs (listing_key, first_seen, source, duplicate_of, score, instr(score_detail, '"abroad":true'));
+  `,
+  // The degree and graduation month on the resume count while the profile names none.
+  `
+  insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
   `,
 ];
 
@@ -1417,7 +1422,8 @@ export class Store {
   }
 
   /** Scores the jobs it is given, remembering what it looked up about their employers. */
-  private scorer(profile: Profile, opts: RescoreOptions): (ids: number[]) => number {
+  private scorer(own: Profile, opts: RescoreOptions): (ids: number[]) => number {
+    const profile = withResumeEducation(own, opts.resume ?? "");
     const now = opts.now ?? Date.now();
     const jobs = this.db.prepare(`select * from jobs where ${SCORABLE} and id in (select value from json_each(?))`);
     const read = this.db.prepare("select job_id, output from ai_outputs where kind = 'requirements' and job_id in (select value from json_each(?))");
