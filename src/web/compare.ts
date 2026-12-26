@@ -9,7 +9,7 @@ import { dayText, localDay } from "../core/day.ts";
 import { deadlineLabel, jobDeadline } from "../core/deadline.ts";
 import { annualTop } from "../core/enrich.ts";
 import { fitReasons, fitWord } from "../core/fitwords.ts";
-import { officeDaysNeeded } from "../core/requirements.ts";
+import { findOfficeDays, officeDaysText } from "../core/requirements.ts";
 import { inPersonInterview, payWithCommission } from "../core/reviewing.ts";
 import { stillOpen } from "../core/stillopen.ts";
 import type { JobRecord } from "../core/types.ts";
@@ -47,8 +47,8 @@ export function comparePage(ctx: PageContext, d: CompareData): string {
     return r.length ? html`<ul class="plain">${r.map((x) => html`<li>${x.text}</li>`)}</ul>` : html`<span class="muted">Nothing found</span>`;
   };
   const office = (j: JobRecord) => {
-    const n = officeDaysNeeded(j);
-    return j.remote ? "Remote" : n ? `${n} day${n === 1 ? "" : "s"} a week in office` : j.workplace ? WORKPLACE_NAMES[j.workplace] : "Not stated";
+    const said = findOfficeDays(j.description);
+    return j.remote ? "Remote" : said ? `${officeDaysText(said)} in office` : j.workplace ? WORKPLACE_NAMES[j.workplace] : "Not stated";
   };
   const deadline = (j: JobRecord) => {
     const by = jobDeadline(j);

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { degreeLevel, findDegree, findOfficeDays, findRelocation } from "../src/core/requirements.ts";
+import { degreeLevel, findDegree, findOfficeDays, findRelocation, officeDaysText } from "../src/core/requirements.ts";
+import { disputedRemote, statedWorkplace } from "../src/core/workplace.ts";
 import { scoreJob } from "../src/core/score.ts";
 import { NOW, PROFILE, record } from "./helpers.ts";
 
@@ -82,9 +83,33 @@ test("days in the office are read only as days at the workplace", () => {
   assert.equal(days("This is a hybrid role: two to three days per week."), 2);
   assert.equal(days("You will be on-site 4 days/week."), 4);
   assert.equal(days("Expect 2 days in the office."), 2);
+  assert.equal(days("We expect staff to work from our Springfield or Shelbyville offices at least 2 days a week."), 2);
+  assert.equal(days("You will commute to our office at least 3 times per week."), 3);
+  assert.equal(days("Team members come into the office twice a week."), 2);
+  assert.equal(days("Springfield, hybrid (2x/week in office)"), 2);
+  assert.equal(days("This is an on-site, 5-days-a-week role."), 5);
+  assert.equal(days("We work from our offices on Mondays, Tuesdays and Thursdays."), 3);
+  assert.equal(days("Monday - Wednesday in office."), 3);
+  assert.equal(days("Our offices are social, especially Tuesdays and Thursdays."), undefined);
+  assert.equal(days("Office hours are Monday to Friday."), undefined);
   assert.equal(days("2 days per week remote."), undefined);
   assert.equal(days("The onsite interview takes 1 day."), undefined);
   assert.equal(days("5 days of paid volunteering."), undefined);
+});
+
+test("a share of the time in the office becomes about so many days, the job's own share first", () => {
+  const all = "Currently, we expect all staff to be in one of our offices at least 25% of the time.";
+  const read = findOfficeDays(all)!;
+  assert.deepEqual([read.days, officeDaysText(read)], [1, "About 1 day a week"]);
+  assert.equal(findOfficeDays(`${all}\nThis role is expected to be in office 75% of the time.`)?.days, 4);
+  assert.equal(findOfficeDays(`${all}\nFor this role, be in the office 3 days a week.`)?.days, 3);
+  assert.equal(findOfficeDays("Travel to customer offices takes 25% of your time."), undefined);
+  // The employer's general rule neither overrules a remote job's own words nor calls its label into question.
+  assert.equal(statedWorkplace(`${all}\nThis role is fully remote.`)?.workplace, "remote");
+  assert.equal(statedWorkplace(all)?.workplace, "hybrid");
+  assert.equal(disputedRemote({ remote: true, description: all }), undefined);
+  assert.equal(disputedRemote({ remote: true, description: "Local teams come into the office Tuesday-Thursday." }), undefined);
+  assert.equal(disputedRemote({ remote: true, description: "You are in the office 3 days a week." })?.workplace, "hybrid");
 });
 
 test("relocation statements are read either way", () => {

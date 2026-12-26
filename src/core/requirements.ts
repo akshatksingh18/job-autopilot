@@ -18,6 +18,10 @@ export interface DegreeAsked {
 export interface OfficeDays {
   /** The fewest days a week the posting states. */
   days: number;
+  /** Worked out from a share of the time ("at least 25% of the time"). */
+  about?: true;
+  /** The employer's rule for its offices, which a remote job there may not share. */
+  general?: true;
   quote: string;
 }
 
@@ -111,36 +115,61 @@ export function degreeLevel(own: string | undefined): DegreeLevel | undefined {
 }
 
 const COUNT = "(?:[1-5]|one|two|three|four|five)";
-const WEEKLY = "\\s*(?:(?:a|per|each|every|/)\\s*week|weekly)";
+const WEEKLY = "[\\s-]*(?:(?:a|per|each|every|of the|/)[\\s-]*(?:week|wk)|weekly)";
 const DAYS = `\\b(?<![\\d.,$-])(?<n>${COUNT})(?:\\s*(?:-|–|to|or)\\s*${COUNT})?\\s*(?:\\+|x|or more)?[\\s-]*days?`;
 /** Not a visit, an interview or a perk. */
 const NOT_A_ROUTINE = "(?!\\s*(?:interview|visit|trial|workshop|event|training|onboarding|loop|trip|a month|per month|a quarter|per quarter|a year|per year|every other))";
-const PLACE = "(?:\\boffice\\b|\\bon-?site\\b|\\bin[- ]person\\b)";
+const PLACE = "(?:\\boffices?\\b|\\bpresence in our\\b|\\bon-?site\\b|\\bin[- ]person\\b)";
 /** "In-office lunch (5 days per week)" is a perk. */
 const NOT_A_PERK = "(?!\\s*(?:lunch|meal|breakfast|dinner|snack|gym|perk))";
 const NOT_REMOTE = "(?!\\s*(?:of )?(?:remote|from home|working from home|wfh))";
+const TIMES = `\\b(?<![\\d.,$-])(?<n>once|twice|${COUNT}(?:\\s*(?:-|–|to|or)\\s*${COUNT})?\\s*(?:x|times)(?=[\\s/]))${WEEKLY}`;
 const OFFICE_PATTERNS = [
   new RegExp(`${DAYS}${WEEKLY}${NOT_REMOTE}[^.\\n]{0,60}?${PLACE}`, "i"),
   new RegExp(`(?:${PLACE}|\\bhybrid\\b)${NOT_A_PERK}[^.\\n]{0,60}?${DAYS}${WEEKLY}${NOT_REMOTE}`, "i"),
-  new RegExp(`${DAYS}(?:${WEEKLY})?\\s+(?:in|at|from)\\s+(?:the|our)\\s+(?:[\\w-]+\\s+){0,3}office\\b${NOT_A_ROUTINE}`, "i"),
+  new RegExp(`${DAYS}(?:${WEEKLY})?\\s+(?:in|at|from)\\s+(?:(?:the|our)\\s+(?:[\\w-]+\\s+){0,3})?office\\b${NOT_A_ROUTINE}`, "i"),
   // "4 days onsite/week", "2 days in office", "five-day in-office role".
   new RegExp(`(?!\\b(?:1|one)[\\s-]*day\\b)${DAYS}\\s+(?:in[- ](?:the[- ])?office|on-?site|in[- ]person)\\b${NOT_A_ROUTINE}`, "i"),
-  // "3 in-office days per week".
-  new RegExp(`\\b(?<![\\d.,$-])(?<n>${COUNT})\\s+(?:in[- ]office|on-?site|in[- ]person)\\s+days?${WEEKLY}`, "i"),
+  // "3 in-office days per week", "three office days each week".
+  new RegExp(`\\b(?<![\\d.,$-])(?<n>${COUNT})\\s+(?:(?:in[- ])?office|on-?site|in[- ]person)\\s+days?${WEEKLY}`, "i"),
   // "In-office 4 days", "Onsite: 5 days".
   new RegExp(`(?:^|\\n|[|(,;])[\\s•*–-]*(?:hybrid|in[- ]office|on-?site)\\s*[:(,–-]?\\s*${DAYS}${NOT_REMOTE}${NOT_A_ROUTINE}(?=\\s*(?:[|),.;/\\n]|$|in\\b))`, "i"),
+  // "in the office twice a week", "commute to our office at least 3 times per week", "hybrid (2x/week in office)".
+  new RegExp(`(?:${PLACE}|\\bhybrid\\b)${NOT_A_PERK}[^.\\n]{0,40}?${TIMES}`, "i"),
+  new RegExp(`${TIMES}\\s+(?:in|at|from)\\s+(?:(?:the|our)\\s+)?office\\b`, "i"),
 ];
-const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+const WEEKDAY = "(?:mon|tues|wednes|thurs|fri)days?";
+const WEEKDAYS = `(?<list>\\b${WEEKDAY}(?:\\s*(?:,|&|-|–|\\band\\b|\\bto\\b|\\bthrough\\b)\\s*(?:and\\s+)?${WEEKDAY})+)`;
+/** "from our offices on Mondays, Tuesdays and Thursdays", "based in our office Monday to Friday", "Monday - Wednesday in office". */
+const WEEKDAY_PATTERNS = [
+  new RegExp(`(?:\\boffices?\\b(?!\\s+hours)|\\bin[- ]office\\b|\\bin[- ]person\\b)${NOT_A_PERK}${NOT_A_ROUTINE}(?:(?!especially)[^.\\n]){0,40}?${WEEKDAYS}`, "i"),
+  new RegExp(`${WEEKDAYS}\\s+in\\s+(?:the\\s+)?office\\b(?!\\s+hours)`, "i"),
+];
+/** "in one of our offices at least 25% of the time", "at least 60% of the work week in the office". */
+const SHARE = /\boffices?\s+(?:for\s+)?(?:at least\s+|around\s+|about\s+)?(\d{2,3})%\s+of\s+the\s+time\b|\b(\d{2,3})%\s+of\s+the\s+(?:work\s+)?week\s+in\s+(?:the|our)\s+office\b/gi;
+const WORDS: Record<string, number> = { once: 1, twice: 2, one: 1, two: 2, three: 3, four: 4, five: 5 };
 
 export function findOfficeDays(text: string): OfficeDays | undefined {
   for (const re of OFFICE_PATTERNS) {
     const m = re.exec(text);
     if (!m) continue;
-    const n = m.groups!.n!.toLowerCase();
+    const n = /^\w+?(?=x|\W|$)/.exec(m.groups!.n!.toLowerCase())![0];
     return { days: WORDS[n] ?? Number(n), quote: tidy(m[0]) };
   }
-  return undefined;
+  for (const re of WEEKDAY_PATTERNS) {
+    const m = re.exec(text);
+    if (!m) continue;
+    const named = m.groups!.list!.toLowerCase().match(/mon|tue|wed|thu|fri/g)!.map((d) => ["mon", "tue", "wed", "thu", "fri"].indexOf(d));
+    const range = named.length === 2 && !/,|&|\band\b/i.test(m.groups!.list!);
+    return { days: range ? Math.abs(named[1]! - named[0]!) + 1 : new Set(named).size, quote: tidy(m[0]), general: true };
+  }
+  // The highest share: a job's own "75% of the time" stands beside the employer's general 25%.
+  const share = [...text.matchAll(SHARE)].map((m) => ({ part: Number(m[1] ?? m[2]), quote: tidy(m[0]) })).sort((a, b) => b.part - a.part)[0];
+  return share && share.part <= 100 ? { days: Math.max(1, Math.round(share.part / 20)), quote: share.quote, about: true, general: true } : undefined;
 }
+
+/** "3 days a week", "About 1 day a week". */
+export const officeDaysText = (o: OfficeDays): string => `${o.about ? "About " : ""}${o.days} day${o.days === 1 ? "" : "s"} a week`;
 
 /**
  * Days a week a job needs at the workplace: none when remote, the posting's own figure when it

@@ -27,7 +27,9 @@ unusual phrasing is missed rather than guessed.
   is the lowest one named where a requirement is stated, marked preferred when the posting only
   prefers it (by its wording or heading) and noted when experience is accepted instead. A wish beside it
   ("Master's (PhD preferred)", "a degree, preferably in maths") leaves it required. An "advanced degree" counts as a Master's. Office days
-  are the fewest days a week the posting states at the workplace; visits, interviews and perks such
+  are the fewest days a week the posting states at the workplace, also as "twice a week", as named weekdays
+  ("Monday to Wednesday in office") or as a share of the time ("at least 25% of the time" shows as about 1 day). An employer's
+  weekdays or share for all staff do not question a job labelled remote; visits, interviews and perks such
   as an office lunch are not counted. Relocation is offered or not
   offered; a refusal is a before-you-apply tip for a job that is not remote and not in a preferred
   city. A required degree above the profile's (or, while it names none, the resume's highest), with no

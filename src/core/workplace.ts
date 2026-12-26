@@ -69,13 +69,16 @@ function first(patterns: RegExp[], text: string): RegExpExecArray | undefined {
 /** What the posting's text says; undefined when it says nothing clear, or contradicts itself. */
 export function statedWorkplace(text: string): StatedWorkplace | undefined {
   const office = findOfficeDays(text);
-  if (office) return { workplace: office.days >= 5 ? "onsite" : "hybrid", quote: office.quote, aboutJob: true };
+  const asked: StatedWorkplace | undefined = office && { workplace: office.days >= 5 ? "onsite" : "hybrid", quote: office.quote, aboutJob: !office.general };
+  if (asked?.aboutJob) return asked;
   const found: StatedWorkplace[] = [];
   for (const [workplace, says] of SAYS) {
     const aboutJob = first(says.job, text);
     const m = aboutJob ?? first(says.company, text);
     if (m) found.push({ workplace, quote: sentenceAt(text, m.index + m[0].length - 1, 1), aboutJob: !!aboutJob });
   }
+  // "This role is fully remote" goes before the employer's days in the office for everyone.
+  if (asked && !(found.length === 1 && found[0]!.aboutJob && found[0]!.workplace === "remote")) return asked;
   if (found.length !== 1) return undefined;
   return found[0]!.workplace === "remote" && NOT_REMOTE.test(text) ? undefined : found[0];
 }

@@ -21,7 +21,7 @@ import type { FormQuestion } from "../core/formquestions.ts";
 import type { ReadField } from "../core/formread.ts";
 import { LIFETIME_SAMPLE, RECENT_DAYS, type CompanyView } from "../core/company.ts";
 import { referralAdvice, wasSent, type Check } from "../core/preapply.ts";
-import { DEGREE_NAMES, findDegree, findOfficeDays, findRelocation } from "../core/requirements.ts";
+import { DEGREE_NAMES, findDegree, findOfficeDays, findRelocation, officeDaysText } from "../core/requirements.ts";
 import { askedHours, hiringLevels, inPersonInterview, payWithCommission, readAsTheyArrive, replyPromise } from "../core/reviewing.ts";
 import { disputedRemote, statedWorkplace } from "../core/workplace.ts";
 import { findExcludedStates, findResidency, residencyPlaces } from "../core/residency.ts";
@@ -255,7 +255,7 @@ export function requirementFacts(job: JobRecord): Raw {
   return html`${degree ? html`<dt>Degree</dt><dd>${DEGREE_NAMES[degree.level]} ${degree.required ? "required" : "preferred"}${degree.orExperience ? ", or equivalent experience" : ""}${quote(degree.quote)}</dd>` : ""}
     ${graduation ? html`<dt>Graduation</dt><dd>${windowLabel(graduation)}${graduation.required ? "" : " preferred"}${quote(graduation.quote)}</dd>` : ""}
     ${languages.map((l) => html`<dt>Language</dt><dd>${languageLabel(l)} ${l.required ? "required" : "preferred"}${quote(l.quote)}</dd>`)}
-    ${office ? html`<dt>In the office</dt><dd>${office.days} day${office.days === 1 ? "" : "s"} a week or more${quote(office.quote)}</dd>` : ""}
+    ${office ? html`<dt>In the office</dt><dd>${officeDaysText(office)} or more${quote(office.quote)}</dd>` : ""}
     ${move ? html`<dt>Relocation</dt><dd>${move.offered ? "Offered" : "Not offered"}${quote(move.quote)}</dd>` : ""}
     ${live ? html`<dt>Where you can live</dt><dd>${live.complete ? residencyPlaces(live) : "Limited, see the wording"}${live.relocatable ? ", or willing to move there" : ""}${quote(live.quote)}</dd>` : ""}
     ${excluded ? html`<dt>Not hiring in</dt><dd>${residencyPlaces({ states: excluded.states, zones: [] })}${quote(excluded.quote)}</dd>` : ""}
@@ -357,7 +357,7 @@ export const WORKPLACE_NAMES = { remote: "Remote", hybrid: "Hybrid", onsite: "In
 /** How the work is done, under the row's location, unless the location already says it. */
 export function officeNote(job: JobRecord): Raw | string {
   const d = job.remote ? undefined : findOfficeDays(job.description);
-  if (d) return html`<div class="muted small" title="${d.quote}">${d.days} day${d.days === 1 ? "" : "s"} a week in office</div>`;
+  if (d) return html`<div class="muted small" title="${d.quote}">${officeDaysText(d)} in office</div>`;
   if (!job.workplace || /\b(?:remote|hybrid|on-?site)\b/i.test(job.locationText)) return "";
   return html`<div class="muted small">${WORKPLACE_NAMES[job.workplace]}</div>`;
 }
@@ -1501,7 +1501,7 @@ export function callPage(ctx: PageContext, d: CallData): string {
       <h2>What the posting says</h2>
       <dl class="facts">
         <dt>Pay</dt><dd>${payText(j)}</dd>
-        <dt>Where</dt><dd>${j.locationText || "Not stated"} · ${j.remote ? WORKPLACE_NAMES.remote : j.workplace ? WORKPLACE_NAMES[j.workplace] : "Workplace not stated"}${office ? ` · ${office.days} day${office.days === 1 ? "" : "s"} a week in the office` : ""}</dd>
+        <dt>Where</dt><dd>${j.locationText || "Not stated"} · ${j.remote ? WORKPLACE_NAMES.remote : j.workplace ? WORKPLACE_NAMES[j.workplace] : "Workplace not stated"}${office ? ` · ${officeDaysText(office)} in the office` : ""}</dd>
         <dt>Work authorisation</dt><dd>${visaBadge(j)}${j.visa.evidence.map((e) => html`<div class="muted small">“${e}”</div>`)}</dd>
         <dt>Level</dt><dd>${j.seniority}${j.minYears !== null ? ` · asks ${j.minYears}+ years` : ""}</dd>
         ${boss ? html`<dt>Reports to</dt><dd>${boss.who}</dd>` : ""}
