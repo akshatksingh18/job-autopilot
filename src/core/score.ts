@@ -20,12 +20,14 @@ const GENERIC_TITLE_WORDS = new Set(["engineer", "engineering", "developer", "de
 const AREA_WORDS = new Set(["artificial", "intelligence", "machine", "learning", "data"]);
 /** Words saying the job builds or researches things. */
 const BUILDER_WORDS = ["engineer", "engineering", "developer", "programmer", "software", "scientist", "researcher", "architect", "technical staff"];
+/** A role of its own, as in "Member of Technical Staff (Site Reliability Engineer)". */
+const ROLE_NOUN = /\b(?:engineer|scientist|researcher|architect|programmer|designer|manager)\b/;
 const namesBuilder = (title: string): boolean => BUILDER_WORDS.some((w) => containsTerm(title, w));
 /** Other functions, and engineering of another kind; a title naming one earns few title points unless a target names it. */
 const OTHER_FUNCTIONS = [
   "sales", "account executive", "account manager", "marketing", "recruiter", "recruiting", "talent", "designer", "counsel", "attorney",
   "writer", "docs", "documentation", "accountant", "accounting", "customer success", "business development", "product manager",
-  "program manager", "project manager", "communications", "data entry", "typist",
+  "program manager", "project manager", "communications", "data entry", "typist", "instructor", "gtm engineer",
   "security engineer", "sdet", "engineer in test", "test engineer", "test development engineer", "qa engineer", "support engineer",
   "support engineering", "frontend engineer", "mobile engineer", "firmware engineer", "hardware engineer", "network engineer",
 ];
@@ -71,8 +73,8 @@ function titlePart(job: Scorable, profile: Profile): ScorePart {
       pts = Math.round(pts / 2);
       detail = `Same field as "${target}", but not an engineering or research title`;
     }
-    // "Member of technical staff" is how some employers title their engineers.
-    if (pts < max - 5 && containsTerm(title, "member of technical staff") && /\b(?:engineer|developer)\b/.test(wanted)) {
+    // "Member of technical staff" is how some employers title their engineers; one naming the role beside it is read by that.
+    if (pts < max - 5 && containsTerm(title, "member of technical staff") && !ROLE_NOUN.test(title) && /\b(?:engineer|developer)\b/.test(wanted)) {
       pts = max - 5;
       detail = `"Member of technical staff" is often the title for "${target}" work`;
     }

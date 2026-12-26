@@ -524,6 +524,10 @@ const MIGRATIONS: string[] = [
   `
   insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
   `,
+  // "Member of Technical Staff (Software Engineer, Privacy)" is read by the role it names.
+  `
+  insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
+  `,
 ];
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {

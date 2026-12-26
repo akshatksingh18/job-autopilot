@@ -125,6 +125,7 @@ const TITLE_SYNONYMS: [RegExp, string][] = [
   [/\bfront end\b/g, "frontend"],
   [/\bback end\b/g, "backend"],
   [/\bfull stack\b/g, "fullstack"],
+  [/\binfra\b/g, "infrastructure"],
 ];
 
 /** A title normalised with its abbreviations and spelling variants written one way, for comparing titles. */

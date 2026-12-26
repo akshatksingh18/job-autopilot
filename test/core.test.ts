@@ -205,6 +205,11 @@ test("member of technical staff is a job family, not the staff level", () => {
   const s = scoreJob(record({ title: "Member of Technical Staff" }), PROFILE, NOW);
   assert.equal(s.parts.find((x) => x.key === "title")!.points, 20);
   assert.ok(!s.flags.includes("Well above your level"));
+  const points = (title: string) => scoreJob(record({ title }), PROFILE, NOW).parts.find((x) => x.key === "title")!.points;
+  assert.equal(points("Member of Technical Staff, Search"), 20);
+  assert.equal(points("ML Infra Engineer"), points("ML Infrastructure Engineer"));
+  // A role named beside it counts as it would alone.
+  for (const role of ["Software Engineer, Privacy", "Design Engineer", "GTM Engineer, Growth", "Machine Learning Engineer"]) assert.equal(points(`Member of Technical Staff (${role})`), points(role), role);
 });
 
 test("a years ask well above the profile caps the total", () => {
