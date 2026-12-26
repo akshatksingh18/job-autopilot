@@ -23,7 +23,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/enrich.ts` | Seniority, country, workplace, salary; `ENRICH_VERSION`. |
 | `core/workplace.ts` | Where the work happens in the posting's own words (hybrid, in the office, remote), precision first with the quote; `enrich.ts` stores it when the source and place say nothing. |
 | `core/score.ts` | Explainable 0–100 fit score with parts, flags, hard-mismatch caps and a blocked bit. |
-| `core/duplicates.ts` | Which stored postings are the same opening and which one stands for it; `Store.linkDuplicates` writes the answer to `duplicate_of`. Also finds nearly the same text under another company name, or from another source under another title, which is only warned about. |
+| `core/duplicates.ts` | Which stored postings are the same opening and which one stands for it; `Store.linkDuplicates` writes the answer to `duplicate_of`. Also finds nearly the same text under another company name, which is only warned about. |
 | `core/search.ts` | Saved-search matching with a reject reason, sort orders on Jobs and dedupe keys. |
 | `core/tuning.ts` | Exclusion suggestions from dismissed titles against kept ones, computed on each view of Searches; only the ignored terms are stored (meta `tuning_ignored`). |
 | `core/insights.ts` | Analytics over application histories: funnel, segments, response time, stale list. |
@@ -170,9 +170,10 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
   (suffixes and a trailing "AI" dropped) + normalised title (sr→senior, ml→machine learning and similar; what
   brackets say stays unless it is a gender, place or work mode) + location bucket (remote, or the
   first location segment). Two postings of one board are copies only with the same key words, place and
-  text; copies from different sources need the same company and title and a place in common. The
+  text; copies from different sources need the same company, a place in common and the same title, or else
+  the same level and at least 80% of the text (shared runs of eight words; neither text over twice the other's length). The
   copy shown is the tracked one, else the best source (any ATS 3, Remotive and We Work Remotely 2,
-  HN 0, other feeds 1), else the oldest. Links are worked out again for the roles a listing touches
+  HN 0 and Jobfound 0 since it rewrites postings shorter, other feeds 1), else the oldest. Links are worked out again for the companies a listing touches
   and for every open posting in each refresh, so a closing copy hands over by itself.
 - **Reposts.** A new job whose key matches a closed job links to it with `repost_of` and an
   incremented `repost_count`; scoring flags it as a ghost-job signal.

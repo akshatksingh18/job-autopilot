@@ -146,7 +146,8 @@ signing in to job sites for the user, and solving captchas.
   (undo brings them all back). Each posting stays its own record.
 - **Duplicates and reposts:** the same role from several sources is merged, preferring the ATS
   copy. When that copy closes, the next one takes over. Roles whose titles differ in brackets
-  ("Engineer (Payments)") and postings of one board with different text stay separate. A role that closes and reappears is
+  ("Engineer (Payments)") and postings of one board with different text stay separate. A job two sources
+  list under different titles is merged too when the company, level and place agree and at least 80% of the text is the same. A role that closes and reappears is
   linked to its earlier posting and flagged "Reposted Nx", a ghost-job signal.
 
 ## Working the search

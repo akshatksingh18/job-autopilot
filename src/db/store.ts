@@ -530,9 +530,10 @@ const SOURCE_PRIORITY: Record<SourceKind, number> = {
   weworkremotely: 2,
   moaijobs: 1,
   himalayas: 1,
-  jobfound: 1,
   jobicy: 1,
   arbeitnow: 1,
+  // It rewrites postings in fewer words.
+  jobfound: 0,
   hn: 0,
   import: -1,
 };
@@ -1138,7 +1139,7 @@ export class Store {
   }
 
   /**
-   * Works out again which open postings are copies of another, for these roles or all of them. A copy is
+   * Works out again which open postings are copies of another, for the companies of these roles or all of them. A copy is
    * kept but not listed; the one shown is tracked, or else from the best source, or else the oldest.
    */
   linkDuplicates(roles?: ReadonlySet<string>): void {
@@ -1146,13 +1147,14 @@ export class Store {
     // A record typed in or imported is no listing, so it neither hides a posting nor is hidden by one.
     const open = "j.closed_at is null and j.source != 'import'";
     const some = this.db.prepare(`select ${columns} where j.dedupe_key >= ? and j.dedupe_key < ? and ${open}`);
-    // "}" sorts right after "|", so this is every key that starts with the role.
-    const rows = (roles ? [...roles].flatMap((r) => some.all(`${r}|`, `${r}}`)) : this.db.prepare(`select ${columns} where ${open}`).all()) as Row[];
+    // "}" sorts right after "|", so this is every key that starts with the company.
+    const rows = (roles ? [...new Set([...roles].map((r) => r.split("|")[0]!))].flatMap((r) => some.all(`${r}|`, `${r}}`)) : this.db.prepare(`select ${columns} where ${open}`).all()) as Row[];
     const text = this.db.prepare("select description from jobs where id = ?");
     const links = linkCopies(
       rows.map((r) => ({
         id: Number(r.id),
         role: splitDedupeKey(String(r.dedupe_key)).role,
+        source: String(r.source),
         listingKey: s(r.listing_key),
         locationText: String(r.location_text ?? ""),
         remote: Number(r.remote) === 1,

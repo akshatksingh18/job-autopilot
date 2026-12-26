@@ -1,6 +1,6 @@
 // Which stored postings are the same opening. Precision first: a wrong match hides a real job, so two
 // postings of one board are copies only when they say the same thing about the same place, and copies
-// from other sources need the same title, brackets included, and a place in common.
+// from other sources need a place in common and the same title, brackets included, or else nearly the same text.
 
 import { companyKey } from "./search.ts";
 import { normalizeText } from "./text.ts";
@@ -9,6 +9,7 @@ export interface Posting {
   id: number;
   /** `company|title` part of the dedupe key. */
   role: string;
+  source: string;
   listingKey: string | null;
   locationText: string;
   remote: boolean;
@@ -16,7 +17,7 @@ export interface Posting {
   rank: number;
   /** In the pipeline, so its own record stays the one shown. */
   tracked: boolean;
-  /** Read only for two postings of one board. */
+  /** Read only for two postings of one board, or two titles of one company from different sources. */
   text: () => string;
 }
 
@@ -66,23 +67,45 @@ const COPIED = 0.8;
 /** Shorter texts are too often the same boilerplate. */
 const ENOUGH_RUNS = 40;
 
+/** Whether another text is nearly the same as this one; only one that repeats a whole line of it is compared in full. */
+function copyReader(text: string): (other: string) => boolean {
+  const own = runs(text);
+  if (own.size < ENOUGH_RUNS) return () => false;
+  const lines = text.split("\n").map((l) => l.trim().slice(0, 120)).filter((l) => l.length >= 60);
+  const probes = lines.filter((_, i) => i % Math.ceil(lines.length / 6) === 0);
+  return (other) => {
+    if (!probes.some((p) => other.includes(p))) return false;
+    const theirs = runs(other);
+    const shared = [...own].filter((r) => theirs.has(r)).length;
+    return theirs.size >= ENOUGH_RUNS && shared >= COPIED * Math.min(own.size, theirs.size);
+  };
+}
+
+const levelWords = (role: string): string => (role.match(/\b(?:intern|junior|jr|mid|senior|sr|staff|principal|lead|manager|director|head|i{1,3}|iv|v|[1-5])\b/g) ?? []).sort().join(" ");
+
+/** One job of one company that two sources give different titles: the same level and place, and nearly the same text. */
+function sameUnderAnotherTitle(p: Posting, others: readonly Posting[]): Posting | undefined {
+  const near = others.filter((o) => o.source !== p.source && levelWords(o.role) === levelWords(p.role) && sharePlace(o, p));
+  if (!near.length) return undefined;
+  const text = p.text();
+  const copied = copyReader(text);
+  return near.find((o) => {
+    const other = o.text();
+    // An excerpt can be no more than the company's introduction, which all its jobs share.
+    return Math.min(text.length, other.length) * 2 >= Math.max(text.length, other.length) && copied(other);
+  });
+}
+
 /**
  * Postings with nearly the same text under another company name (two staffing agencies hiring for one
  * client, or an employer with two names), or from another source under another title for the same place.
- * Only one that repeats a whole line of this one is compared in full.
  */
 export function copiedElsewhere<T extends { id: number; source: string; company: string; locationText: string; remote: boolean; description: string }>(job: T, pool: readonly T[]): T[] {
-  const own = runs(job.description);
-  if (own.size < ENOUGH_RUNS) return [];
-  const lines = job.description.split("\n").map((l) => l.trim().slice(0, 120)).filter((l) => l.length >= 60);
-  const probes = lines.filter((_, i) => i % Math.ceil(lines.length / 6) === 0);
+  const copied = copyReader(job.description);
   const key = companyKey(job.company);
   return pool.filter((other) => {
-    if (other.id === job.id || !probes.some((p) => other.description.includes(p))) return false;
-    if (companyKey(other.company) === key && (other.source === job.source || !sharePlace(job, other))) return false;
-    const theirs = runs(other.description);
-    const shared = [...own].filter((r) => theirs.has(r)).length;
-    return theirs.size >= ENOUGH_RUNS && shared >= COPIED * Math.min(own.size, theirs.size);
+    if (other.id === job.id || (companyKey(other.company) === key && (other.source === job.source || !sharePlace(job, other)))) return false;
+    return copied(other.description);
   });
 }
 
@@ -92,11 +115,12 @@ export function linkCopies(postings: readonly Posting[]): Map<number, number | n
   const shown = new Map<string, Posting[]>();
   const order = [...postings].sort((a, b) => Number(b.tracked) - Number(a.tracked) || b.rank - a.rank || a.id - b.id);
   for (const p of order) {
-    const list = shown.get(p.role) ?? [];
+    const company = p.role.split("|")[0]!;
+    const list = shown.get(company) ?? shown.set(company, []).get(company)!;
     // Two tracked applications are two records, whatever the postings say.
-    const copy = p.tracked ? undefined : list.find((s) => sameOpening(s, p));
+    const copy = p.tracked ? undefined : list.find((s) => sameOpening(s, p)) ?? sameUnderAnotherTitle(p, list);
     out.set(p.id, copy?.id ?? null);
-    if (!copy) shown.set(p.role, [...list, p]);
+    if (!copy) list.push(p);
   }
   return out;
 }
