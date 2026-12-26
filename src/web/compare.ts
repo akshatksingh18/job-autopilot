@@ -5,7 +5,7 @@ import { findFunding } from "../core/funding.ts";
 import { findInterviewSteps } from "../core/interviewsteps.ts";
 import { findReportsTo } from "../core/team.ts";
 import { daysUntil } from "../core/offers.ts";
-import { localDay } from "../core/day.ts";
+import { dayText, localDay } from "../core/day.ts";
 import { deadlineLabel, jobDeadline } from "../core/deadline.ts";
 import { annualTop } from "../core/enrich.ts";
 import { fitReasons, fitWord } from "../core/fitwords.ts";
@@ -54,7 +54,7 @@ export function comparePage(ctx: PageContext, d: CompareData): string {
     const by = jobDeadline(j);
     if (!by) return html`<span class="muted">None stated</span>`;
     const left = daysUntil(by.date, localDay());
-    return `${by.date}${left < 0 ? ", passed" : `, ${deadlineLabel(left).toLowerCase()}`}`;
+    return `${dayText(by.date)}${left < 0 ? ", passed" : `, ${deadlineLabel(left).toLowerCase()}`}`;
   };
   const table = html`<section class="panel"><div class="scroll"><table class="compare">
   <thead><tr><th><span class="muted small">Job</span></th>${d.chosen.map((j) => html`<th scope="col"><a class="title" href="/job/${j.id}">${j.title}</a><div class="s">${companyLink(j.company)}</div></th>`)}</tr></thead>

@@ -1,7 +1,7 @@
 // Everything Today lists, as one queue: the most urgent thing first, and one entry per job.
 
 import { canFollowUp, followUpDraft } from "./cadence.ts";
-import { addDays, dayOf } from "./day.ts";
+import { addDays, dayOf, dayText } from "./day.ts";
 import type { Digest } from "./digest.ts";
 import type { AppHistory } from "./insights.ts";
 import { interviewWhen, type InterviewKind } from "./interviews.ts";
@@ -111,7 +111,7 @@ export function todayQueue(d: Digest, o: QueueOptions): TodayItem[] {
       tag: "Offer to decide",
       title: f.title,
       who: f.company,
-      text: `$${f.base.toLocaleString("en-US")} base. ${days < 0 ? `Your answer was due ${f.deadline}: record what you decided` : days === 0 ? "They expect your answer today" : `You have ${plural(days, "day")} to answer`}${d.racing ? `, and ${d.racing === 1 ? "another company is" : `${d.racing} other companies are`} still in progress` : ""}.`,
+      text: `$${f.base.toLocaleString("en-US")} base. ${days < 0 ? `Your answer was due ${dayText(f.deadline!)}: record what you decided` : days === 0 ? "They expect your answer today" : `You have ${plural(days, "day")} to answer`}${d.racing ? `, and ${d.racing === 1 ? "another company is" : `${d.racing} other companies are`} still in progress` : ""}.`,
       go: { label: d.racing ? "Compare or ask for time" : "Look at the offer", href: d.racing ? "/pipeline#decide" : `/job/${f.jobId}#offer` },
       done: seenIt,
       rank: 9 + Math.max(0, days) * 3,
@@ -147,7 +147,7 @@ export function todayQueue(d: Digest, o: QueueOptions): TodayItem[] {
       tag: `Closes ${inDays(c.days)}`,
       title: c.job.title,
       who: c.job.company,
-      text: `You have not saved it yet, and the posting closes ${c.date}.`,
+      text: `You have not saved it yet, and the posting closes ${dayText(c.date)}.`,
       go: { label: "Look at it", href: `/job/${c.job.id}` },
       done: undecided,
       look: c.job,
@@ -186,7 +186,7 @@ export function todayQueue(d: Digest, o: QueueOptions): TodayItem[] {
       tag: "Follow up",
       title: f.title,
       who: f.company,
-      text: `You planned to check in ${f.date === o.today ? "today" : `on ${f.date}`}.`,
+      text: `You planned to check in ${f.date === o.today ? "today" : `on ${dayText(f.date)}`}.`,
       go: { label: "Open it", href: `/job/${f.jobId}` },
       done: canFollowUp(f.stage) ? { label: "I followed up", kind: "followed-up" } : seenIt,
       draft: draftFor(f.jobId),

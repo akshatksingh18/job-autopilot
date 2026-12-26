@@ -2,7 +2,7 @@
 // the script shows one at a time, and without it they follow each other.
 
 import { applicationAsks, coverTips } from "../core/asks.ts";
-import { clockText, dayOf } from "../core/day.ts";
+import { clockText, dayText } from "../core/day.ts";
 import { countriesOf } from "../core/places.ts";
 import { fitWord, stretchNote } from "../core/fitwords.ts";
 import type { OtherJobs } from "../core/similar.ts";
@@ -14,7 +14,7 @@ import { exportRule } from "../core/visa.ts";
 import { sourceName } from "../sources/ats.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { aiNote, hiringFacts, ieSection, inIreland, successPanel, teamFacts } from "./postingextras.ts";
-import { aboutJob, ageText, breakdown, payText, placesLine, reasonList } from "./jobs.ts";
+import { aboutJob, breakdown, jobLine, payText, placesLine, reasonList } from "./jobs.ts";
 import { csrfField, fitRing, icon, layout, type PageContext } from "./layout.ts";
 import {
   applyingFacts, benefitFacts, capFact, changesPanel, checksSection, commissionNote, companyLink, deadlineFact, endingSection, everifyNote, findBoard, h1bPaymentNote, historySection, interviewsSection, kitParts, muteLine,
@@ -48,9 +48,6 @@ function openPanel(o: StillOpen | undefined): Raw | string {
   return html`<section class="panel" id="open"><h2>Is it still open?</h2><p>${o.verdict}</p>
     <ul class="why">${o.signs.map((s) => html`<li><span class="${s.ok ? "ok" : "no"}">${icon(s.ok ? "ok" : "no")}</span><span>${s.text}</span></li>`)}</ul></section>`;
 }
-
-const jobLine = (j: JobRecord, company: boolean) =>
-  html`<div class="item">${fitRing(j.score)}<div class="g"><a class="title" href="/job/${j.id}">${j.title}</a><div class="s">${[company ? j.company : "", j.locationText, j.salary ? payText(j) : "", ageText(j)].filter(Boolean).join(" · ")}</div></div></div>`;
 
 /** Where to look next: the same work elsewhere, and the best of what else this company has. */
 function othersPanel(j: JobRecord, all: OtherJobs, copies: JobRecord[]): Raw | string {
@@ -112,9 +109,9 @@ ${d.changes && !d.changes.seen ? html`<p class="warn small">The posting <a href=
       ${workplaceFact(j)}
       ${deadlineFact(j)}${startFact(j, d.startBy)}${applyingFacts(j)}${typeFacts(j)}${requirementFacts(j)}${teamFacts(j)}${benefitFacts(j)}${hiringFacts(j)}
       <dt>Reposts</dt><dd>${j.repostCount ? `Reposted ${j.repostCount} time(s) after closing` : "None seen"}</dd>
-      <dt>Found through</dt><dd>${sourceName(j.source)}, first seen ${dayOf(j.firstSeen)}${j.closedAt ? html` · <b>closed ${dayOf(j.closedAt)}</b>` : ""}</dd>
+      <dt>Found through</dt><dd>${sourceName(j.source)}, first seen ${dayText(j.firstSeen)}${j.closedAt ? html` · <b>closed ${dayText(j.closedAt)}</b>` : ""}</dd>
     </dl></details>
-    ${d.related.length ? html`<details><summary>Same role elsewhere (${d.related.length})</summary><ul class="related">${d.related.map((r) => html`<li><a href="/job/${r.id}">${sourceName(r.source)}</a> <span class="muted">${r.closedAt ? `closed ${dayOf(r.closedAt)}` : r.duplicateOf ? "duplicate" : "open"} · first seen ${dayOf(r.firstSeen)}</span></li>`)}</ul></details>` : ""}
+    ${d.related.length ? html`<details><summary>Same role elsewhere (${d.related.length})</summary><ul class="related">${d.related.map((r) => html`<li><a href="/job/${r.id}">${sourceName(r.source)}</a> <span class="muted">${r.closedAt ? `closed ${dayText(r.closedAt)}` : r.duplicateOf ? "duplicate" : "open"} · first seen ${dayText(r.firstSeen)}</span></li>`)}</ul></details>` : ""}
     ${d.unwatchedFeed ? html`<p class="muted small">Found through a feed, and you don't watch ${j.company}'s own job board. ${findBoard(j.company)}</p>` : ""}
   </section>
   ${changesPanel(ctx, id, d.changes, d.keptDescription)}

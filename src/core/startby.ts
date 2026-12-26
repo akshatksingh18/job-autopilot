@@ -1,7 +1,7 @@
 // The latest day the user can start work: whether postings and offers fit it, and the last day an
 // application is likely to lead to a job by then. Deterministic; nothing is stored or sent.
 
-import { addDays, dayOf } from "./day.ts";
+import { addDays, dayOf, dayText } from "./day.ts";
 import type { AppHistory } from "./insights.ts";
 import { daysUntil, type OfferRow } from "./offers.ts";
 
@@ -147,20 +147,20 @@ const basis = (l: Lead, what: string) => (l.from ? `your median over ${l.from} $
 /** The plan in sentences, the most pressing first. */
 export function startLines(p: StartPlan, today: string): string[] {
   const out: string[] = [];
-  for (const o of p.late) out.push(`The ${o.company} offer starts ${o.startDate}, after your date; ask whether it can move earlier.`);
+  for (const o of p.late) out.push(`The ${o.company} offer starts ${dayText(o.startDate!)}, after your date; ask whether it can move earlier.`);
   if (p.accepted) {
     if (!p.late.length) out.push("Record the accepted offer's start date to check it against yours.");
     return out;
   }
   if (p.daysLeft < 0) {
-    out.push(`Your latest start date, ${p.startBy}, has passed. Change or clear it on Profile.`);
+    out.push(`Your latest start date, ${dayText(p.startBy)}, has passed. Change or clear it on Profile.`);
     return out;
   }
-  out.push(`${p.daysLeft} day${p.daysLeft === 1 ? "" : "s"} until the latest day you can start (${p.startBy}).`);
+  out.push(`${p.daysLeft} day${p.daysLeft === 1 ? "" : "s"} until the latest day you can start (${dayText(p.startBy)}).`);
   const how = `${span(p.toOffer.days)} from applying to an offer (${basis(p.toOffer, "offers")}) and ${span(p.toStart.days)} from an offer to starting (${basis(p.toStart, "offers")})`;
   out.push(
     p.applyBy >= today
-      ? `Apply by ${p.applyBy} to be on time, allowing ${how}.`
+      ? `Apply by ${dayText(p.applyBy)} to be on time, allowing ${how}.`
       : `Allowing ${how}, applications sent now would usually start late: favour employers that hire quickly, and ask about an early start.`,
   );
   if (p.live) out.push(`${p.live} application${p.live === 1 ? " is" : "s are"} at screening or interviewing.`);

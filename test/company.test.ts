@@ -5,6 +5,7 @@ import { Store } from "../src/db/store.ts";
 import { createApp, type App } from "../src/web/server.ts";
 import { normalizeConfig } from "../src/config.ts";
 import { companyKeys, companyView, postingPattern } from "../src/core/company.ts";
+import type { JobRecord } from "../src/core/types.ts";
 import { NOW, PROFILE, daysAgo, raw, record } from "./helpers.ts";
 
 const since = new Map([["greenhouse:acme", daysAgo(100)]]);
@@ -70,6 +71,34 @@ before(async () => {
 after(() => {
   app.server.close();
   store.close();
+});
+
+test("a big employer's page starts with ten roles, each once, and shows the rest on request", async () => {
+  store.upsertListing({
+    listingKey: "lever:initech",
+    complete: true,
+    jobs: [
+      ...Array.from({ length: 12 }, (_, i) => raw({ externalId: `r${i}`, title: `Engineer Group ${String.fromCharCode(65 + i)}`, company: "Initech" })),
+      raw({ externalId: "c1", title: "Welder", company: "Initech", locationText: "Austin, TX" }),
+      raw({ externalId: "c2", title: "Welder", company: "Initech", locationText: "Denver, CO" }),
+    ],
+  });
+  store.rescoreAll(PROFILE);
+  const rows = (page: string) => (page.match(/class="title" href="\/job\//g) ?? []).length;
+  const first = await (await fetch(`${base}/company?name=Initech`)).text();
+  assert.equal(rows(first), 10);
+  assert.match(first, /14 open roles/);
+  assert.match(first, /href="\/company\?name=Initech&amp;roles=all">Show all roles/);
+  const all = await (await fetch(`${base}/company?name=Initech&roles=all`)).text();
+  assert.equal(rows(all), 13);
+  assert.match(all, /also in (Austin|Denver)/);
+  assert.doesNotMatch(all, /Show all/);
+});
+
+test("open roles in other countries come after those at home", () => {
+  const score = (total: number, abroad: boolean) => ({ total, blocked: false, abroad, parts: [], flags: [] }) as unknown as NonNullable<JobRecord["score"]>;
+  const row = (id: number, total: number, abroad: boolean) => ({ job: record({}, { id, score: score(total, abroad) }), appliedAt: null, rejectedAt: null });
+  assert.deepEqual(companyView([row(1, 80, true), row(2, 40, false), row(3, 60, false)], since, NOW).open.map((j) => j.id), [3, 2, 1]);
 });
 
 test("the company page gathers one employer and links to it", async () => {

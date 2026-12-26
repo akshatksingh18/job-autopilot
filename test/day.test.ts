@@ -4,7 +4,7 @@ import { test } from "node:test";
 // Each test file runs in its own process, so this fixes a zone west of UTC for this file only.
 process.env.TZ = "America/New_York";
 
-const { addDays, agoText, clockText, dayOf, localDay, mondayOf } = await import("../src/core/day.ts");
+const { addDays, agoText, clockText, dayOf, dayText, localDay, mondayOf } = await import("../src/core/day.ts");
 const { nudges } = await import("../src/core/cadence.ts");
 const { weekOf } = await import("../src/core/insights.ts");
 const { matches, withDefaults } = await import("../src/core/search.ts");
@@ -21,6 +21,10 @@ test("a day is the local calendar date", () => {
   assert.equal(addDays("2026-02-28", 1), "2026-03-01");
   assert.equal(addDays("2026-03-08", 7), "2026-03-15", "across the clock change");
   assert.equal(mondayOf("2026-06-14"), "2026-06-08");
+  const june = new Date("2026-06-20T12:00:00Z");
+  assert.equal(dayText(EVENING, june), "Jun 14");
+  assert.equal(dayText("2027-01-02", june), "Jan 2, 2027", "another year is named");
+  assert.equal(dayText("soon", june), "soon");
   assert.equal(weekOf(EVENING), "2026-06-08");
 });
 

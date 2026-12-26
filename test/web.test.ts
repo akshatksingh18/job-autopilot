@@ -650,7 +650,7 @@ test("an offer is recorded from the job page, moves the stage and shows on Appli
   await post(`/job/${job.id}/decision`, { csrf, kind: "asked" }, { origin: base });
   await post(`/job/${job.id}/decision`, { csrf, kind: "asked" }, { origin: base });
   assert.equal(store.applicationHistories().find((h) => h.jobId === job.id)!.events.filter((e) => e.note?.startsWith("Asked for more time")).length, 1);
-  assert.match(await (await fetch(`${base}/pipeline`)).text(), /Noted \d{4}-\d{2}-\d{2}/);
+  assert.match(await (await fetch(`${base}/pipeline`)).text(), /Noted [A-Z][a-z]{2} \d/);
   const page = await (await fetch(`${base}/job/${job.id}`)).text();
   assert.match(page, /<dt>First year<\/dt><dd><b>\$165,000<\/b>/);
   assert.match(page, /&lt;i&gt;hybrid/);
@@ -1319,9 +1319,9 @@ test("a latest start date flags postings that start later, on the job, the inbox
   assert.equal((await post("/profile", form, { origin: base })).status, 303);
   assert.match(await page("/profile"), /name="startBy" value="2099-06-01"/);
   const job = await page(`/job/${id}`);
-  assert.match(job, /After the latest date you can \(2099-06-01\)/);
+  assert.match(job, /After the latest date you can \(Jun 1, 2099\)/);
   assert.match(job, /Before you apply[\s\S]*Starts after the latest date you can/);
-  assert.match(await page("/?view=all&q=Platform+Engineer"), /Starts after 2099-06-01/);
+  assert.match(await page("/?view=all&q=Platform+Engineer"), /Starts after Jun 1, 2099/);
   // Earlier tests leave an accepted offer with no start date; the plan sentences have their own tests.
   assert.match(await page("/today"), /Your start date/);
   assert.equal((await post("/profile", { ...form, startBy: "" }, { origin: base })).status, 303);

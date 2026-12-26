@@ -2,7 +2,7 @@
 // long to ask for, and short notes for both sides. Pure and deterministic; nothing is sent.
 
 import { closeout } from "./closeout.ts";
-import { addDays, letterDay } from "./day.ts";
+import { addDays, dayText, letterDay } from "./day.ts";
 import type { AppHistory } from "./insights.ts";
 import { isOver, localStamp, type UpcomingInterview } from "./interviews.ts";
 import { daysUntil, type OfferRow } from "./offers.ts";
@@ -107,7 +107,7 @@ export function decision(offers: OfferRow[], histories: AppHistory[], interviews
         days: daysUntil(own, today),
         until: weekday(useRound ? afterRound : addDays(own, EXTRA_DAYS)),
         reason: useRound
-          ? `${AFTER_ROUND_DAYS} days after your last booked round (${last!.company}, ${last!.at.slice(0, 10)})`
+          ? `${AFTER_ROUND_DAYS} days after your last booked round (${last!.company}, ${dayText(last!.at.slice(0, 10))})`
           : "a week more than you have now",
         askedAt: noteAt(byJob.get(offer.jobId), ASKED_NOTE, own),
       };

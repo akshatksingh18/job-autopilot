@@ -71,7 +71,8 @@ export function companyView(rows: EmployerJob[], boardSince: ReadonlyMap<string,
   const open = rows
     .map((r) => r.job)
     .filter((j) => j.closedAt === null && j.duplicateOf === null && j.source !== "import" && j.stage !== "dismissed")
-    .sort((a, b) => Number(a.score?.blocked ?? false) - Number(b.score?.blocked ?? false) || (b.score?.total ?? 0) - (a.score?.total ?? 0) || a.title.localeCompare(b.title));
+    // Best first, after them those in other countries, last those the user cannot take.
+    .sort((a, b) => Number(a.score?.blocked ?? false) - Number(b.score?.blocked ?? false) || Number(a.score?.abroad ?? false) - Number(b.score?.abroad ?? false) || (b.score?.total ?? 0) - (a.score?.total ?? 0) || a.title.localeCompare(b.title));
   const tracked = rows
     .filter((r) => r.job.stage !== null && r.job.stage !== "dismissed")
     .sort((a, b) => (b.appliedAt ?? "").localeCompare(a.appliedAt ?? "") || a.job.id - b.job.id);

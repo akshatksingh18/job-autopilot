@@ -114,6 +114,10 @@ export function reasonList(job: JobRecord, needsSponsorship: boolean, knows: num
   return reasons.length ? html`<ul class="why">${reasons.map((r) => html`<li><span class="${r.ok ? "ok" : "no"}">${icon(r.ok ? "ok" : "no")}</span><span>${r.text}</span></li>`)}</ul>` : html`<p class="muted small">There is no posting text to score.</p>`;
 }
 
+/** A job in a short list. `also` names the role's other places. */
+export const jobLine = (j: JobRecord, company: boolean, also = "") =>
+  html`<div class="item">${fitRing(j.score)}<div class="g"><a class="title" href="/job/${j.id}">${j.title}</a><div class="s">${[company ? j.company : "", j.locationText, also, j.salary ? payText(j) : "", ageText(j)].filter(Boolean).join(" · ")}</div></div></div>`;
+
 /** Links to the same role in other places. */
 export function placesLine(places: JobRecord[]): Raw | string {
   if (!places.length) return "";

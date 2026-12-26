@@ -13,6 +13,15 @@ export function dayOf(value: string): string {
   return Number.isNaN(d.getTime()) ? value.slice(0, 10) : localDay(d);
 }
 
+/** A day as pages show it: "Dec 25", with the year when it is not this one. */
+export function dayText(value: string, now = new Date()): string {
+  const day = dayOf(value);
+  const d = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return day;
+  const year = d.getUTCFullYear() === now.getFullYear() ? {} : { year: "numeric" as const };
+  return d.toLocaleString("en-US", { ...year, month: "short", day: "numeric", timeZone: "UTC" });
+}
+
 /** A stored time on the user's clock: "Dec 25, 6:26 PM", with the year when it is not this one. */
 export function clockText(at: string, now = new Date()): string {
   const d = new Date(at);

@@ -2,7 +2,7 @@
 
 import type { Nudge } from "../core/cadence.ts";
 import type { Closeout } from "../core/closeout.ts";
-import { agoText, dayOf } from "../core/day.ts";
+import { agoText, dayOf, dayText } from "../core/day.ts";
 import { daysUntil } from "../core/offers.ts";
 import type { Decision } from "../core/decision.ts";
 import { INTERVIEW_KINDS, interviewWhen, isOver, localStamp, type Interview } from "../core/interviews.ts";
@@ -79,7 +79,7 @@ export function nextStep(r: AppRow, now: string, racing: boolean): Step {
   const at = `/job/${r.job.id}`;
   const applied = r.appliedAt ? `Applied ${ago(dayOf(r.appliedAt), today)}` : "";
   if (r.job.stage === "offer")
-    return { line: r.deadline ? daysUntil(r.deadline, today) < 0 ? `Your answer was due ${r.deadline}` : `Decide ${inDays(daysUntil(r.deadline, today))}, ${r.deadline}` : "No decision date recorded", go: racing ? { label: "Compare or ask for time", href: "#decide" } : { label: "Look at the offer", href: `${at}#offer` } };
+    return { line: r.deadline ? daysUntil(r.deadline, today) < 0 ? `Your answer was due ${dayText(r.deadline)}` : `Decide ${inDays(daysUntil(r.deadline, today))}, ${dayText(r.deadline)}` : "No decision date recorded", go: racing ? { label: "Compare or ask for time", href: "#decide" } : { label: "Look at the offer", href: `${at}#offer` } };
   if (r.interview) {
     return { line: `${INTERVIEW_KINDS[r.interview.kind]} ${r.interview.kind === "assessment" ? "due" : "on"} ${interviewWhen(r.interview.at)}`, go: isOver(r.interview, now) ? { label: "Record how it went", href: `${at}#interviews` } : { label: "Prepare", href: `${at}#prep` } };
   }

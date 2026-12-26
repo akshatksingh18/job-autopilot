@@ -2437,6 +2437,7 @@ export function createApp(state: AppState): App {
               Date.now(),
               rows.filter((r) => state.store.said(r.job.id)?.sponsorship === "no").map((r) => r.job.title),
             ),
+            allRoles: url.searchParams.get("roles") === "all",
             needsSponsorship: state.profile.needsSponsorship,
             muted: muteChecker(state.config)(name),
             contacts,

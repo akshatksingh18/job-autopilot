@@ -1,6 +1,7 @@
 // Job offers: the numbers the user types from an offer letter, compared with each other and with
 // the employer's own certified LCA filings. Pure functions; the store keeps one offer per job.
 
+import { dayText } from "./day.ts";
 import type { PayBenchmark, Stage } from "./types.ts";
 
 export interface OfferInput {
@@ -112,7 +113,7 @@ export interface OfferCheck {
 export function offerChecks(o: OfferInput, pay: PayBenchmark | null | undefined, startBy?: string): OfferCheck[] {
   const late: OfferCheck[] =
     startBy && o.startDate && o.startDate > startBy
-      ? [{ tone: "warn", text: `Starts ${o.startDate}, ${daysUntil(o.startDate, startBy)} days after the latest date you can start (${startBy}).` }]
+      ? [{ tone: "warn", text: `Starts ${dayText(o.startDate)}, ${daysUntil(o.startDate, startBy)} days after the latest date you can start (${dayText(startBy)}).` }]
       : [];
   if (!pay || pay.n === 0) return late;
   const k = (n: number) => `$${Math.round(n / 1000)}k`;
@@ -181,7 +182,7 @@ export function counterPlan(o: OfferInput, pay: PayBenchmark | null | undefined,
   if (!o.equityPerYear) levers.push("Whether the role has equity or a retention grant.");
   if (!o.relocation) levers.push("Relocation support, if you would move.");
   if (o.ptoDays !== null && o.ptoDays < 20) levers.push(`More paid days off (the offer has ${o.ptoDays}).`);
-  if (o.deadline) levers.push(`More time to decide than ${o.deadline}, if other processes are still running.`);
+  if (o.deadline) levers.push(`More time to decide than ${dayText(o.deadline)}, if other processes are still running.`);
   return { ask: top ? roundUp(top.base) : null, anchors, levers };
 }
 

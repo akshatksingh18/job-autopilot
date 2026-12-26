@@ -12,7 +12,7 @@ import type { SourceYield } from "../core/sourceyield.ts";
 import type { Story } from "../core/stories.ts";
 import { streakText, type Streak } from "../core/streak.ts";
 import { answerRate, whatToChange } from "../core/whattochange.ts";
-import { dayOf } from "../core/day.ts";
+import { dayText } from "../core/day.ts";
 import { html, type Raw } from "./html.ts";
 import { sourceName } from "../sources/ats.ts";
 import { csrfField, layout, type PageContext } from "./layout.ts";
@@ -110,7 +110,7 @@ export function progressPage(ctx: PageContext, p: ProgressData): string {
 <section class="panel" id="quiet"><h2>No answer in a while <span class="count">${d.stale.length}</span></h2>
   <p class="muted small">Applied, unchanged for ${p.staleDays} days or more, with no check-in planned.</p>
   ${d.stale.length > 1 ? html`<form method="post" action="/insights/no-response">${csrfField(ctx)}<button>Mark all ${d.stale.length} no response</button></form>` : ""}
-  ${d.stale.slice(0, 50).map((h) => html`<div class="item"><div class="g"><a class="title" href="/job/${h.jobId}">${h.title}</a><div class="s">${h.company}, since ${dayOf(h.updatedAt)}</div></div>
+  ${d.stale.slice(0, 50).map((h) => html`<div class="item"><div class="g"><a class="title" href="/job/${h.jobId}">${h.title}</a><div class="s">${h.company}, since ${dayText(h.updatedAt)}</div></div>
     <form method="post" action="/job/${h.jobId}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="stage" value="ghosted"><input type="hidden" name="back" value="/insights"><button class="small">Mark no response</button></form></div>`)}
   ${d.stale.length > 50 ? html`<p class="muted small">and ${d.stale.length - 50} more</p>` : ""}
 </section>
@@ -118,7 +118,7 @@ export function progressPage(ctx: PageContext, p: ProgressData): string {
 ${marketPanel(ctx, p)}
 ${fold("Week by week", reviewPanel(p.review))}
 ${fold("By fit, sponsorship, source and timing", html`<div class="cols">${segmentTable("By score band", d.byScore)}${segmentTable("By sponsorship signal", d.bySponsorship)}${segmentTable("By source", d.bySource.map((s) => ({ ...s, label: sourceName(s.label) })))}${table("By how soon you applied after posting", d.byTiming)}${table("By resume version", d.byResumeVersion)}
-  <section class="panel"><h2>Every week</h2><table class="list compact">${d.weekly.map((w) => html`<tr><td class="nowrap">${w.week}</td><td class="full"><span class="bar wide"><span style="width:${Math.round((w.count / maxWeek) * 100)}%"></span></span></td><td>${w.count}</td></tr>`)}</table></section></div>`)}` : html`${marketPanel(ctx, p, wordingPanel(p.wording))}
+  <section class="panel"><h2>Every week</h2><table class="list compact">${d.weekly.map((w) => html`<tr><td class="nowrap">${dayText(w.week)}</td><td class="full"><span class="bar wide"><span style="width:${Math.round((w.count / maxWeek) * 100)}%"></span></span></td><td>${w.count}</td></tr>`)}</table></section></div>`)}` : html`${marketPanel(ctx, p, wordingPanel(p.wording))}
 <section class="panel"><h2>Once you apply</h2><p class="s">This page then also shows how far your applications get, how many you send a week, which have gone quiet, and what the answered ones have in common.</p><div class="acts"><a class="button" href="/decide">Go through new jobs</a></div></section>`;
   const body = html`${results}
 ${fold("What jobs that fit you pay", payPanel(p))}

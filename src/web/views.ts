@@ -36,7 +36,8 @@ import { titleLevels } from "../core/enrich.ts";
 import type { InboxSort } from "../core/search.ts";
 import type { ExclusionSuggestion } from "../core/tuning.ts";
 import type { SkillGaps } from "../core/skillgaps.ts";
-import { payText } from "./jobs.ts";
+import { alsoIn, onePerRole, sameRoles } from "../core/roles.ts";
+import { jobLine, payText } from "./jobs.ts";
 import { html, raw, safeUrl, type Raw } from "./html.ts";
 import { csrfField, layout, type PageContext } from "./layout.ts";
 import { refusedText, sourceName, type Board, type Discovery } from "../sources/ats.ts";
@@ -61,7 +62,7 @@ import { MAX_STORIES, missingThemes, STORY_BODY_LIMIT, STORY_TITLE_LIMIT, storie
 import type { OtherJobs } from "../core/similar.ts";
 import type { StillOpen } from "../core/stillopen.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "../core/deadline.ts";
-import { clockText, dayOf, localDay } from "../core/day.ts";
+import { clockText, dayText, localDay } from "../core/day.ts";
 import { rangeText, type PayAdvice, type StatedPay } from "../core/salary.ts";
 import type { EmployerSaid } from "../core/recruiter.ts";
 import { CALL_NOTE_LIMIT, CALL_NOTE_PREFIX, type CallCandidate, type CallQuestion } from "../core/callsheet.ts";
@@ -168,12 +169,12 @@ export function deadlineFact(job: JobRecord): Raw | string {
   const d = jobDeadline(job);
   if (!d) return "";
   const days = daysUntil(d.date, localDay());
-  return html`<dt>Apply by</dt><dd>${d.date} (${days < 0 ? "passed" : deadlineLabel(days).toLowerCase()})<div class="muted small">“${d.quote}”</div></dd>`;
+  return html`<dt>Apply by</dt><dd>${dayText(d.date)} (${days < 0 ? "passed" : deadlineLabel(days).toLowerCase()})<div class="muted small">“${d.quote}”</div></dd>`;
 }
 
 export function startBadge(job: JobRecord, startBy: string | undefined): Raw | string {
   const s = startsTooLate(job, startBy);
-  return s ? html` · <span class="badge bad" title="${s.quote}">Starts after ${startBy}</span>` : "";
+  return s ? html` · <span class="badge bad" title="${s.quote}">Starts after ${dayText(startBy!)}</span>` : "";
 }
 
 /** The start date the posting states, flagged when it is after the latest day you can start. */
@@ -181,7 +182,7 @@ export function startFact(job: JobRecord, startBy: string | undefined): Raw | st
   const s = findStartDate(job.description);
   if (!s) return "";
   const late = startBy && s.from > startBy;
-  return html`<dt>Starts</dt><dd>${late ? html`<span class="warn">After the latest date you can (${startBy})</span>` : "As the posting says"}<div class="muted small">“${s.quote}”</div></dd>`;
+  return html`<dt>Starts</dt><dd>${late ? html`<span class="warn">After the latest date you can (${dayText(startBy)})</span>` : "As the posting says"}<div class="muted small">“${s.quote}”</div></dd>`;
 }
 
 export function capBadge(job: Parameters<typeof capExempt>[0]): Raw | string {
@@ -312,7 +313,7 @@ function companyLimit(v: CompanyView): Raw | string {
   const limit = [...v.open, ...v.tracked.map((r) => r.job)].map((j) => findApplyRules(j.description)?.limit).find((l) => l !== undefined);
   if (!limit) return "";
   const { used, freeOn } = limitUse(limit, v.tracked.flatMap((r) => r.appliedAt ?? []));
-  return html`<p class="small ${freeOn ? "warn" : ""}">${limitLabel(limit)}. You sent ${used}${freeOn ? `, so the next one fits from ${freeOn}` : ""}.</p><p class="muted small">“${limit.quote}”</p>`;
+  return html`<p class="small ${freeOn ? "warn" : ""}">${limitLabel(limit)}. You sent ${used}${freeOn ? `, so the next one fits from ${dayText(freeOn)}` : ""}.</p><p class="muted small">“${limit.quote}”</p>`;
 }
 
 const inUk = (locationText: string) => countriesOf(locationText).includes("United Kingdom");
@@ -415,13 +416,13 @@ ${digestEmpty(d) ? html`<p class="empty">Nothing needs you. New matches show up 
 ${d.closeout ? html`<section class="panel"><h2>Close out your other applications <span class="count">${d.closeout.others.length}</span></h2>
   <p>You accepted ${jobLink(d.closeout.accepted.jobId, d.closeout.accepted.title, d.closeout.accepted.company)}. <a href="/pipeline#closeout">Withdraw from the rest on Applications</a>.</p></section>` : ""}
 ${d.newJob ? html`<section class="panel"><h2>Starting at ${d.newJob.company}</h2>
-  ${d.newJob.steps.length ? html`<table class="list compact">${d.newJob.steps.map((s) => html`<tr><td class="nowrap">${s.date}</td><td>${s.text}</td><td class="muted nowrap ${s.days < 0 ? "warn" : ""}">${stepWhen(s.days)}</td></tr>`)}</table>
+  ${d.newJob.steps.length ? html`<table class="list compact">${d.newJob.steps.map((s) => html`<tr><td class="nowrap">${dayText(s.date)}</td><td>${s.text}</td><td class="muted nowrap ${s.days < 0 ? "warn" : ""}">${stepWhen(s.days)}</td></tr>`)}</table>
   <p class="muted small">Customary lead times, not the employer's deadlines; ask them for the real ones.</p>`
     : html`<p class="small">${newJobLines(d.newJob)[0]} <a href="/job/${d.newJob.jobId}">Open the offer</a>.</p>`}</section>` : ""}
 ${d.start ? html`<section class="panel"><h2>Your start date</h2>
   ${startLines(d.start, localDay()).map((line) => html`<p class="small">${line}</p>`)}</section>` : ""}
 ${d.offerDeadlines.length ? html`<section class="panel"><h2>Offer deadlines <span class="count">${d.offerDeadlines.length}</span></h2>
-  <table class="list compact">${d.offerDeadlines.map((o) => html`<tr><td class="nowrap">${o.deadline}${o.deadline! < localDay() ? html`<div class="muted small">passed</div>` : ""}</td><td>${jobLink(o.jobId, o.title, o.company)}</td><td class="muted nowrap">${usd(o.base)} base</td></tr>`)}</table>
+  <table class="list compact">${d.offerDeadlines.map((o) => html`<tr><td class="nowrap">${dayText(o.deadline!)}${o.deadline! < localDay() ? html`<div class="muted small">passed</div>` : ""}</td><td>${jobLink(o.jobId, o.title, o.company)}</td><td class="muted nowrap">${usd(o.base)} base</td></tr>`)}</table>
   ${d.racing ? html`<p class="small">${racingText(d.racing)} <a href="/pipeline#decide">Ask for more time or tell them</a>.</p>` : ""}
   <p class="muted small"><a href="/pipeline">Compare offers on Applications</a>.</p></section>` : ""}
 ${d.awaitingOutcome.length ? html`<section class="panel"><h2>Interview outcomes to record <span class="count">${d.awaitingOutcome.length}</span></h2>
@@ -432,26 +433,26 @@ ${d.interviewsSoon.length ? html`<section class="panel"><h2>Interviews this week
 ${d.changed.length ? html`<section class="panel"><h2>Changed since you applied <span class="count">${d.changed.length}</span></h2>
   <table class="list compact">${d.changed.map((c) => html`<tr><td>${jobLink(c.jobId, c.title, c.company)}<div class="muted small">${c.summary}</div></td><td class="muted nowrap">${STAGE_LABELS[c.stage]}</td><td class="nowrap"><a href="/job/${c.jobId}#changed" class="small">What changed</a> ${seenForm(ctx, c.jobId, c.signature, "/today")}</td></tr>`)}</table></section>` : ""}
 ${d.followUpsDue.length ? html`<section class="panel"><h2>Follow-ups due <span class="count">${d.followUpsDue.length}</span></h2>
-  <table class="list compact">${d.followUpsDue.map((f) => html`<tr><td>${jobLink(f.jobId, f.title, f.company)}</td><td class="muted nowrap">${STAGE_LABELS[f.stage as Stage] ?? f.stage}</td><td class="muted nowrap">due ${f.date}</td><td class="nowrap">${quietActions(ctx, f.jobId, f.stage)}</td></tr>`)}</table></section>` : ""}
+  <table class="list compact">${d.followUpsDue.map((f) => html`<tr><td>${jobLink(f.jobId, f.title, f.company)}</td><td class="muted nowrap">${STAGE_LABELS[f.stage as Stage] ?? f.stage}</td><td class="muted nowrap">due ${dayText(f.date)}</td><td class="nowrap">${quietActions(ctx, f.jobId, f.stage)}</td></tr>`)}</table></section>` : ""}
 ${d.newMatches.length ? html`<section class="panel"><h2>New matches <span class="count">${d.newMatches.length}</span></h2>
   <table class="list compact">${d.newMatches.slice(0, 25).map((j) => html`<tr><td>${scoreBar(j.score)}</td><td class="full">${jobLink(j.id, j.title, j.company)}${d.newAlsoIn.has(j.id) ? html`<div class="muted small">${d.newAlsoIn.get(j.id)}</div>` : ""}</td><td>${visaBadge(j)}</td><td class="nowrap">${stageButtons(ctx, j, "/today")}</td></tr>`)}</table>
   ${d.newMatches.length > 25 ? html`<p class="muted small">${d.newMatches.length - 25} more in <a href="/">Jobs</a>.</p>` : ""}</section>` : ""}
 ${d.closing.length ? html`<section class="panel"><h2>Closing soon, not saved <span class="count">${d.closing.length}</span></h2>
-  <table class="list compact">${d.closing.slice(0, 25).map((c) => html`<tr><td>${scoreBar(c.job.score)}</td><td class="full">${jobLink(c.job.id, c.job.title, c.job.company)}</td><td class="muted nowrap">${deadlineLabel(c.days)} · ${c.date}</td><td class="nowrap">${stageButtons(ctx, c.job, "/today")}</td></tr>`)}</table></section>` : ""}
+  <table class="list compact">${d.closing.slice(0, 25).map((c) => html`<tr><td>${scoreBar(c.job.score)}</td><td class="full">${jobLink(c.job.id, c.job.title, c.job.company)}</td><td class="muted nowrap">${deadlineLabel(c.days)} · ${dayText(c.date)}</td><td class="nowrap">${stageButtons(ctx, c.job, "/today")}</td></tr>`)}</table></section>` : ""}
 ${d.toApply.length ? html`<section class="panel"><h2>Saved, time to apply <span class="count">${d.toApply.length}</span></h2>
-  <table class="list compact">${d.toApply.slice(0, 25).map((w) => html`<tr><td>${scoreBar(w.job.score)}</td><td>${jobLink(w.job.id, w.job.title, w.job.company)}<div class="muted small">${STAGE_LABELS[w.job.stage ?? "saved"]} ${w.days} day${w.days === 1 ? "" : "s"}${w.listedDays === null ? "" : ` · posted ${w.listedDays === 0 ? "today" : `${w.listedDays} day${w.listedDays === 1 ? "" : "s"} ago`}`}${w.remindedFor ? ` · reminder ${w.remindedFor}` : ""}</div></td><td class="muted small">${w.advice}</td>
+  <table class="list compact">${d.toApply.slice(0, 25).map((w) => html`<tr><td>${scoreBar(w.job.score)}</td><td>${jobLink(w.job.id, w.job.title, w.job.company)}<div class="muted small">${STAGE_LABELS[w.job.stage ?? "saved"]} ${w.days} day${w.days === 1 ? "" : "s"}${w.listedDays === null ? "" : ` · posted ${w.listedDays === 0 ? "today" : `${w.listedDays} day${w.listedDays === 1 ? "" : "s"} ago`}`}${w.remindedFor ? ` · reminder ${dayText(w.remindedFor)}` : ""}</div></td><td class="muted small">${w.advice}</td>
     <td class="nowrap"><a href="${safeUrl(w.job.applyUrl ?? w.job.url)}" target="_blank" rel="noopener noreferrer" class="small">Apply page</a>
     <form method="post" action="/job/${w.job.id}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="back" value="/today"><button name="stage" value="applied" class="small">Mark applied</button> <button name="stage" value="dismissed" class="small ghost">Dismiss</button></form><br>${quietActions(ctx, w.job.id, w.job.stage ?? "saved")}</td></tr>`)}</table>
   ${d.toApply.length > 25 ? html`<p class="muted small">${d.toApply.length - 25} more on <a href="/pipeline">Applications</a>.</p>` : ""}</section>` : ""}
 ${d.closedTracked.length ? html`<section class="panel"><h2>Saved jobs that closed <span class="count">${d.closedTracked.length}</span></h2>
   <p class="muted small">The posting disappeared from its board. Apply elsewhere or move them out of your applications.</p>
-  <table class="list compact">${d.closedTracked.map((j) => html`<tr><td>${jobLink(j.id, j.title, j.company)}</td><td class="muted nowrap">${j.stage ? STAGE_LABELS[j.stage] : ""}</td><td class="muted nowrap">closed ${dayOf(j.closedAt ?? "")}</td></tr>`)}</table></section>` : ""}
+  <table class="list compact">${d.closedTracked.map((j) => html`<tr><td>${jobLink(j.id, j.title, j.company)}</td><td class="muted nowrap">${j.stage ? STAGE_LABELS[j.stage] : ""}</td><td class="muted nowrap">closed ${dayText(j.closedAt ?? "")}</td></tr>`)}</table></section>` : ""}
 ${d.quiet.length ? html`<section class="panel"><h2>Quiet applications <span class="count">${d.quiet.length}</span></h2>
   <table class="list compact">${d.quiet.map((n) => html`<tr><td>${jobLink(n.history.jobId, n.history.title, n.history.company)}</td><td class="muted nowrap">${STAGE_LABELS[n.history.stage]} · ${n.quietDays} days quiet</td><td class="muted small">${n.advice}${n.sent ? ` Followed up ${n.sent === 1 ? "once" : `${n.sent} times`}.` : ""}
     <details><summary class="small">Follow-up note</summary><textarea readonly rows="9" aria-label="Follow-up note">${followUpDraft(n.history, senderName)}</textarea></details></td><td class="nowrap">${quietActions(ctx, n.history.jobId, n.history.stage)}</td></tr>`)}</table>
   <p class="muted small">Copy the note, send it yourself, then press "I followed up". The app never sends anything for you.</p></section>` : ""}
 ${d.stale.length ? html`<section class="panel"><h2>Likely ghosted <span class="count">${d.stale.length}</span></h2>
-  <table class="list compact">${d.stale.map((h) => html`<tr><td>${jobLink(h.jobId, h.title, h.company)}</td><td class="muted nowrap">since ${dayOf(h.updatedAt)}</td>
+  <table class="list compact">${d.stale.map((h) => html`<tr><td>${jobLink(h.jobId, h.title, h.company)}</td><td class="muted nowrap">since ${dayText(h.updatedAt)}</td>
     <td><form method="post" action="/job/${h.jobId}/stage" class="inline">${csrfField(ctx)}<input type="hidden" name="stage" value="ghosted"><input type="hidden" name="back" value="/today"><button class="small ghost">Mark no response</button></form></td></tr>`)}</table></section>` : ""}
 ${d.boards.length ? html`<section class="panel"><h2>Boards to check <span class="count">${d.boards.length}</span></h2>
   <table class="list compact">${d.boards.map((b) => html`<tr><td>${b.name} <span class="muted">· ${b.key}</span></td><td class="muted small" title="${b.error ?? ""}">${problemText(b)}</td><td class="nowrap">${findBoard(b.name)}</td></tr>`)}</table>
@@ -569,7 +570,7 @@ function saidForm(ctx: PageContext, jobId: number, s: EmployerSaid | undefined, 
       <label>Do they sponsor this role? <select name="sponsorship">${option("", "Not said")}${option("yes", "Yes")}${option("no", "No")}</select></label>
       <label>Office days a week (0 is remote) <input name="officeDays" type="number" min="0" max="5" value="${s?.officeDays ?? ""}"></label>
       <label>You should hear by <input name="hearBy" type="date" value="${s?.hearBy ?? ""}"></label>
-      <div><button>Save</button>${s ? html` <span class="muted small">Recorded ${dayOf(s.updatedAt)}.</span>` : ""}</div></form>`;
+      <div><button>Save</button>${s ? html` <span class="muted small">Recorded ${dayText(s.updatedAt)}.</span>` : ""}</div></form>`;
 }
 
 export function saidSection(ctx: PageContext, d: JobData): Raw {
@@ -591,7 +592,7 @@ export function payAskSection(ctx: PageContext, d: JobData): Raw | string {
     <p class="small">“${a.say}”</p>
     <form method="post" action="/job/${d.job.id}/stated-pay" class="stack">${csrfField(ctx)}
       <label>What you told them, base a year <input name="told" value="${told ? (told.high === null ? String(told.low) : `${told.low}-${told.high}`) : ""}" placeholder="150k or 150k-165k" required></label>
-      <div><button>Save</button>${told ? html` <span class="muted small">Recorded ${dayOf(told.at)}.</span>` : ""}</div></form>
+      <div><button>Save</button>${told ? html` <span class="muted small">Recorded ${dayText(told.at)}.</span>` : ""}</div></form>
     ${told ? html`<form method="post" action="/job/${d.job.id}/stated-pay" class="inline">${csrfField(ctx)}<input type="hidden" name="action" value="remove"><button class="small ghost">Remove</button></form>` : ""}
   </details>`;
 }
@@ -610,8 +611,8 @@ export function offerSection(ctx: PageContext, d: JobData): Raw | string {
           ${o.signOn || o.relocation ? html`<dt>One-time</dt><dd>${usd(o.signOn + o.relocation)}</dd>` : ""}
           <dt>First year</dt><dd><b>${usd(firstYear(o))}</b> <span class="muted small">then ${usd(yearly(o))} a year</span></dd>
           ${o.ptoDays !== null ? html`<dt>Paid days off</dt><dd>${o.ptoDays}</dd>` : ""}
-          ${o.startDate ? html`<dt>Start</dt><dd>${o.startDate}</dd>` : ""}
-          ${o.deadline ? html`<dt>Decide by</dt><dd>${o.deadline}</dd>` : ""}
+          ${o.startDate ? html`<dt>Start</dt><dd>${dayText(o.startDate)}</dd>` : ""}
+          ${o.deadline ? html`<dt>Decide by</dt><dd>${dayText(o.deadline)}</dd>` : ""}
         </dl>
         ${d.application?.stage === "offer" && o.deadline && daysUntil(o.deadline, localDay()) >= 0 ? html`<p class="small"><a href="/pipeline#decide">Ask for more time, or tell others you are waiting on</a></p>` : ""}
         ${offerChecks(o, d.pay, d.startBy).map((c) => html`<p class="small ${c.tone === "warn" ? "warn" : "muted"}">${c.text}</p>`)}
@@ -672,7 +673,7 @@ function answerWith(question: string, stories: Story[]): Raw | string {
 
 function askedList(title: string, items: AskedQuestion[], stories: Story[]): Raw | string {
   if (!items.length) return "";
-  return html`<p class="small"><b>${title}</b></p><ul class="small">${items.map((q) => html`<li>${q.question} <span class="muted">· ${q.times > 1 ? `${q.times} times, last ` : ""}${q.last.company}, ${q.last.at.slice(0, 10)}</span>${answerWith(q.question, stories)}</li>`)}</ul>`;
+  return html`<p class="small"><b>${title}</b></p><ul class="small">${items.map((q) => html`<li>${q.question} <span class="muted">· ${q.times > 1 ? `${q.times} times, last ` : ""}${q.last.company}, ${dayText(q.last.at)}</span>${answerWith(q.question, stories)}</li>`)}</ul>`;
 }
 
 /** Which of the user's stories bear on this posting, and what it stresses that none shows. */
@@ -788,12 +789,12 @@ const seenForm = (ctx: PageContext, jobId: number, signature: string, back?: str
 
 export function changesPanel(ctx: PageContext, jobId: number, c: PostingChanges | undefined, kept: string | undefined): Raw | string {
   if (!c) return "";
-  const on = dayOf(c.takenAt);
+  const on = dayText(c.takenAt);
   return html`<section class="panel" id="changed">
     <h2>Changed since you applied ${c.seen ? "" : seenForm(ctx, jobId, c.signature)}</h2>
     <p class="muted small">Compared with the text kept on ${on}. Claude drafts use the current text.</p>
     ${c.facts.length ? html`<ul class="reqs">${c.facts.map((f) => html`<li class="small">${f}</li>`)}</ul>` : ""}
-    ${c.repost ? html`<p class="small">The role was <a href="/job/${c.repost.jobId}">listed again</a> on ${dayOf(c.repost.firstSeen)}.</p>` : ""}
+    ${c.repost ? html`<p class="small">The role was <a href="/job/${c.repost.jobId}">listed again</a> on ${dayText(c.repost.firstSeen)}.</p>` : ""}
     ${changeList("Added", c.added)}
     ${changeList("Removed", c.removed)}
     ${kept && (c.added.length || c.removed.length) ? html`<details><summary class="small">The description as it was on ${on}</summary><div class="desc">${kept}</div></details>` : ""}
@@ -806,7 +807,7 @@ export function historySection(d: JobData): Raw | string {
   return html`<h3>Your history with this company <span class="count">${h.rows.length}</span></h3>
     ${wasSent(d.application) ? h.notes.map((n) => html`<p class="small warn">${n}</p>`) : ""}
     <ul class="related">${h.rows.map(
-      (r) => html`<li><a href="/job/${r.jobId}">${r.title}</a> ${stageBadge(r.stage)} <span class="muted small">${r.appliedAt ? `applied ${dayOf(r.appliedAt)}` : ""}${r.closed ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
+      (r) => html`<li><a href="/job/${r.jobId}">${r.title}</a> ${stageBadge(r.stage)} <span class="muted small">${r.appliedAt ? `applied ${dayText(r.appliedAt)}` : ""}${r.closed ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
     )}</ul>`;
 }
 
@@ -908,7 +909,7 @@ export function formPanel(ctx: PageContext, jobId: number, f: FormView): Raw | s
   return html`<div id="form"><h3>What the form asks <span class="count">${f.fields.length}</span></h3>
     ${f.fields.length ? html`<ul class="reqs">${(["detail", "answer", "ready", "saved", "form"] as const).map(group)}</ul>` : html`<p class="s">The board lists no questions for this job.</p>`}
     ${f.voluntary ? html`<p class="muted small">It also has ${f.voluntary} voluntary question${f.voluntary === 1 ? "" : "s"} about you, which are always left to you.</p>` : ""}
-    <p class="muted small">Read ${f.readAt ? dayOf(f.readAt) : ""}. "Filled" means the browser extension can put it in for you to check.</p><div class="row">${read("Read again", "small")}</div></div>`;
+    <p class="muted small">Read ${f.readAt ? dayText(f.readAt) : ""}. "Filled" means the browser extension can put it in for you to check.</p><div class="row">${read("Read again", "small")}</div></div>`;
 }
 
 function jobQuestions(ctx: PageContext, jobId: number, asked: FormQuestion[], form: FormView): Raw | string {
@@ -1224,7 +1225,7 @@ export function materialsPage(ctx: PageContext, d: MaterialsData): string {
   <h2>Resume versions</h2>
   <p class="muted small">Named copies of the resume you actually send (say "ML research" and "ML infra"). Pick the version when you record something as sent, and Progress shows which version gets responses. Drafts still use only the master resume.</p>
   ${d.versions.map(
-    (v) => html`<details><summary><b>${v.name}</b> <span class="muted small">saved ${dayOf(v.updatedAt)}</span></summary>
+    (v) => html`<details><summary><b>${v.name}</b> <span class="muted small">saved ${dayText(v.updatedAt)}</span></summary>
       <form method="post" action="/materials/version" class="stack bank">${csrfField(ctx)}<input type="hidden" name="id" value="${v.id}">
       <input name="name" aria-label="Version name" value="${v.name}" maxlength="60" required>
       <textarea name="content" rows="12" aria-label="Text of this version">${v.content}</textarea>
@@ -1439,7 +1440,7 @@ export function callsPage(ctx: PageContext, query: string, rows: CallCandidate[]
     <button>Find</button>
   </form>
   ${rows.length
-    ? html`<ul class="related">${rows.map((r) => html`<li><a href="/call/${r.jobId}">${r.company}: ${r.title}</a> <span class="muted">${STAGE_LABELS[r.stage]} · ${dayOf(r.updatedAt)}</span></li>`)}</ul>
+    ? html`<ul class="related">${rows.map((r) => html`<li><a href="/call/${r.jobId}">${r.company}: ${r.title}</a> <span class="muted">${STAGE_LABELS[r.stage]} · ${dayText(r.updatedAt)}</span></li>`)}</ul>
       ${total > rows.length ? html`<p class="muted small">${total - rows.length} more; type more of the name.</p>` : ""}`
     : html`<p class="muted">${query ? html`None of your applications match. <a href="/?${new URLSearchParams({ view: "all", q: query }).toString()}">Search all jobs</a>.` : "You have no applications yet."}</p>`}
   </section>`;
@@ -1475,7 +1476,7 @@ export function callPage(ctx: PageContext, d: CallData): string {
   const upcoming = d.interviews.filter((i) => i.at >= localStamp(new Date()) && i.outcome !== "cancelled");
   const body = html`<article class="job">
   <header>
-    <p class="muted">${d.application ? html`<b>${STAGE_LABELS[d.application.stage]}</b>${d.application.appliedAt ? html` · applied ${dayOf(d.application.appliedAt)}` : ""}` : "Not in your applications"} · <a href="/job/${j.id}">full job page</a>${j.url ? html` · <a href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">posting</a>` : ""}${j.closedAt ? html` · <b>posting closed</b>` : ""}</p>
+    <p class="muted">${d.application ? html`<b>${STAGE_LABELS[d.application.stage]}</b>${d.application.appliedAt ? html` · applied ${dayText(d.application.appliedAt)}` : ""}` : "Not in your applications"} · <a href="/job/${j.id}">full job page</a>${j.url ? html` · <a href="${safeUrl(j.url)}" target="_blank" rel="noopener noreferrer">posting</a>` : ""}${j.closedAt ? html` · <b>posting closed</b>` : ""}</p>
   </header>
   <div class="cols">
     <section class="panel">
@@ -1533,7 +1534,7 @@ export function offersPanel(offers: { offer: OfferRow; pay: PayBenchmark | null 
         <td>${usd(o.base)}</td><td>${o.bonus ? usd(o.bonus) : "–"}</td><td>${o.equityPerYear ? usd(o.equityPerYear) : "–"}</td><td>${o.signOn + o.relocation ? usd(o.signOn + o.relocation) : "–"}</td>
         <td>${usd(firstYear(o))}</td><td>${yearly(o) === best && offers.length > 1 ? html`<b>${usd(yearly(o))}</b>` : usd(yearly(o))}</td>
         <td class="small">${checks.length ? checks.map((c) => html`<div class="${c.tone === "warn" ? "warn" : "muted"}">${c.text}</div>`) : html`<span class="muted">${pay === undefined ? "Load LCA filings on Sources" : "No similar filings"}</span>`}</td>
-        <td class="nowrap">${o.deadline ? html`${o.deadline}${left !== null && left >= 0 && left <= 7 ? html` <span class="badge accent">${left === 0 ? "today" : `${left} d`}</span>` : ""}` : "–"}</td>
+        <td class="nowrap">${o.deadline ? html`${dayText(o.deadline)}${left !== null && left >= 0 && left <= 7 ? html` <span class="badge accent">${left === 0 ? "today" : `${left} d`}</span>` : ""}` : "–"}</td>
       </tr>`;
     })}
   </table></div>
@@ -1545,7 +1546,7 @@ export const daysLeft = (n: number) => (n === 0 ? "today" : `in ${n} day${n === 
 /** A button that puts a note on the timeline once the user has sent it, or the day it was noted. */
 function sentControl(ctx: PageContext, jobId: number, kind: "asked" | "told", at: string | undefined): Raw {
   return at
-    ? html`<span class="muted small">Noted ${dayOf(at)}</span>`
+    ? html`<span class="muted small">Noted ${dayText(at)}</span>`
     : html`<form method="post" action="/job/${jobId}/decision" class="inline">${csrfField(ctx)}<input type="hidden" name="kind" value="${kind}"><button class="small">I sent it</button></form>`;
 }
 
@@ -1553,11 +1554,11 @@ function sentControl(ctx: PageContext, jobId: number, kind: "asked" | "told", at
 export function decisionPanel(ctx: PageContext, d: Decision | undefined, contacts: Map<number, string>, senderName?: string): Raw | string {
   if (!d) return "";
   return html`<section class="panel" id="decide"><h2>Before your offer deadline</h2>
-  <p>Your nearest decision date is <b>${d.deadline}</b> (${daysLeft(d.days)}).</p>
+  <p>Your nearest decision date is <b>${dayText(d.deadline)}</b> (${daysLeft(d.days)}).</p>
   <table class="list compact">${d.offers.map((x) => html`<tr><td><a href="/job/${x.offer.jobId}#offer">${x.offer.title}</a> <span class="muted">· ${x.offer.company}</span>
-    <div class="muted small">Ask for until ${x.until}: ${x.reason}.</div>
+    <div class="muted small">Ask for until ${dayText(x.until)}: ${x.reason}.</div>
     <details><summary class="small">Note asking for more time</summary><textarea readonly rows="12" aria-label="Note asking for more time">${extensionDraft(x.offer, x.until, contacts.get(x.offer.jobId), senderName)}</textarea></details></td>
-    <td class="muted nowrap">${x.offer.deadline}</td><td class="nowrap">${sentControl(ctx, x.offer.jobId, "asked", x.askedAt)}</td></tr>`)}</table>
+    <td class="muted nowrap">${dayText(x.offer.deadline!)}</td><td class="nowrap">${sentControl(ctx, x.offer.jobId, "asked", x.askedAt)}</td></tr>`)}</table>
   ${d.others.length
     ? html`<p class="small"><b>Still under way</b></p>
   <table class="list compact">${d.others.map((r) => html`<tr><td><a href="/job/${r.history.jobId}">${r.history.title}</a> <span class="muted">· ${r.history.company}</span>
@@ -1865,13 +1866,13 @@ ${d.paused.map((p) => html`<p class="warn small">${p.service} asked for fewer re
   </section>
   <section class="panel" id="uk">
     <h2>UK licensed sponsors</h2>
-    <p class="muted">${d.uk ? `Loaded ${dayOf(d.uk.at)}: ${d.uk.names.toLocaleString("en-US")} names.` : "Not loaded. UK jobs then show whether the employer may sponsor workers there."}</p>
+    <p class="muted">${d.uk ? `Loaded ${dayText(d.uk.at)}: ${d.uk.names.toLocaleString("en-US")} names.` : "Not loaded. UK jobs then show whether the employer may sponsor workers there."}</p>
     <div class="acts"><form method="post" action="/uk/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.uk ? "Update" : "Download"} from GOV.UK</button></form></div>
     <p class="muted small">The <a href="${UK_REGISTER_PAGE}" target="_blank" rel="noopener noreferrer">register of licensed sponsors</a> is updated often; the file is about 11 MB. Contains public sector information licensed under the Open Government Licence v3.0.</p>
   </section>
   <section class="panel" id="ie">
     <h2>Irish employment permits</h2>
-    <p class="muted">${d.ie ? `Loaded ${dayOf(d.ie.at)}: ${d.ie.names.toLocaleString("en-US")} employers, ${d.ie.period}.` : "Not loaded. Jobs in Ireland then show how many permits the employer was issued."}</p>
+    <p class="muted">${d.ie ? `Loaded ${dayText(d.ie.at)}: ${d.ie.names.toLocaleString("en-US")} employers, ${d.ie.period}.` : "Not loaded. Jobs in Ireland then show how many permits the employer was issued."}</p>
     <div class="acts"><form method="post" action="/ie/download" class="inline">${csrfField(ctx)}<button ${raw(d.h1b.busy ? "disabled" : "")}>${d.ie ? "Update" : "Download"} from enterprise.gov.ie</button></form></div>
     <p class="muted small">The <a href="${iePermitsPage(new Date().getFullYear())}" target="_blank" rel="noopener noreferrer">permit figures</a> are updated each month; the file is about 0.5 MB. Source: Department of Enterprise, Tourism and Employment, Ireland.</p>
   </section>
@@ -1962,7 +1963,7 @@ export function reviewPanel(r: Review) {
   const rows: [string, (w: Review["weeks"][number]) => number][] = [["Applied", (w) => w.applied], ["Heard back", (w) => w.heardBack], ["Reached an interview", (w) => w.interviews], ["Offers", (w) => w.offers], ["Rejections", (w) => w.rejections]];
   return html`<section class="panel">
   ${r.reading.length ? html`<p>${r.reading.join(" ")}</p>` : html`<p class="muted small">Nothing recorded in these weeks yet.</p>`}
-  <table class="list compact"><tr><th></th>${r.weeks.map((w, i) => html`<th class="nowrap">${i === 0 ? "This week" : `Week of ${w.week}`}</th>`)}</tr>
+  <table class="list compact"><tr><th></th>${r.weeks.map((w, i) => html`<th class="nowrap">${i === 0 ? "This week" : `Week of ${dayText(w.week)}`}</th>`)}</tr>
     ${rows.map(([label, get]) => html`<tr><td>${label}</td>${r.weeks.map((w) => html`<td>${get(w)}</td>`)}</tr>`)}</table>
   <p class="muted small">An answer is the first screen, interview, offer or rejection after applying, counted in the week it came. Weeks start on Monday.</p>
 </section>`;
@@ -1981,7 +1982,12 @@ export interface CompanyData {
   needsSponsorship: boolean;
   /** The company's own job board is one of the watched ones. */
   watched: boolean;
+  /** List every open role, not only the best few. */
+  allRoles: boolean;
 }
+
+/** The open roles a company page starts with. */
+const ROLES_SHOWN = 10;
 
 function patternPanel(v: CompanyView): Raw {
   const p = v.pattern;
@@ -2008,22 +2014,24 @@ function companyCapLine(name: string, v: CompanyView): Raw | string {
 
 export function companyPage(ctx: PageContext, d: CompanyData): string {
   const v = d.view;
+  const self = `/company?${new URLSearchParams({ name: d.name })}`;
+  const roles = sameRoles(v.open);
+  const list = onePerRole(v.open, roles);
+  const shown = d.allRoles ? list : list.slice(0, ROLES_SHOWN);
   const body = html`
 <div class="company-lines">
   <p class="muted">${v.open.length} open role${v.open.length === 1 ? "" : "s"} · ${v.tracked.length} in your applications${v.dismissed ? ` · ${v.dismissed} dismissed` : ""} · <a href="/?${new URLSearchParams({ view: "all", q: `company:"${d.name.replaceAll('"', "")}"` }).toString()}">See them in Jobs</a></p>
   ${companyFunding(v.open)}
   ${d.needsSponsorship ? companyCapLine(d.name, v) : ""}
   ${d.watched ? "" : html`<p class="muted small">You don't watch this company's own job board. ${findBoard(d.name)}</p>`}
-  ${muteLine(ctx, d.name, d.muted ?? false, `/company?${new URLSearchParams({ name: d.name })}`)}
+  ${muteLine(ctx, d.name, d.muted ?? false, self)}
 </div>
 <div class="cols">
   <section class="panel">
     <h2>Open roles <span class="count">${v.open.length}</span></h2>
     ${v.open.length
-      ? html`<table class="list"><thead><tr><th>Fit</th><th>Role</th><th>First seen</th></tr></thead>
-        ${v.open.slice(0, 200).map(
-          (j) => html`<tr><td>${scoreBar(j.score)}</td><td><a href="/job/${j.id}" class="title">${j.title}</a><div class="muted">${j.locationText || "Location not stated"}${j.stage ? html` · ${stageBadge(j.stage)}` : ""}</div></td><td class="muted nowrap">${dayOf(j.firstSeen)}</td></tr>`,
-        )}</table>`
+      ? html`${shown.map((j) => jobLine(j, false, alsoIn((roles.get(j.id) ?? []).filter((x) => x.id !== j.id), j.locationText)))}
+        ${shown.length < list.length ? html`<p><a class="button" href="${self}&amp;roles=all">Show all roles</a></p>` : ""}`
       : html`<p class="muted">No open roles are stored.</p>`}
     ${patternPanel(v)}
   </section>
@@ -2033,7 +2041,7 @@ export function companyPage(ctx: PageContext, d: CompanyData): string {
     ${v.notes.map((n) => html`<p class="small warn">${n}</p>`)}
     ${v.tracked.length
       ? html`<ul class="related">${v.tracked.map(
-          (r) => html`<li><a href="/job/${r.job.id}">${r.job.title}</a> ${stageBadge(r.job.stage!)} <span class="muted small">${r.appliedAt ? `applied ${dayOf(r.appliedAt)}` : ""}${r.job.closedAt ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
+          (r) => html`<li><a href="/job/${r.job.id}">${r.job.title}</a> ${stageBadge(r.job.stage!)} <span class="muted small">${r.appliedAt ? `applied ${dayText(r.appliedAt)}` : ""}${r.job.closedAt ? `${r.appliedAt ? " · " : ""}posting closed` : ""}</span></li>`,
         )}</ul>`
       : html`<p class="muted">Nothing saved or applied to yet.</p>`}
     ${d.interviews.length

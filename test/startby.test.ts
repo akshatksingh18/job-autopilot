@@ -76,7 +76,7 @@ test("without history the lead times are assumed and said to be", () => {
   assert.deepEqual(plan.toStart, { days: ASSUMED_TO_START, from: 0 });
   assert.equal(plan.applyBy, "2027-03-16");
   const lines = startLines(plan, "2027-01-01");
-  assert.match(lines[1]!, /Apply by 2027-03-16.*\(assumed\)/);
+  assert.match(lines[1]!, /Apply by Mar 16(, 2027)?.*\(assumed\)/);
   assert.match(lines[2]!, /1 application is/);
   assert.match(startLines(plan, "2027-04-01")[1]!, /would usually start late/);
 });
@@ -91,7 +91,7 @@ test("two offers give the user's own lead times", () => {
   assert.deepEqual(plan.toOffer, { days: 35, from: 2 });
   assert.equal(plan.toStart.from, 2);
   assert.deepEqual(plan.late.map((o) => o.jobId), [2]);
-  assert.match(startLines(plan, "2027-02-11")[0]!, /starts 2027-07-01, after your date/);
+  assert.match(startLines(plan, "2027-02-11")[0]!, /starts Jul 1(, 2027)?, after your date/);
 });
 
 test("an accepted offer that starts in time ends the plan", () => {

@@ -5,7 +5,7 @@
 import { findAiRules } from "./airules.ts";
 import { findApplyRules, limitUse } from "./applylimits.ts";
 import { CLOSING_SOON_DAYS, deadlineLabel, jobDeadline } from "./deadline.ts";
-import { agoText, dayOf, localDay } from "./day.ts";
+import { agoText, dayOf, dayText, localDay } from "./day.ts";
 import { daysUntil } from "./offers.ts";
 import { OLD_POSTING_DAYS } from "./queue.ts";
 import { companyKey } from "./search.ts";
@@ -127,8 +127,8 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
   const deadline = jobDeadline(job);
   if (deadline) {
     const days = daysUntil(deadline.date, localDay(new Date(now)));
-    if (days < 0) add("stop", `The posting's deadline passed on ${deadline.date}: “${deadline.quote}”`);
-    else if (days <= CLOSING_SOON_DAYS) add("warn", `${deadlineLabel(days)} (${deadline.date}).`);
+    if (days < 0) add("stop", `The posting's deadline passed on ${dayText(deadline.date)}: “${deadline.quote}”`);
+    else if (days <= CLOSING_SOON_DAYS) add("warn", `${deadlineLabel(days)} (${dayText(deadline.date)}).`);
   }
   const opening = openingStatus(job);
   if (opening) {
@@ -136,7 +136,7 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     add(level, `${OPENING_NAMES[opening.kind]}: the posting says “${opening.quote}”`);
   }
   const late = startsTooLate(job, input.startBy);
-  if (late) add("warn", `Starts after the latest date you can (${input.startBy}): the posting says “${late.quote}”`);
+  if (late) add("warn", `Starts after the latest date you can (${dayText(input.startBy!)}): the posting says “${late.quote}”`);
   if (input.application?.stage === "dismissed") add("warn", "You dismissed this job earlier.");
   const unwaged = payWarnings(job);
   for (const w of unwaged) add("warn", `${PAY_WARNING_NAMES[w.kind]}: the posting says “${w.quote}”`);
@@ -169,7 +169,7 @@ export function preApplyChecks(job: JobRecord, input: PreApplyInput = {}): Check
     const { max, period, soft, quote } = rules.limit;
     const { used, freeOn } = limitUse(rules.limit, input.sentAt ?? [], now);
     const sent = `You sent ${used} application${used === 1 ? "" : "s"} here in the last ${period.replace(/^an? /, "")}`;
-    if (freeOn) add(soft ? "warn" : "stop", `${sent}, and they ${soft ? "advise at most" : "allow"} ${max}. The next one fits from ${freeOn}: “${quote}”`);
+    if (freeOn) add(soft ? "warn" : "stop", `${sent}, and they ${soft ? "advise at most" : "allow"} ${max}. The next one fits from ${dayText(freeOn)}: “${quote}”`);
     else add("tip", `${used ? `${sent}. ` : ""}They limit how often you can apply, so pick the roles that fit best: “${quote}”`);
   }
   const wait = rules?.reapply;

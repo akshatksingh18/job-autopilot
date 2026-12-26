@@ -47,7 +47,8 @@ watches. The rest of the feature set is in [features.md](features.md).
   itself something shorter than the filing is tied to it with an employer alias. Employers are looked
   up again after 60 days. `find-boards` does the lookup from the command line; it follows nothing.
 - **Company page:** one employer (name or alias), opened from the Companies list or a job page:
-  open roles by fit, your tracked applications there (closed and imported ones too) with the focus
+  the ten best open roles (those in your countries first, a role posted in several places once), the
+  rest behind "Show all roles", your tracked applications there (closed and imported ones too) with the focus
   and reapply cautions, interviews, people you know, visa filings and H-1B history, the UK register when it has UK openings, Irish permits when it has Irish ones, how it says it is funded, whether its board is watched,
   and its posting pattern from company boards: how long closed roles had been listed (median, from
   five or more), new roles in the past 30 days and reposts. Roles already listed when a board was

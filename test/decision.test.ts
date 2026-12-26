@@ -56,7 +56,7 @@ test("an open offer lists what else is under way, booked rounds first", () => {
   assert.deepEqual(d.others.map((r) => [r.history.company, r.late]), [["Umbrella", true], ["Initech", false]]);
   // 5 days after the round is a Sunday, so the following Monday.
   assert.equal(d.offers[0]!.until, "2026-03-16");
-  assert.match(d.offers[0]!.reason, /last booked round \(Umbrella, 2026-03-10\)/);
+  assert.match(d.offers[0]!.reason, /last booked round \(Umbrella, Mar 10(, 2026)?\)/);
 });
 
 test("without a later round a week is asked for, and finished or past rounds do not count", () => {

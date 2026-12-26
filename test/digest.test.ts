@@ -115,7 +115,7 @@ test("a long missed check-in gives way to silence, and a booked round to neither
 test("many silent applications are one thing to do, and an overdue offer stays on the list", () => {
   const offer = { jobId: 90, title: "Data Engineer", company: "Initech", stage: "offer", base: 100_000, deadline: "2026-06-12", updatedAt: daysAgo(9) };
   const queue = (n: number) => todayQueue(buildDigest({ ...input, open: [], tracked: [], followUps: [], histories: Array.from({ length: n }, (_, i) => hist(i + 1, "applied", 40)), offers: [offer as never] }, daysAgo(1), NOW), { today: input.today });
-  assert.match(queue(1)[0]!.text, /Your answer was due 2026-06-12: record what you decided/);
+  assert.match(queue(1)[0]!.text, /Your answer was due Jun 12(, 2026)?: record what you decided/);
   assert.deepEqual(queue(3).slice(1).map((i) => i.done.kind), ["no-response", "no-response", "no-response"]);
   assert.deepEqual(queue(4).slice(1).map((i) => [i.title, i.done.kind]), [["4 applications with no answer", "all-no-response"]]);
 });
