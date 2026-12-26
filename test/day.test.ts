@@ -4,7 +4,7 @@ import { test } from "node:test";
 // Each test file runs in its own process, so this fixes a zone west of UTC for this file only.
 process.env.TZ = "America/New_York";
 
-const { addDays, agoText, clockText, dayOf, dayText, localDay, mondayOf } = await import("../src/core/day.ts");
+const { addDays, agoText, clockText, dayOf, dayText, isWorkday, localDay, mondayOf, nextWorkday } = await import("../src/core/day.ts");
 const { nudges } = await import("../src/core/cadence.ts");
 const { weekOf } = await import("../src/core/insights.ts");
 const { matches, withDefaults } = await import("../src/core/search.ts");
@@ -38,13 +38,19 @@ test("follow-up dates count from the local day", () => {
   st.upsertListing({ listingKey: "greenhouse:globex", complete: true, jobs: [{ source: "greenhouse", externalId: "1", title: "ML Engineer", company: "Globex", url: "https://example.com/1", locationText: "Remote", descriptionText: "Build models." }] }, EVENING);
   const id = st.listJobs({})[0]!.id;
   st.setStage(id, "applied", undefined, EVENING, { followUpDays: 7 });
-  assert.equal(st.application(id)!.nextActionAt, "2026-06-21");
+  assert.equal(st.application(id)!.nextActionAt, "2026-06-22", "a Sunday moves to Monday");
   st.snooze(id, 3, EVENING);
   assert.equal(st.application(id)!.nextActionAt, "2026-06-17");
   // Morning and evening of one local day are one follow-up, though UTC calls them two days.
   st.recordFollowUp(id, 7, "2026-06-14T15:00:00.000Z");
   st.recordFollowUp(id, 7, EVENING);
   assert.equal(st.stageEvents(id).filter((e) => e.note === "Followed up").length, 1);
+});
+
+test("working days leave out weekends and US holidays, on the day they are kept", () => {
+  for (const [day, next] of [["2027-01-01", "2027-01-04"], ["2026-07-03", "2026-07-06"], ["2027-07-05", "2027-07-06"], ["2026-11-26", "2026-11-30"], ["2026-05-25", "2026-05-26"], ["2026-09-07", "2026-09-08"], ["2026-01-19", "2026-01-20"], ["2026-12-25", "2026-12-28"]] as const)
+    assert.equal(nextWorkday(day), next, day);
+  for (const day of ["2026-12-24", "2027-01-04", "2026-05-18", "2026-11-19", "2026-11-20", "2026-09-14"]) assert.ok(isWorkday(day), day);
 });
 
 test("a follow-up dated tomorrow still hides a nudge in the evening", () => {

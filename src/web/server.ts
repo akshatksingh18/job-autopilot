@@ -14,7 +14,7 @@ import { practiceLink, practicePage } from "./practice.ts";
 import { isReferralAsk, parseContactsAny, readContacts, referralAskNote, type ContactRow } from "../core/contacts.ts";
 import { copiedElsewhere } from "../core/duplicates.ts";
 import { preApplyChecks, SENT, type Check } from "../core/preapply.ts";
-import { addDays, dayOf, localDay } from "../core/day.ts";
+import { addDays, dayOf, dayText, localDay, nextWorkday } from "../core/day.ts";
 import { jobDeadline } from "../core/deadline.ts";
 import { postingChanges } from "../core/snapshot.ts";
 import { parseApplications } from "../core/applications.ts";
@@ -709,7 +709,7 @@ export function createApp(state: AppState): App {
     if (!job || app?.stage !== "applied") return undefined;
     return {
       job,
-      checkIn: app.nextActionAt,
+      checkIn: app.nextActionAt && dayText(app.nextActionAt),
       people: state.store.contactsAt(job.company, state.config.employerAliases),
       offeredBy: state.store.referralOffer(job.id)?.name,
       asked: state.store.stageEvents(job.id).some((e) => isReferralAsk(e.note)),
@@ -1678,7 +1678,7 @@ export function createApp(state: AppState): App {
         const back = form.get("back") === "/pipeline" ? "/pipeline" : "/today";
         const days = state.config.followUpDays || 7;
         const id = Number(m[1]);
-        const message = `Follow-up recorded, back in ${days} day${days === 1 ? "" : "s"}`;
+        const message = `Follow-up recorded, back on ${dayText(nextWorkday(addDays(localDay(), days)))}`;
         if (!undoable(id, back, message, () => !!state.store.recordFollowUp(id, days))) flash = "That job is not at a stage to follow up on.";
         redirect(res, back);
       },
@@ -2603,9 +2603,9 @@ export function createApp(state: AppState): App {
         if (!contact) throw new Refused("job", "That contact is not listed at this company.");
         const app = state.store.application(job.id);
         state.store.setStage(job.id, app?.stage ?? "saved", referralAskNote(contact.name));
-        const due = addDays(localDay(), 5);
+        const due = nextWorkday(addDays(localDay(), 5));
         if (!app?.nextActionAt) state.store.updateApplication(job.id, { nextActionAt: due });
-        flash = `Noted on the timeline; follow-up set for ${due} if none was set.`;
+        flash = `Noted on the timeline; follow-up set for ${dayText(due)} if none was set.`;
         redirect(res, `/job/${job.id}`);
       },
     },

@@ -52,12 +52,14 @@ What the app does once an application gets a reply. The rest of the feature set 
   overlaps, Today and the calendar export need no conversion, with "their time" beside it. A zone
   is read from an email as an abbreviation after a clock time or in brackets, or as a name such as
   "Pacific Time"; IST is not guessed, since it means three zones.
-- **Times to offer (no Claude):** the job page lists free times on the next weekdays from tomorrow
+- **Times to offer (no Claude):** the job page lists free times on the next working days from tomorrow (weekends and US holidays left out)
   (five by default, 09:00 to 17:00, gaps of an hour or more; all editable) around the recorded
   interviews with 15 minutes to spare on each side, as text to copy with its time zone named. It
   can be written in the employer's zone (the working window stays the user's own clock; a range
   past midnight says "next day"). Assessments and cancelled rounds do not block time. Other
-  calendars and holidays are not read, and nothing is saved or sent.
+  calendars are not read, and nothing is saved or sent.
+- **An application that ends** takes its rounds still ahead off Today, the week's count, the times to offer and the
+  overlaps, and marks them cancelled in the calendar export; moving it back restores them.
 - **Overlaps:** two upcoming rounds with no outcome booked over the same time are flagged on their
   job pages, on Today, in the digest and when the second one is added. Back-to-back is fine.
 - **Questions asked:** after a round (not a cancelled one) the job page takes the questions the
@@ -109,7 +111,7 @@ What the app does once an application gets a reply. The rest of the feature set 
 - **Before an offer deadline (no Claude):** while an offer has a decision date from today on,
   Applications lists, for each such offer, the date to ask for and why (5 days after the last booked
   round of another process when that is later than the offer's date, else a week after it; a
-  weekend moves to Monday) with a note asking for more time. Beside them are the other
+  weekend or US holiday moves to the next working day) with a note asking for more time. Beside them are the other
   applications at screening or interviewing, those with a round booked first and a warning when
   one falls after the decision date, each with a note saying you hold an offer and must answer by
   the nearest date. Neither note names the other company or any figure. "I sent it" puts it on

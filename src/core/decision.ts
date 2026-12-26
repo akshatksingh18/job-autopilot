@@ -2,7 +2,7 @@
 // long to ask for, and short notes for both sides. Pure and deterministic; nothing is sent.
 
 import { closeout } from "./closeout.ts";
-import { addDays, dayText, letterDay } from "./day.ts";
+import { addDays, dayText, letterDay, nextWorkday } from "./day.ts";
 import type { AppHistory } from "./insights.ts";
 import { isOver, localStamp, type UpcomingInterview } from "./interviews.ts";
 import { daysUntil, type OfferRow } from "./offers.ts";
@@ -53,12 +53,6 @@ export interface Decision {
   unanswered: number;
 }
 
-/** Saturday and Sunday move to the following Monday. */
-function weekday(date: string): string {
-  const day = new Date(`${date}T12:00:00Z`).getUTCDay();
-  return day === 6 ? addDays(date, 2) : day === 0 ? addDays(date, 1) : date;
-}
-
 const noteAt = (h: AppHistory | undefined, prefix: string, deadline: string) =>
   h?.events.find((e) => e.note?.startsWith(prefix) && e.note.endsWith(`(${deadline})`))?.at;
 
@@ -105,7 +99,7 @@ export function decision(offers: OfferRow[], histories: AppHistory[], interviews
       return {
         offer,
         days: daysUntil(own, today),
-        until: weekday(useRound ? afterRound : addDays(own, EXTRA_DAYS)),
+        until: nextWorkday(useRound ? afterRound : addDays(own, EXTRA_DAYS)),
         reason: useRound
           ? `${AFTER_ROUND_DAYS} days after your last booked round (${last!.company}, ${dayText(last!.at.slice(0, 10))})`
           : "a week more than you have now",

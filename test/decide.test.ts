@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
-import { addDays, localDay } from "../src/core/day.ts";
+import { addDays, dayText, localDay, nextWorkday } from "../src/core/day.ts";
 import { DECIDE_DAYS, newRound, putOffOn, readPutOff, readRound, ROUND_SIZE, roundState } from "../src/core/decide.ts";
 import type { JobRecord } from "../src/core/types.ts";
 import { normalizeConfig } from "../src/config.ts";
@@ -162,7 +162,7 @@ test("a referral offer is kept with the pasted job, with a message to copy and o
     assert.match(page, /Hi Sam,\s+I saw your post offering a referral at Quillwork/);
     assert.match(page, /offered a referral: write to them before you apply/);
     await t.post(`/job/${id}/referral`, { offer: "1" });
-    assert.equal(t.store.application(id)!.nextActionAt, addDays(localDay(), 5));
+    assert.equal(t.store.application(id)!.nextActionAt, nextWorkday(addDays(localDay(), 5)));
     page = await t.get(to);
     assert.match(page, /You wrote to them/);
     assert.doesNotMatch(page, /I saw your post/);
@@ -190,7 +190,7 @@ test("after an application is sent the next page says when to check in and whom 
     assert.equal((await t.post(`/job/${a}/stage`, { stage: "applied", back })).headers.get("location"), back);
     const page = await t.get(back);
     assert.match(page, /id="sent"/);
-    assert.ok(page.includes(`comes back on Today on ${t.store.application(a)!.nextActionAt}`));
+    assert.ok(page.includes(`comes back on Today on ${dayText(t.store.application(a)!.nextActionAt!)}`));
     assert.match(page, /Sam Ortiz is worth a message today/);
     assert.ok((await t.get(`/apply?job=${b}`)).includes(`value="/apply?sent=${b}"`));
   } finally {

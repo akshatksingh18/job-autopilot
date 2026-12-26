@@ -1,7 +1,7 @@
 // Times to offer an employer for the next round, and interviews that overlap. Pure functions over the
 // recorded interviews, all in the computer's local wall-clock time; nothing is stored. An online
 // assessment's time is when it is due, so it never counts as busy.
-import { addDays } from "./day.ts";
+import { addDays, isWorkday } from "./day.ts";
 import type { Interview, UpcomingInterview } from "./interviews.ts";
 import { convertStamp, isZone, type Zone } from "./zones.ts";
 
@@ -9,7 +9,7 @@ import { convertStamp, isZone, type Zone } from "./zones.ts";
 export const BUFFER_MINUTES = 15;
 
 export interface AvailabilityOptions {
-  /** Weekdays to list, starting tomorrow. */
+  /** Working days to list, starting tomorrow. */
   days: number;
   /** The working window, minutes after midnight. */
   from: number;
@@ -54,7 +54,7 @@ const occupies = (i: Timed) => i.kind !== "assessment" && i.outcome !== "cancell
 /** Wall-clock minutes on one fixed scale, so ranges compare across midnight. */
 const stamp = (at: string) => Date.parse(`${at}:00Z`) / 60_000;
 
-/** The free ranges on each of the next weekdays after `today`; a full day has none. */
+/** The free ranges on each of the next working days after `today`; a full day has none. */
 export function freeTimes(interviews: Timed[], today: string, o: AvailabilityOptions): FreeDay[] {
   const busy = interviews
     .filter(occupies)
@@ -62,8 +62,7 @@ export function freeTimes(interviews: Timed[], today: string, o: AvailabilityOpt
     .sort((a, b) => a[0] - b[0]);
   const out: FreeDay[] = [];
   for (let day = addDays(today, 1); out.length < o.days; day = addDays(day, 1)) {
-    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
-    if (weekday === 0 || weekday === 6) continue;
+    if (!isWorkday(day)) continue;
     const midnight = stamp(`${day}T00:00`);
     const ranges: [number, number][] = [];
     let cursor = o.from;

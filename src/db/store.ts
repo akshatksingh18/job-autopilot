@@ -4,7 +4,7 @@ import type { Rejection, RejectionReason } from "../core/outcomes.ts";
 import { STORED_LIMIT, type FormQuestion } from "../core/formquestions.ts";
 import type { JobForm } from "../core/formread.ts";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { addDays, dayOf, localDay } from "../core/day.ts";
+import { addDays, dayOf, localDay, nextWorkday } from "../core/day.ts";
 import { IMPORT_NOTE, IMPORT_UNDATED_NOTE, linkKey, samePlace, splitDedupeKey, type ApplicationRow } from "../core/applications.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -56,7 +56,7 @@ import type { Offer, OfferInput, OfferRow } from "../core/offers.ts";
 import type { StatedPay } from "../core/salary.ts";
 import type { EmployerSaid, SaidInput, SponsorAnswer } from "../core/recruiter.ts";
 import type { Story, StoryInput } from "../core/stories.ts";
-import type { Interview, InterviewInput, InterviewKind, InterviewOutcome, UpcomingInterview } from "../core/interviews.ts";
+import { localStamp, type Interview, type InterviewInput, type InterviewKind, type InterviewOutcome, type UpcomingInterview } from "../core/interviews.ts";
 import type { RunStreak } from "../core/boardhealth.ts";
 import { nextPause, readPauses, type Pause, type Pauses } from "../core/pauses.ts";
 import { KEEP_STAGES, WATCH_STAGES, type PostingSnapshot, type Repost } from "../core/snapshot.ts";
@@ -529,6 +529,9 @@ const MIGRATIONS: string[] = [
   insert or replace into meta (key, value) select 'scores_outdated', '1' where exists (select 1 from jobs);
   `,
 ];
+
+/** Stages with nothing left to wait for, as an SQL list. */
+const ENDED = "('accepted', 'rejected', 'withdrawn', 'ghosted', 'dismissed')";
 
 const SOURCE_PRIORITY: Record<SourceKind, number> = {
   greenhouse: 3,
@@ -2036,12 +2039,13 @@ export class Store {
     return (this.db.prepare("select * from interviews where job_id = ? order by at, id").all(jobId) as Row[]).map(interviewRow);
   }
 
-  /** Interviews from one local time to another, not cancelled, soonest first, with their job. */
+  /** Interviews from one local time to another, not cancelled, soonest first, with their job; none for an application that ended. */
   upcomingInterviews(from: string, to: string): UpcomingInterview[] {
     const rows = this.db
       .prepare(
-        `select i.*, j.title, j.company from interviews i join jobs j on j.id = i.job_id
-         where i.at >= ? and i.at < ? and (i.outcome is null or i.outcome != 'cancelled') order by i.at, i.id`,
+        `select i.*, j.title, j.company from interviews i join jobs j on j.id = i.job_id left join applications a on a.job_id = i.job_id
+         where i.at >= ? and i.at < ? and (i.outcome is null or i.outcome != 'cancelled')
+           and coalesce(a.stage, '') not in ${ENDED} order by i.at, i.id`,
       )
       .all(from, to) as Row[];
     return rows.map((r) => ({ ...interviewRow(r), title: String(r.title), company: String(r.company) }));
@@ -2053,7 +2057,7 @@ export class Store {
       .prepare(
         `select i.*, j.title, j.company from interviews i join jobs j on j.id = i.job_id left join applications a on a.job_id = i.job_id
          where i.at >= ? and i.at < ? and i.outcome is null
-           and coalesce(a.stage, '') not in ('accepted', 'rejected', 'withdrawn', 'ghosted', 'dismissed') order by i.at, i.id`,
+           and coalesce(a.stage, '') not in ${ENDED} order by i.at, i.id`,
       )
       .all(from, to) as Row[];
     return rows.map((r) => ({ ...interviewRow(r), title: String(r.title), company: String(r.company) }));
@@ -2201,10 +2205,15 @@ export class Store {
     return rows.map((r) => ({ ...offerRow(r), title: String(r.title), company: String(r.company), stage: (s(r.stage) as Stage | null) ?? null }));
   }
 
-  /** Every interview with its job, for the calendar export. */
-  allInterviews(): UpcomingInterview[] {
-    const rows = this.db.prepare("select i.*, j.title, j.company from interviews i join jobs j on j.id = i.job_id order by i.at").all() as Row[];
-    return rows.map((r) => ({ ...interviewRow(r), title: String(r.title), company: String(r.company) }));
+  /** Every interview with its job. A round still ahead (local time) on an application that ended reads as cancelled. */
+  allInterviews(now = localStamp(new Date())): UpcomingInterview[] {
+    const rows = this.db
+      .prepare(
+        `select i.*, j.title, j.company, i.outcome is null and i.at > ? and coalesce(a.stage, '') in ${ENDED} as off
+         from interviews i join jobs j on j.id = i.job_id left join applications a on a.job_id = i.job_id order by i.at`,
+      )
+      .all(now) as Row[];
+    return rows.map((r) => ({ ...interviewRow(r), ...(r.off ? { outcome: "cancelled" as const } : {}), title: String(r.title), company: String(r.company) }));
   }
 
   /** Contacts per normalised company name. */
@@ -2479,7 +2488,7 @@ export class Store {
   // ---------- Pipeline ----------
 
   /**
-   * Moves a job to a stage. `followUpDays` sets a follow-up date that many days after moving to
+   * Moves a job to a stage. `followUpDays` sets a follow-up date that many days (or the next working day) after moving to
    * "applied" when the application has none in the future yet.
    */
   setStage(jobId: number, stage: Stage | "new", note?: string, now = new Date().toISOString(), opts: { followUpDays?: number } = {}): void {
@@ -2507,7 +2516,7 @@ export class Store {
       if (stage === "new" || stage === "saved" || stage === "applying") this.db.prepare("delete from posting_snapshots where job_id = ?").run(jobId);
       if (stage === "applied" && opts.followUpDays && opts.followUpDays > 0) {
         const today = dayOf(now);
-        const due = addDays(today, opts.followUpDays);
+        const due = nextWorkday(addDays(today, opts.followUpDays));
         this.db
           .prepare("update applications set next_action_at = ? where job_id = ? and (next_action_at is null or next_action_at <= ?)")
           .run(due, jobId, today);
@@ -2612,7 +2621,7 @@ export class Store {
     this.tx(() => {
       const last = this.db.prepare("select max(at) as at from stage_events where job_id = ? and note = ?").get(jobId, FOLLOW_UP_NOTE) as Row;
       if (!last.at || dayOf(String(last.at)) !== dayOf(now)) this.db.prepare("insert into stage_events (job_id, stage, at, note) values (?, ?, ?, ?)").run(jobId, app.stage, now, FOLLOW_UP_NOTE);
-      this.snooze(jobId, nextDays, now);
+      this.updateApplication(jobId, { nextActionAt: nextWorkday(addDays(dayOf(now), nextDays)) });
     });
     return true;
   }
@@ -2681,7 +2690,7 @@ export class Store {
       .prepare(
         `select a.job_id, a.stage, a.next_action_at, j.title, j.company, coalesce(j.apply_url, j.url) as url
          from applications a join jobs j on j.id = a.job_id
-         where a.next_action_at is not null and a.stage not in ('accepted', 'rejected', 'withdrawn', 'ghosted', 'dismissed')
+         where a.next_action_at is not null and a.stage not in ${ENDED}
          order by a.next_action_at`,
       )
       .all() as Row[];

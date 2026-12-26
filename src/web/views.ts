@@ -725,10 +725,10 @@ function availabilityBlock(jobId: number, s: Schedule): Raw {
   const o = s.options;
   return html`<details id="availability" ${raw(s.asked ? "open" : "")}><summary class="small">Times you can offer</summary>
     <form method="get" action="/job/${jobId}#availability" class="stack">
-      <div class="row"><label>Weekdays <input type="number" name="days" value="${o.days}" min="1" max="15" class="narrow"></label><label>From <input type="time" name="from" value="${clockValue(o.from)}"></label><label>To <input type="time" name="to" value="${clockValue(o.to)}"></label><label>At least (minutes) <input type="number" name="minutes" value="${o.minutes}" min="15" max="480" class="narrow"></label><label>Write them in ${zoneSelect("tz", o.zone)}</label><button class="small">Update</button></div>
+      <div class="row"><label>Working days <input type="number" name="days" value="${o.days}" min="1" max="15" class="narrow"></label><label>From <input type="time" name="from" value="${clockValue(o.from)}"></label><label>To <input type="time" name="to" value="${clockValue(o.to)}"></label><label>At least (minutes) <input type="number" name="minutes" value="${o.minutes}" min="15" max="480" class="narrow"></label><label>Write them in ${zoneSelect("tz", o.zone)}</label><button class="small">Update</button></div>
     </form>
     ${s.text ? html`<textarea readonly rows="${s.text.split("\n").length + 1}" aria-label="Times you can offer">${s.text}</textarea>` : html`<p class="muted small">No gap that long on those days.</p>`}
-    <p class="muted small">${o.zone ? "From and To are your own clock. " : ""}From tomorrow, weekends left out, around the interviews recorded here with ${BUFFER_MINUTES} minutes to spare on each side. Your other calendar and holidays are not known, so read it before sending.</p>
+    <p class="muted small">${o.zone ? "From and To are your own clock. " : ""}From tomorrow, weekends and US holidays left out, around the interviews recorded here with ${BUFFER_MINUTES} minutes to spare on each side. Your other calendar is not known, so read it before sending.</p>
   </details>`;
 }
 

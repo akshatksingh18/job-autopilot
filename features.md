@@ -234,7 +234,7 @@ signing in to job sites for the user, and solving captchas.
   (accepted, rejected, withdrawn, no response, dismissed). Each change is a timeline event with an
   optional note. The people pages use these same stages. The first "applied" date is kept, and the job keeps notes and a follow-up date.
   Moving a job to
-  "applied" sets a follow-up date `followUpDays` later (default 7) unless one is already ahead. Any later
+  "applied" sets a follow-up date `followUpDays` later (default 7), or the next working day when that falls on a weekend or US holiday, unless one is already ahead. Any later
   move clears a follow-up date that is due, and leaving "applied" clears it altogether: they answered.
 - **Latest start date:** an optional day in Settings you must be able to start work by. Today and the
   digest show the days left, the last day to apply and be on time, and applications in progress,

@@ -49,6 +49,29 @@ export function addDays(day: string, n: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 }
 
+/** US holidays with a fixed date; on a weekend they are kept on the Friday before or the Monday after. */
+const FIXED_HOLIDAYS = new Set(["01-01", "06-19", "07-04", "12-25"]);
+
+/** A weekday when US offices are open: not New Year, MLK, Memorial, Juneteenth, 4 July, Labor Day, Thanksgiving, the Friday after it, or Christmas. */
+export function isWorkday(day: string): boolean {
+  const date = new Date(`${day}T00:00:00Z`);
+  const weekday = date.getUTCDay();
+  if (weekday === 0 || weekday === 6) return false;
+  const fixed = (n: number) => FIXED_HOLIDAYS.has(addDays(day, n).slice(5));
+  if (fixed(0) || (weekday === 5 && fixed(1)) || (weekday === 1 && fixed(-1))) return false;
+  const month = date.getUTCMonth() + 1;
+  const d = date.getUTCDate();
+  if (weekday === 1) return !((month === 1 && d > 14 && d < 22) || (month === 5 && d > 24) || (month === 9 && d < 8));
+  return !(month === 11 && ((weekday === 4 && d > 21 && d < 29) || (weekday === 5 && d > 22 && d < 30)));
+}
+
+/** The day itself, or the next one when offices are open. */
+export function nextWorkday(day: string): string {
+  let d = day;
+  while (!isWorkday(d)) d = addDays(d, 1);
+  return d;
+}
+
 /** Monday of the week that `day` falls in. */
 export function mondayOf(day: string): string {
   return addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));

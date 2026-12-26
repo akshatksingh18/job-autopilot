@@ -23,6 +23,10 @@ test("free times skip the weekend and keep a buffer around booked interviews", (
   assert.equal(availabilityText([{ day: "2026-01-13", ranges: [] }], "Eastern Time"), "");
 });
 
+test("a holiday is not offered", () => {
+  assert.deepEqual(freeTimes([], "2026-12-30", { ...DEFAULT_AVAILABILITY, days: 2 }).map((d) => d.day), ["2026-12-31", "2027-01-04"]);
+});
+
 test("gaps shorter than the block and overlapping bookings leave nothing odd", () => {
   const busy = [iv(1, "2026-01-12T09:30", 60), iv(2, "2026-01-12T10:00", 15), iv(3, "2026-01-12T11:00", 300)];
   assert.deepEqual(freeTimes(busy, "2026-01-11", { days: 1, from: 540, to: 1020, minutes: 30 }), [{ day: "2026-01-12", ranges: [[975, 1020]] }]);

@@ -59,6 +59,23 @@ test("Today asks how an interview went as soon as it has ended, not the next day
   st.close();
 });
 
+test("a round booked on an application that ended is no longer ahead", () => {
+  const st = new Store(":memory:");
+  st.upsertListing({ listingKey: "greenhouse:acme", complete: true, jobs: [raw({ externalId: "1", title: "ML Engineer" })] });
+  const job = st.listJobs()[0]!;
+  const round = { minutes: 60, kind: "technical" as const, withWhom: "", location: "", notes: "" };
+  st.addInterview(job.id, { at: "2026-01-05T10:00", ...round });
+  st.addInterview(job.id, { at: "2026-01-08T10:00", ...round });
+  const seen = () => [st.upcomingInterviews("2026-01-06T00:00", "2026-01-13T00:00").length, st.allInterviews("2026-01-06T09:00").map((i) => i.outcome)];
+  st.setStage(job.id, "interviewing");
+  assert.deepEqual(seen(), [1, [null, null]]);
+  st.setStage(job.id, "rejected");
+  assert.deepEqual(seen(), [0, [null, "cancelled"]], "the one already held stays as it was");
+  st.setStage(job.id, "interviewing");
+  assert.deepEqual(seen(), [1, [null, null]]);
+  st.close();
+});
+
 test("interviews are stored per job, listed by local time and exported as floating calendar events", () => {
   const st = new Store(":memory:");
   st.upsertListing({ listingKey: "greenhouse:acme", complete: true, jobs: [raw({ externalId: "1", title: "ML Engineer" })] });

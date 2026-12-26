@@ -5,7 +5,7 @@ watches. The rest of the feature set is in [features.md](features.md).
 
 - **Someone offered a referral:** Paste a job takes the name and link of a person who offered one in public (a LinkedIn or
   X post, or a list of such posts like techreferrals.in, which the app never reads: its terms do not allow it). The
-  job's page has a first message to copy, and "I wrote to them" notes it and sets a follow-up in 5 days. The checks before applying mention
+  job's page has a first message to copy, and "I wrote to them" notes it and sets a follow-up in 5 days (or the next working day). The checks before applying mention
   it until you have.
 - **Referral helper:** contacts fill themselves from the people pages when a people folder is set.
   Without one they come from a CSV the user exports (a LinkedIn `Connections.csv` or
@@ -15,7 +15,7 @@ watches. The rest of the feature set is in [features.md](features.md).
   relationship first, with tier, alumni and referral-status badges, "Write to …", which opens the
   person and a draft for this job in the people pages (without a people folder, a referral note to
   copy and send yourself), and "I asked …", which notes the ask on the timeline and sets a follow-up
-  in five days if none is set. It says to ask before applying, since some employers cannot add a
+  in five days (or the next working day) if none is set. It says to ask before applying, since some employers cannot add a
   referral afterwards; once you asked, to give it a few days; and once the application is sent, that
   asking may still help. Jobs shows a contact count per job and Companies a People
   column. A JSON import is the whole list (people it leaves out are removed); after one, a CSV
