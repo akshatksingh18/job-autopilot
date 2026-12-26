@@ -54,8 +54,9 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/streak.ts` | Weeks in a row at the weekly goal, and the best run. |
 | `core/excerpt.ts` | The start of a posting, cut at a sentence. |
 | `core/passreasons.ts` | The one-tap reasons for passing on a job (kept as the timeline note) and the setting a repeated one suggests. |
-| `core/plainsearch.ts` | The Jobs filter box: plain words read as filters by rules, what was understood in words, and taking one filter out again; runs in memory over the open list, nothing stored. |
+| `core/plainsearch.ts` | The Jobs filter box: plain words read as filters by rules, what was understood in words, taking one filter out again, and what to offer when nothing matches; runs in memory over the open list, nothing stored. |
 | `core/places.ts` | One table of countries, states and cities behind both the US-or-elsewhere split and the country filter. |
+| `core/placewords.ts` | States and cities as people type them in the filter box, and which locations each one covers. |
 | `core/roles.ts` | Groups one role posted once per city: same employer, title and visa status with matching text; computed per request, stored nowhere. |
 | `core/similar.ts` | Similar open jobs elsewhere (likely fits first, then weighted title words, level, place, recency) and the best others at the same company; computed per job page. |
 | `core/stillopen.ts` | Whether a posting still looks open, from its last sighting, age, the company's posting pattern, reposts and `core/opening.ts`; computed per view. |
@@ -65,7 +66,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/marketpay.ts` | Stated yearly pay of open jobs that fit, by country and currency, with a minimum sample; computed per view of Progress. |
 | `core/countries.ts` | Every country a posting's location names (each place in a list read by itself), and a common visa route per country with its official page; computed per request. |
 | `core/setup.ts` | What is left to set up, in order. |
-| `core/find.ts` | The Find box: jobs, companies, contacts and pages by name. |
+| `core/find.ts` | The Find box: jobs, companies, contacts and pages by name; the everyday words for pages and their parts sit with the menu in `web/layout.ts`. |
 | `core/whattochange.ts` | What the user's own results suggest changing, silent on thin evidence. |
 | `core/guide.ts` | Splits the guide's Markdown into sections, finds its checklists, and changes one checkbox in the text; ticks of an earlier day don't count. |
 | `guidefile.ts` | Reads the files in `guide.files` on each view, and writes one-time ticks back. |

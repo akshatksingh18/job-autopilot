@@ -147,7 +147,7 @@ ${ended.length
     : ""}
 ${mailPanel(ctx)}
 ${importPanel(ctx)}
-<p class="muted small">Take it with you: <a href="/export/follow-ups.ics">follow-up dates (.ics)</a> · <a href="/export/applications.csv">applications (.csv)</a> · <a href="/references">References</a></p>`;
+<p class="muted small" id="take">Take it with you: <a href="/export/follow-ups.ics">follow-up dates (.ics)</a> · <a href="/export/applications.csv">applications (.csv)</a> · <a href="/references">References</a></p>`;
   const waiting = live.length - yours;
   return layout(ctx, "Applications", body, {
     sub: live.length ? `${yours} need${yours === 1 ? "s" : ""} something from you, ${waiting} ${waiting === 1 ? "is" : "are"} waiting on the employer` : "Jobs you saved or applied to",

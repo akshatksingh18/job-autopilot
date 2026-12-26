@@ -197,8 +197,8 @@ export const CITIES: Record<string, string> = {
   denver: "CO", "washington dc": "DC", "washington d.c.": "DC", pittsburgh: "PA", redmond: "WA", bellevue: "WA",
 };
 
-/** The US state a location names, if it names exactly one. */
-export function usState(location: string): string | undefined {
+/** Every US state a location names, by its name, its code or a well-known city. */
+export function statesIn(location: string): Set<string> {
   const found = new Set<string>();
   for (const m of location.matchAll(/(?:^|[,(/|;-]\s*)([A-Z]{2})(?=\s*(?:$|[,)/|;]|\d{5}|\s+(?:US|USA|United States)\b))/g)) {
     if (CODES.has(m[1]!)) found.add(m[1]!);
@@ -208,6 +208,12 @@ export function usState(location: string): string | undefined {
   if (!found.size) for (const [city, code] of Object.entries(CITIES)) if (lower.includes(` ${city} `)) found.add(code);
   // "Washington" names a state and a city; prefer DC only when nothing else matched.
   if (found.size === 2 && found.has("WA") && found.has("DC")) found.delete("WA");
+  return found;
+}
+
+/** The US state a location names, if it names exactly one. */
+export function usState(location: string): string | undefined {
+  const found = statesIn(location);
   return found.size === 1 ? [...found][0] : undefined;
 }
 

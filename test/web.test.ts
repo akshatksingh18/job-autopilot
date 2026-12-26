@@ -6,6 +6,7 @@ import { Store } from "../src/db/store.ts";
 import { createApp, type App } from "../src/web/server.ts";
 import { normalizeConfig } from "../src/config.ts";
 import { PROFILE, raw } from "./helpers.ts";
+import { pageLinks } from "../src/web/layout.ts";
 import { withDefaults } from "../src/core/search.ts";
 import type { AiRequest } from "../src/ai/claude.ts";
 import type { Notice } from "../src/notify.ts";
@@ -1432,6 +1433,26 @@ test("the reading pane, Find and the settings pages answer", async () => {
   assert.match(await (await fetch(`${base}/settings/backup`)).text(), /Back up now/);
   await post("/settings/backup", { csrf });
   assert.match(await (await fetch(`${base}/settings/backup`)).text(), /keeps no files to back up/);
+});
+
+test("Find leads to parts of pages that exist", async () => {
+  const missing: string[] = [];
+  // These show only when there is something to list.
+  const parts = pageLinks(false).filter((p) => p.href.includes("#") && !/#(?:exempt|gaps|titles|market)$/.test(p.href));
+  assert.ok(parts.length > 12);
+  for (const p of parts) {
+    const [path, id] = p.href.split("#");
+    if (!(await (await fetch(`${base}${path}`)).text()).includes(`id="${id}"`)) missing.push(p.href);
+  }
+  assert.deepEqual(missing, []);
+});
+
+test("a Jobs filter that finds nothing offers what the postings themselves mention", async () => {
+  const page = async (q: string) => (await fetch(`${base}/?${new URLSearchParams({ view: "all", q })}`)).text();
+  const word = "zyxwv";
+  store.upsertListing({ listingKey: "greenhouse:wider", complete: false, jobs: [raw({ externalId: "wider", title: "Actuarial Modeller", company: "Vandelay", descriptionText: `We use ${word} daily.` })] });
+  assert.match(await page(`${word} actuarial`), /<a href="\/\?view=all&amp;q=%22zyxwv%22\+actuarial">1 mentions “zyxwv” in the posting<\/a>/);
+  assert.doesNotMatch(await page("qqqqq"), /in the posting<\/a>/);
 });
 
 test("the Jobs filter box reads plain words, and quick filters write into it and out of it", async () => {

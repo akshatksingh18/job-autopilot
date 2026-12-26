@@ -108,6 +108,12 @@ test("find looks through pages, companies, people and jobs", () => {
     stageLabel: String,
   });
   assert.deepEqual(hits.map((h) => `${h.kind}:${h.label}`), ["Company:Globex", "Person:Gloria Rivera", "Job:Global Analyst", "Job:Data Scientist"]);
+  const pages = [{ label: "Hidden companies", href: "/searches#hidden", also: "hide mute" }, { label: "Light or dark", href: "/profile#appearance", also: "mode theme" }];
+  const found = (q: string) => findAnything(q, { jobs: () => [job({ id: 3 })], pages, people: [], stageLabel: String }).map((h) => h.label);
+  assert.deepEqual(found("hide a company"), ["Hidden companies"], "everyday words lead to the part of a page");
+  assert.deepEqual(found("dark mode"), ["Light or dark"]);
+  assert.deepEqual(found("data scientist at globex"), ["Data Scientist"], "a title and a company together");
+  assert.deepEqual(found("how to"), []);
   assert.deepEqual(findAnything("  ", { jobs: () => assert.fail("not read"), pages: [], people: [], stageLabel: String }), []);
 });
 

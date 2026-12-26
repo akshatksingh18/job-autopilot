@@ -45,6 +45,7 @@ test("Claude can look up jobs, one job, the guide, the resume and today", async 
   assert.match(jobs, /^1 open job/);
   assert.match(jobs, /Data Scientist, Initech/);
   assert.match((await call("find_jobs")).text, /^2 open jobs/);
+  assert.match((await call("find_jobs", { query: "pytorch globex" })).text, /1 mentions “pytorch” in the posting instead: search for "pytorch" globex/);
   assert.match((await call("read_guide")).text, /- Interview prep/);
   assert.match((await call("read_guide", { section: "interview" })).text, /Practise out loud/);
   assert.match((await call("read_resume")).text, /Sam Rivera/);

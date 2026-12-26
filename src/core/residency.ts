@@ -35,6 +35,12 @@ const MORE_CITIES: Record<string, string> = {
   "st louis": "MO", "kansas city": "MO", baltimore: "MD", "new york city": "NY",
 };
 
+/** The state of a known city that a location names without one, as in "Dallas, United States". */
+export function cityState(location: string): string | undefined {
+  const text = location.toLowerCase();
+  return Object.entries(MORE_CITIES).find(([city]) => new RegExp(`\\b${city}\\b`).test(text))?.[1];
+}
+
 const METRO_NEIGHBOURS: Record<string, string[]> = { DC: ["MD", "VA"], NY: ["NJ", "CT"] };
 
 const CUE = new RegExp(

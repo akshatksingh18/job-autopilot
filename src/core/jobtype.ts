@@ -62,6 +62,9 @@ const TITLE_PATTERNS = [
   new RegExp(`^(?:contract|temporary|temp)\\b${ABOUT_CONTRACTS}`, "i"),
 ];
 
+/** "Data Intern", "Engineer (Internship)"; not "Intern Program Manager". */
+const TITLE_INTERN = /\bintern(?:ship)?s?\b(?!\s+(?:programs?|recruit\w*|manager|coordinator|hiring|conver\w+))/i;
+
 // What may follow "contract" or "part-time" when it describes the job itself.
 const NOUN_AFTER = "(?=(?:[- ]to[- ]hire)?(?:,?\\s+(?:[\\w-]+\\s+){0,2}?(?:position|role|opportunity|assignment|engagement|contract|job)\\b|\\s*(?:[.,;!)]|$)|\\s+(?:with|for)\\b))";
 const TEXT_PATTERNS = [
@@ -107,6 +110,7 @@ export function jobType(job: Typed): JobType | undefined {
     note(kindsIn(m[0]), job.title, m[0]);
     break;
   }
+  if (TITLE_INTERN.test(job.title)) note(["internship"], job.title, "");
   for (const re of TEXT_PATTERNS) {
     const hit = affirmed(job.description, re);
     if (!hit) continue;

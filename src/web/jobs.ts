@@ -42,6 +42,8 @@ export interface JobsData {
   text: string;
   /** What the filter box was understood to ask for, in words; empty for plain words only. */
   read: string[];
+  /** When nothing matches: the same filter with some words looked for in the postings, and how many that finds. */
+  wider: { words: string; text: string; count: number }[];
   /** One-tap filters: each writes its words into the filter box, or takes them out again. */
   quick: { label: string; key: PlainKey; on: boolean; text: string }[];
   sort: InboxSort;
@@ -213,7 +215,7 @@ ${d.route ? html`<section class="panel"><h2>Working in ${d.route.country}</h2><p
 ${d.view === "dismissed" && d.passed.length ? html`<section class="panel"><h2>What put you off</h2>${d.passed.map((p) => html`<div class="item"><div class="g"><b>${p.reason}</b> <span class="s">${p.count} job${p.count === 1 ? "" : "s"}</span>${p.advice ? html`<div class="s">${p.advice}</div>` : ""}</div>${p.advice ? html`<a class="button small" href="${p.href}">${p.label}</a>` : ""}</div>`)}</section>` : ""}
 ${d.hiddenByCompany ? html`<p class="muted small">${d.hiddenByCompany} job${d.hiddenByCompany === 1 ? "" : "s"} from <a href="/searches#hidden">hidden companies</a> not shown.</p>` : ""}
 ${!first
-    ? html`<p class="empty">${d.view === "dismissed" ? "Nothing here. Jobs you pass on are kept here, so you can bring them back." : d.weaker ? "No likely fits here right now." : d.views.all && (d.text || d.country || d.activeSearch || d.view !== "all") ? "No jobs match here. Try All open, or clear the filter." : html`No jobs yet. Add <a href="/sources">job sources</a>, say <a href="/profile">what you're looking for</a>, then press Refresh now.`}</p>`
+    ? html`${d.wider.length ? html`<p>No job here has all your words in its title, company or place. ${d.wider.map((w) => html`<a href="${filtered(w.text)}">${NUMBER.format(w.count)} mention${w.count === 1 ? "s" : ""} “${w.words}” in the posting</a>. `)}</p>` : ""}<p class="empty">${d.wider.length ? "Follow a link above, or clear the filter." : d.view === "dismissed" ? "Nothing here. Jobs you pass on are kept here, so you can bring them back." : d.weaker ? "No likely fits here right now." : d.views.all && (d.text || d.country || d.activeSearch || d.view !== "all") ? "No jobs match here. Try All open, or clear the filter." : html`No jobs yet. Add <a href="/sources">job sources</a>, say <a href="/profile">what you're looking for</a>, then press Refresh now.`}</p>`
     : html`<div class="jobs-split">
 <div class="panel picks" data-picks data-back="${back}">${d.jobs.map((j, n) => {
         const known = d.knows(j.company);

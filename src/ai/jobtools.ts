@@ -7,7 +7,7 @@ import { fitReasons, fitWord } from "../core/fitwords.ts";
 import { localStamp } from "../core/interviews.ts";
 import { withoutMuted } from "../core/muted.ts";
 import { peopleWeekText, type PeopleToday } from "../core/peopletoday.ts";
-import { plainMatcher, readPlain } from "../core/plainsearch.ts";
+import { plainMatcher, readPlain, widerSearches } from "../core/plainsearch.ts";
 import { onePerRole } from "../core/roles.ts";
 import { sortJobs } from "../core/search.ts";
 import { STAGES, type JobRecord, type Profile } from "../core/types.ts";
@@ -55,7 +55,7 @@ const tool = (name: string, description: string, properties: Record<string, unkn
 
 const READ_TOOLS: Tool[] = [
   tool("find_jobs", "Search the open jobs, best fit first. Jobs outside the user's countries are left out unless the query names a country.", {
-    query: string("Plain words and filters, for example: machine learning, remote, over 150k, this week, sponsors visas, not senior, company:\"Globex\". Leave out for the best matches."),
+    query: string("Plain words and filters, for example: machine learning, remote, over 150k, this week, sponsors visas, not senior, boston or texas, up to 3 years, no internship, company:\"Globex\". Leave out for the best matches."),
     limit: { type: "integer", description: "How many to list, 10 unless said, 40 at most" },
   }),
   tool("read_job", "Read one job: the facts, why it fits or not, pay, visa, people known there, where the application stands, and the posting's text.", { job }, ["job"]),
@@ -93,13 +93,16 @@ function findJobs(d: ToolDeps, input: Record<string, unknown>): string {
   const limit = Math.max(1, Math.min(MOST_JOBS, Math.floor(Number(input.limit)) || 10));
   const asks = readPlain(query);
   const fits = query ? plainMatcher(asks) : undefined;
-  const found = withoutMuted(d.store.listJobs(), d.config).filter((j) => j.stage !== "dismissed" && (!fits || fits(j)));
-  const near = asks.countries.length ? found : found.filter((j) => !j.score?.abroad);
+  const open = withoutMuted(d.store.listJobs(), d.config).filter((j) => j.stage !== "dismissed");
+  const found = fits ? open.filter(fits) : open;
+  const wider = found.length ? [] : widerSearches(query).map((w) => ({ ...w, count: open.filter(plainMatcher(readPlain(w.text))).length })).filter((w) => w.count);
+  const near = asks.elsewhere ? found : found.filter((j) => !j.score?.abroad);
   const jobs = onePerRole(sortJobs(near, "fit"));
   const abroad = found.length - near.length;
   return [
     `${jobs.length} open job${jobs.length === 1 ? "" : "s"}${asks.read.length ? ` (${asks.read.join(", ")})` : ""}${jobs.length > limit ? `; the best ${limit}:` : ":"}`,
     fromOthers("jobs", jobs.slice(0, limit).map(jobLine).join("\n") || "None."),
+    ...wider.map((w) => `${w.count} mention${w.count === 1 ? "s" : ""} “${w.words}” in the posting instead: search for ${w.text}`),
     ...(abroad ? [`${abroad} more ${abroad === 1 ? "is" : "are"} outside the user's countries; name a country to see them.`] : []),
   ].join("\n");
 }

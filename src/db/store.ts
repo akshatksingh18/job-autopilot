@@ -2280,9 +2280,11 @@ export class Store {
       params.push(least);
     }
     if (q.text?.trim()) {
-      where.push("(j.title like ? or j.company like ? or j.location_text like ?)");
-      const like = `%${q.text.trim()}%`;
-      params.push(like, like, like);
+      for (const word of q.text.trim().split(/\s+/)) {
+        where.push("(j.title like ? or j.company like ? or j.location_text like ?)");
+        const like = `%${word}%`;
+        params.push(like, like, like);
+      }
     }
     const sql = `select j.*, a.stage as stage from jobs j left join applications a on a.job_id = j.id
       ${where.length ? `where ${where.join(" and ")}` : ""}`;

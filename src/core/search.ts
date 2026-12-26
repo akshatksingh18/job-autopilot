@@ -5,9 +5,7 @@ import { containsAny, expandTitle, normalizeText } from "./text.ts";
 import { countriesOf } from "./places.ts";
 import { plainMatcher, readPlain } from "./plainsearch.ts";
 import { ageDays, hasSponsorEvidence } from "./score.ts";
-import { localDay } from "./day.ts";
-import { CLOSING_SOON_DAYS, jobDeadline } from "./deadline.ts";
-import { daysUntil } from "./offers.ts";
+import { closingSoon } from "./deadline.ts";
 import { capExempt } from "./capexempt.ts";
 import { annualTop } from "./enrich.ts";
 import { officeDaysNeeded } from "./requirements.ts";
@@ -42,19 +40,12 @@ export function withDefaults(spec: Partial<SearchSpec>): SearchSpec {
 
 export type MatchableJob = Pick<
   JobRecord,
-  "company" | "title" | "description" | "remote" | "source" | "postedAt" | "firstSeen" | "score" | "closedAt" | "duplicateOf" | "visa" | "salary" | "workplace" | "employmentType" | "locationText" | "seniority"
+  "company" | "title" | "description" | "remote" | "source" | "postedAt" | "firstSeen" | "score" | "closedAt" | "duplicateOf" | "visa" | "salary" | "workplace" | "employmentType" | "locationText" | "seniority" | "minYears" | "id"
 >;
 
 /** Stored scores from before `mismatch` still show a cap that lowered them. */
 function isMismatch(score: JobRecord["score"]): boolean {
   return Boolean(score?.mismatch) || Boolean(score?.parts.some((p) => p.key === "cap"));
-}
-
-function closingSoon(job: Pick<JobRecord, "description" | "postedAt" | "firstSeen">, now: number): boolean {
-  const deadline = jobDeadline(job);
-  if (!deadline) return false;
-  const days = daysUntil(deadline.date, localDay(new Date(now)));
-  return days >= 0 && days <= CLOSING_SOON_DAYS;
 }
 
 /** "Occasional" travel is over a limit of none and within any other. */
@@ -91,7 +82,7 @@ export function rejectReason(job: MatchableJob, spec: SearchSpec, now = Date.now
   if (spec.sponsorEvidence && !hasSponsorEvidence(job)) return "no sponsor evidence";
   if ((job.score?.total ?? 0) < spec.minScore) return "score";
   // A search for good fits stays in the user's countries unless it names one.
-  if (job.score?.abroad && (spec.minScore > 0 || spec.hideMismatch) && !spec.country && !readPlain(spec.plain).countries.length) return "country";
+  if (job.score?.abroad && (spec.minScore > 0 || spec.hideMismatch) && !spec.country && !readPlain(spec.plain).elsewhere) return "country";
   if (spec.country && !countriesOf(job.locationText).includes(spec.country)) return "country";
   if (spec.plain.trim() && !fitsTyped(job, spec.plain, now)) return "words";
   if (spec.hideMismatch && isMismatch(job.score)) return "hard mismatch";

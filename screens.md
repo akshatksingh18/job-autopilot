@@ -35,9 +35,13 @@ row above its heading (icons only on a phone).
   In best-fit order on For you, jobs you cannot take (a clearance, no sponsorship) come last. On a phone the tabs are one row that slides.
 - **Filter box:** reads "ml engineer, remote, over 150k, this week, not senior" as filters and says how
   it read them. It knows remote and not remote, hybrid, "remote or hybrid", pay ("over 150k", only jobs that state it in US
-  dollars), "pay stated", age ("today", "last 3 days", "this week"), sponsorship, "fit over 60",
-  entry or mid level, a country, `company:"Name"`, words the title must not have ("not", "no", "-word") and quoted
-  words the posting must contain. Every other word must be in the title, company or place. The
+  dollars; "under 150k" and "100k-150k" go by the lower figure), "pay stated", age ("today", "last 3 days", "2 days ago"),
+  sponsorship, E-Verify, "closing soon", "fit over 60", entry or mid level, "up to 3 years", "no degree", "no clearance",
+  internship, contract, part time or full time, `company:"Name"` and quoted words the posting must contain. A place can be a
+  country, a US state or a city ("nyc", "bay area", "texas", "dallas tx"); two joined by "or" take either, as do
+  "remote or boston" and "backend or data". "Not", "no" or "-word" leaves out a title word, a company, a place
+  or a job type; a job in several places stays when one of them is fine. Every other word must be in the title,
+  company or place; when nothing is, the empty list says how many postings mention the word and links to them. The
   one-tap filters (Posted this week, Remote, Hybrid, Pay stated, Signs of sponsorship, Worth a stretch) write into the box and
   take their words out again. Worth a stretch lists good matches held back only because they ask for up
   to four more years than yours, best first by the score they would have without that.
@@ -107,7 +111,8 @@ row above its heading (icons only on a phone).
   any of its Save buttons; light or dark), Resume and answers, Searches, Job sources, People and LinkedIn data,
   and Backup (copies on this computer, and the second copy in another folder). Job sources lists twelve boards,
   those that failed or were just added first, with the rest one click below.
-- **Find** (`Ctrl+K`): jobs, companies, contacts and pages by name, as you type.
+- **Find** (`Ctrl+K`): jobs, companies, contacts and pages by name, as you type. Parts of pages are also found by everyday words
+  ("dark mode", "hide a company", "cover letter", "export"), and a job by its title and company together.
 - **Employer calling:** the [call sheet](interviews-offers.md) in a drawer over the current page.
 - **Ages:** the days since something happened read as yesterday, 12 days ago, 8 months ago or over a year ago.
 - **Messages** after a button stay in sight at the top while the page scrolls.

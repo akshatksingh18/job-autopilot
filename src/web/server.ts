@@ -129,11 +129,11 @@ import { progressPage } from "./progress.ts";
 import { comparePage, COMPARE_MOST } from "./compare.ts";
 import { market, titleIdeas } from "../core/market.ts";
 import { marketPay } from "../core/marketpay.ts";
-import { plainMatcher, readPlain, withoutFilter, type PlainKey } from "../core/plainsearch.ts";
+import { plainMatcher, readPlain, widerSearches, withoutFilter, type PlainKey } from "../core/plainsearch.ts";
 import { onePerRole, otherPlaces, sameRoles } from "../core/roles.ts";
 import { otherJobs } from "../core/similar.ts";
 import { stillOpen } from "../core/stillopen.ts";
-import { findAnything } from "../core/find.ts";
+import { askedWords, findAnything } from "../core/find.ts";
 
 /** How far back the weekly goal streak looks. */
 const STREAK_WEEKS = 52;
@@ -925,7 +925,7 @@ export function createApp(state: AppState): App {
         const fits = text.trim() ? plainMatcher(asks) : undefined;
         const found = pool.filter((j) => inView(view)(j) && (!fits || fits(j)) && matches(j, spec));
         // Jobs abroad wait until a country is picked or named.
-        const anywhere = !!country || asks.countries.length > 0;
+        const anywhere = !!country || asks.elsewhere;
         const homeFirst = view === "know" || view === "visa";
         const shows = (j: JobRecord, any = anywhere) => (homeFirst ? any || !j.score?.abroad : !likelyOnly || !!asks.stretch || fitsUser(j, any));
         const inCountry = (j: JobRecord) => !country || countriesOf(j.locationText).includes(country);
@@ -946,6 +946,12 @@ export function createApp(state: AppState): App {
         const places = view === "dismissed" ? listed : withoutMuted(found.filter((j) => shows(j, true)), state.config);
         const weaker = likelyOnly ? onePerRole(withoutMuted(found.filter((j) => !shows(j) && inCountry(j) && (anywhere || !j.score?.abroad)), state.config), roles) : [];
         const abroad = onePerRole(places.filter((j) => !shows(j)), roles).length;
+        // Nothing found: count what the same words find in the postings themselves.
+        const wider = shown.length || weaker.length || abroad ? [] : widerSearches(text).map((w) => {
+          const inText = plainMatcher(readPlain(w.text));
+          const there = pool.filter((j) => inView(view)(j) && inText(j) && matches(j, { ...spec, plain: "" }) && shows(j) && inCountry(j));
+          return { ...w, count: onePerRole(view === "dismissed" ? there : withoutMuted(there, state.config), roles).length };
+        }).filter((w) => w.count).sort((a, b) => b.count - a.count).slice(0, 2);
         const unseen = onePerRole(all.filter(isUnseen(seenAt)), roles);
         send(
           res,
@@ -973,6 +979,7 @@ export function createApp(state: AppState): App {
             duplicates: state.store.duplicateCount(),
             weaker: weaker.length,
             heldBack: heldBack(weaker),
+            wider,
             abroad,
             lastRefresh: state.store.lastRun("")?.startedAt,
             missed: checkNote(),
@@ -1889,7 +1896,7 @@ export function createApp(state: AppState): App {
       re: /^\/find$/,
       fn: ({ req, res, url }) => {
         const query = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
-        const hits = findAnything(query, { jobs: () => state.store.listJobs({ includeInactive: true, text: query }), pages: pageLinks(peopleOn(), guideOn(), state.config.ai.enabled), people: query ? state.store.connections() : [], stageLabel: (st) => STAGE_LABELS[st] });
+        const hits = findAnything(query, { jobs: () => state.store.listJobs({ includeInactive: true, text: askedWords(query).join(" ") || query }), pages: pageLinks(peopleOn(), guideOn(), state.config.ai.enabled), people: query ? state.store.connections() : [], stageLabel: (st) => STAGE_LABELS[st] });
         if (/\bapplication\/json\b/.test(req.headers.accept ?? "")) return sendJson(res, 200, hits.slice(0, 6));
         send(res, 200, findPage(page("find"), query, hits));
       },

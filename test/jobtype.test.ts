@@ -15,6 +15,8 @@ test("the source's employment field is read in each source's spelling", () => {
   assert.deepEqual(kinds("Engineer", "Python.", "fulltime permanent"), []);
   assert.deepEqual(kinds("Engineer", "Python.", "PartTime"), ["part-time"]);
   assert.deepEqual(kinds("Engineer", "Python.", "Intern"), ["internship"]);
+  for (const title of ["Data Intern", "Engineer, Robots (Internship)", "Summer Intern, MS/PhD"]) assert.deepEqual(kinds(title, "Python."), ["internship"], title);
+  for (const title of ["Intern Program Manager", "Internal Tools Engineer"]) assert.equal(kinds(title, "Python."), undefined, title);
   assert.deepEqual(kinds("Engineer", "Python.", "parttime fixed term"), ["temporary", "part-time"]);
   assert.deepEqual(kinds("Engineer", "Python.", "freelance"), ["contract"]);
   assert.equal(type("Engineer", "Python.", "Regular"), undefined);

@@ -2,6 +2,8 @@
 // that say applications close then. Computed from the stored text, so nothing is saved.
 
 import type { JobRecord } from "./types.ts";
+import { localDay } from "./day.ts";
+import { daysUntil } from "./offers.ts";
 
 export interface Deadline {
   /** YYYY-MM-DD */
@@ -86,6 +88,14 @@ export function findDeadline(text: string, reference = Date.now()): Deadline | u
 export function jobDeadline(job: Pick<JobRecord, "description" | "postedAt" | "firstSeen">): Deadline | undefined {
   const ref = Date.parse(job.postedAt ?? job.firstSeen);
   return findDeadline(job.description, Number.isFinite(ref) ? ref : Date.now());
+}
+
+/** Whether the posting states a deadline in the next two weeks. */
+export function closingSoon(job: Pick<JobRecord, "description" | "postedAt" | "firstSeen">, now: number): boolean {
+  const deadline = jobDeadline(job);
+  if (!deadline) return false;
+  const days = daysUntil(deadline.date, localDay(new Date(now)));
+  return days >= 0 && days <= CLOSING_SOON_DAYS;
 }
 
 export function deadlineLabel(days: number): string {

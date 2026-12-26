@@ -118,6 +118,11 @@ const PROVINCES: [string, RegExp][] = [
 const ASIAN_SCRIPT = /[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/;
 const WORLDWIDE = /\b(?:anywhere|worldwide|global|globally|any location|international)\b/i;
 
+/** Towns and regions known by name, for the filter box. */
+export const TOWNS: readonly string[] = [
+  ...US_CITIES.replaceAll("\\.?", ".").replace(/\(\?!(?:[^()]|\([^()]*\))*\)/g, "").split("|"),
+  ...PLACES.flatMap(([name, sure, shared]) => `${sure}|${shared ?? ""}`.replace(/\(\?!.*?\)/g, "").split("|").filter((p) => p && p !== name.toLowerCase())),
+].map((t) => t.toLowerCase());
 export const COUNTRY_NAMES: readonly string[] = [UNITED_STATES, ...PLACES.map(([name]) => name)];
 const MATCHERS = PLACES.map(([name, sure, shared]) => ({ name, itself: words(name), sure: words(sure), shared: shared ? words(shared) : undefined }));
 

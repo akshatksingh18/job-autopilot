@@ -1,5 +1,6 @@
 // The page shell every screen shares: the menu, the page heading with Find and the call button, and small drawn parts.
 
+import type { PageLink } from "../core/find.ts";
 import { fitLevel } from "../core/fitwords.ts";
 import { html, raw, type Raw } from "./html.ts";
 
@@ -37,6 +38,15 @@ const MENU: [Section, string, string][] = [
   ["progress", "Progress", "/insights"],
   ["guide", "Guide", "/guide"],
 ];
+
+/** Words people look for a main page by. */
+const ALSO: Partial<Record<Section, string>> = {
+  today: "follow ups followups due reminders checklist weekly goal",
+  jobs: "keyboard shortcuts keys filter",
+  applications: "tracker pipeline applied interviews offers rejections follow ups followups",
+  companies: "employers",
+  progress: "statistics stats insights rates",
+};
 
 /** The main pages there are, given what is connected. */
 const mainPages = (on: Pick<PageContext, "people" | "guide">) => MENU.filter(([key]) => (key !== "people" || on.people) && (key !== "guide" || on.guide));
@@ -83,18 +93,47 @@ const PEOPLE_PARTS: [string, string][] = [
 const settingsLinks = (people: boolean | undefined): [Nav, string, string][] =>
   SETTINGS.map(([key, label, href]) => [key, label, key === "linkedin" && people ? PEOPLE_SETTINGS : href]);
 
-/** Every page a search for a page name can lead to. */
-export function pageLinks(people: boolean, guide = false, ask = false): { label: string; href: string }[] {
+/** Parts of pages, by their headings and the words people look for them by. */
+const PARTS: PageLink[] = [
+  { label: "What you're looking for", href: "/profile#wants", also: "job titles levels pay salary countries places remote preferences" },
+  { label: "Your skills", href: "/profile#skills" },
+  { label: "Permission to work", href: "/profile#permission", also: "visa sponsorship h1b opt start date" },
+  { label: "Contact details for forms", href: "/profile#contact", also: "phone number email address links" },
+  { label: "Light or dark", href: "/profile#appearance", also: "mode theme look colours colors appearance" },
+  { label: "Master resume", href: "/materials#resume", also: "cv" },
+  { label: "Your own cover letter", href: "/materials#letter" },
+  { label: "Answer bank", href: "/materials#answers", also: "saved application answers questions" },
+  { label: "Questions forms often ask", href: "/materials#common", also: "common application answers" },
+  { label: "Interview stories", href: "/materials#stories", also: "star behavioural behavioral examples" },
+  { label: "Hidden companies", href: "/searches#hidden", also: "hide mute block unhide" },
+  { label: "Feeds", href: "/sources#feeds", also: "job sites websites" },
+  { label: "Notifications", href: "/sources#notifications", also: "alerts" },
+  { label: "Employer H-1B data", href: "/sources#h1b", also: "h1b sponsors sponsorship visa" },
+  { label: "Employer visa filings", href: "/sources#visa-filings", also: "lca pay sponsorship h1b" },
+  { label: "Update from an employer's email", href: "/pipeline#mail", also: "rejection reply paste message" },
+  { label: "Import applications you tracked elsewhere", href: "/pipeline#import", also: "csv spreadsheet excel" },
+  { label: "Take your applications with you", href: "/pipeline#take", also: "export download csv spreadsheet excel calendar" },
+  { label: "Companies who may hire without the lottery", href: "/companies#exempt", also: "cap exempt h1b universities" },
+  { label: "What employers ask for", href: "/insights#market", also: "skills demand market" },
+  { label: "Skills postings ask that you lack", href: "/insights#gaps", also: "missing gaps learn" },
+  { label: "Titles you may be missing", href: "/insights#titles" },
+];
+
+/** Every page, and part of one, a search can lead to. */
+export function pageLinks(people: boolean, guide = false, ask = false): PageLink[] {
   return [
-    ...mainPages({ people, guide }).map(([, label, href]) => ({ label, href })),
+    ...mainPages({ people, guide }).map(([key, label, href]) => ({ label, href, ...(ALSO[key] ? { also: ALSO[key] } : {}) })),
     ...(ask ? [{ label: "Ask Claude", href: "/ask" }] : []),
-    { label: "Go through new jobs", href: "/decide" },
+    { label: "Go through new jobs", href: "/decide", also: "one by one" },
+    { label: "Paste a job", href: "/jobs/add", also: "add new manually posting referral link" },
     { label: "Apply one by one", href: "/apply" },
-    { label: "Practise interview questions", href: "/practice" },
+    { label: "Practise interview questions", href: "/practice", also: "practice mock preparation prepare" },
+    { label: "Compare offers", href: "/compare", also: "salary negotiation negotiate jobs side by side" },
     { label: "Employer calling", href: "/call" },
-    { label: "References", href: "/references" },
+    { label: "References", href: "/references", also: "referees" },
     ...(people ? [...PEOPLE_PARTS.map(([label, href]) => ({ label: `People: ${label}`, href })), { label: "Settings: Contacts and people folder", href: "/settings/people" }] : []),
     ...settingsLinks(people).map(([, label, href]) => ({ label: `Settings: ${label}`, href })),
+    ...PARTS,
   ];
 }
 
