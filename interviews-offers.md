@@ -29,7 +29,9 @@ What the app does once an application gets a reply. The rest of the feature set 
   and what to record: rejected (with the [reason](#why-it-ended) it gives), applied (from saved or
   applying), an assessment with its due time, or an interview. For an interview the form comes filled with the
   day and time when the email names one of each (a choice of days or times, the reply-by date and the sent date are left alone),
-  its time zone, length, kind and video link, all editable. A new round brings a ghosted application back; an email that moves or cancels one says to mark the old round cancelled. An offer links to the job page. The
+  its time zone, length, kind and video link, all editable. A new round brings a ghosted application back. An email that
+  moves or cancels an interview is told apart from an invitation: Record then offers to move a coming round to the new
+  time (kind, people, notes and questions stay) or mark it cancelled, picked beforehand only when one round clearly fits. An offer links to the job page. The
   due time comes from a stated date or from "within N days or hours" counted from now, and is
   editable; a stated date in a named zone is converted to the computer's time, and a missing
   day or time sends the form back as it was typed. Sentences about what may happen ("if we decide
@@ -48,7 +50,7 @@ What the app does once an application gets a reply. The rest of the feature set 
   with an outcome of done and waiting, passed, not moving on or cancelled. Adding one notes it on
   the timeline and moves the job forward (an assessment or screen to Screening, any other round to
   Interviewing), never backwards. Once a round has ended (start plus length), Today and Applications
-  ask how it went instead of offering to prepare. A video link shows as "join link". An assessment's time is when
+  ask how it went instead of offering to prepare. "Change the time or details" edits a round in place, and a cancelled one given another time is on again. A video link shows as "join link". An assessment's time is when
   it is due: it shows as "due", leaves "this week" once given an outcome, and gets no thank-you
   note.
 - **Time zones:** a round's date and time can be entered in another zone (US zones, UTC, UK,

@@ -55,7 +55,7 @@ import { racingText, digestEmpty, type Digest } from "../core/digest.ts";
 import { problemText, type BoardProblem } from "../core/boardhealth.ts";
 import { BUFFER_MINUTES, clockValue, type AvailabilityOptions } from "../core/availability.ts";
 import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, theirTime, whenLabel, type Interview, type UpcomingInterview } from "../core/interviews.ts";
-import { isZone, localZone, ZONES, type Zone } from "../core/zones.ts";
+import { convertStamp, isZone, localZone, ZONES, type Zone } from "../core/zones.ts";
 import { MAIL_KINDS, type MailCandidate, type MailKind, type MailMatches, type MailReading } from "../core/mail.ts";
 import { SCAM_SIGNS, scamWarnings } from "../core/scam.ts";
 import type { AskedBefore, AskedQuestion } from "../core/debrief.ts";
@@ -732,6 +732,23 @@ function availabilityBlock(jobId: number, s: Schedule): Raw {
   </details>`;
 }
 
+/** A round's fields, filled in from `i` in the zone its time was given in. */
+function roundFields(i: Interview | undefined, zone: Zone | undefined): Raw {
+  const at = i ? (zone ? convertStamp(i.at, undefined, zone) : i.at) : "";
+  return html`<div class="row"><label>Date <input type="date" name="date" value="${at.slice(0, 10)}" required></label><label>Time <input type="time" name="time" value="${at.slice(11)}" required></label><label>Minutes <input type="number" name="minutes" value="${i?.minutes ?? 45}" min="5" max="600" class="narrow"></label><label>Time zone ${zoneSelect("zone", zone)}</label></div>
+        <label>Kind ${kindSelect(i?.kind ?? "screen")}</label>
+        <label>With <input name="with" maxlength="200" placeholder="Names and roles" value="${i?.withWhom ?? ""}"></label>
+        <label>Where <input name="location" maxlength="500" placeholder="Video link, phone or address" value="${i?.location ?? ""}"></label>
+        <label>Prep notes <textarea name="notes" rows="3">${i?.notes ?? ""}</textarea></label>`;
+}
+
+function changeForm(ctx: PageContext, i: Interview): Raw {
+  return html`<details><summary class="small">Change the time or details</summary>
+    <form method="post" action="/job/${i.jobId}/interviews/${i.id}" class="stack">${csrfField(ctx)}<input type="hidden" name="action" value="change">
+        ${roundFields(i, isZone(i.zone) ? i.zone : undefined)}
+      <div><button class="small">Save changes</button></div></form></details>`;
+}
+
 export function interviewsSection(ctx: PageContext, d: JobData): Raw {
   const j = d.job;
   const place = (loc: string) => (/^https?:\/\//i.test(loc) ? html`<a href="${safeUrl(loc)}" target="_blank" rel="noopener noreferrer">join link</a>` : loc);
@@ -746,6 +763,7 @@ export function interviewsSection(ctx: PageContext, d: JobData): Raw {
               <select name="outcome" aria-label="Outcome" data-autosubmit><option value="">Outcome pending</option>${Object.entries(INTERVIEW_OUTCOMES).map(([v, l]) => html`<option value="${v}" ${raw(i.outcome === v ? "selected" : "")}>${l}</option>`)}</select>
               <noscript><button class="small">Save</button></noscript></form>
             <form method="post" action="/job/${j.id}/interviews/${i.id}" class="inline">${csrfField(ctx)}<input type="hidden" name="action" value="remove"><button class="small ghost">Remove</button></form>
+            ${changeForm(ctx, i)}
             ${askedForm(ctx, i)}</li>`,
         )}</ul>`
       : ""}
@@ -755,11 +773,7 @@ export function interviewsSection(ctx: PageContext, d: JobData): Raw {
     <p><a class="button" href="/practice?job=${j.id}">Practise questions for it</a></p>
     <details id="add-interview" ${raw(d.schedule.zone || (j.stage === "interviewing" && !d.interviews.length) ? "open" : "")}><summary class="small">Add an interview</summary>
       <form method="post" action="/job/${j.id}/interviews" class="stack">${csrfField(ctx)}
-        <div class="row"><label>Date <input type="date" name="date" required></label><label>Time <input type="time" name="time" required></label><label>Minutes <input type="number" name="minutes" value="45" min="5" max="600" class="narrow"></label><label>Time zone ${zoneSelect("zone", d.schedule.zone)}</label></div>
-        <label>Kind ${kindSelect("screen")}</label>
-        <label>With <input name="with" maxlength="200" placeholder="Names and roles"></label>
-        <label>Where <input name="location" maxlength="500" placeholder="Video link, phone or address"></label>
-        <label>Prep notes <textarea name="notes" rows="3"></textarea></label>
+        ${roundFields(undefined, d.schedule.zone)}
         <button>Add interview</button>
         <p class="muted small">The date and time are read in the time zone picked and shown in yours; for an online assessment, enter when it is due. A screen or assessment moves the job to Screening, any other round to Interviewing; it never moves a job backwards.</p>
       </form>
@@ -1604,21 +1618,38 @@ const RECORDS: [value: string, label: string, from: MailKind | null][] = [
 ];
 
 /** `typed` is what was in the form when something was missing from it. */
-export function mailPreviewPage(ctx: PageContext, message: string, r: MailReading, m: MailMatches<MailCandidate>, typed?: URLSearchParams): string {
+export function mailPreviewPage(ctx: PageContext, message: string, r: MailReading, m: MailMatches<MailCandidate>, open: UpcomingInterview[], typed?: URLSearchParams): string {
   const filled = (name: string, read: string | number | undefined) => typed?.get(name) ?? String(read ?? "");
   const zone = filled("zone", r.kind === "assessment" ? undefined : r.zone);
   const label = (a: MailCandidate) => `${a.company}: ${a.title} (${STAGE_LABELS[a.stage]})`;
   const suggested = m.named[0];
   const job = (anchor: string) => (suggested ? html`<a href="/job/${suggested.jobId}#${anchor}">${suggested.company}: ${suggested.title}</a>` : "the job's page");
   const warnings = scamWarnings(message);
+  const rounds = open.filter((i) => !m.named.length || m.named.some((a) => a.jobId === i.jobId));
+  const change = r.change;
+  const timed = Boolean(r.round?.date && r.round.time);
+  const theirs = rounds.filter((i) => i.jobId === suggested?.jobId);
+  // Sure only of a single round, on the day named as off when one is.
+  const day = change === "cancelled" ? r.round?.date : undefined;
+  const fits = day ? theirs.filter((i) => i.at.startsWith(day)) : theirs;
+  const about = fits.length === 1 ? fits[0] : undefined;
+  const pick = !change ? r.kind : !about ? (change === "moved" && timed && !theirs.length ? "interview" : "") : change === "cancelled" ? `cancel-${about.id}` : timed ? `move-${about.id}` : "";
+  const roundLabel = (i: UpcomingInterview) => `${i.company}, ${INTERVIEW_KINDS[i.kind]}, ${interviewWhen(i.at)}`;
+  const interviewNote = (): Raw => {
+    if (change === "cancelled") return html`<p>${theirs.length ? "Marking it cancelled keeps what you wrote down about it." : html`No coming interview is recorded for ${suggested ? suggested.company : "them"}, so there is nothing to call off here.`}</p>`;
+    const free = html`If they ask when you are free, ${suggested ? html`the job's page lists <a href="/job/${suggested.jobId}${r.zone ? `?zone=${r.zone}` : ""}#availability">times you can offer</a>` : "the job's page lists times you can offer"}.`;
+    if (change && !timed) return html`<p>The email gives no single new day and time. Once you agree one, change it on ${job("interviews")}, or mark the old one cancelled below. ${free}</p>`;
+    return html`<p>${timed ? "The day and time below were read from the email. Check them" : "The email gives no single day and time, so enter the one you agreed"}${r.zone ? "" : ", and the time zone it uses"}. ${free}</p>
+      ${!change && theirs.length ? html`<p>You already have ${theirs.map((i, n) => html`${n ? "; " : ""}<b>${INTERVIEW_KINDS[i.kind]}, ${interviewWhen(i.at)}</b>`)}. If this email changes it, pick Move or Mark cancelled under Record; adding an interview makes another round.</p>` : ""}`;
+  };
   const body = html`<section class="panel">
-  <p>Read as: <b>${MAIL_KINDS[r.kind]}</b>${r.quote ? html` <span class="muted">“${r.quote}”</span>` : ""}</p>
+  <p>Read as: <b>${change === "moved" ? "An interview moved to another time" : change ? "An interview called off" : MAIL_KINDS[r.kind]}</b>${r.quote ? html` <span class="muted">“${r.quote}”</span>` : ""}</p>
   ${warnings.length
     ? html`<div class="warn"><p><b>Check before you reply.</b> Confirm the sender on the company's own site before paying, replying or sending documents.</p>
       <ul>${warnings.map((w) => html`<li>${SCAM_SIGNS[w.sign]} <span class="muted">“${w.quote}”</span></li>`)}</ul>
       <p class="muted small">These are signs, not proof: an honest email can raise one.</p></div>`
     : html`<p class="muted small">No signs of a fake job found. That does not prove the email is genuine.</p>`}
-  ${r.kind === "interview" ? html`<p>${r.round?.date && r.round.time ? "The day and time below were read from the email. Check them" : "The email gives no single day and time, so enter the one you agreed"}${r.zone ? "" : ", and the time zone it uses"}. If they ask when you are free, ${suggested ? html`the job's page lists <a href="/job/${suggested.jobId}${r.zone ? `?zone=${r.zone}` : ""}#availability">times you can offer</a>` : "the job's page lists times you can offer"}.</p>${/\breschedul|\bcancell?ed\b|\bnew time\b|\bhas been moved\b/i.test(message) ? html`<p>If this changes a round you already added, mark the old one cancelled on ${job("interviews")}; recording here adds a new round.</p>` : ""}` : ""}
+  ${r.kind === "interview" ? interviewNote() : ""}
   ${r.kind === "offer" ? html`<p>Record the offer on ${job("offer")}.</p>` : ""}
   ${r.kind === "assessment" ? html`<p class="muted small">${r.due ? html`Due time taken from: “${r.due.quote}”. Check it${r.due.zone ? `; it was converted from ${ZONES[r.due.zone]} time to yours` : ", and the time zone the email uses"}.` : "No due date was found; enter it from the email."}</p>` : ""}
   ${m.named.length || m.others.length
@@ -1629,11 +1660,11 @@ export function mailPreviewPage(ctx: PageContext, message: string, r: MailReadin
       ${m.others.length
         ? html`<label>${m.named.length ? "Or another application" : "Application"} <select name="other" ${raw(m.named.length ? "" : "required")}><option value="">${m.named.length ? "None of these" : "Pick one"}</option>${m.others.map((a) => html`<option value="${a.jobId}">${label(a)}</option>`)}</select></label>`
         : ""}
-      <label>Record <select name="record" required><option value="">Pick what to record</option>${RECORDS.map(([v, l, from]) => html`<option value="${v}" ${raw((typed ? typed.get("record") === v : r.kind === from) ? "selected" : "")}>${l}</option>`)}</select></label>
+      <label>Record <select name="record" required><option value="">Pick what to record</option>${RECORDS.map(([v, l, from]) => html`<option value="${v}" ${raw((typed ? typed.get("record") === v : pick === from) ? "selected" : "")}>${l}</option>`)}${rounds.flatMap((i) => [[`move-${i.id}`, "Move to the time below"], [`cancel-${i.id}`, "Mark cancelled"]].map(([v, l]) => html`<option value="${v}" ${raw((typed ? typed.get("record") : pick) === v ? "selected" : "")}>${l}: ${roundLabel(i)}</option>`))}</select></label>
       <div class="row when"><label>Date <input type="date" name="date" value="${filled("date", r.due?.date ?? r.round?.date)}"></label><label>Time <input type="time" name="time" value="${filled("time", r.due?.time ?? r.round?.time ?? (r.kind === "assessment" ? "23:59" : ""))}"></label><label>Time zone ${zoneSelect("zone", isZone(zone) ? zone : undefined)}</label></div>
       <div class="row round"><label>Minutes <input type="number" name="minutes" value="${filled("minutes", r.round?.minutes ?? 45)}" min="5" max="600" class="narrow"></label><label>Kind ${kindSelect(filled("kind", r.round?.kind ?? "screen"), false)}</label></div>
       <label class="round">With <input name="with" maxlength="200" placeholder="Names and roles" value="${filled("with", undefined)}"></label>
-      <label class="round">Where <input name="location" maxlength="500" placeholder="Video link, phone or address" value="${filled("location", r.round?.location)}"></label>
+      <label class="where">Where <input name="location" maxlength="500" placeholder="Video link, phone or address" value="${filled("location", r.round?.location)}"></label>
       <button>Record</button> <a href="/pipeline">Cancel</a>
     </form>`
     : html`<p>There is no application here to update. <a href="/pipeline">Back to Applications</a></p>`}

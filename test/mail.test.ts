@@ -32,6 +32,29 @@ test("rejections that never say \"other candidates\" are rejections", () => {
   assert.equal(readMail("We are moving forward with candidates in stages, and would like to invite you to a phone screen.", NOW).kind, "interview");
 });
 
+test("an interview moved or called off is told apart from an invitation that says how to change it", () => {
+  const read = (text: string) => {
+    const r = readMail(text, NOW);
+    return [r.kind, r.change, r.round?.date, r.round?.time];
+  };
+  assert.deepEqual(read("Your interview with Initech has been moved from Tuesday, March 10 at 2:00 PM to Thursday, March 12 at 3:00 PM ET."), ["interview", "moved", "2026-03-12", "15:00"]);
+  assert.deepEqual(read("We've rescheduled your onsite for March 16 at 9 AM PT, instead of March 11 at 9 AM PT."), ["interview", "moved", "2026-03-16", "09:00"]);
+  assert.deepEqual(read("Something came up. Could we push our chat to March 13 at 11 AM ET?"), ["interview", "moved", "2026-03-13", "11:00"]);
+  assert.deepEqual(read("Our team lead cannot attend on March 10. Would March 12 at 11 AM ET suit you?"), ["interview", "moved", "2026-03-12", "11:00"]);
+  assert.deepEqual(read("I need to postpone our call. Could you send me a few times that work?"), ["interview", "moved", undefined, undefined]);
+  assert.deepEqual(read("Your interview scheduled for March 10 at 2:00 PM has been cancelled."), ["interview", "cancelled", "2026-03-10", "14:00"]);
+  assert.equal(read("We have to cancel tomorrow's interview and will find another time.")[1], "cancelled");
+  assert.equal(read("We are cancelling your interview because the position has been filled.")[0], "rejection");
+  for (const text of [
+    "We'd like to schedule a phone screen on March 12 at 3 PM ET. If you need to reschedule, reply to this email.",
+    "Your interview is on March 12 at 3 PM ET. To cancel or reschedule this event, use the link below.",
+    "Your interview is on March 12 at 3 PM ET. Please let us know if you cannot attend.",
+    "We'd like to move you to the next round and set up a technical interview on March 12 at 3 PM ET.",
+    "We have moved your application to the interview stage and will be in touch to schedule a call.",
+  ])
+    assert.equal(readMail(text, NOW).change, undefined, text);
+});
+
 test("the ways employers commonly word each kind of message", () => {
   const said = {
     rejection: [

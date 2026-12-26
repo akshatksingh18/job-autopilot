@@ -53,6 +53,8 @@ export interface MailReading {
   zone?: Zone | undefined;
   /** Read for an invitation, and for a message of no known kind in case it is one. */
   round?: InvitedRound | undefined;
+  /** An interview already agreed is moved or called off; `round` is then the new time, or the one that is off. */
+  change?: "moved" | "cancelled" | undefined;
 }
 
 const MAX_MESSAGE = 20_000;
@@ -83,6 +85,35 @@ const ASSESSMENT = /\b(?:(?:online|technical|skills?|coding) (?:assessment|chall
 const ASKED_TO = /\b(?:complete|completing|invit\w*|take|finish|submit|link|start|next step|ready|expires?)\b/i;
 const INTERVIEW =
   /\b(?:(?:(?:re)?schedule|set up|book|arrange)\b[^.!?]{0,60}\b(?:interviews?|call|chat|conversation|phone screen|screen|meeting)|(?:set up|find) (?:a |some )?time (?:this|next|to|on)\b|open to an? (?:[\w-]+ ){0,2}(?:call|chat|conversation|interview)|(?:like|love) to have an? (?:[\w-]+ ){0,2}(?:call|chat|conversation|interview)|(?:like|love|wants?|keen|happy) to (?:invite you to|interview you|(?:speak|talk|chat|meet)(?: with you| about your)|meet you|bring you (?:in|on-?site))|invit(?:e|ing) you (?:to|for) (?:an? )?(?:[\w-]+ ){0,3}(?:interview|call|chat|screen|onsite)|(?:share|send)(?: us| me)? your availability|(?:interview|call|screen) (?:is |has been )?(?:confirmed|(?:re)?scheduled|moved|cancell?ed)|(?:send|share|suggest|propose)(?: \w+){0,2} (?:some|a few|several) times|(?:slot|interview|call|screen) is booked|schedule your on-?site|(?:can|could) we (?:talk|speak|chat|meet)|next (?:step|stage|round) (?:is|will be) an? (?:[\w-]+ ){0,3}(?:interview|call|chat|conversation|screen|meeting)|(?<!\b(?:for|after|following|from|during|since) )your (?:[\w-]+ ){0,3}interview (?:with|at|on|is|has been)|(?:\d{2,3}|an?|one)[\s-](?:minutes?|mins?|hour)[\s-](?:[\w-]+ ){0,3}(?:interview|call|chat|conversation|screen)|\d+ minutes (?:to|for a) (?:talk|chat|speak|connect|meet|(?:quick )?call)|(?:pick|choose|select|grab|find) (?:a|any) (?:slot|time)|interview (?:confirmation|invitation|reminder)|(?:speaking|talking|chatting|meeting) with you (?:on|at|tomorrow|this|next)|(?:move|moving|advance|advancing) you (?:forward |on |ahead )?to (?:the|our) (?:next|final|second|third) (?:round|stage|interview)|when are you (?:free|available)|times (?:that|which) (?:would )?work|(?:what|when) (?:is|are|does|do) your (?:availability|schedule)|are you (?:free|available) (?:for a|to (?:chat|talk|speak|meet|connect)|on|at|this|next|today|tomorrow|(?:mon|tues|wednes|thurs|fri)day)|(?:have|find) (?:some |a )?time (?:for you )?(?:for a (?:quick )?(?:call|chat)|to (?:connect|chat|talk|speak|meet)))\b/i;
+/** The meeting itself: "our 2 PM call", "tomorrow's technical interview"; not "your application to the interview stage". */
+const MEETING = String.raw`(?:your|our|the|this|that|an?|today['’]s|tomorrow['’]s|\w+day['’]s) (?:(?!to\b|for\b|with\b|and\b|application|candidacy|new\b)[\w:'’-]+ ){0,4}?(?:interview|call|chat|conversation|meeting|session|screen|round|on-?site|event)\b(?! (?:stage|process|step))`;
+const ABOUT = String.raw`[^.!?]{0,80}?`;
+const HAS_BEEN = String.raw`(?:has|have|had|was|is|will|needs?)(?: now| been| to| be| being)*`;
+/** Said by the employer about a round already agreed; "to reschedule, use this link" is no news. */
+const MOVED = new RegExp(
+  [
+    String.raw`(?<!^)(?<!\b(?:or|need to|please) )\b(?:reschedul(?:e|ed|ing)|postpon(?:e|ed|ing)|push(?:ed|ing)?|mov(?:e|ed|ing)|shift(?:ed|ing)?|chang(?:e|ed|ing)) (?:back )?(?:the time (?:of|for) )?${MEETING}`,
+    String.raw`\b(?:we|I)(?:['’]d| would| need| have| had|['’]ll)(?: like| need| have)?(?: unfortunately)? to (?:(?:reschedule|postpone|push|move|shift|change) (?:the (?:date|time)|it\b|${MEETING})|reschedule\b)`,
+    String.raw`\b${MEETING}${ABOUT}\b(?:${HAS_BEEN} (?:rescheduled|moved|postponed|pushed|shifted|changed|updated)|will now (?:take place|be|start)|is now (?:on|at|scheduled))\b`,
+    String.raw`\bbring(?:ing)? ${MEETING} (?:forward|back)\b`,
+    String.raw`\bnew (?:interview )?(?:date|time)(?: and time)?(?: for ${MEETING})?(?: is| will be|:)`,
+    String.raw`\b(?:find|pick|choose|suggest|propose|arrange) (?:another|a new|a different) (?:time|day|date|slot)\b`,
+    String.raw`\b(?:can['’]t|cannot|can no longer|won['’]t be able to|unable to|not able to) (?:make|meet|join|attend)\b`,
+    String.raw`\b(?:updated invitation|rescheduled(?: event| to|:))`,
+  ].join("|"),
+  "i",
+);
+const CANCELLED = new RegExp(
+  [
+    String.raw`\b${MEETING}${ABOUT}\b(?:${HAS_BEEN} (?:cancell?ed|called off)|is off|(?:will not|won['’]t|is not|isn['’]t) (?:be )?(?:go(?:ing)? ahead|tak(?:e|ing) place|happen(?:ing)?))\b`,
+    String.raw`(?<!^)(?<!\b(?:or|need to|please) )\b(?:cancel(?:l?ed|l?ing)?|call(?:ed|ing)? off) ${MEETING}`,
+    String.raw`\b(?:we|I)(?: unfortunately)? (?:need|have|had) to (?:cancel|call off)\b`,
+    String.raw`^(?:subject: *)?cancell?ed(?: event)?:`,
+  ].join("|"),
+  "i",
+);
+/** What the reader could do: "need to cancel your interview? Use this link". */
+const YOUR_CHOICE = /\b(?:if|should|when(?:ever)?) (?:you|anything)\b|^(?:to|need to|please (?!note|be))\b|\b(?:you (?:can['’]t|cannot|need to|can|may|want to|wish to)|you['’]re unable)\b|\bor (?:reschedule|cancel)\b/i;
 const RECEIVED = /\b(?:thank(?:s| you) for (?:applying|your application|submitting your application)|we(?:'ve|’ve| have)? (?:received |got )?your (?:application|resume)|confirm(?:s|ing)? receipt of your application|your application (?:(?:to|for|with) [^.!?]{1,120}? )?(?:has been |was |is )?(?:successfully )?(?:received|submitted|sent to|in\b(?=[.!])))/i;
 
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10, fourteen: 14 };
@@ -137,7 +168,7 @@ const HALF = String.raw`\s*([ap])\.?\s?m\b\.?`;
 /** "2:00 - 2:45 PM", "2 PM to 3 PM", "2:00 PM" or "14:00". */
 const TIMES = new RegExp(String.raw`(?<![\d:/$-])${TIME}(?:${HALF})?\s*(?:-|–|—|to|until)\s*${TIME}${HALF}|(?<![\d:/$-])${TIME}${HALF}|(?<![\d:/$-])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])`, "gi");
 const NOT_THE_DAY = /\b(?:by|before|no later than|until)\s+(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s*)?$/i;
-const LENGTH = /\b(?:(\d{2,3})[\s-]*min(?:ute)?s?|(an|one|1)[\s-]*(?:hour|hr))\b/i;
+const LENGTH = /(?<!\bby )\b(?:(\d{2,3})[\s-]*min(?:ute)?s?|(an|one|1)[\s-]*(?:hour|hr))\b/i;
 const VIDEO_LINK = /https:\/\/(?:[\w-]+\.)*(?:zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|whereby\.com)\/[^\s<>"')\]]+/i;
 const ROUND_KINDS: [InterviewKind, RegExp][] = [
   ["final", /\bfinal[\s-](?:round|stage|interview)/i],
@@ -163,12 +194,18 @@ function timesIn(text: string): { at: number; minutes?: number }[] {
   });
 }
 
+/** The time a round had before it was moved. */
+const OLD_TIME = /\b(?:from|instead of|rather than|(?:cannot|can['’]t|no longer) (?:make|meet|attend|join)(?: on)?|(?:former|old|previous|original) (?:date|time)(?: was)?:?|(?:originally|previously|first|initially)(?: (?:scheduled|set|planned|booked))?(?: for| on)?|(?:was|been) (?:scheduled|set|planned|booked) (?:for|on))\s+(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s*)?$/i;
+const OLD_TIME_NEXT = /\b(?:instead of|rather than|originally|previously)\b/i;
+
 /** One day ahead with one time beside it; several days or times are choices offered, so they are left to the user. */
-export function invitedRound(message: string, now: Date): InvitedRound {
+export function invitedRound(message: string, now: Date, moved = false): InvitedRound {
   const today = localDay(now);
-  const ahead = findDates(message, now.getTime()).filter((d) => d.date > today && !NOT_THE_DAY.test(message.slice(0, d.start)));
+  const ahead = findDates(message, now.getTime()).filter((d) => d.date > today && !NOT_THE_DAY.test(message.slice(0, d.start)) && !(moved && OLD_TIME.test(message.slice(0, d.start))));
   const day = new Set(ahead.map((d) => d.date)).size === 1 ? ahead[0]! : undefined;
-  const beside = day ? timesIn(`${message.slice(Math.max(0, day.start - 45), day.start).split("\n").at(-1)!}\n${message.slice(day.end, day.end + 80)}`) : [];
+  // "from Tuesday at 2 PM to Thursday at 3 PM": the new time follows its day.
+  const after = day && moved ? timesIn(message.slice(day.end, day.end + 80).split(OLD_TIME_NEXT)[0]!) : [];
+  const beside = after.length ? after : day ? timesIn(`${message.slice(Math.max(0, day.start - 45), day.start).split("\n").at(-1)!}\n${message.slice(day.end, day.end + 80)}`) : [];
   const time = beside.length === 1 ? beside[0]! : undefined;
   const long = LENGTH.exec(message);
   return {
@@ -189,9 +226,16 @@ export function readMail(message: string, now = new Date()): MailReading {
   if (offer) return { kind: "offer", quote: offer.slice(0, 300) };
   const assessment = firstSaying(sentences, ASSESSMENT, ASKED_TO);
   if (assessment) return { kind: "assessment", quote: assessment.slice(0, 300), due: assessmentDue(sentences, now) };
-  const interview = firstSaying(sentences, INTERVIEW);
   const text = message.slice(0, MAX_MESSAGE);
-  const invited = () => ({ zone: findZone(text), round: invitedRound(text, now) });
+  const invited = (moved = false) => ({ zone: findZone(text), round: invitedRound(text, now, moved) });
+  const told = sentences.filter((s) => !YOUR_CHOICE.test(s));
+  const off = firstSaying(told, CANCELLED);
+  const again = firstSaying(told, MOVED);
+  // "We have to cancel, and will find another time" has no new time yet, so the old one is off.
+  const moved = off && !invitedRound(text, now, true).time ? undefined : again;
+  const change = moved ?? off;
+  if (change) return { kind: "interview", quote: change.slice(0, 300), change: moved ? "moved" : "cancelled", ...invited(Boolean(moved)) };
+  const interview = firstSaying(sentences, INTERVIEW);
   if (interview) return { kind: "interview", quote: interview.slice(0, 300), ...invited() };
   const received = firstSaying(sentences, RECEIVED);
   if (received) return { kind: "received", quote: received.slice(0, 300) };

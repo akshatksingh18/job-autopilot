@@ -73,7 +73,7 @@ import { parseStatedPay, payAdvice, rangeText } from "../core/salary.ts";
 import { CALL_NOTE_LIMIT, CALL_NOTE_PREFIX, callQuestions, findCalls } from "../core/callsheet.ts";
 import { MAX_REFEREES, parseReferee, refereeStates } from "../core/referees.ts";
 import { availabilityOptions, availabilityText, clashes, freeTimes, inZone, zoneName } from "../core/availability.ts";
-import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, parseInterview, stageAfterScheduling, type Interview, type InterviewInput, type InterviewOutcome } from "../core/interviews.ts";
+import { INTERVIEW_KINDS, INTERVIEW_OUTCOMES, interviewWhen, localStamp, parseInterview, whenLabel, stageAfterScheduling, type Interview, type InterviewInput, type InterviewOutcome } from "../core/interviews.ts";
 import { MAIL_STAGES, matchApplications, readMail } from "../core/mail.ts";
 import { isZone } from "../core/zones.ts";
 import {
@@ -673,12 +673,19 @@ export function createApp(state: AppState): App {
   /** Adds an interview or assessment and moves the job along, bringing a ghosted application back; what to tell the user. */
   const addRound = (id: number, round: InterviewInput): string => {
     const added = state.store.addInterview(id, round);
-    const over = clashes(state.store.allInterviews(), localStamp(new Date())).get(added) ?? [];
     const stage = state.store.application(id)?.stage;
     const next = stageAfterScheduling(round.kind, stage === "ghosted" ? "applied" : stage);
     if (next) state.store.setStage(id, next, scheduledNote(round));
-    return `${round.kind === "assessment" ? "Assessment" : "Interview"} added${next ? ` and the job moved to ${next === "screening" ? "Screening" : "Interviewing"}` : ""}. It is in the calendar export on Applications.${over.length ? ` Check the time: it overlaps with ${over.map((i) => `${i.company} (${interviewWhen(i.at)})`).join(", ")}.` : ""}`;
+    return `${round.kind === "assessment" ? "Assessment" : "Interview"} added${next ? ` and the job moved to ${next === "screening" ? "Screening" : "Interviewing"}` : ""}. It is in the calendar export on Applications.${overlapNote(added)}`;
   };
+  const overlapNote = (id: number): string => {
+    const over = clashes(state.store.allInterviews(), localStamp(new Date())).get(id) ?? [];
+    return over.length ? ` Check the time: it overlaps with ${over.map((i) => `${i.company} (${interviewWhen(i.at)})`).join(", ")}.` : "";
+  };
+  const changeRound = (jobId: number, id: number, round: InterviewInput): string =>
+    state.store.updateInterview(jobId, id, round) ? `Saved: ${INTERVIEW_KINDS[round.kind]}, ${whenLabel(round)}. The calendar export has it too.${overlapNote(id)}` : "";
+  /** Rounds still ahead, which an employer's email may move or call off. */
+  const openRounds = () => state.store.upcomingInterviews(localStamp(new Date()), "9999").filter((i) => i.kind !== "assessment");
   const applyList = () => applyOrder(state.store.listJobs({ stages: ["saved", "applying"] }));
   /** Undecided likely fits, best first, one line for a role posted in several places. */
   const undecided = () => {
@@ -1524,7 +1531,7 @@ export function createApp(state: AppState): App {
           return redirect(res, "/pipeline#mail");
         }
         const matches = matchApplications(message, mailCandidates());
-        send(res, 200, mailPreviewPage(page("pipeline"), message, readMail(message), matches));
+        send(res, 200, mailPreviewPage(page("pipeline"), message, readMail(message), matches, openRounds()));
       },
     },
     {
@@ -1538,7 +1545,7 @@ export function createApp(state: AppState): App {
         const again = (why: string) => {
           const message = (form.get("message") ?? "").trim();
           refuse(why);
-          send(res, 400, mailPreviewPage(page("pipeline"), message, readMail(message), matchApplications(message, mailCandidates()), form));
+          send(res, 400, mailPreviewPage(page("pipeline"), message, readMail(message), matchApplications(message, mailCandidates()), openRounds(), form));
         };
         if (!app) return again("Pick the application the email is about.");
         const record = form.get("record") ?? "";
@@ -1558,6 +1565,19 @@ export function createApp(state: AppState): App {
           const parsed = parseInterview(test ? new URLSearchParams({ date: form.get("date") ?? "", time: form.get("time") ?? "", zone: form.get("zone") ?? "", kind: record, minutes: "60" }) : form);
           if (typeof parsed === "string") return again(test ? "Enter the date and time the assessment is due." : parsed);
           flash = state.store.interviews(id).some((i) => (i.kind === "assessment") === test && i.at === parsed.at) ? `That ${record} is already recorded.` : addRound(id, parsed);
+        } else if (/^(?:move|cancel)-\d+$/.test(record)) {
+          const round = state.store.interviews(id).find((i) => i.id === Number(record.split("-")[1]));
+          if (!round) return again("That interview is on another application. Pick that application, or another thing to record.");
+          if (record.startsWith("cancel")) {
+            state.store.setInterviewOutcome(id, round.id, "cancelled");
+            flash = "Marked cancelled.";
+          } else {
+            const parsed = parseInterview(form);
+            if (typeof parsed === "string") return again(parsed);
+            const told = readMail(form.get("message") ?? "").round;
+            const { zone: _, ...kept } = round;
+            flash = changeRound(id, round.id, { ...kept, at: parsed.at, ...(parsed.zone ? { zone: parsed.zone } : {}), minutes: told?.minutes ?? round.minutes, location: parsed.location || round.location });
+          }
         } else {
           return again("Pick what to record.");
         }
@@ -1588,6 +1608,14 @@ export function createApp(state: AppState): App {
         if (form.get("action") === "remove") {
           if (!state.store.removeInterview(jobId, id)) return send(res, 404, errorPage(page("job"), 404, "Interview not found."));
           flash = "Interview removed.";
+        } else if (form.get("action") === "change") {
+          const parsed = parseInterview(form);
+          if (typeof parsed === "string") {
+            refuse(parsed);
+            return redirect(res, `/job/${jobId}#interviews`);
+          }
+          flash = changeRound(jobId, id, parsed);
+          if (!flash) return send(res, 404, errorPage(page("job"), 404, "Interview not found."));
         } else if (form.get("action") === "questions") {
           const questions = parseQuestions(form.get("asked") ?? "");
           if (!state.store.setInterviewQuestions(jobId, id, questions)) return send(res, 404, errorPage(page("job"), 404, "Interview not found."));

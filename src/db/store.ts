@@ -2021,6 +2021,20 @@ export class Store {
     );
   }
 
+  /** Changes a round in place, so what was written down about it stays; false when it is not on that job. A cancelled round given another time is on again. */
+  updateInterview(jobId: number, id: number, i: InterviewInput): boolean {
+    return (
+      Number(
+        this.db
+          .prepare(
+            `update interviews set outcome = case when outcome = 'cancelled' and at != ? then null else outcome end,
+               at = ?, minutes = ?, kind = ?, with_whom = ?, location = ?, notes = ?, zone = ? where id = ? and job_id = ?`,
+          )
+          .run(i.at, i.at, i.minutes, i.kind, i.withWhom, i.location, i.notes, i.zone ?? "", id, jobId).changes,
+      ) === 1
+    );
+  }
+
   /** Sets or clears an interview's outcome; false when the interview is not on that job. */
   setInterviewOutcome(jobId: number, id: number, outcome: InterviewOutcome | null): boolean {
     return Number(this.db.prepare("update interviews set outcome = ? where id = ? and job_id = ?").run(outcome, id, jobId).changes) === 1;

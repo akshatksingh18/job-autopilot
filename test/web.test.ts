@@ -984,9 +984,9 @@ test("an employer's email is read, confirmed and recorded on the right applicati
   if (new Intl.DateTimeFormat("en-US").resolvedOptions().timeZone !== "America/Los_Angeles")
     assert.ok(call.includes(`/job/${id}?zone=America/Los_Angeles#availability`) && call.includes('value="America/Los_Angeles" selected'));
   const booked = "Umbrella here. We would like to set up a 30 minute technical interview on March 10, 2099 at 2:00 PM: https://zoom.us/j/1";
-  assert.doesNotMatch(call, /mark the old one cancelled/);
+  assert.doesNotMatch(call, /mark the old one cancelled|value="move-/);
   const moved = await (await post("/mail/read", { csrf, message: "Umbrella here. We need to reschedule your interview." }, origin)).text();
-  assert.match(moved, /mark the old one cancelled on <a href="\/job\/\d+#interviews"/);
+  assert.match(moved, /change it on <a href="\/job\/\d+#interviews"/);
   const read = await (await post("/mail/read", { csrf, message: booked }, origin)).text();
   for (const part of ['value="interview" selected', 'value="2099-03-10"', 'value="14:00"', 'value="30"', 'value="technical" selected', 'value="https://zoom.us/j/1"']) assert.ok(read.includes(part), part);
   const round = { csrf, job: String(id), record: "interview", date: "2099-03-10", time: "14:00", zone: "", minutes: "30", kind: "technical", with: "Sam <Lee>", location: "https://zoom.us/j/1", message: booked };
@@ -997,6 +997,31 @@ test("an employer's email is read, confirmed and recorded on the right applicati
   assert.equal((await post("/mail/apply", round, origin)).status, 303);
   assert.deepEqual(store.interviews(id).filter((i) => i.kind !== "assessment").map((i) => [i.at, i.minutes, i.kind, i.withWhom, i.location]), [["2099-03-10T14:00", 30, "technical", "Sam <Lee>", "https://zoom.us/j/1"]]);
   assert.equal(store.application(id)?.stage, "interviewing");
+
+  // A later email moves that round in place, or calls it off.
+  const known = store.interviews(id).find((i) => i.kind === "technical")!;
+  const again = await (await post("/mail/read", { csrf, message: booked }, origin)).text();
+  assert.ok(again.includes("You already have") && again.includes('value="interview" selected') && again.includes(`value="move-${known.id}"`));
+  const later = "Umbrella here. Your interview has been moved from March 10, 2099 at 2:00 PM to March 12, 2099 at 3:30 PM.";
+  assert.match(await (await post("/mail/read", { csrf, message: later }, origin)).text(), new RegExp(`value="move-${known.id}" selected`));
+  const move = { csrf, job: String(id), record: `move-${known.id}`, date: "2099-03-12", time: "15:30", zone: "", minutes: "45", kind: "screen", with: "", location: "", message: later };
+  assert.equal((await post("/mail/apply", { ...move, record: "move-99999" }, origin)).status, 400);
+  assert.equal((await post("/mail/apply", move, origin)).status, 303);
+  assert.deepEqual(store.interviews(id).filter((i) => i.id === known.id).map((i) => [i.at, i.minutes, i.kind, i.withWhom, i.location]), [["2099-03-12T15:30", 30, "technical", "Sam <Lee>", "https://zoom.us/j/1"]]);
+  const off = "Umbrella here. Your interview on March 12, 2099 has been cancelled.";
+  assert.match(await (await post("/mail/read", { csrf, message: off }, origin)).text(), new RegExp(`value="cancel-${known.id}" selected`));
+  assert.doesNotMatch(await (await post("/mail/read", { csrf, message: off.replace("12", "19") }, origin)).text(), /value="(?:move|cancel)-\d+" selected/, "another day is not that round");
+  assert.equal((await post("/mail/apply", { ...move, record: `cancel-${known.id}`, message: off }, origin)).status, 303);
+  assert.equal(store.interviews(id).find((i) => i.id === known.id)?.outcome, "cancelled");
+
+  // From the job page: a new time puts it back on, and a bad one changes nothing.
+  const change = { csrf, action: "change", date: "2099-03-13", time: "09:00", minutes: "60", kind: "final", with: "Dana", location: "", notes: "Bring the plan" };
+  assert.equal((await post(`/job/${id}/interviews/${known.id}`, { ...change, time: "" }, origin)).status, 303);
+  assert.equal(store.interviews(id).find((i) => i.id === known.id)?.outcome, "cancelled");
+  assert.equal((await post(`/job/${id}/interviews/${known.id}`, change, origin)).status, 303);
+  const now = store.interviews(id).find((i) => i.id === known.id)!;
+  assert.deepEqual([now.at, now.minutes, now.kind, now.withWhom, now.notes, now.outcome], ["2099-03-13T09:00", 60, "final", "Dana", "Bring the plan", null]);
+  assert.equal((await post(`/job/${id + 999}/interviews/${known.id}`, change, origin)).status, 404);
 });
 
 test("the job page suggests a pay figure, keeps what you said, and the fill pack repeats it", async () => {
