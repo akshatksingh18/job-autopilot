@@ -79,6 +79,18 @@ test("places are known by the names people use, and any of several will do", () 
   assert.equal(readPlain("boston").elsewhere, false);
 });
 
+test("a state's code after its town belongs to the town, whatever follows", () => {
+  for (const [q, words, place] of [
+    ["seattle wa python", ["python"], "Seattle"],
+    ["boston ma data engineer", ["data", "engineer"], "Boston"],
+    ["seattle ar engineer", ["ar", "engineer"], "Seattle"],
+    ["portland or data", ["data"], "Portland"],
+  ] as const) {
+    const r = readPlain(q);
+    assert.deepEqual([r.words, r.places.map((p) => p.name)], [words, [place]], q);
+  }
+});
+
 test("remote or a place takes either, and remote in a place needs both", () => {
   const at = (q: string, locationText: string) => hits(q, { locationText });
   assert.ok(at("remote or new york", "New York, NY") && at("remote or in new york", "Remote, US") && !at("remote or new york", "Boston, MA"));

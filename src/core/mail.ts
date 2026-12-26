@@ -228,7 +228,8 @@ export function matchApplications<T extends MailCandidate>(message: string, apps
   const others: T[] = [];
   for (const a of apps) {
     const key = employerKey(a.company);
-    if (key.length >= 2 && (words.includes(` ${key} `) || domains.has(key.replace(/ /g, "")))) {
+    // Initech Labs also signs as InitechLabs.
+    if (key.length >= 2 && (words.includes(` ${key} `) || words.includes(` ${key.replace(/ /g, "")} `) || domains.has(key.replace(/ /g, "")))) {
       named.push({ ...a, titled: titles.includes(flat(a.title)) });
     } else others.push(a);
   }

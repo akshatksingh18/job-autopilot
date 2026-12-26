@@ -250,8 +250,8 @@ signing in to job sites for the user, and solving captchas.
 - **Exports:** follow-up dates, interviews, application deadlines and offer decision dates as an `.ics` calendar file (stable event ids, so
   re-importing updates events; interviews are timed events in local time, and a cancelled one is
   exported as cancelled so calendars drop it) and applications as CSV, with cells that start like a formula neutralised.
-- **Imported applications:** applications tracked elsewhere (a spreadsheet, or this app's own CSV
-  export) are pasted on Applications or loaded with `applications-import`. Company and job title
+- **Imported applications:** applications tracked elsewhere (a CSV, cells copied from a spreadsheet, LinkedIn's
+  `Job Applications.csv` data export or this app's own CSV) are pasted on Applications or loaded with `applications-import`. Company and job title
   columns are required; status, date applied, last update, link, location and notes are used when
   present. Anything past "applying" needs a date applied, and a row with an unreadable date or an
   unknown status is skipped and reported. A preview (`--dry-run`) shows the result before anything

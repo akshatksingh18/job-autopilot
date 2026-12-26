@@ -2540,7 +2540,7 @@ export function createApp(state: AppState): App {
         const csv = form.get("csv") ?? "";
         const parsed = parseApplications(csv);
         if (!parsed.headerFound || (!parsed.rows.length && !parsed.skipped.length)) {
-          refuse("No applications found: the CSV needs a header row with a company column and a job title column, then one row per application.");
+          refuse("No applications found: it needs a header row with a company column and a job title column, then one row per application.");
           return redirect(res, "/pipeline");
         }
         const confirmed = form.get("confirm") === "yes";

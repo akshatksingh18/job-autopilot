@@ -34,8 +34,8 @@ const longestFirst = (list: readonly string[]) => [...list].sort((a, b) => b.len
 const TOWN_NAMES = longestFirst(TOWNS.filter((t) => /^[a-z. ]+$/.test(t)));
 const TOWN = `${KNOWN.map(([typed]) => typed).join("|")}|${TOWN_NAMES}`;
 const STATE = String.raw`(?:${longestFirst(STATE_NAMES)}|washington state)(?! city\b)|${CODES.join("|")}`;
-/** After a town, in either case; "or" and "in" only at the very end, as in "portland, or". */
-const AFTER_TOWN = String.raw`(?:${longestFirst(STATE_NAMES)}|${Object.values(STATES).filter((c) => c !== "OR" && c !== "IN").join("|")})(?=\s*(?:,|$)|\s+or\b)|(?:or|in)(?=\s*$)`;
+/** After a town, in either case; a code that is also a word only before a comma or the end, "or" and "in" only at the very end, as in "portland, or". */
+const AFTER_TOWN = String.raw`(?:${longestFirst(STATE_NAMES)}|${[...CODES.filter((c) => c !== "AR"), "CO", "MA", "NY", "OH", "PA"].join("|")})(?!\w)|(?:${longestFirst(STATE_NAMES)}|${Object.values(STATES).filter((c) => c !== "OR" && c !== "IN").join("|")})(?=\s*(?:,|$)|\s+or\b)|(?:or|in)(?=\s*$)`;
 /** One place, for a pattern that ignores capitals; a town with its state is the town. */
 export const PLACE = String.raw`(?:(?:${TOWN})(?!\w)(?:,?\s+(?:${AFTER_TOWN}))?|(?:${STATE}))(?![\w-])`;
 

@@ -133,6 +133,12 @@ test("the employer is matched by name or sender domain, the named title first", 
   assert.deepEqual(matchApplications("Hoolihan says hi.", apps).named, []);
 });
 
+test("an employer that signs its name as one word is still matched", () => {
+  const app = { jobId: 1, title: "ML Engineer", company: "Initech Labs & Co.", stage: "applied" as const };
+  assert.equal(matchApplications("Thanks for applying to InitechLabs.", [app]).named.length, 1);
+  assert.equal(matchApplications("Thanks for applying to Initech.", [app]).named.length, 0);
+});
+
 test("an assessment counts as a screen and exports as a block ending when it is due", () => {
   assert.equal(stageAfterScheduling("assessment", "applied"), "screening");
   assert.equal(stageAfterScheduling("assessment", "interviewing"), undefined);

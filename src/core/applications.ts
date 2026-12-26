@@ -1,4 +1,5 @@
-// Applications tracked elsewhere (a spreadsheet, or this app's own CSV export), read from CSV so
+// Applications tracked elsewhere (a spreadsheet, LinkedIn's data export, another tracker or this
+// app's own CSV export), read from CSV or copied cells so
 // company history, nudges and Insights cover them. Pure parsing; the store does the matching.
 import { parseCsv } from "./contacts.ts";
 import type { Stage } from "./types.ts";
@@ -40,11 +41,11 @@ export const IMPORT_UNDATED_NOTE = "Imported (date unknown)";
 
 const COLUMNS = {
   company: /^(company|company name|employer|organi[sz]ation)$/,
-  title: /^(title|job title|position|role|job)$/,
+  title: /^(title|job title|job position|position title|position|role title|role|job)$/,
   url: /^(url|link|job url|job link|posting|posting url)$/,
   location: /^(location|city)$/,
-  status: /^(status|stage|application status)$/,
-  applied: /^(applied|date applied|applied date|applied on|application date|date)$/,
+  status: /^(status|stage|application status|list)$/,
+  applied: /^(applied|date applied|applied date|applied on|applied at|application date|date)$/,
   updated: /^(updated|last update|last updated|status date|last contact)$/,
   notes: /^(notes|note|comments|comment)$/,
 };
@@ -57,7 +58,7 @@ const STATUSES: [RegExp, Stage][] = [
   [/\b(not applied|not yet applied|to apply|wishlist|wish list|saved|bookmarked|interested)\b/, "saved"],
   [/\b(applying|in progress|draft)\b/, "applying"],
   [/\b(accepted|hired)\b/, "accepted"],
-  [/\boffer(ed)?\b/, "offer"],
+  [/\b(offer(ed)?|negotiating|negotiation)\b/, "offer"],
   [/\b(screen|screening|recruiter|online assessment|assessment|oa)\b/, "screening"],
   [/\b(interview|interviewing|interviewed|onsite|on site|technical|final round)\b/, "interviewing"],
   [/\b(applied|submitted|application sent|sent)\b/, "applied"],
@@ -71,14 +72,18 @@ export function stageFromStatus(status: string): Stage | undefined {
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-/** ISO, US month/day/year, "Mar 5, 2026" or "5 Mar 2026" as YYYY-MM-DD; undefined when not a real date. */
+/** ISO, US month/day/year, "Mar 5, 2026" or "5 Mar 2026" as YYYY-MM-DD, with or without a weekday and time; undefined when not a real date. */
 export function parseDay(text: string): string | undefined {
-  const t = text.trim();
+  const t = text
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,? (?=\w)/i, "")
+    .replace(/,? (?:at )?\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]\.?m\.?)?(?: \(?(?:UTC|GMT|[A-Z]{2,4}T)\)?)?$/i, "");
   let y = 0;
   let m = 0;
   let d = 0;
   let x: RegExpExecArray | null;
-  if ((x = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/.exec(t))) [y, m, d] = [+x[1]!, +x[2]!, +x[3]!];
+  if ((x = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/.exec(t) ?? /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(t))) [y, m, d] = [+x[1]!, +x[2]!, +x[3]!];
   else if ((x = /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})$/.exec(t))) [m, d, y] = [+x[1]!, +x[2]!, x[3]!.length === 2 ? 2000 + +x[3]! : +x[3]!];
   else if ((x = /^([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})$/.exec(t))) [m, d, y] = [MONTHS.indexOf(x[1]!.slice(0, 3).toLowerCase()) + 1, +x[2]!, +x[3]!];
   else if ((x = /^(\d{1,2})[ -]([A-Za-z]{3,9})\.?[ -](\d{4})$/.exec(t))) [d, m, y] = [+x[1]!, MONTHS.indexOf(x[2]!.slice(0, 3).toLowerCase()) + 1, +x[3]!];
@@ -93,12 +98,15 @@ export function parseDay(text: string): string | undefined {
  * understood is skipped and reported, never guessed.
  */
 export function parseApplications(text: string, now = Date.now()): ParsedApplications {
-  const table = parseCsv(text);
   const key = (h: string) => h.trim().toLowerCase().replace(/_+/g, " ");
-  const headerAt = table.findIndex((r) => {
-    const hs = r.map(key);
-    return hs.some((h) => COLUMNS.company.test(h)) && hs.some((h) => COLUMNS.title.test(h));
-  });
+  const headerIn = (rows: string[][]) =>
+    rows.findIndex((r) => {
+      const hs = r.map(key);
+      return hs.some((h) => COLUMNS.company.test(h)) && hs.some((h) => COLUMNS.title.test(h));
+    });
+  // Cells copied from a spreadsheet are parted by tabs, and some exports by semicolons.
+  const table = [",", "\t", ";"].map((sep) => parseCsv(text, sep)).find((t) => headerIn(t) >= 0) ?? [];
+  const headerAt = headerIn(table);
   if (headerAt < 0) return { rows: [], skipped: [], headerFound: false, truncated: 0 };
   const hs = table[headerAt]!.map(key);
   const at = Object.fromEntries(Object.entries(COLUMNS).map(([name, re]) => [name, hs.findIndex((h) => re.test(h))])) as Record<keyof typeof COLUMNS, number>;

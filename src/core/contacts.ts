@@ -30,7 +30,7 @@ export interface Connection extends ContactRow {
 }
 
 /** RFC 4180 CSV: quoted cells, doubled quotes, commas and newlines inside quotes. */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, separator = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -46,7 +46,7 @@ export function parseCsv(text: string): string[][] {
         } else quoted = false;
       } else cell += c;
     } else if (c === '"' && cell === "") quoted = true;
-    else if (c === ",") {
+    else if (c === separator) {
       row.push(cell);
       cell = "";
     } else if (c === "\n" || c === "\r") {

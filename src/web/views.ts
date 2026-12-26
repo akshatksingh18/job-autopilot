@@ -1644,7 +1644,7 @@ export function mailPreviewPage(ctx: PageContext, message: string, r: MailReadin
 /** Where to paste applications tracked elsewhere; nothing is saved until the preview is confirmed. */
 export function importPanel(ctx: PageContext): Raw {
   return html`<details class="panel" id="import"><summary>Import applications you tracked elsewhere</summary>
-  <p class="muted small">Paste a CSV with company and job title columns. It may also have status, date applied, last update, link, location and notes. Dates are read as YYYY-MM-DD, month/day/year or "5 Mar 2026". You see what would happen before anything is saved, and applications already in your applications are not changed.</p>
+  <p class="muted small">Paste a CSV, or cells copied from a spreadsheet, with company and job title columns. LinkedIn's "Job Applications.csv" from its data export works as it is. The file may also have status, date applied, last update, link, location and notes. Dates are read as YYYY-MM-DD, month/day/year or "5 Mar 2026". You see what would happen before anything is saved, and applications already in your applications are not changed.</p>
   <form method="post" action="/applications/import" class="stack">
     ${csrfField(ctx)}
     <label>CSV <textarea name="csv" rows="6" required placeholder="company,title,status,date applied"></textarea></label>

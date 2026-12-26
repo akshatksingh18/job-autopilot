@@ -48,6 +48,19 @@ test("statuses and dates are read, and nothing unclear is guessed", () => {
   assert.equal(parseApplications("a,b\n1,2\n", NOW).headerFound, false);
 });
 
+test("LinkedIn's export, other trackers and copied spreadsheet cells are read", () => {
+  const read = (text: string) => parseApplications(text, NOW).rows.map((r) => [r.company, r.title, r.stage, r.appliedOn]);
+  assert.deepEqual(
+    read('Application Date,Contact Email,Contact Phone Number,Company Name,Job Title,Job Url,Resume Name,Question And Answers\n"5/8/26, 5:04 PM",a@b.example,,Globex,ML Engineer,https://jobs.example/1,r.pdf,"Q: a, b | A: c"\n'),
+    [["Globex", "ML Engineer", "applied", "2026-05-08"]],
+  );
+  assert.deepEqual(read("Job Position,Company,Status,Date Saved,Date Applied\nData Engineer,Initech,Negotiating,05/01/2026,05/03/2026\n"), [["Initech", "Data Engineer", "offer", "2026-05-03"]]);
+  assert.deepEqual(read("Company\tRole\tStatus\tApplied\nHooli, Inc.\tSRE\tOA\tThu, May 7 2026\n"), [["Hooli, Inc.", "SRE", "screening", "2026-05-07"]]);
+  assert.deepEqual(read("Company;Role;Applied\nUmbrella;Analyst;2026/05/07\n"), [["Umbrella", "Analyst", "applied", "2026-05-07"]]);
+  assert.equal(parseDay("May 7, 2026 2:00 PM (CDT)"), "2026-05-07");
+  assert.equal(parseDay("Monday"), undefined);
+});
+
 test("this app's own export reads back, including guarded cells", () => {
   const { rows } = parseApplications("company,title,stage,applied,updated\nGlobex,'-Lead-,ghosted,2026-05-01,2026-06-01\n", NOW);
   assert.deepEqual(rows.map((r) => [r.title, r.stage, r.updatedOn]), [["-Lead-", "ghosted", "2026-06-01"]]);
