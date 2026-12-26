@@ -1588,7 +1588,7 @@ export function closeoutPanel(ctx: PageContext, c: Closeout | undefined, senderN
 /** Where to paste an employer's email; nothing is saved until the reading is confirmed. */
 export function mailPanel(ctx: PageContext): Raw {
   return html`<details class="panel" id="mail"><summary>Update from an employer's email</summary>
-  <p class="muted small">Paste the message, with its subject and sender if you have them. The app reads it on this computer, suggests which application it is about and what to record, and saves nothing until you confirm. The message itself is not kept.</p>
+  <p class="muted small">Paste the message, with its subject and sender if you have them. The app reads it on this computer, suggests which application it is about and what to record, and saves nothing until you confirm. It also warns about signs of a fake job, so you can check a recruiter's message here before you have applied. The message itself is not kept.</p>
   <form method="post" action="/mail/read" class="stack">
     ${csrfField(ctx)}
     <label>Email <textarea name="message" rows="6" required></textarea></label>
@@ -1616,8 +1616,8 @@ export function mailPreviewPage(ctx: PageContext, message: string, r: MailReadin
   ${warnings.length
     ? html`<div class="warn"><p><b>Check before you reply.</b> Confirm the sender on the company's own site before paying, replying or sending documents.</p>
       <ul>${warnings.map((w) => html`<li>${SCAM_SIGNS[w.sign]} <span class="muted">“${w.quote}”</span></li>`)}</ul>
-      <p class="muted small">Found by fixed phrases: no warning on an email does not mean it is genuine.</p></div>`
-    : ""}
+      <p class="muted small">These are signs, not proof: an honest email can raise one.</p></div>`
+    : html`<p class="muted small">No signs of a fake job found. That does not prove the email is genuine.</p>`}
   ${r.kind === "interview" ? html`<p>${r.round?.date && r.round.time ? "The day and time below were read from the email. Check them" : "The email gives no single day and time, so enter the one you agreed"}${r.zone ? "" : ", and the time zone it uses"}. If they ask when you are free, ${suggested ? html`the job's page lists <a href="/job/${suggested.jobId}${r.zone ? `?zone=${r.zone}` : ""}#availability">times you can offer</a>` : "the job's page lists times you can offer"}.</p>${/\breschedul|\bcancell?ed\b|\bnew time\b|\bhas been moved\b/i.test(message) ? html`<p>If this changes a round you already added, mark the old one cancelled on ${job("interviews")}; recording here adds a new round.</p>` : ""}` : ""}
   ${r.kind === "offer" ? html`<p>Record the offer on ${job("offer")}.</p>` : ""}
   ${r.kind === "assessment" ? html`<p class="muted small">${r.due ? html`Due time taken from: “${r.due.quote}”. Check it${r.due.zone ? `; it was converted from ${ZONES[r.due.zone]} time to yours` : ", and the time zone the email uses"}.` : "No due date was found; enter it from the email."}</p>` : ""}

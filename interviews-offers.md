@@ -35,10 +35,14 @@ What the app does once an application gets a reply. The rest of the feature set 
   day or time sends the form back as it was typed. Sentences about what may happen ("if we decide
   not to move forward") are passed over, and wording it does not know is left for the user to say. The message itself is not kept.
 - **Fake-job warnings (no Claude):** the same preview flags, with the words that raised each: a fee,
-  gift cards or other payment; money or a cheque around equipment; hiring moved to a chat app; identity
-  or bank details asked for; a free mail address as sender or reply address; work offered without an
-  interview. Anti-fraud notes and "we will never ask" sentences are passed over. It only warns:
-  recording still works, and no warning does not mean the message is genuine.
+  gift cards or other payment; money or a cheque around equipment; paid online tasks with a deposit;
+  parcels or money to pass on; hiring moved to a chat app; identity, bank or login details or a phone
+  code asked for; control of your computer; a free mail address as sender or reply address; work
+  offered without an interview or call; a lot of money for a few minutes or hours. Each sign looks for
+  the thing asked for, not a whole phrase, so an honest email that mentions one may be flagged too.
+  Anti-fraud notes, "we will never ask" sentences and costs the employer pays are passed over. It only
+  warns: recording still works. With no sign found the preview says so, and that this proves nothing.
+  It works without any application, so a recruiter's first message can be checked too.
 - **Interviews:** each job keeps its rounds (local date and time, length, kind: online assessment,
   recruiter screen, hiring manager, technical, onsite, final or other; who, where, prep notes)
   with an outcome of done and waiting, passed, not moving on or cancelled. Adding one notes it on
