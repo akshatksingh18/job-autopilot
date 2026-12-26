@@ -2,10 +2,10 @@
 
 import type { Nudge } from "../core/cadence.ts";
 import type { Closeout } from "../core/closeout.ts";
-import { agoText, dayOf, localDay } from "../core/day.ts";
+import { agoText, dayOf } from "../core/day.ts";
 import { daysUntil } from "../core/offers.ts";
 import type { Decision } from "../core/decision.ts";
-import { INTERVIEW_KINDS, interviewWhen, type Interview } from "../core/interviews.ts";
+import { INTERVIEW_KINDS, interviewWhen, isOver, localStamp, type Interview } from "../core/interviews.ts";
 import type { JobRecord, PayBenchmark, Stage } from "../core/types.ts";
 import type { OfferRow } from "../core/offers.ts";
 import { html, type Raw } from "./html.ts";
@@ -73,15 +73,15 @@ const COLUMNS: { title: string; to: Stage; stages: Stage[] }[] = [
 const inDays = (n: number) => (n <= 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
 const ago = (day: string, today: string) => agoText(-daysUntil(day, today));
 
-/** Where it stands in one line, and the next step when it is the user's turn. */
-export function nextStep(r: AppRow, today: string, racing: boolean): Step {
+/** Where it stands at a local time in one line, and the next step when it is the user's turn. */
+export function nextStep(r: AppRow, now: string, racing: boolean): Step {
+  const today = now.slice(0, 10);
   const at = `/job/${r.job.id}`;
   const applied = r.appliedAt ? `Applied ${ago(dayOf(r.appliedAt), today)}` : "";
   if (r.job.stage === "offer")
     return { line: r.deadline ? daysUntil(r.deadline, today) < 0 ? `Your answer was due ${r.deadline}` : `Decide ${inDays(daysUntil(r.deadline, today))}, ${r.deadline}` : "No decision date recorded", go: racing ? { label: "Compare or ask for time", href: "#decide" } : { label: "Look at the offer", href: `${at}#offer` } };
   if (r.interview) {
-    const past = daysUntil(r.interview.at.slice(0, 10), today) < 0;
-    return { line: `${INTERVIEW_KINDS[r.interview.kind]}, ${interviewWhen(r.interview.at)}`, go: past ? { label: "Record how it went", href: `${at}#interviews` } : { label: "Prepare", href: `${at}#prep` } };
+    return { line: `${INTERVIEW_KINDS[r.interview.kind]} ${r.interview.kind === "assessment" ? "due" : "on"} ${interviewWhen(r.interview.at)}`, go: isOver(r.interview, now) ? { label: "Record how it went", href: `${at}#interviews` } : { label: "Prepare", href: `${at}#prep` } };
   }
   if (r.job.stage === "interviewing" && r.undated && !r.silent && !r.quiet) return { line: "No interview date saved yet", go: { label: "Add the date", href: `${at}#add-interview` } };
   if (r.job.stage === "applying") return { line: r.job.closedAt ? "The posting closed" : "Started, not sent yet", go: { label: "Finish applying", href: `${at}#apply` } };
@@ -98,18 +98,18 @@ export function nextStep(r: AppRow, today: string, racing: boolean): Step {
 }
 
 /** The applications where the next step is the user's. */
-export function needYou(rows: AppRow[], racing: boolean, today = localDay()): AppRow[] {
+export function needYou(rows: AppRow[], racing: boolean, now = localStamp(new Date())): AppRow[] {
   return rows.filter((r) => {
     if (ENDED.includes(r.job.stage!)) return false;
-    const s = nextStep(r, today, racing);
+    const s = nextStep(r, now, racing);
     return !!(s.go || s.draft || s.end);
   });
 }
 
 export function applicationsPage(ctx: PageContext, d: ApplicationsData): string {
-  const today = localDay();
-  const step = (r: AppRow) => nextStep(r, today, !!d.decision);
-  const waitsOnYou = new Set(needYou(d.rows, !!d.decision, today));
+  const now = localStamp(new Date());
+  const step = (r: AppRow) => nextStep(r, now, !!d.decision);
+  const waitsOnYou = new Set(needYou(d.rows, !!d.decision, now));
   const yours = waitsOnYou.size;
   // Within a stage, the ones waiting on the user come first, those only left to close after them.
   const turn = (r: AppRow) => (!waitsOnYou.has(r) ? 2 : step(r).end ? 1 : 0);

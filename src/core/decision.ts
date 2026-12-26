@@ -2,9 +2,9 @@
 // long to ask for, and short notes for both sides. Pure and deterministic; nothing is sent.
 
 import { closeout } from "./closeout.ts";
-import { addDays } from "./day.ts";
+import { addDays, letterDay } from "./day.ts";
 import type { AppHistory } from "./insights.ts";
-import type { UpcomingInterview } from "./interviews.ts";
+import { isOver, localStamp, type UpcomingInterview } from "./interviews.ts";
 import { daysUntil, type OfferRow } from "./offers.ts";
 import { firstName } from "./recruiter.ts";
 import { atEnd } from "./text.ts";
@@ -73,8 +73,9 @@ export function decision(offers: OfferRow[], histories: AppHistory[], interviews
   if (!open.length || closeout(histories, now)) return undefined;
   const deadline = open[0]!.deadline!;
   const byJob = new Map(histories.map((h) => [h.jobId, h]));
+  const clock = localStamp(new Date(now));
   const ahead = interviews
-    .filter((i) => !i.outcome && i.at.slice(0, 10) >= today)
+    .filter((i) => !i.outcome && !isOver(i, clock))
     .sort((a, b) => a.at.localeCompare(b.at));
 
   const others = histories
@@ -128,7 +129,7 @@ export function extensionDraft(o: Pick<OfferRow, "title" | "company" | "deadline
     contactName,
     [
       `Thank you again for offering me the ${o.title} role at ${atEnd(o.company)}. I'm glad to have it, and I want to give it the consideration it deserves.`,
-      `Would it be possible to have until ${until} to give you my answer? I currently have until ${o.deadline}. If that date cannot move, please tell me and I will answer by it.`,
+      `Would it be possible to have until ${letterDay(until)} to give you my answer? I currently have until ${letterDay(o.deadline ?? until)}. If that date cannot move, please tell me and I will answer by it.`,
     ],
     senderName,
   );
@@ -140,7 +141,7 @@ export function speedUpDraft(h: Pick<AppHistory, "title" | "company" | "contactN
     `Timing for the ${h.title} role`,
     h.contactName,
     [
-      `I want to keep you informed: I have received another offer and have been asked to answer by ${deadline}.`,
+      `I want to keep you informed: I have received another offer and have been asked to answer by ${letterDay(deadline)}.`,
       `I'm still very interested in the ${h.title} role at ${atEnd(h.company)}. Is it possible to reach a decision, or for me to hear about the next steps, before then? I understand if the timing does not allow it.`,
     ],
     senderName,

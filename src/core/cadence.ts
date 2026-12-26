@@ -3,7 +3,7 @@
 // "likely ghosted" list, so the two never overlap.
 
 import { roundAhead, type AppHistory, type StageWait } from "./insights.ts";
-import { dayOf, localDay } from "./day.ts";
+import { dayOf, letterDay, localDay } from "./day.ts";
 import { firstName } from "./recruiter.ts";
 
 export type NudgeKind = "first" | "second" | "status" | "timeline" | "promised" | "stalled" | "close";
@@ -112,7 +112,7 @@ export function followUpDraft(
   senderName?: string,
 ): string {
   const role = `the ${h.title} role at ${h.company}`;
-  const on = h.appliedAt ? ` on ${dayOf(h.appliedAt)}` : "";
+  const on = h.appliedAt ? ` on ${letterDay(h.appliedAt)}` : "";
   const body =
     h.stage === "interviewing"
       ? `Thank you again for the time spent interviewing me for ${role}. Do you have a sense of when I might hear back? I'm still very interested.`

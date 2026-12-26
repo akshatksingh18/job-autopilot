@@ -20,6 +20,11 @@ export function clockText(at: string, now = new Date()): string {
   return d.toLocaleString("en-US", { ...year, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+/** A day as it reads in a letter: "December 5, 2026". */
+export function letterDay(value: string): string {
+  return new Date(`${dayOf(value)}T00:00:00Z`).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
 /** How long ago something was, in words: "yesterday", "12 days ago", "8 months ago", "over a year ago". */
 export function agoText(days: number): string {
   const d = Math.floor(days);

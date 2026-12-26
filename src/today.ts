@@ -6,7 +6,7 @@ import { localDay } from "./core/day.ts";
 import { buildDigest, withoutNews, type Digest } from "./core/digest.ts";
 import { canFollowUp, followUpDraft } from "./core/cadence.ts";
 import type { AppHistory } from "./core/insights.ts";
-import { localStamp, type Interview } from "./core/interviews.ts";
+import { isOver, localStamp, type Interview } from "./core/interviews.ts";
 import { withoutMuted } from "./core/muted.ts";
 import { peopleItems, type PeopleToday } from "./core/peopletoday.ts";
 import { changedPostings } from "./core/snapshot.ts";
@@ -29,6 +29,7 @@ export function boardProblems(store: Store, config: Config, now: number): BoardP
 export function digestFrom(store: Store, config: Config, since: string, now = Date.now(), startBy?: string): Digest {
   const midnight = new Date(now);
   midnight.setHours(0, 0, 0, 0);
+  const clock = localStamp(new Date(now));
   return buildDigest(
     {
       open: withoutMuted(store.listJobs({ minScore: config.alertScore }), config),
@@ -37,11 +38,11 @@ export function digestFrom(store: Store, config: Config, since: string, now = Da
       histories: store.applicationHistories(),
       alertScore: config.alertScore,
       staleDays: config.staleDays,
-      interviews: store.upcomingInterviews(localStamp(midnight), localStamp(new Date(midnight.getTime() + 8 * 86_400_000))),
-      clashes: clashes(store.allInterviews(), localStamp(new Date(now))),
+      interviews: store.upcomingInterviews(localStamp(midnight), localStamp(new Date(midnight.getTime() + 8 * 86_400_000))).filter((i) => !isOver(i, clock)),
+      clashes: clashes(store.allInterviews(), clock),
       weeklyGoal: config.weeklyGoal,
       offers: store.offers(),
-      awaiting: store.interviewsAwaiting(localStamp(new Date(midnight.getTime() - 14 * 86_400_000)), localStamp(new Date(now))),
+      awaiting: store.interviewsAwaiting(localStamp(new Date(midnight.getTime() - 14 * 86_400_000)), clock).filter((i) => isOver(i, clock)),
       boards: boardProblems(store, config, now),
       changed: changedPostings(store.keptPostings()),
       peopleAt: (company) => store.contactsAt(company, config.employerAliases).length,
@@ -74,7 +75,7 @@ export function openItems(store: Store, digest: Digest, profile: Profile, people
 export function applicationRows(store: Store, config: Config, profile: Profile, histories: AppHistory[] = store.applicationHistories()): AppRow[] {
   const jobs = store.listJobs({ includeInactive: true, stages: STAGES.filter((st) => st !== "dismissed") });
   const byJob = new Map(histories.map((h) => [h.jobId, h]));
-  const today = localDay();
+  const clock = localStamp(new Date());
   const silence = withoutNews(histories, config.staleDays);
   const quiet = new Map(silence.quiet.map((n) => [n.history.jobId, n]));
   const silent = new Set(silence.stale.map((h) => h.jobId));
@@ -84,7 +85,7 @@ export function applicationRows(store: Store, config: Config, profile: Profile, 
   for (const iv of store.allInterviews().sort((a, b) => a.at.localeCompare(b.at))) {
     met.add(iv.jobId);
     const have = interviews.get(iv.jobId);
-    if (!iv.outcome && (!have || have.at.slice(0, 10) < today)) interviews.set(iv.jobId, iv);
+    if (!iv.outcome && (!have || isOver(have, clock))) interviews.set(iv.jobId, iv);
   }
   const deadlines = new Map(store.offers().map((o) => [o.jobId, o.deadline]));
   return jobs.flatMap((job) => {

@@ -140,7 +140,7 @@ test("recorded follow-ups change the advice and reset when the stage moves", () 
 test("a follow-up draft fits the stage and is signed when a name is known", () => {
   const applied = followUpDraft({ stage: "applied", title: "ML Engineer", company: "Globex", appliedAt: "2030-01-02T10:00:00.000Z" }, "Sam Example");
   assert.match(applied, /^Subject: Following up: ML Engineer\n/);
-  assert.match(applied, /I applied for the ML Engineer role at Globex on 2030-01-02/);
+  assert.match(applied, /I applied for the ML Engineer role at Globex on January 2, 2030 and/);
   assert.match(applied, /Thank you,\nSam Example$/);
   assert.match(followUpDraft({ stage: "screening", title: "ML Engineer", company: "Globex", appliedAt: null }), /next step[\s\S]*Thank you,$/);
 });

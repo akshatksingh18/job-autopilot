@@ -11,6 +11,7 @@ import type { Stage } from "../src/core/types.ts";
 import { NOW, daysAgo } from "./helpers.ts";
 
 const TODAY = "2026-03-02"; // a Monday
+const MORNING = new Date(2026, 2, 2, 9).getTime();
 const app = (jobId: number, company: string, stage: Stage, extra: Partial<AppHistory> = {}): AppHistory => ({
   jobId,
   title: "ML Engineer",
@@ -43,12 +44,12 @@ const offer = (jobId: number, company: string, deadline: string | null, stage: S
   updatedAt: daysAgo(1),
 });
 const round = (jobId: number, company: string, date: string, extra: Partial<UpcomingInterview> = {}): UpcomingInterview =>
-  ({ id: jobId * 10, jobId, company, title: "ML Engineer", at: `${date}T10:00`, kind: "technical", outcome: null, ...extra }) as UpcomingInterview;
+  ({ id: jobId * 10, jobId, company, title: "ML Engineer", at: `${date}T10:00`, minutes: 60, kind: "technical", outcome: null, ...extra }) as UpcomingInterview;
 
 const histories = [app(1, "Globex", "offer"), app(2, "Initech", "screening"), app(3, "Umbrella", "interviewing"), app(4, "Hooli", "applied"), app(5, "Stark", "rejected")];
 
 test("an open offer lists what else is under way, booked rounds first", () => {
-  const d = decision([offer(1, "Globex", "2026-03-06")], histories, [round(3, "Umbrella", "2026-03-10")], TODAY, NOW)!;
+  const d = decision([offer(1, "Globex", "2026-03-06")], histories, [round(3, "Umbrella", "2026-03-10")], TODAY, MORNING)!;
   assert.equal(d.deadline, "2026-03-06");
   assert.equal(d.days, 4);
   assert.equal(d.unanswered, 1);
@@ -59,8 +60,8 @@ test("an open offer lists what else is under way, booked rounds first", () => {
 });
 
 test("without a later round a week is asked for, and finished or past rounds do not count", () => {
-  const rounds = [round(3, "Umbrella", "2026-02-27"), round(2, "Initech", "2026-03-20", { outcome: "cancelled" }), round(5, "Stark", "2026-03-20")];
-  const d = decision([offer(1, "Globex", "2026-03-06")], histories, rounds, TODAY, NOW)!;
+  const rounds = [round(3, "Umbrella", "2026-02-27"), round(2, "Initech", "2026-03-20", { outcome: "cancelled" }), round(5, "Stark", "2026-03-20"), round(2, "Initech", TODAY, { at: `${TODAY}T00:00`, minutes: 5 })];
+  const d = decision([offer(1, "Globex", "2026-03-06")], histories, rounds, TODAY, MORNING)!;
   assert.equal(d.offers[0]!.until, "2026-03-13");
   assert.match(d.offers[0]!.reason, /a week more/);
   assert.ok(d.others.every((r) => !r.next && !r.late));
@@ -89,11 +90,11 @@ test("nothing without an open dated offer, or after accepting one", () => {
 test("the notes name no other company or figure", () => {
   const ask = extensionDraft(offer(1, "Globex", "2026-03-06"), "2026-03-13", "Alex Doe", "Sam Example");
   assert.match(ask, /Hello Alex,/);
-  assert.match(ask, /until 2026-03-13/);
+  assert.match(ask, /until March 13, 2026 to/);
   assert.match(ask, /Sam Example$/);
   assert.doesNotMatch(ask, /another offer|150/);
   const speed = speedUpDraft(app(3, "Umbrella", "interviewing"), "2026-03-06");
-  assert.match(speed, /answer by 2026-03-06/);
+  assert.match(speed, /answer by March 6, 2026/);
   assert.doesNotMatch(speed, /Globex|150/);
 });
 

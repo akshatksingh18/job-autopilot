@@ -82,6 +82,10 @@ export function localStamp(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** Whether it has ended by this local time; an assessment ends when it is due. */
+export const isOver = (i: Pick<Interview, "at" | "minutes" | "kind">, now: string): boolean =>
+  Date.parse(`${i.at}:00Z`) + (i.kind === "assessment" ? 0 : i.minutes * 60_000) <= Date.parse(`${now}:00Z`);
+
 /** Monday 00:00 local time of the week containing `now`. */
 export function weekStart(now: Date): Date {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -103,10 +107,8 @@ export function theirTime(i: Pick<InterviewInput, "at" | "zone">): string {
   return isZone(i.zone) ? `${interviewWhen(convertStamp(i.at, undefined, i.zone))} ${ZONES[i.zone]} time` : "";
 }
 
-/** "Tue 6 Jan, 14:00" in the user's locale-neutral short form. */
-export function interviewWhen(at: string): string {
-  const [date = "", time = ""] = at.split("T");
-  const d = new Date(`${date}T00:00:00Z`);
-  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()] ?? "";
-  return `${day} ${date}, ${time}`;
+/** "Tue, Jan 6, 2:30 PM", with the year when it is not this one. */
+export function interviewWhen(at: string, now = new Date()): string {
+  const year = at.startsWith(`${now.getFullYear()}-`) ? {} : { year: "numeric" as const };
+  return new Date(`${at}:00Z`).toLocaleString("en-US", { ...year, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 }

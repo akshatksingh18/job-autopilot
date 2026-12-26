@@ -1,9 +1,11 @@
 // Synthetic data only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { interviewWhen, localStamp, parseInterview, stageAfterScheduling, weekProgress, weekStart } from "../src/core/interviews.ts";
+import { interviewWhen, isOver, localStamp, parseInterview, stageAfterScheduling, weekProgress, weekStart } from "../src/core/interviews.ts";
 import { followUpsIcs } from "../src/core/export.ts";
+import type { Config } from "../src/config.ts";
 import { Store } from "../src/db/store.ts";
+import { digestFrom } from "../src/today.ts";
 import { raw } from "./helpers.ts";
 
 const form = (o: Record<string, string>) => new URLSearchParams(o);
@@ -36,7 +38,25 @@ test("the week starts on Monday and counts applications since then", () => {
   const p = weekProgress([h(new Date(2026, 0, 6, 10).toISOString()), h(new Date(2026, 0, 2).toISOString()), h(null)], 10, wed);
   assert.equal(p.applied, 1);
   assert.equal(p.goal, 10);
-  assert.equal(interviewWhen("2026-01-06T14:30"), "Tue 2026-01-06, 14:30");
+  assert.equal(interviewWhen("2026-01-06T14:30", wed), "Tue, Jan 6, 2:30 PM");
+});
+
+test("Today asks how an interview went as soon as it has ended, not the next day", () => {
+  const st = new Store(":memory:");
+  st.upsertListing({ listingKey: "greenhouse:acme", complete: true, jobs: [raw({ externalId: "1", title: "ML Engineer" })] });
+  const job = st.listJobs()[0]!;
+  st.setStage(job.id, "screening");
+  st.addInterview(job.id, { at: "2026-01-06T10:00", minutes: 30, kind: "screen", withWhom: "", location: "", notes: "" });
+  const config = { alertScore: 70, staleDays: 21, weeklyGoal: 0, boards: [], employerAliases: {}, mutedCompanies: [] } as unknown as Config;
+  const at = (h: number, m: number) => {
+    const d = digestFrom(st, config, "2026-01-05T00:00:00.000Z", new Date(2026, 0, 6, h, m).getTime());
+    return [d.interviewsSoon.length, d.awaitingOutcome.length];
+  };
+  assert.deepEqual(at(9, 0), [1, 0]);
+  assert.deepEqual(at(10, 20), [1, 0], "still on");
+  assert.deepEqual(at(10, 30), [0, 1]);
+  assert.equal(isOver({ at: "2026-01-06T10:00", minutes: 60, kind: "assessment" }, "2026-01-06T10:00"), true, "an assessment ends when it is due");
+  st.close();
 });
 
 test("interviews are stored per job, listed by local time and exported as floating calendar events", () => {

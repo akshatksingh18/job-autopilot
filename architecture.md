@@ -27,7 +27,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/search.ts` | Saved-search matching with a reject reason, sort orders on Jobs and dedupe keys. |
 | `core/tuning.ts` | Exclusion suggestions from dismissed titles against kept ones, computed on each view of Searches; only the ignored terms are stored (meta `tuning_ignored`). |
 | `core/insights.ts` | Analytics over application histories: funnel, segments, response time, stale list. |
-| `core/day.ts` | Calendar-day helpers: the local day of a time, how long ago in words, day arithmetic and the Monday of a week. |
+| `core/day.ts` | Calendar-day helpers: the local day of a time, a day as written in a letter, how long ago in words, day arithmetic and the Monday of a week. |
 | `core/deadline.ts` | The application deadline a posting states (cue words then a date, precision first); computed from the text on each view, nothing stored. |
 | `core/requirements.ts` | Degree asked, office days a week and relocation statements, precision first; computed from the text on each view and score, nothing stored. |
 | `core/applylimits.ts` | An employer's cap on applications and its wait before applying again, and how much of the cap your own applications used; computed on each view, nothing stored. |
@@ -118,7 +118,7 @@ web/server.ts and cli.ts: read the store, change pipeline / searches / profile /
 | `core/callsheet.ts` | The call sheet's application search and the questions to ask, from what the posting leaves out; computed per request (call notes are timeline events). |
 | `core/referees.ts` | References: form validation, order, warnings and the heads-up note; computed per request. |
 | `core/availability.ts` | Free times to offer around recorded interviews and overlapping rounds, computed per request. |
-| `core/interviews.ts` | Interview kinds and outcomes, form validation, the forward-only stage move, local time stamps and the Monday-start week. |
+| `core/interviews.ts` | Interview kinds and outcomes, form validation, the forward-only stage move, whether a round has ended, local time stamps and the Monday-start week. |
 | `core/zones.ts` | The zones offered for interview times, wall-clock conversion through `Intl` (no dependency) and the zone an email states. Times are stored local; the given zone is kept only to show theirs. |
 | `sources/feeds.ts` | Feed parsers (JSON, RSS and Atom), with per-feed minimum intervals. |
 | `db/store.ts` | Schema migrations, listing upserts, dedupe and repost logic, queries, pipeline, searches, fetch log, and the job checkpoints behind Undo (refused if the job changed since; the server keeps only the latest, in memory). Job lists are complete (no default limit) and sorted in JavaScript, since ordering in SQL copies every description through SQLite's sorter. Visa-filing and H-1B totals are counted once and kept in memory until the database changes; `stamp()` tells when it did, and the server keeps Progress's slower figures by it. |

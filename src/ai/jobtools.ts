@@ -4,6 +4,7 @@
 import { visibleText } from "../core/aimedatai.ts";
 import { searchGuide, type Guide } from "../core/guide.ts";
 import { fitReasons, fitWord } from "../core/fitwords.ts";
+import { localStamp } from "../core/interviews.ts";
 import { withoutMuted } from "../core/muted.ts";
 import { peopleWeekText, type PeopleToday } from "../core/peopletoday.ts";
 import { plainMatcher, readPlain } from "../core/plainsearch.ts";
@@ -123,11 +124,11 @@ function readJob(d: ToolDeps, input: Record<string, unknown>): string | undefine
 }
 
 function listApplications(d: ToolDeps, input: Record<string, unknown>): string {
-  const today = new Date().toLocaleDateString("en-CA");
+  const now = localStamp(new Date());
   const rows = applicationRows(d.store, d.config, d.profile).filter((r) => !input.stage || r.job.stage === input.stage);
   if (!rows.length) return "There are no applications there yet.";
   const lines = rows.slice(0, MOST_ROWS).map((r) => {
-    const next = nextStep(r, today, false);
+    const next = nextStep(r, now, false);
     return `${r.job.id}: ${r.job.title}, ${r.job.company} | ${STAGE_LABELS[r.job.stage!]} | ${next.line}${next.go ? ` | next: ${next.go.label}` : next.end ? " | next: mark no response" : ""} | /job/${r.job.id}`;
   });
   return `${rows.length} application${rows.length === 1 ? "" : "s"}:\n${lines.join("\n")}`;

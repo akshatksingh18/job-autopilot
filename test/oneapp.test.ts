@@ -140,7 +140,7 @@ test("what to change needs clear evidence, and the answer rate enough applicatio
 
 test("each application says where it stands and whose turn it is", () => {
   const row = (stage: string, over: Partial<AppRow> = {}): AppRow => ({ job: job({ id: 9, stage: stage as never }), appliedAt: null, updatedAt: "2026-03-01T10:00:00.000Z", nextActionAt: null, ...over });
-  const step = (r: AppRow, racing = false) => nextStep(r, "2026-03-10", racing);
+  const step = (r: AppRow, racing = false) => nextStep(r, "2026-03-10T09:00", racing);
   assert.equal(step(row("saved")).go?.label, "Apply");
   assert.equal(step(row("offer", { deadline: "2026-03-14" }), true).go?.label, "Compare or ask for time");
   assert.match(step(row("offer", { deadline: "2026-03-14" })).line, /in 4 days/);
@@ -154,10 +154,10 @@ test("each application says where it stands and whose turn it is", () => {
   assert.match(step(row("screening", { quiet: { kind: "status", quietDays: 8 } })).line, /no news for 8 days, time to check in$/);
   assert.equal(step(row("applied", { quiet: { kind: "close", quietDays: 9 } })).end, true, "after two check-ins there is nothing left to send");
   assert.match(step(row("applied", { silent: true })).line, /likely no answer/);
-  assert.equal(needYou([row("applied"), row("applied", { silent: true }), row("rejected", { silent: true })], false, "2026-03-10").length, 1);
-  const interview = { at: "2026-03-11T10:00", kind: "screen", jobId: 9 } as never;
+  assert.equal(needYou([row("applied"), row("applied", { silent: true }), row("rejected", { silent: true })], false, "2026-03-10T09:00").length, 1);
+  const interview = { at: "2026-03-10T09:30", minutes: 30, kind: "screen", jobId: 9 } as never;
   assert.equal(step(row("interviewing", { interview })).go?.label, "Prepare");
   assert.equal(step(row("interviewing", { undated: true })).go?.label, "Add the date");
   assert.equal(step(row("interviewing")).go, undefined, "the last round was recorded, so it is their turn");
-  assert.equal(step(row("interviewing", { interview: { at: "2026-03-08T10:00", kind: "screen", jobId: 9 } as never })).go?.label, "Record how it went");
+  assert.equal(step(row("interviewing", { interview: { at: "2026-03-10T08:30", minutes: 30, kind: "screen", jobId: 9 } as never })).go?.label, "Record how it went", "it ended a moment ago");
 });

@@ -844,7 +844,7 @@ export function createApp(state: AppState): App {
       .filter((h) => MAIL_STAGES.includes(h.stage))
       .map((h) => ({ jobId: h.jobId, title: h.title, company: h.company, stage: h.stage }));
   const scheduledNote = (i: InterviewInput) =>
-    `${INTERVIEW_KINDS[i.kind]}${i.kind === "assessment" ? " due" : " interview scheduled for"} ${i.at.replace("T", " ")}.`;
+    `${INTERVIEW_KINDS[i.kind]}${i.kind === "assessment" ? " due" : " interview scheduled for"} ${interviewWhen(i.at)}.`;
 
   /** Open offers with a decision date, and what else is still running. */
   const currentDecision = (histories: AppHistory[]) => decision(state.store.offers(), histories, state.store.allInterviews(), localDay());

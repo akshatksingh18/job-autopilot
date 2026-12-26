@@ -38,7 +38,7 @@ test("an interview given in another zone is stored in local time and remembers t
   assert.ok(typeof parsed !== "string");
   assert.equal(parsed.zone, OTHER);
   assert.equal(parsed.at, convertStamp("2026-01-12T14:00", OTHER, undefined));
-  assert.match(theirTime(parsed), /2026-01-12, 14:00 /);
+  assert.match(theirTime(parsed), /^Mon, Jan 12, (?:2026, )?2:00 PM /);
   for (const zone of ["", "Mars/Olympus", localZone()]) {
     const own = parseInterview(new URLSearchParams({ date: "2026-01-12", time: "14:00", kind: "screen", zone }));
     assert.ok(typeof own !== "string");

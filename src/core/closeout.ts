@@ -3,7 +3,7 @@
 
 import type { AppHistory } from "./insights.ts";
 import type { Stage } from "./types.ts";
-import { dayOf } from "./day.ts";
+import { letterDay } from "./day.ts";
 import { firstName } from "./recruiter.ts";
 
 /** How long after an acceptance the list is still shown. */
@@ -53,7 +53,7 @@ export function withdrawalDraft(
   senderName?: string,
 ): string {
   const role = `the ${h.title} role at ${h.company}`;
-  const on = h.appliedAt ? ` on ${dayOf(h.appliedAt)}` : "";
+  const on = h.appliedAt ? ` on ${letterDay(h.appliedAt)}` : "";
   const subject = h.stage === "offer" ? `Offer for ${h.title}` : `Withdrawing my application: ${h.title}`;
   const body =
     h.stage === "offer"

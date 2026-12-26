@@ -43,7 +43,8 @@ What the app does once an application gets a reply. The rest of the feature set 
   recruiter screen, hiring manager, technical, onsite, final or other; who, where, prep notes)
   with an outcome of done and waiting, passed, not moving on or cancelled. Adding one notes it on
   the timeline and moves the job forward (an assessment or screen to Screening, any other round to
-  Interviewing), never backwards. A video link shows as "join link". An assessment's time is when
+  Interviewing), never backwards. Once a round has ended (start plus length), Today and Applications
+  ask how it went instead of offering to prepare. A video link shows as "join link". An assessment's time is when
   it is due: it shows as "due", leaves "this week" once given an outcome, and gets no thank-you
   note.
 - **Time zones:** a round's date and time can be entered in another zone (US zones, UTC, UK,

@@ -615,7 +615,7 @@ test("interviews are added from the job page, move the stage forward, show on To
   await post(`/job/${job.id}/interviews`, { csrf, date, time: "18:00", kind: "final", zone: theirs }, { origin: base });
   const given = store.interviews(job.id).find((i) => i.kind === "final")!;
   assert.equal(given.zone, theirs);
-  assert.match(await (await fetch(`${base}/job/${job.id}`)).text(), /Their time: \w{3} [\d-]+, 18:00 (India|Singapore) time/);
+  assert.match(await (await fetch(`${base}/job/${job.id}`)).text(), /Their time: \w{3}, \w{3} \d+, (?:\d{4}, )?6:00 PM (India|Singapore) time/);
   await post(`/job/${job.id}/interviews/${given.id}`, { csrf, action: "remove" }, { origin: base });
   await post(`/job/${job.id}/interviews/${id}`, { csrf, outcome: "" }, { origin: base });
   await post(`/job/${job.id}/interviews`, { csrf, date, time: "10:15", kind: "technical" }, { origin: base });
