@@ -28,7 +28,7 @@ export interface Rejection {
 // Precision first, most specific first: the stock "other candidates" line comes last.
 const RULES: [RejectionReason, RegExp][] = [
   ["sponsorship", /\b(?:unable|not able|cannot|can't|can’t|do not|don't|don’t|will not|won't|won’t|not (?:in a position|currently able)) (?:to )?(?:\w+ ){0,3}sponsor/i],
-  ["closed", /\b(?:position|role|requisition|opening|job)\b[^.!?]{0,60}\b(?:(?:has|have) (?:now )?(?:been )?(?:filled|closed|cancell?ed|put on hold|paused)|is no longer (?:open|available))|\bdecided not to (?:fill|hire for)\b/i],
+  ["closed", /\b(?:position|role|requisition|opening|job)\b[^.!?]{0,60}\b(?:(?:has|have) (?:now )?(?:been )?(?:filled|closed|cancell?ed|put on hold|paused)|is no longer (?:open|available))|\bdecided not to (?:fill|hire for)\b|\b(?:decision|decided) to (?:close|cancel) (?:this|the|our)\b|\bpaused hiring\b/i],
   ["experience", /\b(?:looking|searching) for (?:someone|a candidate|candidates) with (?:more|deeper|additional)\b|\b(?:requires?|need(?:s|ed)?) (?:more|additional) (?:\w+ ){0,3}experience\b|\bmore senior (?:candidate|profile|applicant)/i],
   ["skills", /\b(?:do(?:es)? not|don't|don’t|doesn't|doesn’t) (?:meet|have) (?:the |all (?:of )?the )?(?:minimum |basic |required )+(?:qualifications|requirements|skills)\b/i],
   ["location", /\b(?:unable|not able|cannot) (?:to )?(?:offer|support|accommodate|consider) (?:\w+ ){0,2}(?:relocation|remote)\b/i],

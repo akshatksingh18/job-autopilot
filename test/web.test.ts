@@ -984,6 +984,9 @@ test("an employer's email is read, confirmed and recorded on the right applicati
   if (new Intl.DateTimeFormat("en-US").resolvedOptions().timeZone !== "America/Los_Angeles")
     assert.ok(call.includes(`/job/${id}?zone=America/Los_Angeles#availability`) && call.includes('value="America/Los_Angeles" selected'));
   const booked = "Umbrella here. We would like to set up a 30 minute technical interview on March 10, 2099 at 2:00 PM: https://zoom.us/j/1";
+  assert.doesNotMatch(call, /mark the old one cancelled/);
+  const moved = await (await post("/mail/read", { csrf, message: "Umbrella here. We need to reschedule your interview." }, origin)).text();
+  assert.match(moved, /mark the old one cancelled on <a href="\/job\/\d+#interviews"/);
   const read = await (await post("/mail/read", { csrf, message: booked }, origin)).text();
   for (const part of ['value="interview" selected', 'value="2099-03-10"', 'value="14:00"', 'value="30"', 'value="technical" selected', 'value="https://zoom.us/j/1"']) assert.ok(read.includes(part), part);
   const round = { csrf, job: String(id), record: "interview", date: "2099-03-10", time: "14:00", zone: "", minutes: "30", kind: "technical", with: "Sam <Lee>", location: "https://zoom.us/j/1", message: booked };

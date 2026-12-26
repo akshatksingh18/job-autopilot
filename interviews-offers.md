@@ -29,11 +29,11 @@ What the app does once an application gets a reply. The rest of the feature set 
   and what to record: rejected (with the [reason](#why-it-ended) it gives), applied (from saved or
   applying), an assessment with its due time, or an interview. For an interview the form comes filled with the
   day and time when the email names one of each (a choice of days or times, the reply-by date and the sent date are left alone),
-  its time zone, length, kind and video link, all editable. A new round brings a ghosted application back. An offer links to the job page. The
+  its time zone, length, kind and video link, all editable. A new round brings a ghosted application back; an email that moves or cancels one says to mark the old round cancelled. An offer links to the job page. The
   due time comes from a stated date or from "within N days or hours" counted from now, and is
   editable; a stated date in a named zone is converted to the computer's time, and a missing
   day or time sends the form back as it was typed. Sentences about what may happen ("if we decide
-  not to move forward") are passed over. The message itself is not kept.
+  not to move forward") are passed over, and wording it does not know is left for the user to say. The message itself is not kept.
 - **Fake-job warnings (no Claude):** the same preview flags, with the words that raised each: a fee,
   gift cards or other payment; money or a cheque around equipment; hiring moved to a chat app; identity
   or bank details asked for; a free mail address as sender or reply address; work offered without an

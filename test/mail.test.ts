@@ -32,6 +32,46 @@ test("rejections that never say \"other candidates\" are rejections", () => {
   assert.equal(readMail("We are moving forward with candidates in stages, and would like to invite you to a phone screen.", NOW).kind, "interview");
 });
 
+test("the ways employers commonly word each kind of message", () => {
+  const said = {
+    rejection: [
+      "Your profile was reviewed, and we've decided not to proceed to the next stage.",
+      "We are unable to offer visa sponsorship for this role, so we can’t move your application ahead.",
+      "We've decided to go in a different direction for this position.",
+      "We have made the difficult decision to close this role due to a change in priorities.",
+      "After review, we don't feel there's a match with this role right now.",
+      "We will be proceeding with another candidate for this role.",
+      "Unfortunately, this position is no longer available.",
+      "We're sorry to let you know that we won't be able to invite you to interview.",
+    ],
+    interview: [
+      "Reminder: Your interview with Globex is tomorrow at 3:00 PM CST.",
+      "We need to reschedule your interview.",
+      "Next step: a 45-minute technical interview with Dana Ito on March 9.",
+      "Can you send me a few times that work for a quick chat this week?",
+      "Are you free Tuesday at 2pm ET?",
+      "I wanted to see if you have time to connect on Monday, March 9.",
+      "Your phone screen has been moved to March 10 at 9:30 AM ET.",
+      "You're invited: Technical Interview @ Mon Mar 9, 2026 1pm - 2pm (CST).",
+    ],
+    assessment: ["Your Online Assessment is ready. You have 5 days to finish.", "Globex has invited you to a pre-recorded interview. You have 3 days."],
+    offer: ["We would like to offer you the role of AI Engineer.", "Your offer from Globex is ready to review and sign."],
+    received: [
+      "Thanks for applying! We'll contact you if we'd like to schedule an interview.",
+      "Your application for Data Engineer at Initech has been submitted.",
+      "Thank you for applying. We are unable to provide visa sponsorship for this role.",
+      "We received your application. If the position is no longer available we will let you know.",
+      "We have your application. Selected candidates complete an online assessment.",
+    ],
+    unknown: [
+      "Thank you for your interview with our team yesterday. We expect to have an update by Friday.",
+      "Could you confirm whether you will need visa sponsorship?",
+      "New jobs that match your alert: ML Engineer at Hooli.",
+    ],
+  };
+  for (const [kind, texts] of Object.entries(said)) for (const text of texts) assert.equal(readMail(text, NOW).kind, kind, text);
+});
+
 test("a confirmation that only describes what might happen is not a rejection or an assessment", () => {
   const r = readMail(
     "Thank you for applying! If we decide not to move forward, we will let you know. You may be asked to complete an online assessment. If your background is a match, we'd love to schedule a call.",
